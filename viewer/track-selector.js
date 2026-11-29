@@ -3,6 +3,44 @@ import { iconElement } from './icons.js';
 import { trackColorForIndex } from './track-layer.js';
 
 export const WAYPOINT_MATCH_METERS = 350;
+export const WAYPOINT_SHARED_METERS = 20;
+export const WAYPOINT_COMPETE_MARGIN_METERS = 15;
+export const WAYPOINT_TIME_PADDING_MS = 10 * 60 * 1000;
+
+function toTimestampMs(value) {
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) ? ms : NaN;
+  }
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value === 'string' && value.trim()) {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) ? ms : NaN;
+  }
+  return NaN;
+}
+
+function trackTimeRange(track) {
+  let startMs = Infinity;
+  let endMs = -Infinity;
+  for (const segment of track?.segments || []) {
+    for (const point of segment) {
+      const ms = toTimestampMs(point?.time);
+      if (!Number.isFinite(ms)) continue;
+      if (ms < startMs) startMs = ms;
+      if (ms > endMs) endMs = ms;
+    }
+  }
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+  return { startMs, endMs };
+}
+
+function timeInTrackRange(timeMs, range, paddingMs = WAYPOINT_TIME_PADDING_MS) {
+  return Boolean(range)
+    && Number.isFinite(timeMs)
+    && timeMs >= range.startMs - paddingMs
+    && timeMs <= range.endMs + paddingMs;
+}
 
 function pointToSegmentMeters(point, a, b) {
   const cosLat = Math.cos(((point.lat + a.lat) * 0.5 * Math.PI) / 180) || 1;
@@ -35,20 +73,22 @@ function trackBounds(track) {
   return { minLat, maxLat, minLon, maxLon };
 }
 
-export function waypointMatchesTrack(waypoint, track, maxMeters = WAYPOINT_MATCH_METERS, bounds = null) {
-  if (!waypoint || !track?.segments?.length) return false;
+export function waypointDistanceToTrack(waypoint, track, maxMeters = WAYPOINT_MATCH_METERS, bounds = null) {
+  if (!waypoint || !track?.segments?.length) return Infinity;
   const box = bounds || trackBounds(track);
-  if (!Number.isFinite(box.minLat)) return false;
+  if (!Number.isFinite(box.minLat)) return Infinity;
   const latPad = maxMeters / 110540;
   const cosLat = Math.max(0.1, Math.cos((waypoint.lat * Math.PI) / 180));
   const lonPad = maxMeters / (111320 * cosLat);
   if (waypoint.lat < box.minLat - latPad || waypoint.lat > box.maxLat + latPad
     || waypoint.lon < box.minLon - lonPad || waypoint.lon > box.maxLon + lonPad) {
-    return false;
+    return Infinity;
   }
+  let best = Infinity;
   for (const segment of track.segments) {
     if (segment.length === 1) {
-      if (distanceMeters(waypoint, segment[0]) <= maxMeters) return true;
+      const d = distanceMeters(waypoint, segment[0]);
+      if (d < best) best = d;
       continue;
     }
     for (let index = 1; index < segment.length; index += 1) {
@@ -60,17 +100,20 @@ export function waypointMatchesTrack(waypoint, track, maxMeters = WAYPOINT_MATCH
       const segMinLon = a.lon < b.lon ? a.lon : b.lon;
       const segMaxLon = a.lon > b.lon ? a.lon : b.lon;
       if (waypoint.lon < segMinLon - lonPad || waypoint.lon > segMaxLon + lonPad) continue;
-      if (pointToSegmentMeters(waypoint, a, b) <= maxMeters) {
-        return true;
-      }
+      const d = pointToSegmentMeters(waypoint, a, b);
+      if (d < best) best = d;
     }
   }
-  return false;
+  return best <= maxMeters ? best : Infinity;
+}
+
+export function waypointMatchesTrack(waypoint, track, maxMeters = WAYPOINT_MATCH_METERS, bounds = null) {
+  return waypointDistanceToTrack(waypoint, track, maxMeters, bounds) <= maxMeters;
 }
 
 /**
  * Projects a multi-track document onto a single selected track while filtering waypoints to those
- * belonging to the selected track (same KML folder or within proximity threshold).
+ * belonging to the selected track (folder match, timestamp window, or closest track within threshold).
  */
 export function buildTrackViewGpx(sourceGpx, selectedIndex) {
   if (!sourceGpx || selectedIndex === null || selectedIndex === undefined) return sourceGpx;
@@ -78,18 +121,45 @@ export function buildTrackViewGpx(sourceGpx, selectedIndex) {
   if (tracks.length < 2 || selectedIndex < 0 || selectedIndex >= tracks.length) return sourceGpx;
   const track = tracks[selectedIndex];
   const bounds = trackBounds(track);
+  const selectedRange = trackTimeRange(track);
   const trackFolder = track.folder || '';
   const otherTrackFolders = new Set();
+  const otherTracks = [];
   tracks.forEach((other, index) => {
-    if (index !== selectedIndex && other.folder && other.folder !== trackFolder) {
+    if (index === selectedIndex) return;
+    if (other.folder && other.folder !== trackFolder) {
       otherTrackFolders.add(other.folder);
     }
+    otherTracks.push({
+      track: other,
+      bounds: trackBounds(other),
+      timeRange: trackTimeRange(other),
+    });
   });
   const waypoints = (sourceGpx.waypoints || []).filter((waypoint) => {
     const wpFolder = waypoint.folder || '';
     if (trackFolder && wpFolder === trackFolder) return true;
     if (wpFolder && otherTrackFolders.has(wpFolder)) return false;
-    return waypointMatchesTrack(waypoint, track, WAYPOINT_MATCH_METERS, bounds);
+    const selectedDist = waypointDistanceToTrack(waypoint, track, WAYPOINT_MATCH_METERS, bounds);
+    if (selectedDist > WAYPOINT_MATCH_METERS) return false;
+
+    const wpTimeMs = toTimestampMs(waypoint.time);
+    if (Number.isFinite(wpTimeMs) && selectedRange) {
+      const inSelectedTime = timeInTrackRange(wpTimeMs, selectedRange);
+      const inOtherTime = otherTracks.some((other) => timeInTrackRange(wpTimeMs, other.timeRange)
+        && waypointDistanceToTrack(waypoint, other.track, WAYPOINT_MATCH_METERS, other.bounds) <= WAYPOINT_MATCH_METERS);
+      if (inSelectedTime && !inOtherTime) return true;
+      if (!inSelectedTime && inOtherTime) return false;
+    }
+
+    if (selectedDist <= WAYPOINT_SHARED_METERS) return true;
+    const competeCap = selectedDist - WAYPOINT_COMPETE_MARGIN_METERS;
+    if (competeCap <= 0) return true;
+    for (const other of otherTracks) {
+      const otherDist = waypointDistanceToTrack(waypoint, other.track, competeCap, other.bounds);
+      if (otherDist < competeCap) return false;
+    }
+    return true;
   });
   return {
     ...sourceGpx,

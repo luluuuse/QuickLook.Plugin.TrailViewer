@@ -7,6 +7,8 @@ import {
   DEFAULT_EXAGGERATION,
   EXAGGERATION_LEVELS,
   TERRARIUM_DEM_URL,
+  buildColorReliefLayer,
+  buildHillshadePaint,
   buildRasterSourcesAndLayers,
   buildSkyConfig,
   buildTrackGeoJson,
@@ -106,7 +108,19 @@ test('buildRasterSourcesAndLayers handles Esri ArcGIS, Tianditu dual-layer, over
     },
   });
   assert.equal(google.noMap, false);
+  assert.equal(google.isSatellite, true);
+  assert.equal(google.isDarkBasemap, false);
   assert.equal(google.sources['tv-base-0'].tiles.length, 4);
+
+  const esriDark = buildRasterSourcesAndLayers({
+    key: 'road.esriDark',
+    provider: {
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      options: { maxZoom: 16 },
+    },
+  });
+  assert.equal(esriDark.isDarkBasemap, true);
+  assert.equal(esriDark.isSatellite, false);
   assert.equal(google.sources['tv-base-0'].tiles[0], 'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}');
   assert.equal(google.sources['tv-base-0'].maxzoom, 20);
   assert.equal(google.sources['tv-base-0'].scheme, undefined);
@@ -209,12 +223,47 @@ test('formatCompassHeading normalizes bearing into heading, cardinal and needle 
   assert.equal(formatCompassHeading(359.8).isRotated, false);
 });
 
-test('buildSkyConfig adapts between daytime basemaps and dark or no-map modes', () => {
-  const day = buildSkyConfig({ noMap: false, isDark: false });
-  const dark = buildSkyConfig({ noMap: false, isDark: true });
-  const noMap = buildSkyConfig({ noMap: true, isDark: false });
-  assert.notEqual(day['sky-color'], dark['sky-color']);
-  assert.equal(dark['sky-color'], noMap['sky-color']);
+test('buildSkyConfig follows basemap brightness rather than dark UI themes', () => {
+  const dayUiDayMap = buildSkyConfig({ noMap: false, isDark: false, isDarkBasemap: false });
+  const darkUiDayMap = buildSkyConfig({ noMap: false, isDark: true, isDarkBasemap: false });
+  const darkMap = buildSkyConfig({ noMap: false, isDark: false, isDarkBasemap: true });
+  const darkNoMap = buildSkyConfig({ noMap: true, isDark: true, isDarkBasemap: false });
+  const lightNoMap = buildSkyConfig({ noMap: true, isDark: false, isDarkBasemap: false });
+  assert.equal(darkUiDayMap['sky-color'], dayUiDayMap['sky-color']);
+  assert.notEqual(darkMap['sky-color'], dayUiDayMap['sky-color']);
+  assert.equal(darkNoMap['sky-color'], darkMap['sky-color']);
+  assert.notEqual(lightNoMap['sky-color'], darkNoMap['sky-color']);
+  assert.notEqual(lightNoMap['sky-color'], dayUiDayMap['sky-color']);
+});
+
+test('buildHillshadePaint locks illumination to map and configures 4-way arrays for no-map mode', () => {
+  const topo = buildHillshadePaint({ noMap: false, isSatellite: false });
+  const sat = buildHillshadePaint({ noMap: false, isSatellite: true });
+  const noMap = buildHillshadePaint({ noMap: true, isSatellite: false });
+  assert.equal(topo['hillshade-method'], 'igor');
+  assert.equal(topo['hillshade-illumination-anchor'], 'map');
+  assert.equal(topo['hillshade-illumination-direction'], 335);
+  assert.equal(topo['hillshade-illumination-altitude'], 45);
+  assert.equal('hillshade-accent-color' in topo, false);
+  assert.equal(sat['hillshade-method'], 'igor');
+  assert.ok(sat['hillshade-exaggeration'] < topo['hillshade-exaggeration']);
+  assert.equal(noMap['hillshade-method'], 'multidirectional');
+  assert.equal(noMap['hillshade-illumination-anchor'], 'map');
+  assert.equal(noMap['hillshade-illumination-direction'].length, 4);
+  assert.equal(noMap['hillshade-illumination-altitude'].length, 4);
+  assert.equal(noMap['hillshade-shadow-color'].length, 4);
+  assert.equal(noMap['hillshade-highlight-color'].length, 4);
+});
+
+test('buildColorReliefLayer toggles visibility for no-map 3D terrain', () => {
+  const hidden = buildColorReliefLayer({ noMap: false });
+  const visible = buildColorReliefLayer({ noMap: true });
+  assert.equal(hidden.type, 'color-relief');
+  assert.equal(hidden.source, 'hillshade-dem');
+  assert.equal(hidden.layout.visibility, 'none');
+  assert.equal(visible.layout.visibility, 'visible');
+  assert.equal(visible.paint['color-relief-opacity'], 0.72);
+  assert.ok(Array.isArray(visible.paint['color-relief-color']));
 });
 
 test('host TileCache whitelists AWS Terrarium DEM and sets CORS header for WebGL fetches', () => {

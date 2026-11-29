@@ -11,11 +11,27 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
-- 暂无。
+#### 变更
+
+- **3D 地形引擎升级至 MapLibre GL JS `v5.24.1` 并精修渲染质量**：迁移画布抗锯齿至 v5 高性能上下文规范，开启大俯仰各向异性过滤与相机中心贴地约束；山体阴影锁定地图真实方位，有底图改用不压暗文字与道路的新算法，无底图启用四向多源阴影并新增海拔分层设色层；天空与地平线雾效改为跟随底图明暗（暗色主题搭配白天底图保持自然日间雾色，浅色无底图配柔和纸白雾色），自定义卫星图源同步纳入卫星底图识别。
+- **分段轨迹航点过滤加入时间窗口与最近距离竞争**：多段轨迹筛选航点结合目录归属、轨迹时间窗口（首尾 `±10 分钟` 缓冲）与多轨迹空间最近距离竞争，精准分离岔路口隐藏支线与多日下撤/返程重合段上的航点；无时间或越界航点自动安全降级回空间归属。
+
+#### 修复
+
+- **消除 3D 拖动缩放黑块并缓解远景拼缝**：关闭栅格淡入动画、增大瓦片缩放层级缓存、按底图类型提供自然托底色、收敛最大俯仰角并强化地平线雾效过渡，同时开启缩放中取消过期瓦片请求以加快落点出图。
+- **修复 3D 模式下点击地图无法自动收起浮层面板**：在 3D 画布空白处点击左键现在与 2D 一致，自动关闭图层、工具箱与航点列表面板。
 
 ### English
 
-- None yet.
+#### Changed
+
+- **Upgraded 3D Engine to MapLibre GL JS `v5.24.1` & Refined Rendering**: Migrated antialiasing to v5 high-performance `canvasContextAttributes`, enabled anisotropic filtering above 25° pitch and ground-clamped camera centers; locked hillshade illumination to map north with `igor` shading over basemaps and 4-direction `multidirectional` shading plus an elevation `color-relief` layer in no-map mode; aligned sky and horizon fog with basemap brightness rather than dark UI themes (with soft light fog for light no-map themes) and extended satellite detection to custom imagery sources.
+- **Multi-Track Waypoint Filtering with Time Windows & Closest-Track Competition**: Combined folder matching, per-track timestamp windows (`±10 min` padding), and closest-track distance competition so waypoints along hidden branches or multi-day overlapping descent/ascent segments stay isolated to their own track, while timeless or out-of-range waypoints safely fall back to spatial matching.
+
+#### Fixed
+
+- **Eliminated 3D Pan/Zoom Black Tile Flashes & Reduced Tilted-View Seams**: Disabled raster fade transitions, increased tile cache zoom levels, added natural basemap backdrop colors, tightened max pitch with stronger horizon fog blending, and enabled canceling stale tile requests while zooming.
+- **Auto-Dismiss Floating Panels on 3D Map Click**: Clicking the 3D map canvas now closes the Layer, Toolbox, and Waypoint panels just like 2D mode.
 
 ## 1.37.0 — 2026-11-28
 

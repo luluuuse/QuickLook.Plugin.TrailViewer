@@ -65,6 +65,98 @@ test('buildTrackViewGpx isolates selected track and filters waypoints by folder 
   );
 });
 
+test('buildTrackViewGpx excludes waypoints tightly on a hidden branch near a junction', () => {
+  // Two tracks meet at (30.500, 117.800) and branch north vs. east; all waypoints share one folder.
+  const branchNorth = {
+    name: '北线',
+    folder: '轨迹',
+    segments: [[
+      { lat: 30.5000, lon: 117.8000 },
+      { lat: 30.5050, lon: 117.8000 },
+    ]],
+  };
+  const branchEast = {
+    name: '东线',
+    folder: '轨迹',
+    segments: [[
+      { lat: 30.5000, lon: 117.8000 },
+      { lat: 30.5000, lon: 117.8050 },
+    ]],
+  };
+  const doc = {
+    version: '2.2',
+    name: '分叉测试',
+    tracks: [branchNorth, branchEast],
+    routes: [],
+    waypoints: [
+      { lat: 30.50002, lon: 117.80002, name: '岔路口(共用)', folder: '标注点' },
+      { lat: 30.5015, lon: 117.8000, name: '北线165m点', folder: '标注点' },
+      { lat: 30.5000, lon: 117.8015, name: '东线145m点', folder: '标注点' },
+    ],
+    areas: [],
+    network: false,
+  };
+
+  const viewNorth = buildTrackViewGpx(doc, 0);
+  assert.deepEqual(
+    viewNorth.waypoints.map((w) => w.name),
+    ['岔路口(共用)', '北线165m点'],
+  );
+
+  const viewEast = buildTrackViewGpx(doc, 1);
+  assert.deepEqual(
+    viewEast.waypoints.map((w) => w.name),
+    ['岔路口(共用)', '东线145m点'],
+  );
+});
+
+test('buildTrackViewGpx uses waypoint timestamps to separate overlapping multi-day segments', () => {
+  // Day 1 descends along an overlapping spur and Day 2 climbs back up the exact same coordinates.
+  const day1 = {
+    name: 'Day 1',
+    folder: '轨迹',
+    segments: [[
+      { lat: 30.5000, lon: 117.8000, time: new Date('2026-10-02T00:00:00Z') },
+      { lat: 30.5020, lon: 117.8000, time: new Date('2026-10-02T08:00:00Z') },
+    ]],
+  };
+  const day2 = {
+    name: 'Day 2',
+    folder: '轨迹',
+    segments: [[
+      { lat: 30.5020, lon: 117.8000, time: new Date('2026-10-02T22:00:00Z') },
+      { lat: 30.5000, lon: 117.8000, time: new Date('2026-10-03T06:00:00Z') },
+    ]],
+  };
+  const doc = {
+    version: '2.2',
+    name: '两日重合段',
+    tracks: [day1, day2],
+    routes: [],
+    waypoints: [
+      { lat: 30.5010, lon: 117.8000, name: 'Day1下撤点', time: new Date('2026-10-02T07:50:00Z'), folder: '标注点' },
+      { lat: 30.5020, lon: 117.8000, name: 'Day1到达后5分', time: new Date('2026-10-02T08:05:00Z'), folder: '标注点' },
+      { lat: 30.5010, lon: 117.8000, name: 'Day2上山点', time: new Date('2026-10-02T22:20:00Z'), folder: '标注点' },
+      { lat: 30.5010, lon: 117.8000, name: '无时间路标', folder: '标注点' },
+      { lat: 30.5010, lon: 117.8000, name: '事后补标点', time: new Date('2026-10-05T12:00:00Z'), folder: '标注点' },
+    ],
+    areas: [],
+    network: false,
+  };
+
+  const viewDay1 = buildTrackViewGpx(doc, 0);
+  assert.deepEqual(
+    viewDay1.waypoints.map((w) => w.name),
+    ['Day1下撤点', 'Day1到达后5分', '无时间路标', '事后补标点'],
+  );
+
+  const viewDay2 = buildTrackViewGpx(doc, 1);
+  assert.deepEqual(
+    viewDay2.waypoints.map((w) => w.name),
+    ['Day2上山点', '无时间路标', '事后补标点'],
+  );
+});
+
 test('waypointMatchesTrack matches points along segment interior, not only vertices', () => {
   const track = {
     name: 'Line',

@@ -1529,6 +1529,12 @@ async function main() {
     if (btn.classList.contains('leaflet-control-zoom-in')) map3dController.zoomIn?.();
     else if (btn.classList.contains('leaflet-control-zoom-out')) map3dController.zoomOut?.();
   }, { capture: true });
+  document.getElementById('map-3d')?.addEventListener('pointerdown', (event) => {
+    if (event.target instanceof Element && event.target.closest('.map3d-popup')) return;
+    layerSwitch?.close();
+    toolboxController?.close();
+    waypointController.closeOverview(false);
+  });
   // A file that draws no dots and has no waypoints gets no switch: there is nothing for it to show or hide.
   waypointController.createControl(map);
   mapViewController.observeControls();

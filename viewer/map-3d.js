@@ -6,7 +6,8 @@ import { resolveTrackEndpoints, trackColorForIndex } from './track-layer.js';
 export const TERRARIUM_DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 export const EXAGGERATION_LEVELS = Object.freeze([1.0, 1.3, 1.8]);
 export const DEFAULT_EXAGGERATION = 1.0;
-export const DEFAULT_PITCH = 58;
+export const DEFAULT_PITCH = 55;
+export const MAX_PITCH = 70;
 export const DEFAULT_BEARING = 0;
 export const ROTATE_BEARING_SENSITIVITY = 0.22;
 export const ROTATE_PITCH_SENSITIVITY = 0.18;
@@ -56,7 +57,14 @@ export function buildRasterSourcesAndLayers(layerSpec) {
   const directKey = layerSpec?.directKey || '';
   const overlays = Array.isArray(layerSpec?.overlays) ? layerSpec.overlays : [];
   const noMap = key === 'none' || !provider;
-  const backgroundColor = (layerSpec?.noMapBg || '').trim() || '#181a1f';
+  const customMeta = `${provider?.custom?.name || ''} ${provider?.custom?.url || ''}`;
+  const isSatellite = key.startsWith('satellite.')
+    || /sat|imagery|aerial|hybrid|swissimage|lyrs=[syh]|卫星|影像/i.test(`${key} ${customMeta}`);
+  const isDarkBasemap = !noMap
+    && (key === 'road.esriDark' || /dark|night|暗色|夜/i.test(`${key} ${customMeta}`));
+  const backgroundColor = noMap
+    ? ((layerSpec?.noMapBg || '').trim() || '#181a1f')
+    : (isDarkBasemap ? '#181d26' : (isSatellite ? '#3a463c' : '#dcdad2'));
 
   if (!noMap) {
     if (provider.custom?.url) {
@@ -77,6 +85,7 @@ export function buildRasterSourcesAndLayers(layerSpec) {
         id: sourceId,
         type: 'raster',
         source: sourceId,
+        paint: { 'raster-fade-duration': 0 },
       });
     } else if (provider.requiresKey === 'tianditu' && directKey && Array.isArray(provider.layers)) {
       provider.layers.forEach((item, index) => {
@@ -92,6 +101,7 @@ export function buildRasterSourcesAndLayers(layerSpec) {
           id: sourceId,
           type: 'raster',
           source: sourceId,
+          paint: { 'raster-fade-duration': 0 },
         });
       });
     } else if (provider.url) {
@@ -107,6 +117,7 @@ export function buildRasterSourcesAndLayers(layerSpec) {
         id: sourceId,
         type: 'raster',
         source: sourceId,
+        paint: { 'raster-fade-duration': 0 },
       });
     }
   }
@@ -128,6 +139,7 @@ export function buildRasterSourcesAndLayers(layerSpec) {
       source: sourceId,
       paint: {
         'raster-opacity': opacity,
+        'raster-fade-duration': 0,
       },
     });
   });
@@ -136,6 +148,8 @@ export function buildRasterSourcesAndLayers(layerSpec) {
     sources,
     layers,
     noMap: noMap || Object.keys(sources).length === 0,
+    isSatellite,
+    isDarkBasemap,
     backgroundColor,
   };
 }
@@ -473,25 +487,96 @@ function registerPinIcons(mapInstance) {
   }
 }
 
-/** Build sky & atmospheric fog colors adapted for daytime vs dark/no-map themes. */
-export function buildSkyConfig({ noMap = false, isDark = false } = {}) {
-  if (noMap || isDark) {
+/** Build sky & atmospheric fog colors adapted to basemap brightness and no-map themes. */
+export function buildSkyConfig({ noMap = false, isDark = false, isDarkBasemap = false } = {}) {
+  if (isDarkBasemap || (noMap && isDark)) {
     return {
       'sky-color': '#111824',
-      'sky-horizon-blend': 0.3,
+      'sky-horizon-blend': 0.35,
       'horizon-color': '#1d2838',
-      'horizon-fog-blend': 0.35,
+      'horizon-fog-blend': 0.55,
       'fog-color': '#161e2b',
-      'fog-ground-blend': 0.2,
+      'fog-ground-blend': 0.45,
+    };
+  }
+  if (noMap) {
+    return {
+      'sky-color': '#cfd8e3',
+      'sky-horizon-blend': 0.4,
+      'horizon-color': '#e8ecf0',
+      'horizon-fog-blend': 0.58,
+      'fog-color': '#eef1f4',
+      'fog-ground-blend': 0.48,
     };
   }
   return {
     'sky-color': '#88b7e6',
-    'sky-horizon-blend': 0.35,
+    'sky-horizon-blend': 0.4,
     'horizon-color': '#dbe9f6',
-    'horizon-fog-blend': 0.4,
+    'horizon-fog-blend': 0.58,
     'fog-color': '#e8eff5',
-    'fog-ground-blend': 0.25,
+    'fog-ground-blend': 0.48,
+  };
+}
+
+/** Build v5 hillshade paint properties with map-locked illumination anchor. */
+export function buildHillshadePaint({ noMap = false, isSatellite = false } = {}) {
+  if (noMap) {
+    return {
+      'hillshade-method': 'multidirectional',
+      'hillshade-illumination-anchor': 'map',
+      'hillshade-illumination-direction': [270, 315, 0, 45],
+      'hillshade-illumination-altitude': [30, 35, 30, 35],
+      'hillshade-exaggeration': 0.55,
+      'hillshade-shadow-color': [
+        'rgba(15, 25, 40, 0.45)',
+        'rgba(15, 25, 40, 0.52)',
+        'rgba(15, 25, 40, 0.40)',
+        'rgba(15, 25, 40, 0.35)',
+      ],
+      'hillshade-highlight-color': [
+        'rgba(255, 250, 238, 0.36)',
+        'rgba(255, 250, 238, 0.42)',
+        'rgba(255, 250, 238, 0.32)',
+        'rgba(255, 250, 238, 0.28)',
+      ],
+    };
+  }
+  return {
+    'hillshade-method': 'igor',
+    'hillshade-illumination-anchor': 'map',
+    'hillshade-illumination-direction': 335,
+    'hillshade-illumination-altitude': 45,
+    'hillshade-exaggeration': isSatellite ? 0.16 : 0.28,
+    'hillshade-shadow-color': 'rgba(15, 25, 40, 0.42)',
+    'hillshade-highlight-color': 'rgba(255, 248, 232, 0.28)',
+  };
+}
+
+/** Build v5 color-relief layer definition shown only in no-map 3D mode. */
+export function buildColorReliefLayer({ noMap = false } = {}) {
+  return {
+    id: 'tv-color-relief',
+    type: 'color-relief',
+    source: 'hillshade-dem',
+    layout: {
+      visibility: noMap ? 'visible' : 'none',
+    },
+    paint: {
+      'color-relief-opacity': 0.72,
+      'color-relief-color': [
+        'interpolate',
+        ['linear'],
+        ['elevation'],
+        0, '#4e7a52',
+        300, '#769c63',
+        800, '#b3b97a',
+        1500, '#cdb380',
+        2500, '#b08a65',
+        3600, '#9c8f88',
+        4800, '#e6e9ed',
+      ],
+    },
   };
 }
 
@@ -529,16 +614,12 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
       },
     },
     ...raster.layers,
+    buildColorReliefLayer({ noMap: raster.noMap }),
     {
       id: 'tv-hillshade',
       type: 'hillshade',
       source: 'hillshade-dem',
-      paint: {
-        'hillshade-exaggeration': raster.noMap ? 0.55 : 0.24,
-        'hillshade-shadow-color': raster.noMap ? '#000000' : '#1b2430',
-        'hillshade-highlight-color': '#ffffff',
-        'hillshade-accent-color': '#2b3a4a',
-      },
+      paint: buildHillshadePaint({ noMap: raster.noMap, isSatellite: raster.isSatellite }),
     },
     {
       id: 'tv-ref-line',
@@ -661,7 +742,11 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
       source: 'terrain-dem',
       exaggeration,
     },
-    sky: buildSkyConfig({ noMap: raster.noMap, isDark: Boolean(layerSpec?.isDark) }),
+    sky: buildSkyConfig({
+      noMap: raster.noMap,
+      isDark: Boolean(layerSpec?.isDark),
+      isDarkBasemap: raster.isDarkBasemap,
+    }),
   };
 }
 
@@ -766,9 +851,17 @@ export function createMap3D() {
       zoom: mlZoom,
       pitch: 0,
       bearing: 0,
-      maxPitch: 82,
+      maxPitch: MAX_PITCH,
+      anisotropicFilterPitch: 25,
+      centerClampedToGround: true,
+      fadeDuration: 0,
+      maxTileCacheZoomLevels: 5,
+      cancelPendingTileRequestsWhileZooming: true,
       attributionControl: false,
-      antialias: true,
+      canvasContextAttributes: {
+        antialias: true,
+        powerPreference: 'high-performance',
+      },
       dragRotate: false,
       pitchWithRotate: false,
     });
@@ -807,7 +900,7 @@ export function createMap3D() {
       lastX = event.clientX;
       lastY = event.clientY;
       const nextBearing = map.getBearing() + dx * ROTATE_BEARING_SENSITIVITY;
-      const nextPitch = Math.max(0, Math.min(82, map.getPitch() - dy * ROTATE_PITCH_SENSITIVITY));
+      const nextPitch = Math.max(0, Math.min(MAX_PITCH, map.getPitch() - dy * ROTATE_PITCH_SENSITIVITY));
       map.jumpTo({ bearing: nextBearing, pitch: nextPitch });
     }, { signal });
 
@@ -1021,15 +1114,26 @@ export function createMap3D() {
       if (map.getLayer('tv-bg')) {
         map.setPaintProperty('tv-bg', 'background-color', raster.backgroundColor);
       }
+      if (map.getLayer('tv-color-relief')) {
+        map.setLayoutProperty('tv-color-relief', 'visibility', raster.noMap ? 'visible' : 'none');
+      }
       if (map.getLayer('tv-hillshade')) {
-        map.setPaintProperty('tv-hillshade', 'hillshade-exaggeration', raster.noMap ? 0.55 : 0.24);
-        map.setPaintProperty('tv-hillshade', 'hillshade-shadow-color', raster.noMap ? '#000000' : '#1b2430');
+        const hillshadePaint = buildHillshadePaint({ noMap: raster.noMap, isSatellite: raster.isSatellite });
+        for (const [prop, value] of Object.entries(hillshadePaint)) {
+          map.setPaintProperty('tv-hillshade', prop, value);
+        }
       }
       try {
-        map.setSky?.(buildSkyConfig({ noMap: raster.noMap, isDark: Boolean(layerSpec?.isDark) }));
+        map.setSky?.(buildSkyConfig({
+          noMap: raster.noMap,
+          isDark: Boolean(layerSpec?.isDark),
+          isDarkBasemap: raster.isDarkBasemap,
+        }));
       } catch {}
 
-      const beforeId = map.getLayer('tv-hillshade') ? 'tv-hillshade' : undefined;
+      const beforeId = map.getLayer('tv-color-relief')
+        ? 'tv-color-relief'
+        : (map.getLayer('tv-hillshade') ? 'tv-hillshade' : undefined);
       for (const [id, sourceDef] of Object.entries(raster.sources)) {
         map.addSource(id, sourceDef);
         currentRasterIds.push(id);
@@ -1049,8 +1153,8 @@ export function createMap3D() {
     runWhenReady(() => {
       if (!map) return;
       const geojson = buildTrackGeoJson(gpx, {
-      theme, colorMode, trackColorStartIndex, referenceTracks,
-    });
+        theme, colorMode, trackColorStartIndex, referenceTracks,
+      });
       map.getSource('tv-tracks')?.setData?.(geojson.tracks);
       map.getSource('tv-ref-tracks')?.setData?.(geojson.references);
       map.getSource('tv-endpoints')?.setData?.(geojson.endpoints);
