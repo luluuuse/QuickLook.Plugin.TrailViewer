@@ -104,8 +104,8 @@ function attachScrub({
     interactive: false,
     className: 'scrub-marker',
   });
-  const HOVER_REVEAL_DELAY_MS = 200;
-  const HOVER_HORIZONTAL_ARM_PX = 28;
+  const HOVER_REVEAL_DELAY_MS = 120;
+  const HOVER_HORIZONTAL_ARM_PX = 12;
   const HOVER_HORIZONTAL_RATIO = 2.2;
   let pinned = false;
   let onMap = false;
@@ -141,7 +141,7 @@ function attachScrub({
         hoverRevealTimer = 0;
         if (drag || pinned || !current) return;
         hoverRevealArmed = true;
-        revealPoint?.([current.lat, current.lon], { remember: false });
+        revealPoint?.([current.lat, current.lon], { remember: false, follow: true });
       }, HOVER_REVEAL_DELAY_MS);
       return;
     }
@@ -245,11 +245,12 @@ function attachScrub({
       onMap = true;
     }
     onHighlight?.(point.lat, point.lon);
-    if (reveal) revealPoint?.(latlng, { remember: pinned });
+    if (reveal) revealPoint?.(latlng, { remember: pinned, follow: true });
   }
 
   function clear() {
     resetHoverGate();
+    revealPoint?.(null, { follow: true });
     if (frame) {
       cancelAnimationFrame(frame);
       frame = 0;
@@ -482,10 +483,9 @@ export function createProfileController({
       const analysed = analyse(samples);
       return {
         points,
-        samples,
-        heartRate: heartRateData(points),
-        climbs: detectClimbs(samples, analysed.cells),
         ...analysed,
+        heartRate: heartRateData(points),
+        climbs: detectClimbs(analysed.samples, analysed.cells),
       };
     },
     render(gpx, data) {

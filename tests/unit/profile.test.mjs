@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  analyse,
   elevationGain,
   groundRuns,
   profileSamples,
@@ -11,6 +12,7 @@ import {
   slopeBins,
   slopeColor,
   SLOPE_FULL,
+  splitProfileSegments,
 } from '../../viewer/profile.js';
 import { heartRateData } from '../../viewer/profile-controller.js';
 
@@ -103,4 +105,30 @@ test('sliceCurveByDistance interpolates exact split boundaries and clamps out-of
   assert.deepEqual(sliceCurveByDistance(curve, -200, 5000), curve);
   assert.deepEqual(sliceCurveByDistance(curve, 2000, 2000), []);
   assert.deepEqual(sliceCurveByDistance(curve, 4500, 5000), []);
+});
+
+test('analyse cleans isolated spikes and isolates cross-segment and step-jump breaks', () => {
+  const samples = [];
+  // Segment 0: gentle climb 1000 -> 1100 m over 1000 m, with a single-point 900 m spike at 500 m
+  for (let d = 0; d <= 1000; d += 25) {
+    const ele = d === 500 ? 1950 : 1000 + d * 0.1;
+    samples.push({ along: d, ele, segmentIndex: 0 });
+  }
+  // Segment 1: starts at 2300 m (cross-segment jump +1200 m at along=1000), climbs 100 m over 1000 m
+  for (let d = 1000; d <= 2000; d += 25) {
+    samples.push({ along: d, ele: 2300 + (d - 1000) * 0.1, segmentIndex: 1 });
+  }
+  // In-segment step jump at along=2001 from 2400 -> 1400 m, then climbs 50 m over 500 m
+  for (let d = 2001; d <= 2501; d += 25) {
+    samples.push({ along: d, ele: 1400 + (d - 2001) * 0.1, segmentIndex: 1 });
+  }
+
+  const { segments, breaks } = splitProfileSegments(samples);
+  assert.equal(segments.length, 3);
+  assert.equal(breaks.length, 2);
+
+  const result = analyse(samples);
+  assert.ok(result.max <= 2405, `expected spike cleaned, got max=${result.max}`);
+  assert.ok(result.ascent >= 230 && result.ascent <= 270, `expected real ascent ~250, got ${result.ascent}`);
+  assert.ok(result.steep.maxSlope < 0.2, `expected no jump slope, got ${result.steep.maxSlope}`);
 });

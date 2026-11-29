@@ -596,8 +596,137 @@ export function createMapView({ map, isChromeHidden }) {
     return mapRect(popup);
   }
 
+  const FOLLOW_COMFORT_RATIO = 0.55;
+  let followFrame = 0;
+  let followTarget = null;
+  let followLastTime = 0;
+  let following = false;
+
+  function isInFollowComfort(at) {
+    if (safeRect.width <= 0 || safeRect.height <= 0) return true;
+    const insetX = (safeRect.width * (1 - FOLLOW_COMFORT_RATIO)) / 2;
+    const insetY = (safeRect.height * (1 - FOLLOW_COMFORT_RATIO)) / 2;
+    return at.x >= safeRect.left + insetX
+      && at.x <= safeRect.right - insetX
+      && at.y >= safeRect.top + insetY
+      && at.y <= safeRect.bottom - insetY;
+  }
+
+  function stopFollow({ emitMoveEnd = true } = {}) {
+    if (followFrame) {
+      cancelAnimationFrame(followFrame);
+      followFrame = 0;
+    }
+    followTarget = null;
+    followLastTime = 0;
+    if (following) {
+      following = false;
+      if (emitMoveEnd) map.fire('moveend');
+    }
+  }
+
+  function isRouteOverview() {
+    if (atHome) return true;
+    if (bounds?.isValid()) {
+      const view = map.getBounds();
+      if (view?.isValid() && view.contains(bounds)) return true;
+    }
+    return false;
+  }
+
+  function stepFollow(now) {
+    followFrame = 0;
+    if (!followTarget || isRouteOverview()) {
+      stopFollow({ emitMoveEnd: true });
+      return;
+    }
+    const at = map.latLngToContainerPoint(followTarget);
+    const centerX = safeRect.left + safeRect.width / 2;
+    const centerY = safeRect.top + safeRect.height / 2;
+    const dx = at.x - centerX;
+    const dy = at.y - centerY;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1) {
+      if (dist >= 0.25) {
+        if (following && typeof map._rawPanBy === 'function') {
+          map._rawPanBy([dx, dy]);
+          map.fire('move');
+        } else {
+          map.panBy([dx, dy], { animate: false });
+        }
+      }
+      stopFollow({ emitMoveEnd: true });
+      return;
+    }
+    const dt = followLastTime ? Math.min(64, Math.max(8, now - followLastTime)) : 16;
+    followLastTime = now;
+    const alpha = 1 - Math.exp(-dt / 85);
+    const stepAxis = (delta) => {
+      if (Math.abs(delta) < 1) return 0;
+      const raw = delta * alpha;
+      return Math.abs(raw) < 1 ? Math.sign(delta) : Math.round(raw);
+    };
+    const stepX = stepAxis(dx);
+    const stepY = stepAxis(dy);
+    if (stepX === 0 && stepY === 0) {
+      stopFollow({ emitMoveEnd: true });
+      return;
+    }
+    const size = map.getSize();
+    const largeJump = (size.x > 0 && Math.abs(dx) > size.x) || (size.y > 0 && Math.abs(dy) > size.y);
+    if (largeJump || typeof map._rawPanBy !== 'function') {
+      if (following) {
+        following = false;
+        map.fire('moveend');
+      }
+      map.panBy([stepX, stepY], { animate: false });
+    } else {
+      if (!following) {
+        following = true;
+        map.fire('movestart');
+      }
+      map._rawPanBy([stepX, stepY]);
+      map.fire('move');
+    }
+    followFrame = requestAnimationFrame(stepFollow);
+  }
+
   function revealPoint(latlng, options = {}) {
-    if (!latlng) return;
+    if (!latlng) {
+      if (options.follow) stopFollow();
+      return;
+    }
+    if (options.follow) {
+      if (isRouteOverview()) {
+        stopFollow({ emitMoveEnd: true });
+        return;
+      }
+      const at = map.latLngToContainerPoint(latlng);
+      if (!following && !followFrame && isInFollowComfort(at)) {
+        if (options.remember !== false) {
+          lastFocus = { latlng: storedLatLng(latlng), options: { popup: Boolean(options.popup), animate: false } };
+        }
+        return;
+      }
+      if (prefersReducedMotion()) {
+        stopFollow({ emitMoveEnd: true });
+        const centerX = safeRect.left + safeRect.width / 2;
+        const centerY = safeRect.top + safeRect.height / 2;
+        const dx = at.x - centerX;
+        const dy = at.y - centerY;
+        if (Math.hypot(dx, dy) >= 1) map.panBy([dx, dy], { animate: false });
+      } else {
+        followTarget = latlng;
+        if (!followFrame) {
+          followLastTime = performance.now();
+          followFrame = requestAnimationFrame(stepFollow);
+        }
+      }
+      if (options.remember !== false) {
+        lastFocus = { latlng: storedLatLng(latlng), options: { popup: Boolean(options.popup), animate: false } };
+      }
+      return;
+    }
     const at = map.latLngToContainerPoint(latlng);
     const focus = unionRects([pointRect(at.x, at.y, 34), options.popup ? popupRect(true) : null]);
     const offset = revealOffset(focus, safeRect);
@@ -627,28 +756,52 @@ export function createMapView({ map, isChromeHidden }) {
 
   let panVectorFrame = 0;
   function needsVectorBufferRefresh(renderer) {
-    if (!renderer?._bounds || map._animatingZoom) return false;
+    const vectorBounds = renderer?._bounds;
+    if (!vectorBounds?.min || !vectorBounds?.max || map._animatingZoom) return false;
+    if (!Number.isFinite(vectorBounds.min.x) || !Number.isFinite(vectorBounds.max.x)) return false;
     const size = map.getSize();
     if (size.x <= 0 || size.y <= 0) return false;
     const topLeft = map.containerPointToLayerPoint([0, 0]);
     const pad = Number(renderer.options?.padding) || 0;
-    const marginX = size.x * Math.min(0.25, pad * 0.4);
-    const marginY = size.y * Math.min(0.25, pad * 0.4);
-    const vectorBounds = renderer._bounds;
+    const marginX = Math.min(36, size.x * pad * 0.12);
+    const marginY = Math.min(36, size.y * pad * 0.12);
     return topLeft.x < vectorBounds.min.x + marginX
       || topLeft.y < vectorBounds.min.y + marginY
       || topLeft.x + size.x > vectorBounds.max.x - marginX
       || topLeft.y + size.y > vectorBounds.max.y - marginY;
   }
 
+  function collectActiveRenderers() {
+    const seen = new Set();
+    const list = [];
+    const add = (candidate) => {
+      if (!candidate || seen.has(candidate)) return;
+      if (typeof candidate._update !== 'function') return;
+      const b = candidate._bounds;
+      if (!b?.min || !b?.max || !Number.isFinite(b.min.x) || !Number.isFinite(b.max.x)) return;
+      seen.add(candidate);
+      list.push(candidate);
+    };
+    add(map.options?.renderer);
+    if (typeof map.eachLayer === 'function') {
+      map.eachLayer((layer) => add(layer));
+    }
+    return list;
+  }
+
+  map.on('dragstart', () => stopFollow({ emitMoveEnd: false }));
+  map.on('zoomstart', () => stopFollow({ emitMoveEnd: false }));
   map.on('movestart', () => document.body.classList.add('is-map-dragging'));
   map.on('move', () => {
-    const renderer = map.options.renderer;
-    if (!renderer || typeof renderer._update !== 'function') return;
-    if (panVectorFrame || !needsVectorBufferRefresh(renderer)) return;
+    const renderers = collectActiveRenderers();
+    if (renderers.length === 0) return;
+    if (panVectorFrame || !renderers.some((renderer) => needsVectorBufferRefresh(renderer))) return;
     panVectorFrame = requestAnimationFrame(() => {
       panVectorFrame = 0;
-      if (needsVectorBufferRefresh(renderer)) renderer._update();
+      const stale = collectActiveRenderers().filter((renderer) => needsVectorBufferRefresh(renderer));
+      if (stale.length === 0) return;
+      map.fire('vectorbufferrefresh');
+      for (const renderer of stale) renderer._update();
     });
   });
   map.on('moveend', () => {

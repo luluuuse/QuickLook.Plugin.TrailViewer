@@ -13,11 +13,14 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 变更
 
+- **海拔剖面高程毛刺清洗与断点隔离**：段内短距离剧烈跳变后迅速回落的孤立毛刺自动线性插值拉平；跨段高差（≥25 m）与段内垂直阶跃（高差 ≥50 m 且坡度 >120%）自动切分为独立连续子段，剖面图在断点处留白并以细虚线连接。累计爬升、下降、最陡坡度、ClimbPro 主坡段与区间刷选均仅统计连续子段，摘要卡“爬升/下降”悬停提示按方向分别展示剔除的断点数与高度。
+- **放大细节时的中心舒适区滞回跟随**：全览路线时滑动剖面图不拖动地图；放大看细节时在安全区正中 55% 舒适区内保持静止，滑出舒适区后通过单次连续平移会话平滑回中，兼顾稳定视野与居中定位。
 - **3D 地形引擎升级至 MapLibre GL JS `v5.24.1` 并精修渲染质量**：迁移画布抗锯齿至 v5 高性能上下文规范，开启大俯仰各向异性过滤与相机中心贴地约束；山体阴影锁定地图真实方位，有底图改用不压暗文字与道路的新算法，无底图启用四向多源阴影并新增海拔分层设色层；天空与地平线雾效改为跟随底图明暗（暗色主题搭配白天底图保持自然日间雾色，浅色无底图配柔和纸白雾色），自定义卫星图源同步纳入卫星底图识别。
 - **分段轨迹航点过滤加入时间窗口与最近距离竞争**：多段轨迹筛选航点结合目录归属、轨迹时间窗口（首尾 `±10 分钟` 缓冲）与多轨迹空间最近距离竞争，精准分离岔路口隐藏支线与多日下撤/返程重合段上的航点；无时间或越界航点自动安全降级回空间归属。
 
 #### 修复
 
+- **修复长轨迹（≥8,000 点）剖面跟随与大窗口拖放/缩放卡顿**：连续剖面跟随改用单次连续平移会话，消除滑动期间每帧 `moveend` 触发的全量画布重绘；全量覆盖独立画布渲染器的紧警戒线按需补绘，长轨迹提升绘制简化容差并在停稳或触边补绘时按视野动态裁剪可见分段，同时对连续滚轮缩放后的里程碑与标注刷新增加 100 ms 防抖。
 - **消除 3D 拖动缩放黑块并缓解远景拼缝**：关闭栅格淡入动画、增大瓦片缩放层级缓存、按底图类型提供自然托底色、收敛最大俯仰角并强化地平线雾效过渡，同时开启缩放中取消过期瓦片请求以加快落点出图。
 - **修复 3D 模式下点击地图无法自动收起浮层面板**：在 3D 画布空白处点击左键现在与 2D 一致，自动关闭图层、工具箱与航点列表面板。
 
@@ -25,11 +28,14 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Changed
 
+- **Elevation Spike Cleaning & Break Isolation**: Isolated in-segment elevation spikes that quickly return to baseline are linearly interpolated; cross-segment jumps (≥25 m) and persistent vertical step jumps (≥50 m with >120% grade) split the profile into independent continuous segments with gaps and subtle dashed connectors. Ascent, descent, steepest grade, ClimbPro climbs, and range brushing operate per continuous segment, with per-direction break counts and removed elevation shown in the Ascent/Descent summary tooltips.
+- **Zoomed-In Comfort-Zone Hysteresis Follow**: Scrubbing the profile in overview mode keeps the map stationary; when zoomed in, moving within the central 55% comfort box keeps the map still, and exiting it smoothly recenters the point to the safe-area center in a single continuous pan session.
 - **Upgraded 3D Engine to MapLibre GL JS `v5.24.1` & Refined Rendering**: Migrated antialiasing to v5 high-performance `canvasContextAttributes`, enabled anisotropic filtering above 25° pitch and ground-clamped camera centers; locked hillshade illumination to map north with `igor` shading over basemaps and 4-direction `multidirectional` shading plus an elevation `color-relief` layer in no-map mode; aligned sky and horizon fog with basemap brightness rather than dark UI themes (with soft light fog for light no-map themes) and extended satellite detection to custom imagery sources.
 - **Multi-Track Waypoint Filtering with Time Windows & Closest-Track Competition**: Combined folder matching, per-track timestamp windows (`±10 min` padding), and closest-track distance competition so waypoints along hidden branches or multi-day overlapping descent/ascent segments stay isolated to their own track, while timeless or out-of-range waypoints safely fall back to spatial matching.
 
 #### Fixed
 
+- **Eliminated Long-Track (≥8,000 pts) Follow Stutter & Large-Window Drag/Zoom Hitching**: Converted profile follow into a single continuous pan session so `moveend` is no longer fired every frame during scrubbing; extended tight-margin buffer refresh across all active independent Canvas renderers, increased long-track simplification tolerance, deferred multi-segment viewport culling to idle/buffer-refresh boundaries, and added a 100 ms zoomend debounce for distance and annotation overlays.
 - **Eliminated 3D Pan/Zoom Black Tile Flashes & Reduced Tilted-View Seams**: Disabled raster fade transitions, increased tile cache zoom levels, added natural basemap backdrop colors, tightened max pitch with stronger horizon fog blending, and enabled canceling stale tile requests while zooming.
 - **Auto-Dismiss Floating Panels on 3D Map Click**: Clicking the 3D map canvas now closes the Layer, Toolbox, and Waypoint panels just like 2D mode.
 

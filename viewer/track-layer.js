@@ -28,6 +28,10 @@ const ROUTE_COLOR = '#ffffff';
 const NETWORK_LOD_PIXELS = 0.75;
 const NETWORK_VIEW_PADDING = 0.25;
 const LONG_TRACK_CANVAS_POINTS = 8000;
+const LONG_TRACK_SMOOTH_FACTOR = 1.5;
+const LONG_TRACK_CASING_SMOOTH_FACTOR = 2.0;
+const CANVAS_BUFFER_PADDING = 0.5;
+const ZOOM_DEBOUNCE_MS = 100;
 export const ENDPOINT_STITCH_METERS = 500;
 
 function activeThemeName() {
@@ -257,9 +261,12 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       const splitHighlightLayer = L.layerGroup().addTo(map);
       const singleLineLayer = L.layerGroup().addTo(map);
       const colorOverlayGroup = L.layerGroup();
-      const colorRenderer = L.canvas({ padding: 0.5 });
+      const canvasPadding = CANVAS_BUFFER_PADDING;
+      const colorRenderer = L.canvas({ padding: canvasPadding });
       let refRenderer = null;
       const singleTrackEntries = [];
+      const cullableTrackEntries = [];
+      let zoomDebounceTimer = 0;
       let colorMode = 'single';
       let baseVisible = true;
       let anomalyEpisodes = [];
@@ -542,6 +549,25 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           renderAnnotationMarks();
         });
       };
+      function syncLongTrackViewportCulling() {
+        if (cullableTrackEntries.length <= 1 || map._animatingZoom) return;
+        const view = map.getBounds();
+        if (!view?.isValid()) return;
+        const cullBounds = view.pad(canvasPadding + 0.3);
+        for (const entry of cullableTrackEntries) {
+          const shouldMount = !entry.bounds?.isValid() || cullBounds.intersects(entry.bounds);
+          if (shouldMount === entry.mounted) continue;
+          if (shouldMount) {
+            singleLineLayer.addLayer(entry.casing);
+            singleLineLayer.addLayer(entry.polyline);
+          } else {
+            singleLineLayer.removeLayer(entry.casing);
+            singleLineLayer.removeLayer(entry.polyline);
+          }
+          entry.mounted = shouldMount;
+        }
+      }
+
       const onMapMove = () => {
         if (network || map._animatingZoom) return;
         const origin = map.containerPointToLayerPoint([0, 0]);
@@ -555,25 +581,32 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         }
       };
       const onMapViewportChange = () => {
+        syncLongTrackViewportCulling();
         scheduleDistanceMarks();
         scheduleAnnotationMarks();
       };
       const onMapZoomEnd = () => {
-        if (pendingDistanceRender) {
-          cancelAnimationFrame(pendingDistanceRender);
-          pendingDistanceRender = 0;
-        }
-        if (pendingAnnotationRender) {
-          cancelAnimationFrame(pendingAnnotationRender);
-          pendingAnnotationRender = 0;
-        }
-        renderDistanceMarks();
-        renderAnnotationMarks();
+        if (zoomDebounceTimer) clearTimeout(zoomDebounceTimer);
+        zoomDebounceTimer = setTimeout(() => {
+          zoomDebounceTimer = 0;
+          if (pendingDistanceRender) {
+            cancelAnimationFrame(pendingDistanceRender);
+            pendingDistanceRender = 0;
+          }
+          if (pendingAnnotationRender) {
+            cancelAnimationFrame(pendingAnnotationRender);
+            pendingAnnotationRender = 0;
+          }
+          syncLongTrackViewportCulling();
+          renderDistanceMarks();
+          renderAnnotationMarks();
+        }, ZOOM_DEBOUNCE_MS);
       };
       map.on('move', onMapMove);
       map.on('zoomend', onMapZoomEnd);
       map.on('moveend', onMapViewportChange);
       map.on('resize', onMapViewportChange);
+      map.on('vectorbufferrefresh', syncLongTrackViewportCulling);
 
       for (const area of gpx.areas || []) {
         const shape = L.polygon(area.rings.map((ring) => ring.map((point) => [point.lat, point.lon])), {
@@ -593,7 +626,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         : model.trackGroups.reduce((sum, group) => sum
           + group.segments.reduce((segSum, segmentLine) => segSum + segmentLine.points.length, 0), 0);
       const longTrackRenderer = !network && totalSingleTrackPoints >= LONG_TRACK_CANVAS_POINTS
-        ? L.canvas({ padding: 0.5 })
+        ? L.canvas({ padding: canvasPadding })
         : null;
       const canvasCasingLines = [];
       function readCanvasCasingStyle() {
@@ -634,7 +667,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       }
       const initialTheme = activeThemeName();
       if (!network && Array.isArray(options.referenceTracks) && options.referenceTracks.length > 0) {
-        refRenderer = L.canvas({ padding: 0.5 });
+        refRenderer = L.canvas({ padding: canvasPadding });
         for (const ref of options.referenceTracks) {
           let refColorIndex = Number.isInteger(ref.colorIndex) ? ref.colorIndex : 0;
           for (const segPoints of ref.track?.segments || []) {
@@ -691,6 +724,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
               weight: 6.5,
               opacity: initialCanvasCasingStyle ? initialCanvasCasingStyle.opacity : 0.82,
               interactive: false,
+              smoothFactor: longTrackRenderer ? LONG_TRACK_CASING_SMOOTH_FACTOR : 1,
               className: 'gpx-track-casing',
               ...rendererOption,
             }).addTo(singleLineLayer);
@@ -700,11 +734,20 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
               color,
               weight: 4,
               opacity: 0.9,
+              smoothFactor: longTrackRenderer ? LONG_TRACK_SMOOTH_FACTOR : 1,
               className: 'gpx-track',
               ...rendererOption,
             }).addTo(singleLineLayer);
             if (tooltipNode) {
               polyline.bindTooltip(tooltipNode, { sticky: true });
+            }
+            if (longTrackRenderer) {
+              cullableTrackEntries.push({
+                bounds: lineBoundsValue,
+                casing,
+                polyline,
+                mounted: true,
+              });
             }
             singleTrackEntries.push({ points, polyline, tooltipNode, colorIndex: entryColorIndex });
             distancePaths.push({
@@ -947,10 +990,15 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             cancelAnimationFrame(pendingAnnotationRender);
             pendingAnnotationRender = 0;
           }
+          if (zoomDebounceTimer) {
+            clearTimeout(zoomDebounceTimer);
+            zoomDebounceTimer = 0;
+          }
           map.off('move', onMapMove);
           map.off('zoomend', onMapZoomEnd);
           map.off('moveend', onMapViewportChange);
           map.off('resize', onMapViewportChange);
+          map.off('vectorbufferrefresh', syncLongTrackViewportCulling);
           referenceLayer.remove();
           baseLayer.remove();
           singleLineLayer.remove();

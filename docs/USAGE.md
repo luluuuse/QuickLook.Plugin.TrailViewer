@@ -54,7 +54,8 @@
 
 #### 海拔剖面与 ClimbPro
 
-- **坡度与游标**：曲线按坡度着色并标注最高/最低点，底部带 25% / 50% / 75% 里程刻度；悬停查看海拔、里程与时间，放大查看轨迹时需停留约 200 ms 或横向扫动才联动平移视野（避免划向任务栏误触跳动），点击可立即定位并固定游标。
+- **坡度与游标**：曲线按坡度着色并标注最高/最低点，底部带 25% / 50% / 75% 里程刻度；悬停查看海拔、里程与时间，全览路线时不拖动地图，放大看细节时在安全区正中 55% 舒适区内保持静止、滑出舒适区后平滑回中（停留约 120 ms 或横向扫动触发，避免划向任务栏误触跳动），点击可立即定位并固定游标。
+- **异常清洗与断点隔离**：段内短距孤立毛刺自动线性插值拉平；跨段高差或段内垂直阶跃断点在剖面图上断开留白并以细虚线连接，不计入累计爬升、最陡坡度与 ClimbPro 主坡段，悬停摘要卡“爬升/下降”可查看按方向剔除的断点数与高度。
 - **区间刷选分析**：在剖面绘图区水平拖拽框选任意区间，实时统计里程、爬升/下降、平均坡度、用时、均速与平均心率，并同步高亮地图轨迹（点击关闭按钮或画布空白处清除）。
 - **ClimbPro 主坡段**：自动识别主要爬坡段并在标题栏展示横滑列表，点击任一坡段同步聚焦地图与剖面。
 - **心率叠加与一键折叠**：含逐点心率时可点击 **心率** 开关叠加独立纵轴曲线与全程平均心率虚线（缺失点断开不插值）；点击折叠按钮或按 <kbd>P</kbd> 可收起/展开剖面。
@@ -185,7 +186,8 @@ Click the gear icon in the layer panel header to open **Map settings**:
 
 #### Elevation profile & ClimbPro
 
-- **Gradient & scrub:** gradient-colored terrain with high/low labels and 25% / 50% / 75% distance ticks; hover for live readout (with a ~200 ms dwell / horizontal-scrub gate before panning a zoomed-in map, preventing accidental jumps when moving toward the taskbar) or click to pin and pan immediately.
+- **Gradient & scrub:** gradient-colored terrain with high/low labels and 25% / 50% / 75% distance ticks; hover for live readout (overview stays stationary; when zoomed in, moving inside the central 55% comfort zone keeps the map still and exiting it smoothly recenters after a ~120 ms dwell or horizontal scrub to prevent accidental jumps toward the taskbar) or click to pin and pan immediately.
+- **Spike cleaning & break isolation:** isolated in-segment spikes are linearly interpolated, while cross-segment or vertical step jumps break cleanly with dashed connectors and are excluded from ascent, steepest grade, and ClimbPro climbs (hover Ascent/Descent in the summary card to inspect per-direction excluded breaks).
 - **Range brush analysis:** drag horizontally across the chart to inspect distance, ascent/descent, average grade, duration, average speed and average heart rate while highlighting the matching map segment (clear via the close button or clicking outside the chart).
 - **ClimbPro major climbs:** automatically detects major climbs in a scrollable header strip; click any climb chip to focus both map and profile.
 - **Heart-rate overlay & collapse:** toggle **Heart rate** when per-point data is available to plot a dual-axis curve with a whole-route average line (gaps stay broken, never interpolated); click the collapse toggle or press <kbd>P</kbd> to fold/expand the profile.

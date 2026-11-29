@@ -11,6 +11,13 @@ const STEP = 25; // metres between gradient samples
 const MIN_RUN = 200; // a stretch shorter than this is folded into the neighbour it sits in
 const FLAT = 0.03; // |slope| below this is level
 const STEEP = 0.10; // slope at or beyond this is steep
+const CROSS_SEGMENT_BREAK_ELE = 25; // vertical jump across track segments treated as discontinuity
+const STEP_JUMP_MIN_ELE = 50; // vertical jump inside one segment to suspect anomaly
+const STEP_JUMP_MIN_GRADE = 1.2; // >120% grade over short distance
+const SPIKE_MAX_POINTS = 5;
+const SPIKE_MAX_SPAN_METERS = 150;
+const SPIKE_RETURN_ELE = 30;
+const SPIKE_RETURN_RATIO = 0.7;
 
 /** @typedef {import('./types.js').ElevationSample} ElevationSample */
 /** @typedef {import('./types.js').ProfileData} ProfileData */
@@ -95,10 +102,11 @@ export function rawElevationGain(values) {
 
 /** The same route, put down at even distances so a slope can be read over a fixed run of ground. */
 function resample(samples, step) {
+  const start = samples[0].along;
   const total = samples[samples.length - 1].along;
   const out = [];
   let cursor = 0;
-  for (let distance = 0; distance <= total; distance += step) {
+  for (let distance = start; distance <= total; distance += step) {
     while (cursor < samples.length - 2 && samples[cursor + 1].along < distance) cursor += 1;
     const a = samples[cursor];
     const b = samples[cursor + 1] || a;
@@ -110,6 +118,115 @@ function resample(samples, step) {
     out.push({ along: total, ele: samples[samples.length - 1].ele });
   }
   return out;
+}
+
+function sameSegment(a, b) {
+  return a.segmentIndex === undefined || b.segmentIndex === undefined || a.segmentIndex === b.segmentIndex;
+}
+
+/**
+ * @template {{ along: number, ele: number, segmentIndex?: number }} T
+ * @param {T[]} samples
+ * @returns {{ cleaned: T[], spikeCount: number }}
+ */
+function cleanElevationSpikesWithStats(samples) {
+  if (!Array.isArray(samples) || samples.length < 3) {
+    return { cleaned: Array.isArray(samples) ? [...samples] : [], spikeCount: 0 };
+  }
+  const out = [samples[0]];
+  let lastGoodIndex = 0;
+  let spikeCount = 0;
+  for (let i = 1; i < samples.length; i += 1) {
+    const curr = samples[i];
+    if (!sameSegment(samples[i - 1], curr)) {
+      out.push(curr);
+      lastGoodIndex = out.length - 1;
+      continue;
+    }
+    const base = out[lastGoodIndex];
+    const da = Math.max(curr.along - base.along, 1);
+    const de = curr.ele - base.ele;
+    if (Math.abs(de) >= STEP_JUMP_MIN_ELE && Math.abs(de) / da > STEP_JUMP_MIN_GRADE) {
+      let recover = -1;
+      const maxK = Math.min(samples.length - 1, i + SPIKE_MAX_POINTS);
+      for (let k = i + 1; k <= maxK; k += 1) {
+        if (!sameSegment(curr, samples[k])) break;
+        if (samples[k].along - curr.along > SPIKE_MAX_SPAN_METERS) break;
+        const diff = Math.abs(samples[k].ele - base.ele);
+        if (diff <= SPIKE_RETURN_ELE || diff <= Math.abs(de) * (1 - SPIKE_RETURN_RATIO)) {
+          recover = k;
+          break;
+        }
+      }
+      if (recover > i) {
+        spikeCount += 1;
+        const end = samples[recover];
+        const span = end.along - base.along;
+        for (let m = i; m < recover; m += 1) {
+          const t = span > 0 ? Math.min(1, Math.max(0, (samples[m].along - base.along) / span)) : 0;
+          out.push({ ...samples[m], ele: base.ele + (end.ele - base.ele) * t });
+        }
+        i = recover - 1;
+        continue;
+      }
+    }
+    out.push(curr);
+    lastGoodIndex = out.length - 1;
+  }
+  return { cleaned: out, spikeCount };
+}
+
+/**
+ * Replaces isolated short-distance elevation spikes inside a segment by interpolating between the last
+ * plausible sample and the returning baseline. Persistent step jumps are left intact for break splitting.
+ * @template {{ along: number, ele: number, segmentIndex?: number }} T
+ * @param {T[]} samples
+ * @returns {T[]}
+ */
+export function cleanElevationSpikes(samples) {
+  return cleanElevationSpikesWithStats(samples).cleaned;
+}
+
+/**
+ * Cleans isolated spikes and splits elevation samples at cross-segment or vertical step-jump discontinuities.
+ * @template {{ along: number, ele: number, segmentIndex?: number }} T
+ * @param {T[]} samples
+ * @returns {{ cleaned: T[], segments: T[][], breaks: import('./types.js').ProfileBreak[], spikeCount: number }}
+ */
+export function splitProfileSegments(samples) {
+  if (!Array.isArray(samples) || samples.length === 0) {
+    return { cleaned: [], segments: [], breaks: [], spikeCount: 0 };
+  }
+  const { cleaned, spikeCount } = cleanElevationSpikesWithStats(samples);
+  /** @type {T[][]} */
+  const segments = [];
+  /** @type {import('./types.js').ProfileBreak[]} */
+  const breaks = [];
+  let current = [cleaned[0]];
+  for (let i = 1; i < cleaned.length; i += 1) {
+    const prev = cleaned[i - 1];
+    const curr = cleaned[i];
+    const cross = !sameSegment(prev, curr);
+    const da = curr.along - prev.along;
+    const de = curr.ele - prev.ele;
+    const isCrossBreak = cross && Math.abs(de) >= CROSS_SEGMENT_BREAK_ELE;
+    const isStepBreak = !cross && Math.abs(de) >= STEP_JUMP_MIN_ELE
+      && Math.abs(de) / Math.max(da, 1) > STEP_JUMP_MIN_GRADE;
+    if (isCrossBreak || isStepBreak) {
+      segments.push(current);
+      breaks.push({
+        fromAlong: prev.along,
+        toAlong: curr.along,
+        fromEle: prev.ele,
+        toEle: curr.ele,
+      });
+      current = [curr];
+    } else {
+      current.push(curr);
+    }
+  }
+  segments.push(current);
+  return { cleaned, segments, breaks, spikeCount };
 }
 
 /**
@@ -218,13 +335,14 @@ function groundCells(samples, { step = STEP } = {}) {
   const slopes = smooth(raw, 9);
 
   const cells = [];
+  if (grid.length < 2) return cells;
   for (let i = 0; i < grid.length; i += 1) {
-    const start = i === 0 ? 0 : grid[i - 1].along;
+    const start = i === 0 ? grid[0].along : grid[i - 1].along;
     cells.push({ from: start, to: grid[i].along, slope: slopes[i], grade: gradeOf(slopes[i]) });
   }
-  // The first cell would otherwise be a metre wide; the last one runs to the end of the route.
+  // The first cell would otherwise be zero-width; the last one runs to the end of the segment.
   if (cells.length) {
-    cells[0].from = 0;
+    cells[0].from = grid[0].along;
     cells[cells.length - 1].to = grid[grid.length - 1].along;
   }
   return cells;
@@ -238,8 +356,18 @@ function groundCells(samples, { step = STEP } = {}) {
  * tidied: a stretch shorter than 200 m is folded into the neighbour it sits in, because a 30 m "steep bit"
  * is a bump in the path, not a climb worth naming.
  */
+/**
+ * @template {{ along: number, ele: number, segmentIndex?: number }} T
+ * @param {T[]} samples
+ */
 export function groundRuns(samples, { step = STEP, minRun = MIN_RUN } = {}) {
-  return runsFrom(groundCells(samples, { step }), minRun);
+  const { segments } = splitProfileSegments(samples);
+  const runs = [];
+  for (const segment of segments) {
+    if (segment.length < 2) continue;
+    runs.push(...runsFrom(groundCells(segment, { step }), minRun));
+  }
+  return runs;
 }
 
 /** The stretches of one kind of ground, from cells that have already been laid out. */
@@ -291,30 +419,67 @@ function tidy(runs, minRun) {
 }
 
 /** Everything the profile and the summary need, from samples that carry a height. */
-/** @param {ElevationSample[]} samples @returns {Omit<ProfileData, 'points' | 'samples'>} */
+/** @param {ElevationSample[]} samples @returns {Omit<ProfileData, 'points'>} */
 export function analyse(samples) {
+  const { cleaned, segments, breaks, spikeCount } = splitProfileSegments(samples);
   let min = Infinity;
   let max = -Infinity;
-  for (const sample of samples) {
+  for (const sample of cleaned) {
     if (sample.ele < min) min = sample.ele;
     if (sample.ele > max) max = sample.ele;
   }
-  const total = samples[samples.length - 1].along || 1;
-  const gain = elevationGain(smooth(samples.map((sample) => sample.ele)));
-  const rawGain = rawElevationGain(samples.map((sample) => sample.ele));
-  // Laid out once and shared: the fill, the stretches and the summary all read these same cells, so the
-  // legend cannot claim a gradient the picture does not show.
-  const cells = groundCells(samples);
+  const total = cleaned[cleaned.length - 1]?.along || 1;
+  let ascent = 0;
+  let descent = 0;
+  let rawAscent = 0;
+  let rawDescent = 0;
+  const cells = [];
+  const runs = [];
+  for (const segment of segments) {
+    if (segment.length < 2) continue;
+    const eles = segment.map((sample) => sample.ele);
+    const segGain = elevationGain(smooth(eles));
+    const segRawGain = rawElevationGain(eles);
+    ascent += segGain.ascent;
+    descent += segGain.descent;
+    rawAscent += segRawGain.ascent;
+    rawDescent += segRawGain.descent;
+    const segCells = groundCells(segment);
+    cells.push(...segCells);
+    runs.push(...runsFrom(segCells));
+  }
+  let breakAscent = 0;
+  let breakDescent = 0;
+  let breakAscentCount = 0;
+  let breakDescentCount = 0;
+  for (const brk of breaks) {
+    const de = brk.toEle - brk.fromEle;
+    if (de > 0) {
+      breakAscent += de;
+      breakAscentCount += 1;
+    } else if (de < 0) {
+      breakDescent -= de;
+      breakDescentCount += 1;
+    }
+  }
   return {
+    samples: cleaned,
+    segments,
+    breaks,
+    spikeCount,
+    breakAscent: Math.round(breakAscent),
+    breakDescent: Math.round(breakDescent),
+    breakAscentCount,
+    breakDescentCount,
     min,
     max,
     total,
-    ascent: Math.round(gain.ascent),
-    descent: Math.round(gain.descent),
-    rawAscent: Math.round(rawGain.ascent),
-    rawDescent: Math.round(rawGain.descent),
+    ascent: Math.round(ascent),
+    descent: Math.round(descent),
+    rawAscent: Math.round(rawAscent),
+    rawDescent: Math.round(rawDescent),
     cells,
-    runs: runsFrom(cells),
+    runs,
     steep: steepSummary(cells),
     slopeBins: slopeBins(cells),
   };

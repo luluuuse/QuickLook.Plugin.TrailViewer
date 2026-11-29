@@ -209,14 +209,30 @@ export function createSummaryView({
       ];
     }
     if (summary.points > 0) {
-      const ascentTitle = elevations && elevations.rawAscent !== elevations.ascent
-        ? t('info.ascentHint', {
+      const ascentHints = [];
+      if (elevations && elevations.rawAscent !== elevations.ascent) {
+        ascentHints.push(t('info.ascentHint', {
           filtered: formatElevation(elevations.ascent),
           raw: formatElevation(elevations.rawAscent),
+        }));
+      }
+      if (elevations && ((elevations.breakAscent || 0) > 0 || (elevations.spikeCount || 0) > 0)) {
+        ascentHints.push(t('info.ascentBreakHint', {
+          breaks: elevations.breakAscentCount || 0,
+          removed: formatElevation(elevations.breakAscent || 0),
+          spikes: elevations.spikeCount || 0,
+        }));
+      }
+      const ascentTitle = ascentHints.length ? ascentHints.join(' · ') : null;
+      const descentTitle = elevations && ((elevations.breakDescent || 0) > 0 || (elevations.spikeCount || 0) > 0)
+        ? t('info.ascentBreakHint', {
+          breaks: elevations.breakDescentCount || 0,
+          removed: formatElevation(elevations.breakDescent || 0),
+          spikes: elevations.spikeCount || 0,
         })
         : null;
       ascentPair = [t('info.ascent'), formatElevation(elevations?.ascent), ascentTitle, true];
-      descentPair = [t('info.descent'), formatElevation(elevations?.descent)];
+      descentPair = [t('info.descent'), formatElevation(elevations?.descent), descentTitle];
     }
 
     let distancePair = null;

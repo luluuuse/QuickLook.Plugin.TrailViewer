@@ -72,6 +72,12 @@ const DICT = {
     'map.gapHint': (v) => `${v.count} data-gap event${v.count === 1 ? '' : 's'} \u00b7 ${v.distance} missing \u00b7 click to zoom`,
     'map.anomalyHint': (v) => `GPS anomaly band \u00b7 ${v.count} abnormal interval${v.count === 1 ? '' : 's'} \u00b7 ${v.distance} affected \u00b7 click to zoom`,
     'info.ascentHint': (v) => `GPS noise filtered: ${v.filtered} shown, ${v.raw} in the raw readings`,
+    'info.ascentBreakHint': (v) => {
+      const parts = [];
+      if (v.breaks > 0) parts.push(`excluded ${v.breaks} elevation break${v.breaks === 1 ? '' : 's'} (~${v.removed})`);
+      if (v.spikes > 0) parts.push(`smoothed ${v.spikes} spike${v.spikes === 1 ? '' : 's'}`);
+      return parts.join('; ');
+    },
     'info.ascent': 'Ascent',
     'info.descent': 'Descent',
     'info.contents': 'Contents',
@@ -841,6 +847,12 @@ const DICT = {
     'map.gapHint': (v) => `${v.count} 个数据缺口 · 缺失 ${v.distance} · 点击放大`,
     'map.anomalyHint': (v) => `GPS 异常带 · ${v.count} 个异常采样区间 · 影响 ${v.distance} · 点击放大`,
     'info.ascentHint': (v) => `已过滤 GPS 噪声：显示 ${v.filtered}，原始读数 ${v.raw}`,
+    'info.ascentBreakHint': (v) => {
+      const parts = [];
+      if (v.breaks > 0) parts.push(`已剔除 ${v.breaks} 处断点跳变（约 ${v.removed}）`);
+      if (v.spikes > 0) parts.push(`平滑 ${v.spikes} 处异常毛刺`);
+      return parts.join('，');
+    },
     'info.ascent': '爬升',
     'info.descent': '下降',
     'info.contents': '内容',

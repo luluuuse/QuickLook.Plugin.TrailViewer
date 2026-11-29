@@ -65,10 +65,18 @@ export function createProfileChart({
   /** @param {import('./types.js').ParsedTrack} gpx @param {import('./types.js').ProfileData} data */
   return function renderProfile(gpx, data) {
     const { points, samples, min, max, total, cells, steep, heartRate } = data;
+    const segments = Array.isArray(data.segments) && data.segments.length ? data.segments : [samples];
+    const breaks = Array.isArray(data.breaks) ? data.breaks : [];
     const climbs = data.climbs || [];
     const width = 600;
     const height = 100;
-    const curve = profileSamples(samples, width);
+    const curves = [];
+    for (const seg of segments) {
+      if (!seg || seg.length < 2) continue;
+      const segSpan = seg[seg.length - 1].along - seg[0].along;
+      const segWidth = Math.max(4, Math.round(width * (segSpan / Math.max(total, 1))));
+      curves.push(profileSamples(seg, segWidth));
+    }
     const sampleIndex = createPointIndex(samples);
     const span = max - min || 1;
     const at = (distance) => (distance / Math.max(total, 1)) * width;
@@ -122,12 +130,20 @@ export function createProfileChart({
     if (fillRuns.length === 0) addStop(0, slopeColor(0));
     defs.append(fillGradient);
 
+    const areaParts = [];
+    const lineParts = [];
+    for (const segCurve of curves) {
+      const coords = segCurve.map((point) => `${at(point.along).toFixed(1)},${yOf(point.ele).toFixed(1)}`);
+      const startX = at(segCurve[0].along).toFixed(1);
+      const endX = at(segCurve[segCurve.length - 1].along).toFixed(1);
+      areaParts.push(`M${startX},${height} L${coords.join(' L')} L${endX},${height} Z`);
+      lineParts.push(`M${coords.join(' L')}`);
+    }
+
     const area = document.createElementNS(ns, 'path');
     area.setAttribute('class', 'area');
     area.setAttribute('fill', 'url(#slope-fill)');
-    area.setAttribute('d', `M0,${height} L`
-      + curve.map((point) => `${at(point.along).toFixed(1)},${yOf(point.ele).toFixed(1)}`).join(' L')
-      + ` L${width},${height} Z`);
+    area.setAttribute('d', areaParts.join(' '));
     svg.append(area);
 
     const gridGroup = document.createElementNS(ns, 'g');
@@ -145,8 +161,23 @@ export function createProfileChart({
 
     const line = document.createElementNS(ns, 'path');
     line.setAttribute('class', 'line');
-    line.setAttribute('d', `M${curve.map((point) => `${at(point.along).toFixed(1)},${yOf(point.ele).toFixed(1)}`).join(' L')}`);
+    line.setAttribute('d', lineParts.join(' '));
     svg.append(line);
+
+    if (breaks.length > 0) {
+      const breakGroup = document.createElementNS(ns, 'g');
+      breakGroup.setAttribute('class', 'profile-breaks');
+      for (const brk of breaks) {
+        const breakLine = document.createElementNS(ns, 'line');
+        breakLine.setAttribute('class', 'profile-break-line');
+        breakLine.setAttribute('x1', at(brk.fromAlong).toFixed(1));
+        breakLine.setAttribute('y1', yOf(brk.fromEle).toFixed(1));
+        breakLine.setAttribute('x2', at(brk.toAlong).toFixed(1));
+        breakLine.setAttribute('y2', yOf(brk.toEle).toFixed(1));
+        breakGroup.append(breakLine);
+      }
+      svg.append(breakGroup);
+    }
 
     const splitFocusCasing = document.createElementNS(ns, 'path');
     splitFocusCasing.setAttribute('class', 'split-focus-casing');
@@ -583,13 +614,19 @@ export function createProfileChart({
     function applyRangeFocus({ fromMeters, toMeters, kind = 'split', index = 0, statsText = '', onClear = null }) {
       const from = Math.max(0, Math.min(total, Number(fromMeters) || 0));
       const to = Math.max(0, Math.min(total, Number(toMeters) || 0));
-      const sliced = sliceCurveByDistance(curve, from, to);
-      if (!(to > from) || sliced.length < 2) {
+      const focusParts = [];
+      for (const segCurve of curves) {
+        const sliced = sliceCurveByDistance(segCurve, from, to);
+        if (sliced.length >= 2) {
+          focusParts.push(`M${sliced.map((point) => `${at(point.along).toFixed(1)},${yOf(point.ele).toFixed(1)}`).join(' L')}`);
+        }
+      }
+      if (!(to > from) || focusParts.length === 0) {
         clearSplitFocus();
         return;
       }
       splitFocusData = { kind, index, from, to };
-      const d = `M${sliced.map((point) => `${at(point.along).toFixed(1)},${yOf(point.ele).toFixed(1)}`).join(' L')}`;
+      const d = focusParts.join(' ');
       splitFocusCasing.setAttribute('d', d);
       splitFocusLine.setAttribute('d', d);
       splitFocusCasing.style.display = '';

@@ -47,3 +47,14 @@ test('summariseRange computes distance, elevation gain, grade, duration, speed a
   assert.ok(stats.avgHeartRate >= 140 && stats.avgHeartRate <= 150);
   assert.equal(summariseRange(points, points, 500, 500), null);
 });
+
+test('detectClimbs does not bridge or report fake climbs across elevation breaks', () => {
+  const samples = [];
+  for (let d = 0; d <= 500; d += 25) {
+    samples.push({ along: d, ele: 1000, segmentIndex: 0 });
+  }
+  for (let d = 500; d <= 1000; d += 25) {
+    samples.push({ along: d, ele: 2200, segmentIndex: 1 });
+  }
+  assert.deepEqual(detectClimbs(samples), []);
+});

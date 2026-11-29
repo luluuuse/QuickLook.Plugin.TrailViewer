@@ -1719,6 +1719,15 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   vector-effect: non-scaling-stroke;
 }
 
+#profile .profile-break-line {
+  stroke: var(--profile-line);
+  stroke-opacity: 0.45;
+  stroke-width: 1.25;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
 #profile .distance-grid-line {
   stroke: var(--profile-grid);
   stroke-width: 1;

@@ -3,6 +3,7 @@ import {
   groundRuns,
   sliceCurveByDistance,
   smooth,
+  splitProfileSegments,
 } from './profile.js';
 import { isValidHeartRate } from './track-analysis.js';
 
@@ -53,16 +54,7 @@ function maxLocalGrade(sliced, cells, from, to) {
   return peak;
 }
 
-/**
- * Identifies major ClimbPro-style climbing stretches from elevation samples.
- * @param {Array<{ along: number, ele: number }>} samples
- * @param {Array<{ from: number, to: number, slope: number }> | null} [cells]
- */
-export function detectClimbs(samples, cells = null, {
-  minLength = DEFAULT_MIN_LENGTH,
-  minAscent = DEFAULT_MIN_ASCENT,
-  minAvgGrade = DEFAULT_MIN_AVG_GRADE,
-} = {}) {
+function detectSegmentClimbs(samples, cells, { minLength, minAscent, minAvgGrade }) {
   if (!Array.isArray(samples) || samples.length < 2) return [];
   const runs = groundRuns(samples);
   const spans = [];
@@ -116,7 +108,6 @@ export function detectClimbs(samples, cells = null, {
     if (ascent < minAscent || avgGrade < minAvgGrade) continue;
     const maxGrade = Math.max(avgGrade, maxLocalGrade(sliced, cells, span.from, span.to));
     climbs.push({
-      index: climbs.length + 1,
       fromMeters: span.from,
       toMeters: span.to,
       lengthMeters,
@@ -124,6 +115,29 @@ export function detectClimbs(samples, cells = null, {
       avgGrade,
       maxGrade,
     });
+  }
+  return climbs;
+}
+
+/**
+ * Identifies major ClimbPro-style climbing stretches from elevation samples.
+ * @param {Array<{ along: number, ele: number }>} samples
+ * @param {Array<{ from: number, to: number, slope: number }> | null} [cells]
+ */
+export function detectClimbs(samples, cells = null, {
+  minLength = DEFAULT_MIN_LENGTH,
+  minAscent = DEFAULT_MIN_ASCENT,
+  minAvgGrade = DEFAULT_MIN_AVG_GRADE,
+} = {}) {
+  if (!Array.isArray(samples) || samples.length < 2) return [];
+  const { segments } = splitProfileSegments(samples);
+  const climbs = [];
+  for (const segment of segments) {
+    if (segment.length < 2) continue;
+    const segClimbs = detectSegmentClimbs(segment, cells, { minLength, minAscent, minAvgGrade });
+    for (const climb of segClimbs) {
+      climbs.push({ index: climbs.length + 1, ...climb });
+    }
   }
   return climbs;
 }
@@ -152,15 +166,27 @@ export function summariseRange(points, samples, fromMeters, toMeters) {
   let ascent = null;
   let descent = null;
   let avgGrade = null;
-  const sliced = Array.isArray(samples) && samples.length >= 2
-    ? sliceCurveByDistance(samples, from, to)
-    : [];
-  if (sliced.length >= 2) {
-    const gain = elevationGain(smooth(sliced.map((point) => point.ele)));
-    const netChange = sliced[sliced.length - 1].ele - sliced[0].ele;
-    ascent = Math.round(Math.max(gain.ascent, Math.max(0, netChange)));
-    descent = Math.round(Math.max(gain.descent, Math.max(0, -netChange)));
-    avgGrade = netChange / distanceMeters;
+  if (Array.isArray(samples) && samples.length >= 2) {
+    const { segments } = splitProfileSegments(samples);
+    let totalAscent = 0;
+    let totalDescent = 0;
+    let totalNet = 0;
+    let totalSpan = 0;
+    for (const segment of segments) {
+      const sliced = sliceCurveByDistance(segment, from, to);
+      if (sliced.length < 2) continue;
+      const gain = elevationGain(smooth(sliced.map((point) => point.ele)));
+      const netChange = sliced[sliced.length - 1].ele - sliced[0].ele;
+      totalAscent += Math.max(gain.ascent, Math.max(0, netChange));
+      totalDescent += Math.max(gain.descent, Math.max(0, -netChange));
+      totalNet += netChange;
+      totalSpan += sliced[sliced.length - 1].along - sliced[0].along;
+    }
+    if (totalSpan > 0) {
+      ascent = Math.round(totalAscent);
+      descent = Math.round(totalDescent);
+      avgGrade = totalNet / totalSpan;
+    }
   }
 
   let totalMs = 0;
