@@ -173,3 +173,16 @@ test('sparse simplified hiking intervals (5–20 min at plausible pace) still co
   assert.equal(Math.round(data.splits[0].movingSeconds), 1000);
   assert.ok(Math.abs(data.splits[0].averageSpeedMps - 0.99) < 0.05);
 });
+
+test('per-km splits denoise elevation jitter and exclude isolated 500m spikes', () => {
+  // 1 km gentle climb (+50 m) with +-2m GPS jitter and a single 500 m barometer spike in the middle.
+  const points = Array.from({ length: 41 }, (_, i) => {
+    const baseEle = 1000 + i * 1.25;
+    const jitter = (i % 2 === 0 ? 1.8 : -1.8);
+    const ele = i === 20 ? baseEle + 500 : baseEle + jitter;
+    return point((i * 24) / 111195, i * 25, { ele });
+  });
+  const data = analyseSplits({ tracks: [{ segments: [points] }] });
+  assert.equal(data.splits.length, 1);
+  assert.ok(data.splits[0].ascentMeters < 90, `expected denoised ascent < 90 m, got ${data.splits[0].ascentMeters}`);
+});

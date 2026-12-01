@@ -58,3 +58,30 @@ test('detectClimbs does not bridge or report fake climbs across elevation breaks
   }
   assert.deepEqual(detectClimbs(samples), []);
 });
+
+test('summariseRange computes speed from timed moving distance across half-timed and resting ranges', () => {
+  // Half-timed, half-untimed 1000 m range: first 500 m timed at 1.0 m/s (500 s), second 500 m untimed.
+  const halfTimed = [
+    { along: 0, ele: 100, time: new Date('2026-01-01T09:00:00Z'), segmentIndex: 0 },
+    { along: 500, ele: 100, time: new Date('2026-01-01T09:08:20Z'), segmentIndex: 0 },
+    { along: 1000, ele: 100, time: undefined, segmentIndex: 0 },
+  ];
+  const halfStats = summariseRange(halfTimed, halfTimed, 0, 1000);
+  assert.ok(halfStats);
+  assert.equal(halfStats.durationSeconds, 500);
+  assert.ok(Math.abs(halfStats.avgSpeedMps - 1.0) < 0.05,
+    `expected ~1.0 m/s for timed half, got ${halfStats.avgSpeedMps}`);
+
+  // Range containing a 20-minute stationary rest (1200 s over 2 m) + 500 m walking at 1.0 m/s (500 s).
+  const withRest = [
+    { along: 0, ele: 100, time: new Date('2026-01-01T09:00:00Z'), segmentIndex: 0 },
+    { along: 250, ele: 100, time: new Date('2026-01-01T09:04:10Z'), segmentIndex: 0 },
+    { along: 252, ele: 100, time: new Date('2026-01-01T09:24:10Z'), segmentIndex: 0 },
+    { along: 502, ele: 100, time: new Date('2026-01-01T09:28:20Z'), segmentIndex: 0 },
+  ];
+  const restStats = summariseRange(withRest, withRest, 0, 502);
+  assert.ok(restStats);
+  assert.equal(restStats.durationSeconds, 1700);
+  assert.ok(Math.abs(restStats.avgSpeedMps - 1.0) < 0.05,
+    `expected ~1.0 m/s moving speed excluding 20m rest, got ${restStats.avgSpeedMps}`);
+});

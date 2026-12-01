@@ -1,4 +1,5 @@
 import { distanceMeters } from './geo.js';
+import { MOVEMENT_RULES, isSparseMovingInterval } from './track-analysis.js';
 
 export const TRACK_COLOR_MODES = Object.freeze(['single', 'elevation', 'speed', 'heartRate']);
 export const NEUTRAL_COLOR = '#7f8c8d';
@@ -89,6 +90,7 @@ function rawValues(points, mode) {
       const dt = (b.time.getTime() - a.time.getTime()) / 1000;
       if (!Number.isFinite(dt) || dt <= 0) continue;
       const dist = distanceMeters(a, b);
+      if (dt > MOVEMENT_RULES.maxGapSeconds && !isSparseMovingInterval(dist, dt)) continue;
       const v = dist / dt;
       if (Number.isFinite(v) && v >= MIN_MOVING_SPEED_MPS && v <= MAX_PLAUSIBLE_SPEED_MPS) {
         values[i] = v;
@@ -137,8 +139,44 @@ function sampleRamp(mode, t) {
   return `rgb(${last[0]}, ${last[1]}, ${last[2]})`;
 }
 
+function quantile(sorted, p) {
+  const pos = (sorted.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return sorted[lo];
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
 export function trackColorRange(tracks, mode) {
   if (!COLOR_STOPS[mode]) return { min: null, max: null, valid: false };
+  if (mode === 'speed') {
+    const allValues = [];
+    for (const track of tracks || []) {
+      for (const segment of track.segments || []) {
+        const smoothed = smoothSeries(rawValues(segmentPoints(segment), mode));
+        for (const value of smoothed) {
+          if (Number.isFinite(value)) allValues.push(value);
+        }
+      }
+    }
+    if (allValues.length === 0) return { min: null, max: null, valid: false };
+    allValues.sort((a, b) => a - b);
+    const actualMin = allValues[0];
+    const actualMax = allValues[allValues.length - 1];
+    if (allValues.length >= 20) {
+      const p5 = quantile(allValues, 0.05);
+      let upper = quantile(allValues, 0.95);
+      const q1 = quantile(allValues, 0.25);
+      const median = quantile(allValues, 0.5);
+      if (median > 0 && upper > median * 2.5) {
+        const lowerSpread = Math.max(median - q1, median * 0.25);
+        upper = Math.min(upper, Math.max(median + 3 * lowerSpread, median * 2.2));
+      }
+      if (upper > p5) return { min: p5, max: upper, valid: true };
+    }
+    return { min: actualMin, max: actualMax, valid: true };
+  }
+
   let min = Infinity;
   let max = -Infinity;
   for (const track of tracks || []) {

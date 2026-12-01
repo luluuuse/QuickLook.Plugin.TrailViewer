@@ -33,6 +33,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **修复每公里分段运动速度因断记偏高并优化稀疏轨迹运动判定**：分段与总览卡的运动均速统一按“有效运动里程 ÷ 有效运动时间”计算，避免断记里程计入分子导致速度虚高；同时对 5–20 分钟且区间均速在正常徒步范围（1.2–15 km/h）的抽稀点段保留为有效运动，不再被固定 5 分钟阈值误杀。
 - **修复带全局暂停元数据的多日轨迹单圈车速虚增与长段坐车未标红问题**：有逐点时间戳时单圈直接使用真实逐点运动时间，不再用全局扎营休息比例缩放每一圈；抗极值比例条新增针对 >25% 坐车段污染 `Q3` 的中位数兜底封顶，长段坐车/转场也能准确标红。
 - **修复 3D 竖屏/紧凑模式下指南针尺寸对齐问题**：窄屏下将 3D 指南针同步收窄至与左侧缩放、定位按钮一致的 `28 px` 宽度。
+- **修复剖面分桶抽稀、大跨度跟随与多项轨迹算法精度**：修正断点后非零起点子段分桶偏移以恢复后半段剖面细节；大跨度跟随按单帧步长判断降级消除逐帧重绘卡顿；补齐首尾气压计冷启动归零毛刺清理；每公里分段接入高程去噪与断点过滤；速度着色改用 P5–P95 稳健分位数并过滤超时停顿；剖面框选区间均速改按有效运动里程计算并复用已拆分高程段；虚拟时间轴坡度配速先平滑高程并对齐陡坡上坡惩罚；轨迹抽稀保护显著山顶/垭口高程极值点。
 
 ### English
 
@@ -58,6 +59,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Fix Inflated Moving Speed Across Gaps & Sparse Track Movement Detection**: Both per-kilometre splits and the summary/export moving speed now divide moving distance by moving time rather than total distance by moving time; heavily simplified 5–20 minute intervals at plausible on-foot speed (1.2–15 km/h) are now preserved as moving instead of being discarded by the fixed 5-minute gap threshold.
 - **Fix Multi-Day Metadata Pause Scaling & Long Shuttle Outlier Detection**: Splits with per-point timestamps now compute moving time directly from their own intervals instead of scaling every split by the global pause ratio; robust bar scaling now guards against >25% car-ride splits contaminating Q3 by anchoring to the median lower spread.
 - **Align 3D Compass Size in Compact/Portrait Mode**: Scaled the 3D compass control to `28 px` in compact mode so it aligns flush with the zoom and locate buttons above it.
+- **Fix Profile Bucketing, Large-Jump Follow & Core Track Algorithms**: Normalized non-zero-start profile sub-segment bucketing across each sub-segment's own span; switched large-jump follow fallback to per-frame step size; added start/end barometer cold-start spike repair; denoised and break-filtered per-km split elevations; moved speed track coloring to P5–P95 robust quantiles with pause filtering; aligned profile range brush speed to timed moving distance and reused cached split elevation segments; smoothed elevation and added steep-uphill penalties in grade-adjusted virtual timelines; preserved prominent elevation peaks/passes during Douglas-Peucker simplification.
 
 ## 1.38.0 — 2026-11-30
 

@@ -3,9 +3,12 @@
 // source model or duplicating the route walk.
 
 import { MOVEMENT_RULES, averageHeartRate, isSparseMovingInterval, isValidHeartRate } from './track-analysis.js';
+import { cleanElevationSpikes, smooth } from './profile.js';
 import { createRouteModel } from './route-model.js';
 
 const EPSILON = 1e-6;
+const STEP_JUMP_MIN_ELE = 50;
+const STEP_JUMP_MIN_GRADE = 1.2;
 
 /** @typedef {import('./types.js').ParsedTrack} ParsedTrack */
 /** @typedef {import('./types.js').TrackSummary} TrackSummary */
@@ -17,6 +20,45 @@ function secondsBetween(start, end) {
   return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
 }
 
+function denoiseLineElevations(line) {
+  const n = line.points.length;
+  /** @type {(number | undefined)[]} */
+  const smoothed = new Array(n).fill(undefined);
+  /** @type {Set<number>} */
+  const breakIndices = new Set();
+  const validIndices = [];
+  const rawSamples = [];
+  for (let i = 0; i < n; i += 1) {
+    const ele = line.points[i].ele;
+    if (Number.isFinite(ele)) {
+      validIndices.push(i);
+      rawSamples.push({ along: line.startMeters + line.cumulative[i], ele });
+    }
+  }
+  if (rawSamples.length === 0) return { smoothed, breakIndices };
+  const cleaned = cleanElevationSpikes(rawSamples);
+  let runStart = 0;
+  const flushRun = (runEnd) => {
+    const vals = [];
+    for (let k = runStart; k <= runEnd; k += 1) vals.push(cleaned[k].ele);
+    const filt = vals.length >= 3 ? smooth(vals) : vals;
+    for (let k = runStart; k <= runEnd; k += 1) {
+      smoothed[validIndices[k]] = filt[k - runStart];
+    }
+  };
+  for (let k = 1; k < cleaned.length; k += 1) {
+    const da = Math.max(cleaned[k].along - cleaned[k - 1].along, 1);
+    const de = cleaned[k].ele - cleaned[k - 1].ele;
+    if (Math.abs(de) >= STEP_JUMP_MIN_ELE && Math.abs(de) / da > STEP_JUMP_MIN_GRADE) {
+      flushRun(k - 1);
+      breakIndices.add(validIndices[k]);
+      runStart = k;
+    }
+  }
+  flushRun(cleaned.length - 1);
+  return { smoothed, breakIndices };
+}
+
 function traversal(model) {
   const intervals = [];
   const heartSamples = [];
@@ -24,6 +66,7 @@ function traversal(model) {
 
   for (const line of model.tracks) {
     lineIndex += 1;
+    const { smoothed, breakIndices } = denoiseLineElevations(line);
     for (let index = 0; index < line.points.length; index += 1) {
       const point = line.points[index];
       if (index > 0) {
@@ -37,8 +80,9 @@ function traversal(model) {
           metres,
           startTime: previous.time,
           endTime: point.time,
-          startEle: previous.ele,
-          endEle: point.ele,
+          startEle: smoothed[index - 1],
+          endEle: smoothed[index],
+          eleBreak: breakIndices.has(index),
           moving: false,
           segmentIndex: lineIndex,
         });
@@ -160,7 +204,7 @@ function splitMetrics(intervals, from, to, state) {
       movingDistance += overlap;
     }
 
-    if (Number.isFinite(interval.startEle) && Number.isFinite(interval.endEle)) {
+    if (!interval.eleBreak && Number.isFinite(interval.startEle) && Number.isFinite(interval.endEle)) {
       const change = (interval.endEle - interval.startEle) * fraction;
       if (change > 0) ascent += change;
       else descent -= change;

@@ -1,4 +1,5 @@
 import { distanceMeters } from './geo.js';
+import { smooth } from './profile.js';
 import { clearSummaryMetadata, cloneParsedTrack, ensureTracksMutable } from './track-ops-core.js';
 
 export function shiftTrackTimestamps(parsed, offsetSeconds) {
@@ -50,17 +51,41 @@ export function generateVirtualTimeline(parsed, startTimeMs, speedMps, { gradeAd
     if (segIdx > 0 && seg.length > 0) {
       cursorMs += 1000;
     }
+    /** @type {(number | undefined)[] | null} */
+    let smoothedEles = null;
+    if (gradeAdjusted && seg.length >= 2) {
+      const validIndices = [];
+      const rawEles = [];
+      for (let i = 0; i < seg.length; i += 1) {
+        if (Number.isFinite(seg[i].ele)) {
+          validIndices.push(i);
+          rawEles.push(seg[i].ele);
+        }
+      }
+      if (rawEles.length >= 2) {
+        const filtered = rawEles.length >= 3 ? smooth(rawEles) : rawEles;
+        smoothedEles = new Array(seg.length).fill(undefined);
+        for (let k = 0; k < validIndices.length; k += 1) {
+          smoothedEles[validIndices[k]] = filtered[k];
+        }
+      }
+    }
     for (let i = 0; i < seg.length; i += 1) {
       if (i > 0) {
         const a = seg[i - 1];
         const b = seg[i];
         const d = distanceMeters(a, b);
         let stepSeconds = d / speedMps;
-        if (gradeAdjusted && Number.isFinite(a.ele) && Number.isFinite(b.ele)) {
-          const de = b.ele - a.ele;
+        const eleA = smoothedEles ? smoothedEles[i - 1] : a.ele;
+        const eleB = smoothedEles ? smoothedEles[i] : b.ele;
+        if (gradeAdjusted && Number.isFinite(eleA) && Number.isFinite(eleB)) {
+          const de = eleB - eleA;
           if (de > 0) {
-            // Naismith: +1 h per 600 m climb (+6 s/m).
+            // Naismith (+6 s/m) + steep uphill penalty (> 12 deg: +2 s/m), aligned with gradeAwareHikeSeconds.
             stepSeconds += de * 6;
+            if (d > 0 && de / d > STEEP_DOWN_TAN) {
+              stepSeconds += de * 2;
+            }
           } else if (de < 0 && d > 0) {
             const drop = -de;
             const slope = drop / d;

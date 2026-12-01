@@ -124,6 +124,12 @@ function sameSegment(a, b) {
   return a.segmentIndex === undefined || b.segmentIndex === undefined || a.segmentIndex === b.segmentIndex;
 }
 
+function medianOf(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) * 0.5;
+}
+
 /**
  * @template {{ along: number, ele: number, segmentIndex?: number }} T
  * @param {T[]} samples
@@ -133,12 +139,51 @@ function cleanElevationSpikesWithStats(samples) {
   if (!Array.isArray(samples) || samples.length < 3) {
     return { cleaned: Array.isArray(samples) ? [...samples] : [], spikeCount: 0 };
   }
-  const out = [samples[0]];
-  let lastGoodIndex = 0;
+  const working = [...samples];
   let spikeCount = 0;
-  for (let i = 1; i < samples.length; i += 1) {
-    const curr = samples[i];
-    if (!sameSegment(samples[i - 1], curr)) {
+
+  // Fix barometer cold-start / shutdown spikes at the first and last point of each segment.
+  let segStart = 0;
+  while (segStart < working.length) {
+    let segEnd = segStart;
+    while (segEnd + 1 < working.length && sameSegment(working[segEnd], working[segEnd + 1])) {
+      segEnd += 1;
+    }
+    if (segEnd - segStart >= 2) {
+      const headNeighbors = [];
+      for (let k = segStart + 1; k <= Math.min(segEnd, segStart + 4); k += 1) {
+        headNeighbors.push(working[k].ele);
+      }
+      const headMed = medianOf(headNeighbors);
+      const headSpan = working[segStart + 1].along - working[segStart].along;
+      const headJump = Math.abs(working[segStart].ele - headMed);
+      if ((headJump >= STEP_JUMP_MIN_ELE && headSpan <= SPIKE_MAX_SPAN_METERS)
+        || (working[segStart].ele === 0 && Math.abs(headMed) >= STEP_JUMP_MIN_ELE)) {
+        working[segStart] = { ...working[segStart], ele: headMed };
+        spikeCount += 1;
+      }
+
+      const tailNeighbors = [];
+      for (let k = Math.max(segStart, segEnd - 4); k < segEnd; k += 1) {
+        tailNeighbors.push(working[k].ele);
+      }
+      const tailMed = medianOf(tailNeighbors);
+      const tailSpan = working[segEnd].along - working[segEnd - 1].along;
+      const tailJump = Math.abs(working[segEnd].ele - tailMed);
+      if ((tailJump >= STEP_JUMP_MIN_ELE && tailSpan <= SPIKE_MAX_SPAN_METERS)
+        || (working[segEnd].ele === 0 && Math.abs(tailMed) >= STEP_JUMP_MIN_ELE)) {
+        working[segEnd] = { ...working[segEnd], ele: tailMed };
+        spikeCount += 1;
+      }
+    }
+    segStart = segEnd + 1;
+  }
+
+  const out = [working[0]];
+  let lastGoodIndex = 0;
+  for (let i = 1; i < working.length; i += 1) {
+    const curr = working[i];
+    if (!sameSegment(working[i - 1], curr)) {
       out.push(curr);
       lastGoodIndex = out.length - 1;
       continue;
@@ -148,11 +193,11 @@ function cleanElevationSpikesWithStats(samples) {
     const de = curr.ele - base.ele;
     if (Math.abs(de) >= STEP_JUMP_MIN_ELE && Math.abs(de) / da > STEP_JUMP_MIN_GRADE) {
       let recover = -1;
-      const maxK = Math.min(samples.length - 1, i + SPIKE_MAX_POINTS);
+      const maxK = Math.min(working.length - 1, i + SPIKE_MAX_POINTS);
       for (let k = i + 1; k <= maxK; k += 1) {
-        if (!sameSegment(curr, samples[k])) break;
-        if (samples[k].along - curr.along > SPIKE_MAX_SPAN_METERS) break;
-        const diff = Math.abs(samples[k].ele - base.ele);
+        if (!sameSegment(curr, working[k])) break;
+        if (working[k].along - curr.along > SPIKE_MAX_SPAN_METERS) break;
+        const diff = Math.abs(working[k].ele - base.ele);
         if (diff <= SPIKE_RETURN_ELE || diff <= Math.abs(de) * (1 - SPIKE_RETURN_RATIO)) {
           recover = k;
           break;
@@ -160,11 +205,11 @@ function cleanElevationSpikesWithStats(samples) {
       }
       if (recover > i) {
         spikeCount += 1;
-        const end = samples[recover];
+        const end = working[recover];
         const span = end.along - base.along;
         for (let m = i; m < recover; m += 1) {
-          const t = span > 0 ? Math.min(1, Math.max(0, (samples[m].along - base.along) / span)) : 0;
-          out.push({ ...samples[m], ele: base.ele + (end.ele - base.ele) * t });
+          const t = span > 0 ? Math.min(1, Math.max(0, (working[m].along - base.along) / span)) : 0;
+          out.push({ ...working[m], ele: base.ele + (end.ele - base.ele) * t });
         }
         i = recover - 1;
         continue;
@@ -235,10 +280,11 @@ export function splitProfileSegments(samples) {
  */
 export function seriesSamples(samples, width, readValue) {
   if (samples.length <= width * 2 + 2) return samples;
-  const total = samples[samples.length - 1].along || 1;
+  const start = samples[0].along;
+  const span = (samples[samples.length - 1].along - start) || 1;
   const buckets = new Array(width);
   for (let i = 0; i < samples.length; i += 1) {
-    const bucket = Math.min(width - 1, Math.max(0, Math.floor((samples[i].along / total) * width)));
+    const bucket = Math.min(width - 1, Math.max(0, Math.floor(((samples[i].along - start) / span) * width)));
     const current = buckets[bucket];
     if (!current) {
       buckets[bucket] = { low: i, high: i };

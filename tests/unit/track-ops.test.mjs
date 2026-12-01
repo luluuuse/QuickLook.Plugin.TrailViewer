@@ -949,3 +949,46 @@ test('smoothTrackElevation despikes endpoint barometer glitches and uses spatial
   const ridgeEle = smoothed.track.tracks[0].segments[0][3].ele;
   assert.ok(ridgeEle > 180, `expected distance-weighted ridge elevation > 180, got ${ridgeEle}`);
 });
+
+test('generateVirtualTimeline smooths noisy flat elevation under gradeAdjusted mode', () => {
+  const noisyFlat = {
+    name: 'noisy-flat',
+    tracks: [{
+      name: 'Main',
+      segments: [Array.from({ length: 41 }, (_, i) => ({
+        lat: 30 + (i * 25) / 111195,
+        lon: 114,
+        ele: 500 + (i % 2 === 0 ? 2 : -2),
+      }))],
+    }],
+    routes: [],
+    waypoints: [],
+  };
+  const startMs = Date.parse('2026-01-01T08:00:00Z');
+  const flatRes = generateVirtualTimeline(noisyFlat, startMs, 4 / 3.6, { gradeAdjusted: false });
+  const gradeRes = generateVirtualTimeline(noisyFlat, startMs, 4 / 3.6, { gradeAdjusted: true });
+  assert.ok(flatRes.durationSeconds > 0);
+  assert.ok(gradeRes.durationSeconds < flatRes.durationSeconds * 1.15,
+    `expected noisy flat grade-adjusted duration (${gradeRes.durationSeconds}s) near flat (${flatRes.durationSeconds}s)`);
+});
+
+test('simplifyTrack preserves prominent elevation summit along a straight ridge', () => {
+  const straightRidge = {
+    name: 'straight-ridge',
+    tracks: [{
+      name: 'Main',
+      segments: [[
+        { lat: 30.000, lon: 114.0, ele: 1000 },
+        { lat: 30.002, lon: 114.0, ele: 1050 },
+        { lat: 30.004, lon: 114.0, ele: 1120 },
+        { lat: 30.006, lon: 114.0, ele: 1050 },
+        { lat: 30.008, lon: 114.0, ele: 1000 },
+      ]],
+    }],
+    routes: [],
+    waypoints: [],
+  };
+  const simplified = simplifyTrack(straightRidge, 25);
+  const eles = simplified.track.tracks[0].segments[0].map((p) => p.ele);
+  assert.ok(eles.includes(1120), `expected 1120 m summit preserved, got ${JSON.stringify(eles)}`);
+});

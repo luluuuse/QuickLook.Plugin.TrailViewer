@@ -168,7 +168,9 @@ export function createEditorShell({
     if (!cropRangeLabelEl || !cropAscentLabelEl) return;
     const pState = getProfileState?.();
     const summary = pState
-      ? summariseRange(pState.points, pState.samples, cropFromMeters, cropToMeters)
+      ? summariseRange(pState.points, pState.samples, cropFromMeters, cropToMeters, {
+        segments: pState.segments,
+      })
       : null;
     cropRangeLabelEl.textContent = t('editor.crop.range', {
       from: formatDistance(cropFromMeters),

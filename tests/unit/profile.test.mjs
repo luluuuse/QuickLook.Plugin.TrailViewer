@@ -132,3 +132,30 @@ test('analyse cleans isolated spikes and isolates cross-segment and step-jump br
   assert.ok(result.ascent >= 230 && result.ascent <= 270, `expected real ascent ~250, got ${result.ascent}`);
   assert.ok(result.steep.maxSlope < 0.2, `expected no jump slope, got ${result.steep.maxSlope}`);
 });
+
+test('seriesSamples buckets non-zero-start sub-segments across their own span', () => {
+  const samples = Array.from({ length: 400 }, (_, i) => ({
+    along: 90000 + i * 25,
+    ele: 1000 + Math.sin(i / 8) * 120,
+  }));
+  const sampled = seriesSamples(samples, 60, (s) => s.ele);
+  assert.ok(sampled.length >= 60, `expected >= 60 evenly distributed samples, got ${sampled.length}`);
+  const firstHalf = sampled.filter((s) => s.along < 95000).length;
+  const secondHalf = sampled.filter((s) => s.along >= 95000).length;
+  assert.ok(firstHalf >= 25 && secondHalf >= 25, `expected balanced buckets, got ${firstHalf}/${secondHalf}`);
+});
+
+test('cleanElevationSpikes repairs cold-start zero elevation at segment start without creating a break', () => {
+  const samples = [
+    { along: 0, ele: 0, segmentIndex: 0 },
+    { along: 20, ele: 1200, segmentIndex: 0 },
+    { along: 40, ele: 1205, segmentIndex: 0 },
+    { along: 60, ele: 1210, segmentIndex: 0 },
+    { along: 80, ele: 1215, segmentIndex: 0 },
+  ];
+  const { cleaned, segments, breaks, spikeCount } = splitProfileSegments(samples);
+  assert.equal(breaks.length, 0);
+  assert.equal(segments.length, 1);
+  assert.equal(spikeCount, 1);
+  assert.ok(cleaned[0].ele >= 1200 && cleaned[0].ele <= 1215, `expected fixed start ele ~1205, got ${cleaned[0].ele}`);
+});

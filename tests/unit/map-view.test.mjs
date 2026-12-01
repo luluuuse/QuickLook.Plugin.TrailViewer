@@ -245,3 +245,27 @@ test('move refreshes independent Canvas renderers only when viewport approaches 
     dom.restore();
   }
 });
+
+test('large-jump follow (> 2x viewport width) uses one continuous _rawPanBy session without mid-flight moveend', () => {
+  const dom = createFakeDom();
+  try {
+    const { map, events, rawPans, panBys } = createFakeMap();
+    const view = createMapView({ map, isChromeHidden: () => false });
+    view.focusSelection([0, 0], { animate: false });
+    events.length = 0;
+    rawPans.length = 0;
+    panBys.length = 0;
+
+    // 2200 px east (> 2 * 1000 px viewport width)
+    view.revealPoint([0, 0.22], { follow: true, remember: false });
+    for (let i = 0; i < 60 && dom.pendingFrames() > 0; i += 1) {
+      dom.flushFrame(16);
+    }
+    assert.equal(panBys.length, 0, 'expected continuous _rawPanBy instead of per-frame panBy');
+    assert.ok(rawPans.length > 5, `expected multi-frame smooth pan, got ${rawPans.length}`);
+    assert.equal(events.filter((e) => e === 'movestart').length, 1);
+    assert.equal(events.filter((e) => e === 'moveend').length, 1);
+  } finally {
+    dom.restore();
+  }
+});

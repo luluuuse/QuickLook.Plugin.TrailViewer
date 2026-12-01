@@ -722,6 +722,7 @@ export function createProfileChart({
     return {
       points,
       samples,
+      segments: data.segments,
       total,
       svg,
       plot,

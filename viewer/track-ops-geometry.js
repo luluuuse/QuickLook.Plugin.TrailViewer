@@ -541,9 +541,15 @@ function perpDistanceMeters(pt, a, b) {
   const dx = bx - ax;
   const dy = by - ay;
   const lenSq = dx * dx + dy * dy;
-  if (lenSq <= 1e-9) return Math.hypot(px - ax, py - ay);
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  const t = lenSq <= 1e-9 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  const dist2D = lenSq <= 1e-9
+    ? Math.hypot(px - ax, py - ay)
+    : Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  if (Number.isFinite(pt.ele) && Number.isFinite(a.ele) && Number.isFinite(b.ele)) {
+    const eleDiff = Math.abs(pt.ele - (a.ele + (b.ele - a.ele) * t));
+    if (eleDiff >= 10) return Math.max(dist2D, eleDiff * 1.5);
+  }
+  return dist2D;
 }
 
 function douglasPeucker(points, toleranceMeters) {

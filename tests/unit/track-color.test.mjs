@@ -90,3 +90,21 @@ test('trackColorRange aggregates min and max across multiple tracks', () => {
   assert.equal(hrRange.min, 120);
   assert.equal(hrRange.max, 170);
 });
+
+test('trackColorRange uses robust P5-P95 quantiles so a 25 m/s GPS spike does not flatten hiking speed colors', () => {
+  // 30 normal hiking steps alternating ~0.8 m/s and ~1.6 m/s + 1 GPS spike at 25 m/s.
+  const pts = [timedPoint(46.5, 7.9, 500, 0, null)];
+  let lat = 46.5;
+  let t = 0;
+  for (let i = 1; i <= 30; i += 1) {
+    const speed = i === 15 ? 25 : (i % 2 === 0 ? 1.6 : 0.8);
+    const dt = 10;
+    lat += (speed * dt) / 111195;
+    t += dt;
+    pts.push(timedPoint(lat, 7.9, 500, t, null));
+  }
+  const range = trackColorRange([{ segments: [{ points: pts }] }], 'speed');
+  assert.equal(range.valid, true);
+  assert.ok(range.max < 3.0, `expected spike excluded from speed max, got ${range.max}`);
+  assert.ok(range.max > range.min, 'expected meaningful speed color spread');
+});

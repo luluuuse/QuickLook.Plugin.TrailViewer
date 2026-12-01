@@ -315,7 +315,9 @@ function attachScrub({
       clearRange();
       return;
     }
-    const stats = summariseRange(points, samples, climb.fromMeters, climb.toMeters);
+    const stats = summariseRange(points, samples, climb.fromMeters, climb.toMeters, {
+      segments: state.segments,
+    });
     activeRange = { fromMeters: climb.fromMeters, toMeters: climb.toMeters, source: 'climb', index: climb.index };
     state.setClimbFocus?.(climb, formatRangeStats(stats), clearRange);
     onRangeSelect?.({ ...climb, source: 'climb', focusMap: true });
@@ -325,7 +327,9 @@ function attachScrub({
   function applyBrush(startDist, endDist, finalize) {
     const from = Math.min(startDist, endDist);
     const to = Math.max(startDist, endDist);
-    const stats = summariseRange(points, samples, from, to);
+    const stats = summariseRange(points, samples, from, to, {
+      segments: state.segments,
+    });
     if (!stats) return false;
     activeRange = { fromMeters: stats.fromMeters, toMeters: stats.toMeters, source: 'brush' };
     state.setBrushFocus?.(stats, formatRangeStats(stats), clearRange);

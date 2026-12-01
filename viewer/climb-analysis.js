@@ -5,7 +5,7 @@ import {
   smooth,
   splitProfileSegments,
 } from './profile.js';
-import { isValidHeartRate } from './track-analysis.js';
+import { MOVEMENT_RULES, isSparseMovingInterval, isValidHeartRate } from './track-analysis.js';
 
 const DEFAULT_MIN_LENGTH = 300;
 const DEFAULT_MIN_ASCENT = 30;
@@ -155,7 +155,7 @@ function interpolateTimeMs(a, b, targetAlong) {
 /**
  * Computes distance, ascent/descent, average grade, duration, speed and heart rate for [fromMeters, toMeters].
  */
-export function summariseRange(points, samples, fromMeters, toMeters) {
+export function summariseRange(points, samples, fromMeters, toMeters, { segments: preSplitSegments = null } = {}) {
   if (!Array.isArray(points) || points.length < 2) return null;
   const total = points[points.length - 1].along;
   const from = Math.max(0, Math.min(total, Number(fromMeters) || 0));
@@ -166,8 +166,8 @@ export function summariseRange(points, samples, fromMeters, toMeters) {
   let ascent = null;
   let descent = null;
   let avgGrade = null;
-  if (Array.isArray(samples) && samples.length >= 2) {
-    const { segments } = splitProfileSegments(samples);
+  if (Array.isArray(preSplitSegments) ? preSplitSegments.length > 0 : (Array.isArray(samples) && samples.length >= 2)) {
+    const segments = Array.isArray(preSplitSegments) ? preSplitSegments : splitProfileSegments(samples).segments;
     let totalAscent = 0;
     let totalDescent = 0;
     let totalNet = 0;
@@ -190,6 +190,9 @@ export function summariseRange(points, samples, fromMeters, toMeters) {
   }
 
   let totalMs = 0;
+  let timedDistanceMeters = 0;
+  let movingMs = 0;
+  let movingDistanceMeters = 0;
   let hasTime = false;
   let hrSum = 0;
   let hrCount = 0;
@@ -208,13 +211,30 @@ export function summariseRange(points, samples, fromMeters, toMeters) {
     const t0 = interpolateTimeMs(prev, p, segFrom);
     const t1 = interpolateTimeMs(prev, p, segTo);
     if (t0 !== null && t1 !== null && t1 >= t0) {
-      totalMs += t1 - t0;
+      const dtMs = t1 - t0;
+      const segDist = segTo - segFrom;
+      totalMs += dtMs;
+      timedDistanceMeters += segDist;
       hasTime = true;
+      const fullDt = prev.time instanceof Date && p.time instanceof Date
+        ? (p.time.getTime() - prev.time.getTime()) / 1000
+        : dtMs / 1000;
+      const fullDist = p.along - prev.along;
+      const isMoving = fullDt > 0 && (
+        (fullDt <= MOVEMENT_RULES.maxGapSeconds && fullDist / fullDt >= MOVEMENT_RULES.stopSpeed)
+        || isSparseMovingInterval(fullDist, fullDt)
+      );
+      if (isMoving && dtMs > 0) {
+        movingMs += dtMs;
+        movingDistanceMeters += segDist;
+      }
     }
   }
 
   const durationSeconds = hasTime && totalMs > 0 ? Math.round(totalMs / 1000) : null;
-  const avgSpeedMps = durationSeconds && durationSeconds > 0 ? distanceMeters / durationSeconds : null;
+  const avgSpeedMps = movingMs > 0 && movingDistanceMeters > 0
+    ? movingDistanceMeters / (movingMs / 1000)
+    : (totalMs > 0 && timedDistanceMeters > 0 ? timedDistanceMeters / (totalMs / 1000) : null);
   const avgHeartRate = hrCount > 0 ? Math.round(hrSum / hrCount) : null;
 
   return {

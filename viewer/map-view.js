@@ -673,7 +673,7 @@ export function createMapView({ map, isChromeHidden }) {
       return;
     }
     const size = map.getSize();
-    const largeJump = (size.x > 0 && Math.abs(dx) > size.x) || (size.y > 0 && Math.abs(dy) > size.y);
+    const largeJump = (size.x > 0 && Math.abs(stepX) > size.x) || (size.y > 0 && Math.abs(stepY) > size.y);
     if (largeJump || typeof map._rawPanBy !== 'function') {
       if (following) {
         following = false;
@@ -718,7 +718,7 @@ export function createMapView({ map, isChromeHidden }) {
       } else {
         followTarget = latlng;
         if (!followFrame) {
-          followLastTime = performance.now();
+          followLastTime = 0;
           followFrame = requestAnimationFrame(stepFollow);
         }
       }
