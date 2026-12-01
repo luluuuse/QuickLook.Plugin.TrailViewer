@@ -29,6 +29,10 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **编辑器航点列表独立滚动**：修复航点列表随整个抽屉滚动导致选点后需滑回顶部编辑的问题，固定顶部编辑表单并放大下方独立滚动列表高度。
 - **液态玻璃主题视觉修复**：为无图航点弹窗补齐毛玻璃模糊与抬升底色提升可读性；修复点击航点触发地图自动聚焦平移时编辑器面板闪变深色的问题。
 - **定制图源删除后保持面板打开**：删除当前激活的定制图源并切回备用底图时不再自动关闭设置面板，支持连续管理操作。
+- **编辑模式下隐藏 3D 按钮并禁用 `3` 快捷键**：进入轨迹编辑器时自动隐藏右上角 3D 入口并屏蔽 `3` 键切换，避免编辑态误触 3D 视图。
+- **修复每公里分段运动速度因断记偏高并优化稀疏轨迹运动判定**：分段与总览卡的运动均速统一按“有效运动里程 ÷ 有效运动时间”计算，避免断记里程计入分子导致速度虚高；同时对 5–20 分钟且区间均速在正常徒步范围（1.2–15 km/h）的抽稀点段保留为有效运动，不再被固定 5 分钟阈值误杀。
+- **修复带全局暂停元数据的多日轨迹单圈车速虚增与长段坐车未标红问题**：有逐点时间戳时单圈直接使用真实逐点运动时间，不再用全局扎营休息比例缩放每一圈；抗极值比例条新增针对 >25% 坐车段污染 `Q3` 的中位数兜底封顶，长段坐车/转场也能准确标红。
+- **修复 3D 竖屏/紧凑模式下指南针尺寸对齐问题**：窄屏下将 3D 指南针同步收窄至与左侧缩放、定位按钮一致的 `28 px` 宽度。
 
 ### English
 
@@ -50,6 +54,10 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Independent Scrolling for Editor Waypoint List**: Restored independent scrolling on the editor waypoint list with a pinned edit form above so selecting lower waypoints no longer scrolls the form out of view.
 - **Liquid Glass Theme Polish**: Added frosted backdrop blur and raised surface opacity to text-only waypoint popups, and prevented Liquid Glass editor panels from flashing dark during programmatic map pans.
 - **Keep Custom Source Manager Open After Deletion**: Deleting the active custom source now keeps the Map Settings panel open for consecutive edits instead of dismissing it.
+- **Hide 3D Button & Guard `3` Shortcut in Edit Mode**: Entering the track editor now hides the top-right 3D toggle button and ignores the `3` shortcut so 3D mode cannot be accidentally triggered while editing.
+- **Fix Inflated Moving Speed Across Gaps & Sparse Track Movement Detection**: Both per-kilometre splits and the summary/export moving speed now divide moving distance by moving time rather than total distance by moving time; heavily simplified 5–20 minute intervals at plausible on-foot speed (1.2–15 km/h) are now preserved as moving instead of being discarded by the fixed 5-minute gap threshold.
+- **Fix Multi-Day Metadata Pause Scaling & Long Shuttle Outlier Detection**: Splits with per-point timestamps now compute moving time directly from their own intervals instead of scaling every split by the global pause ratio; robust bar scaling now guards against >25% car-ride splits contaminating Q3 by anchoring to the median lower spread.
+- **Align 3D Compass Size in Compact/Portrait Mode**: Scaled the 3D compass control to `28 px` in compact mode so it aligns flush with the zoom and locate buttons above it.
 
 ## 1.38.0 — 2026-11-30
 

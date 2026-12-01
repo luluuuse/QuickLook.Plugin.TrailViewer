@@ -56,7 +56,7 @@ test('stationary time stays in elapsed time but is excluded from moving speed', 
   assert.equal(data.movingTimeSeconds, 100);
 });
 
-test('a recorded pause total scales split moving time consistently', () => {
+test('a recorded global pause total keeps per-split moving time from real timestamps', () => {
   const points = [
     point(0, 0),
     point(0.002, 50),
@@ -73,7 +73,8 @@ test('a recorded pause total scales split moving time consistently', () => {
   );
 
   assert.equal(data.splits[0].elapsedSeconds, 350);
-  assert.equal(data.splits[0].movingSeconds, 200);
+  assert.equal(data.splits[0].movingSeconds, 100);
+  assert.equal(data.movingTimeSeconds, 200);
 });
 
 test('a new recorded segment resets movement without counting its boundary as stopped time', () => {
@@ -135,4 +136,40 @@ test('computeRobustBarScale resists car-ride speed outliers while preserving lin
   const cycleScale = computeRobustBarScale(cycling);
   assert.equal(cycleScale.capped, false);
   assert.equal(cycleScale.scale, 42);
+
+  // Bimodal hike + long car-ride (>25% outlier splits contaminating Q3) still caps cleanly at hiking pace
+  const longShuttle = [
+    ...Array.from({ length: 63 }, (_, i) => 1.8 + (i % 15) * 0.2),
+    ...Array.from({ length: 38 }, (_, i) => 28 + (i % 15)),
+  ];
+  const shuttleScale = computeRobustBarScale(longShuttle);
+  assert.equal(shuttleScale.capped, true);
+  assert.ok(shuttleScale.scale <= 6.5, `expected hiking scale <= 6.5, got ${shuttleScale.scale}`);
+});
+
+test('a recording gap inside a split does not inflate its moving speed', () => {
+  // 400 m walked at 1.0 m/s (400 s), followed by a 590 m 30-min gap (1800 s, excluded from moving).
+  const points = [
+    point(0, 0),
+    point(400 / 111195, 400),
+    point(990 / 111195, 2200),
+  ];
+  const data = analyseSplits({ tracks: [{ segments: [points] }] });
+  assert.equal(data.splits.length, 1);
+  const split = data.splits[0];
+  assert.ok(split.averageSpeedMps < 1.2 && split.averageSpeedMps > 0.8,
+    `expected ~1.0 m/s, got ${split.averageSpeedMps}`);
+});
+
+test('sparse simplified hiking intervals (5–20 min at plausible pace) still count as moving', () => {
+  // 2 intervals of 495 m in 500 s each (~1.0 m/s = 3.6 km/h, > 5 min gap but sparse steady walking).
+  const points = [
+    point(0, 0),
+    point(495 / 111195, 500),
+    point(990 / 111195, 1000),
+  ];
+  const data = analyseSplits({ tracks: [{ segments: [points] }] });
+  assert.equal(data.splits.length, 1);
+  assert.equal(Math.round(data.splits[0].movingSeconds), 1000);
+  assert.ok(Math.abs(data.splits[0].averageSpeedMps - 0.99) < 0.05);
 });

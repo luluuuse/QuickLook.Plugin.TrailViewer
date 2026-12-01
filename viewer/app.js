@@ -703,7 +703,10 @@ const keyboardController = createKeyboardController({
     mapViewController?.fit({ animate: true });
   },
   toggleChrome,
-  toggle3d: () => { void toggle3DView(); },
+  toggle3d: () => {
+    if (editorStore?.isActive()) return;
+    void toggle3DView();
+  },
 });
 const pressKey = keyboardController.pressKey;
 const onKeyDown = keyboardController.onKeyDown;

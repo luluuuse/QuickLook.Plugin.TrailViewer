@@ -606,8 +606,19 @@ body.info-compact:not(.is-editing) #map .leaflet-top.leaflet-left .leaflet-contr
 }
 
 body.info-compact:not(.is-editing) #map .leaflet-top.leaflet-left .locate-switch,
+body.info-compact:not(.is-editing) #map .leaflet-top.leaflet-left .compass-switch,
 body.is-editing #map .leaflet-top.leaflet-left .locate-switch {
   margin-top: 6px;
+}
+
+body.info-compact:not(.is-editing) .leaflet-bar.compass-switch {
+  width: 28px;
+  height: 28px;
+}
+
+body.info-compact:not(.is-editing) .compass-dial {
+  width: 24px;
+  height: 24px;
 }
 
 body.info-compact:not(.is-editing) .leaflet-control-zoom a.leaflet-control-zoom-in,

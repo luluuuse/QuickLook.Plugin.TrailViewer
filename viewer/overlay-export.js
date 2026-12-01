@@ -109,10 +109,13 @@ export function createOverlayExport({
       });
     }
     const speedSeconds = currentSummary.movingDurationSeconds || currentSummary.durationSeconds;
-    if (speedSeconds > 0 && currentSummary.distanceMeters > 0) {
+    const speedDistance = currentSummary.movingDurationSeconds && currentSummary.movingDistanceMeters > 0
+      ? currentSummary.movingDistanceMeters
+      : currentSummary.distanceMeters;
+    if (speedSeconds > 0 && speedDistance > 0) {
       rows.push({
         label: t(currentSummary.movingDurationSeconds ? 'info.movingSpeed' : 'info.speed'),
-        value: ((currentSummary.distanceMeters / speedSeconds) * 3.6).toFixed(1),
+        value: ((speedDistance / speedSeconds) * 3.6).toFixed(1),
         unit: t('unit.kmh'),
       });
     }

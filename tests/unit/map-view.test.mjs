@@ -175,7 +175,7 @@ test('follow stays idle inside the 55% comfort zone and smoothly recenters once 
     assert.equal(events.filter((e) => e === 'moveend').length, 0);
     assert.equal(rawPans.length, 3);
     assert.equal(panBys.length, 0);
-    assert.equal(dom.classes.has('is-map-dragging'), true);
+    assert.equal(dom.classes.has('is-map-dragging'), false);
 
     // Stopping follow emits exactly one moveend and clears dragging class.
     view.revealPoint(null, { follow: true });

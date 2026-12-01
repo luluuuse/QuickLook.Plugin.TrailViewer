@@ -51,9 +51,12 @@ export function trackSummaryText(gpx, summary, elevations, fileName) {
     lines.push(`${t('info.movingTime')}: ${formatDuration(summary.movingDurationSeconds)}`);
   }
   const speedSeconds = summary.movingDurationSeconds || summary.durationSeconds;
-  if (speedSeconds > 0 && summary.distanceMeters > 0) {
+  const speedDistance = summary.movingDurationSeconds && summary.movingDistanceMeters > 0
+    ? summary.movingDistanceMeters
+    : summary.distanceMeters;
+  if (speedSeconds > 0 && speedDistance > 0) {
     lines.push(`${t(summary.movingDurationSeconds ? 'info.movingSpeed' : 'info.speed')}: `
-      + formatSpeed(summary.distanceMeters / speedSeconds));
+      + formatSpeed(speedDistance / speedSeconds));
   }
   if (elevations && summary.elevation) {
     lines.push(`${t('info.ascent')}: ${formatElevation(elevations.ascent)}`);
@@ -201,10 +204,13 @@ export function createSummaryView({
     let ascentPair = null;
     let descentPair = null;
     const speedSeconds = summary.movingDurationSeconds || summary.durationSeconds;
-    if (speedSeconds > 0 && summary.distanceMeters > 0) {
+    const speedDistance = summary.movingDurationSeconds && summary.movingDistanceMeters > 0
+      ? summary.movingDistanceMeters
+      : summary.distanceMeters;
+    if (speedSeconds > 0 && speedDistance > 0) {
       speedPair = [
         t(summary.movingDurationSeconds ? 'info.movingSpeed' : 'info.speed'),
-        formatSpeed(summary.distanceMeters / speedSeconds),
+        formatSpeed(speedDistance / speedSeconds),
         t(summary.movingTimeSource === 'metadata' ? 'info.movingTimeMetadata' : 'info.movingTimeEstimated'),
       ];
     }

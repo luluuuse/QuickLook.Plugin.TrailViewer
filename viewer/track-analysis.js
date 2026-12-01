@@ -6,7 +6,22 @@ export const MOVEMENT_RULES = Object.freeze({
   startSpeed: 0.1,
   stopSpeed: 0.02,
   maxGapSeconds: 300,
+  sparseMaxGapSeconds: 1200,
+  sparseMinSpeed: 1.2 / 3.6,
+  sparseMaxSpeed: 15 / 3.6,
 });
+
+/**
+ * Heavily simplified tracks (e.g. 1–6 min point spacing) can exceed the 5-minute pause gap while still
+ * moving steadily. Treat 5–20 minute intervals with plausible on-foot speed as continuous movement.
+ */
+export function isSparseMovingInterval(metres, seconds, rules = MOVEMENT_RULES) {
+  if (!(metres > 0) || !(seconds > rules.maxGapSeconds) || seconds > rules.sparseMaxGapSeconds) {
+    return false;
+  }
+  const speed = metres / seconds;
+  return speed >= rules.sparseMinSpeed && speed <= rules.sparseMaxSpeed;
+}
 const POSITION_GAP_METRES = 30;
 const IMPLAUSIBLE_SPEED_MPS = 15;
 const DISTANCE_INTERVALS_METRES = [1000, 2000, 5000, 10000, 20000, 25000, 50000, 100000, 200000, 500000];
@@ -46,6 +61,7 @@ export function movementSummary(tracks, {
 } = {}) {
   let observedSeconds = 0;
   let movingSeconds = 0;
+  let movingDistance = 0;
   let stops = 0;
   let timeGaps = 0;
   let previous = null;
@@ -69,17 +85,29 @@ export function movementSummary(tracks, {
         const startsSegment = boundary;
         boundary = false;
         observedSeconds += seconds;
-        if (startsSegment || seconds > maxGapSeconds) {
-          if (seconds > maxGapSeconds) timeGaps += 1;
+        const metres = distanceMeters(previous, point);
+        if (startsSegment) {
           moving = false;
+        } else if (seconds > maxGapSeconds) {
+          if (maxGapSeconds === MOVEMENT_RULES.maxGapSeconds && isSparseMovingInterval(metres, seconds)) {
+            moving = true;
+            movingSeconds += seconds;
+            movingDistance += metres;
+          } else {
+            timeGaps += 1;
+            moving = false;
+          }
         } else {
-          const speed = distanceMeters(previous, point) / seconds;
+          const speed = metres / seconds;
           if (!moving && speed >= startSpeed) moving = true;
           else if (moving && speed < stopSpeed) {
             moving = false;
             stops += 1;
           }
-          if (moving) movingSeconds += seconds;
+          if (moving) {
+            movingSeconds += seconds;
+            movingDistance += metres;
+          }
         }
         previous = point;
       }
@@ -90,6 +118,7 @@ export function movementSummary(tracks, {
   return {
     observedSeconds: Math.round(observedSeconds),
     movingDurationSeconds: observedSeconds > 0 ? Math.round(movingSeconds) : null,
+    movingDistanceMeters: observedSeconds > 0 ? Math.round(movingDistance) : null,
     pausedSeconds: observedSeconds > 0 ? Math.round(observedSeconds - movingSeconds) : null,
     stops,
     timeGaps,

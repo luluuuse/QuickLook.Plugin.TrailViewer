@@ -2,7 +2,7 @@
 // the remaining fields are calculated here so the detailed split view can be added without changing the
 // source model or duplicating the route walk.
 
-import { MOVEMENT_RULES, averageHeartRate, isValidHeartRate } from './track-analysis.js';
+import { MOVEMENT_RULES, averageHeartRate, isSparseMovingInterval, isValidHeartRate } from './track-analysis.js';
 import { createRouteModel } from './route-model.js';
 
 const EPSILON = 1e-6;
@@ -63,8 +63,17 @@ function markMoving(intervals) {
       segmentIndex = interval.segmentIndex;
     }
     const seconds = secondsBetween(interval.startTime, interval.endTime);
-    if (!(seconds > 0) || seconds > MOVEMENT_RULES.maxGapSeconds) {
+    if (!(seconds > 0)) {
       moving = false;
+      continue;
+    }
+    if (seconds > MOVEMENT_RULES.maxGapSeconds) {
+      if (isSparseMovingInterval(interval.metres, seconds)) {
+        moving = true;
+        interval.moving = true;
+      } else {
+        moving = false;
+      }
       continue;
     }
     const speed = interval.metres / seconds;
@@ -131,6 +140,7 @@ export function splitCount(distance) {
 
 function splitMetrics(intervals, from, to, state) {
   let movingSeconds = 0;
+  let movingDistance = 0;
   let ascent = 0;
   let descent = 0;
 
@@ -145,7 +155,10 @@ function splitMetrics(intervals, from, to, state) {
     const fraction = interval.metres > 0 ? overlap / interval.metres : 0;
 
     const seconds = secondsBetween(interval.startTime, interval.endTime);
-    if (interval.moving && seconds > 0) movingSeconds += seconds * fraction;
+    if (interval.moving && seconds > 0) {
+      movingSeconds += seconds * fraction;
+      movingDistance += overlap;
+    }
 
     if (Number.isFinite(interval.startEle) && Number.isFinite(interval.endEle)) {
       const change = (interval.endEle - interval.startEle) * fraction;
@@ -156,6 +169,7 @@ function splitMetrics(intervals, from, to, state) {
 
   return {
     movingSeconds,
+    movingDistance,
     ascent,
     descent,
   };
@@ -217,11 +231,15 @@ export function analyseSplits(gpx, summary = null, routeModel = null) {
       && summary.movingDurationSeconds !== null
       ? Math.min(1, Math.max(0, summary.movingDurationSeconds / summary.durationSeconds))
       : null;
-    const movingSeconds = metadataRatio !== null && elapsed !== null
-      ? elapsed * metadataRatio
-      : metrics.movingSeconds;
-    const speedSeconds = movingSeconds > 0 ? movingSeconds : elapsed;
-    const averageSpeedMps = speedSeconds > 0 ? distance / speedSeconds : null;
+    const hasPointMoving = metrics.movingSeconds > 0 && metrics.movingDistance > 0;
+    const movingSeconds = hasPointMoving
+      ? metrics.movingSeconds
+      : (metadataRatio !== null && elapsed !== null ? elapsed * metadataRatio : metrics.movingSeconds);
+    const movingDistance = hasPointMoving ? metrics.movingDistance : distance;
+    const useMoving = movingSeconds > 0 && movingDistance > 0;
+    const averageSpeedMps = useMoving
+      ? movingDistance / movingSeconds
+      : (elapsed > 0 ? distance / elapsed : null);
     const cumulativeSeconds = secondsBetween(recordedStart, endTime);
     const verticalSpeedMps = movingSeconds > 0
       ? (metrics.ascent - metrics.descent) / movingSeconds

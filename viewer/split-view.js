@@ -67,7 +67,15 @@ export function computeRobustBarScale(values) {
   const median = quantile(sorted, 0.5);
   const q3 = quantile(sorted, 0.75);
   const iqr = Math.max(0, q3 - q1);
-  const fence = Math.max(q3 + 1.5 * iqr, q3 * 1.35, median * 1.6);
+  // If >25% of splits are outliers (e.g. a long shuttle/car ride on a multi-day hike), Q3 itself falls inside
+  // the outlier cluster. Anchor the fence to the clean lower half around the median when Q3 jumps >2.5x median.
+  let fence;
+  if (median > 0 && q3 > median * 2.5) {
+    const lowerSpread = Math.max(median - q1, median * 0.25);
+    fence = Math.max(median + 3 * lowerSpread, median * 2.2);
+  } else {
+    fence = Math.max(q3 + 1.5 * iqr, q3 * 1.35, median * 1.6);
+  }
 
   if (!(fence > 0) || maxVal <= fence * 1.25) {
     return { scale: maxVal, capped: false };

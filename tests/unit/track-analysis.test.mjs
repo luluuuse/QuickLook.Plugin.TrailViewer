@@ -29,6 +29,7 @@ test('movement time excludes a stationary interval and counts one stop', () => {
   assert.deepEqual(movementSummary([track]), {
     observedSeconds: 140,
     movingDurationSeconds: 40,
+    movingDistanceMeters: 222,
     pausedSeconds: 100,
     stops: 1,
     timeGaps: 0,
@@ -45,6 +46,7 @@ test('segments reset movement while their timestamp gap remains rest time', () =
   assert.deepEqual(movementSummary([track]), {
     observedSeconds: 120,
     movingDurationSeconds: 10,
+    movingDistanceMeters: 111,
     pausedSeconds: 110,
     stops: 0,
     timeGaps: 0,
