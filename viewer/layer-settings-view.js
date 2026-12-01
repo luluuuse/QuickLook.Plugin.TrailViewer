@@ -12,7 +12,7 @@ const MULTI_NODE_PROVIDERS = [
 export function createLayerSettingsView({
   el, t, layers, categoryIcons,
   onToggle, onBack, onSettings, onNoMap, onClose, onCategory,
-  onCustomManage, onCustomAdd, onClearCustom, onSubmitCustom,
+  onCustomAdd, onClearCustom, onSubmitCustom,
   onConfigureTianditu, onRemoveTianditu,
   onToggleTileCache, onSelectTileCacheMaxMb, onSelectTileCacheDays, onClearTileCache,
   onSelectProviderNode, onCheckProviderNodes, onToggleOverlay,
@@ -114,16 +114,7 @@ export function createLayerSettingsView({
   const sourceHeading = el('span', 'layer-section-label', t('layer.sourceHeading'));
   sourceHeading.dataset.labelKey = 'layer.sourceHeading';
   const sourceHeadingRow = el('div', 'layer-section-heading-row');
-  const customManageButton = el('button', 'layer-custom-manage', t('layer.customManage'));
-  customManageButton.type = 'button';
-  customManageButton.dataset.customManage = '';
-  customManageButton.dataset.labelKey = 'layer.customManage';
-  customManageButton.hidden = true;
-  customManageButton.addEventListener('click', (event) => {
-    event.stopPropagation();
-    onCustomManage();
-  });
-  sourceHeadingRow.append(sourceHeading, customManageButton);
+  sourceHeadingRow.append(sourceHeading);
   sourceSection.append(sourceHeadingRow);
   const providerList = el('div', 'layer-provider-list');
   providerList.setAttribute('role', 'radiogroup');
@@ -315,6 +306,47 @@ export function createLayerSettingsView({
   nodesBody.append(singleRow);
   nodesSection.append(nodesHeader, nodesBody);
 
+  const customView = el('section', 'layer-custom-view');
+  customView.hidden = true;
+  const customHeader = el('div', 'layer-custom-header');
+  const customHeaderTitle = el('div', 'layer-custom-header-title');
+  const customHeading = el('span', 'layer-section-label', t('layer.customHeading'));
+  customHeading.dataset.labelKey = 'layer.customHeading';
+  const customCount = el('span', 'layer-custom-count');
+  customHeaderTitle.append(customHeading, customCount);
+  const customAddButton = el('button', 'layer-custom-add-btn');
+  customAddButton.type = 'button';
+  customAddButton.dataset.customAdd = '';
+  customAddButton.title = t('layer.customAdd');
+  customAddButton.setAttribute('aria-label', customAddButton.title);
+  const customAddLabel = el('span', null, t('layer.customAdd'));
+  customAddLabel.dataset.labelKey = 'layer.customAdd';
+  customAddButton.append(iconElement('plus', { size: 12 }), customAddLabel);
+  customAddButton.addEventListener('click', onCustomAdd);
+  customHeader.append(customHeaderTitle, customAddButton);
+
+  const customSection = el('section', 'layer-custom-section');
+  const customEmpty = el('div', 'layer-custom-empty');
+  const emptyIcon = el('span', 'layer-custom-empty-icon');
+  emptyIcon.append(iconElement('layers', { size: 18 }));
+  const emptyText = el('p', null, t('layer.customEmpty'));
+  emptyText.dataset.labelKey = 'layer.customEmpty';
+  const customEmptyAction = el('button', 'layer-custom-empty-action', t('layer.customAdd'));
+  customEmptyAction.type = 'button';
+  customEmptyAction.dataset.labelKey = 'layer.customAdd';
+  customEmptyAction.addEventListener('click', onCustomAdd);
+  customEmpty.append(emptyIcon, emptyText, customEmptyAction);
+  const customList = el('div', 'layer-custom-list');
+  customList.setAttribute('role', 'radiogroup');
+  const customForm = createCustomSourceForm({
+    el,
+    t,
+    onCancel: onClearCustom,
+    onSubmit: onSubmitCustom,
+  });
+  customSection.append(customEmpty, customList, customForm.form);
+  customView.append(customHeader, customSection);
+
   const settingsTabs = el('div', 'layer-settings-tabs');
   settingsTabs.setAttribute('role', 'tablist');
   const generalTab = el('button', 'layer-settings-tab active', t('layer.settingsTabGeneral'));
@@ -334,13 +366,13 @@ export function createLayerSettingsView({
   const generalPane = el('div', 'layer-settings-pane');
   generalPane.setAttribute('role', 'tabpanel');
   generalPane.dataset.settingsPane = 'general';
-  generalPane.append(keySection, cacheSection);
+  generalPane.append(customView, keySection);
 
   const nodesPane = el('div', 'layer-settings-pane');
   nodesPane.setAttribute('role', 'tabpanel');
   nodesPane.dataset.settingsPane = 'nodes';
   nodesPane.hidden = true;
-  nodesPane.append(nodesSection);
+  nodesPane.append(nodesSection, cacheSection);
 
   function selectSettingsTab(tab) {
     const isGeneral = tab !== 'nodes';
@@ -350,53 +382,21 @@ export function createLayerSettingsView({
     nodesTab.setAttribute('aria-selected', String(!isGeneral));
     generalPane.hidden = !isGeneral;
     nodesPane.hidden = isGeneral;
+    customView.hidden = !isGeneral;
   }
   generalTab.addEventListener('click', () => selectSettingsTab('general'));
   nodesTab.addEventListener('click', () => selectSettingsTab('nodes'));
 
   settingsView.append(settingsTabs, generalPane, nodesPane);
-
-  const customView = el('section', 'layer-custom-view');
-  customView.hidden = true;
-  const customSection = el('section', 'layer-custom-section');
-  const customCount = el('span', 'layer-custom-count');
-  const customEmpty = el('div', 'layer-custom-empty');
-  const emptyIcon = el('span', 'layer-custom-empty-icon');
-  emptyIcon.append(iconElement('layers', { size: 18 }));
-  const emptyText = el('p', null, t('layer.customEmpty'));
-  emptyText.dataset.labelKey = 'layer.customEmpty';
-  const customEmptyAction = el('button', 'layer-custom-empty-action', t('layer.customAdd'));
-  customEmptyAction.type = 'button';
-  customEmptyAction.dataset.labelKey = 'layer.customAdd';
-  customEmptyAction.addEventListener('click', onCustomAdd);
-  customEmpty.append(emptyIcon, emptyText, customEmptyAction);
-  const customList = el('div', 'layer-custom-list');
-  customList.setAttribute('role', 'radiogroup');
-  const customAddButton = el('button', 'layer-menu-icon-button layer-custom-add');
-  customAddButton.type = 'button';
-  customAddButton.dataset.customAdd = '';
-  customAddButton.title = t('layer.customAdd');
-  customAddButton.setAttribute('aria-label', customAddButton.title);
-  setIcon(customAddButton, 'plus');
-  customAddButton.addEventListener('click', onCustomAdd);
-  headerActions.insertBefore(customAddButton, closeButton);
-  customAddButton.hidden = true;
-  const customForm = createCustomSourceForm({
-    el,
-    t,
-    onCancel: onClearCustom,
-    onSubmit: onSubmitCustom,
-  });
-  customSection.append(customEmpty, customList, customForm.form);
-  customView.append(customCount, customSection);
-  menu.append(settingsView, customView);
+  menu.append(settingsView);
   bar.append(menu);
 
   return {
     bar, menuToggle, menuIcon, menuLabel, menu, mainView, settingsView, customView,
     menuHeading, backButton, settingsButton, closeButton, noMapButton, categoryKey,
     categoryButtons, categoryLabels, sourceSection, sourceEmpty, providerList,
-    customManageButton, customCount, customEmpty, customList, customAddButton,
+    customHeader, customCount, customEmpty, customList, customAddButton,
+    keySection, settingsTabs, selectSettingsTab,
     configureButton, removeButton, keyStatus, customForm,
     customFormView: customForm,
     tileCacheToggle, tileCacheOptions, tileCacheLimitButtons, tileCacheDaysButtons,

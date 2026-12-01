@@ -14,6 +14,165 @@ const MAX_ZOOM_LIMIT = 22;
 /** Placeholders Leaflet needs to build a tile address. */
 const REQUIRED_TOKENS = Object.freeze(['{z}', '{x}', '{y}']);
 
+/** Built-in preset metadata used to keep unrenamed preset sources localized across language switches. */
+const KNOWN_PRESETS = Object.freeze([
+  {
+    id: 'gsi',
+    labelKey: 'layer.preset.gsi',
+    urlMatch: 'cyberjapandata.gsi.go.jp/',
+    defaultNames: ['Japan GSI', 'Japan · GSI Topo', '日本 GSI 地形', '日本 · 国土地理院 (GSI)'],
+  },
+  {
+    id: 'rudy',
+    labelKey: 'layer.preset.rudy',
+    urlMatch: 'tile.happyman.idv.tw/',
+    defaultNames: ['Taiwan RudyMap', 'Taiwan · RudyMap', '台湾鲁地图', '台湾 · 鲁地图 (RudyMap)'],
+  },
+  {
+    id: 'hk-landsd',
+    labelKey: 'layer.preset.hkLandsd',
+    urlMatch: 'mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/',
+    defaultNames: ['Hong Kong · LandsD', '香港 · 地政总署'],
+  },
+  {
+    id: 'fr-ign',
+    labelKey: 'layer.preset.frIgn',
+    urlMatch: 'data.geopf.fr/wmts',
+    defaultNames: ['France · IGN Plan v2', '法国 · IGN 地形'],
+  },
+  {
+    id: 'no-kartverket',
+    labelKey: 'layer.preset.noKartverket',
+    urlMatch: 'cache.kartverket.no/v1/wmts/1.0.0/topo/',
+    defaultNames: ['Norway · Kartverket Topo', '挪威 · Kartverket 地形'],
+  },
+  {
+    id: 'es-ign',
+    labelKey: 'layer.preset.esIgn',
+    urlMatch: 'www.ign.es/wmts/mapa-raster',
+    defaultNames: ['Spain · IGN MTN Topo', '西班牙 · IGN 地形'],
+  },
+  {
+    id: 'at-basemap',
+    labelKey: 'layer.preset.atBasemap',
+    urlMatch: 'mapsneu.wien.gv.at/basemap/bmaphidpi/',
+    defaultNames: ['Austria · basemap.at', '奥地利 · basemap.at'],
+  },
+  {
+    id: 'eu-freemap',
+    labelKey: 'layer.preset.euFreemap',
+    urlMatch: 'outdoor.tiles.freemap.sk/',
+    defaultNames: ['Central Europe · Freemap Outdoor', '中欧 · Freemap 户外'],
+  },
+  {
+    id: 'nl-pdok',
+    labelKey: 'layer.preset.nlPdok',
+    urlMatch: 'service.pdok.nl/brt/achtergrondkaart/',
+    defaultNames: ['Netherlands · PDOK BRT', '荷兰 · PDOK 地形'],
+  },
+  {
+    id: 'usgs',
+    labelKey: 'layer.preset.usgs',
+    urlMatch: 'basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/',
+    defaultNames: ['US USGS Topo', 'US · USGS Topo', '美国 USGS 新版', '美国 · USGS 地形'],
+  },
+  {
+    id: 'usgs-classic',
+    labelKey: 'layer.preset.usgsClassic',
+    urlMatch: 'server.arcgisonline.com/ArcGIS/rest/services/USA_Topo_Maps/',
+    defaultNames: ['US USGS Classic (Esri)', 'US · USGS Classic (Esri)', '美国 USGS 经典 (镜像)', '美国 · USGS 经典 (Esri)'],
+  },
+  {
+    id: 'ca-nrcan',
+    labelKey: 'layer.preset.caNrcan',
+    urlMatch: 'maps-cartes.services.geo.ca/server2_serveur2/rest/services/BaseMaps/CBMT_CBCT_GEOM_3857/',
+    defaultNames: ['Canada · NRCan CBMT', '加拿大 · NRCan 地形'],
+  },
+  {
+    id: 'au-nsw',
+    labelKey: 'layer.preset.auNsw',
+    urlMatch: 'maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Base_Map/',
+    defaultNames: ['Australia · NSW Topo', '澳大利亚 · 新州地形'],
+  },
+  {
+    id: 'swisstopo',
+    labelKey: 'layer.preset.swisstopo',
+    urlMatch: 'wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/',
+    defaultNames: ['Swiss swisstopo Topo', 'Switzerland · swisstopo Topo', '瑞士 swisstopo 地形', '瑞士 · swisstopo 地形'],
+  },
+  {
+    id: 'swissimage',
+    labelKey: 'layer.preset.swissimage',
+    urlMatch: 'wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/',
+    defaultNames: ['Swiss swisstopo Imagery', 'Switzerland · swisstopo Imagery', '瑞士 swisstopo 航拍', '瑞士 · swisstopo 航拍'],
+  },
+  {
+    id: 'google-sat',
+    labelKey: 'layer.preset.googleSat',
+    urlMatch: 'google.com/vt/lyrs=s',
+    defaultNames: ['Google Satellite', 'Global · Google Satellite', 'Google 卫星', '全球 · Google 卫星'],
+  },
+  {
+    id: 'google-terrain',
+    labelKey: 'layer.preset.googleTerrain',
+    urlMatch: 'google.com/vt/lyrs=p',
+    defaultNames: ['Global · Google Terrain', '全球 · Google 地形'],
+  },
+  {
+    id: 'tracestrack',
+    labelKey: 'layer.preset.tracestrack',
+    urlMatch: 'tile.tracestrack.com/',
+    defaultNames: ['Tracestrack Topo'],
+  },
+  {
+    id: 'thunderforest',
+    labelKey: 'layer.preset.thunderforest',
+    urlMatch: 'api.thunderforest.com/',
+    defaultNames: ['Thunderforest Outdoors'],
+  },
+  {
+    id: 'stadia',
+    labelKey: 'layer.preset.stadia',
+    urlMatch: 'tiles.stadiamaps.com/',
+    defaultNames: ['Stadia Stamen Terrain'],
+  },
+  {
+    id: 'maptiler',
+    labelKey: 'layer.preset.maptiler',
+    urlMatch: 'api.maptiler.com/',
+    defaultNames: ['MapTiler Outdoor'],
+  },
+]);
+
+const PRESET_BY_ID = new Map(KNOWN_PRESETS.map((item) => [item.id, item]));
+
+function detectPresetId(rawPresetId, url, name) {
+  const lowerName = (name || '').trim().toLocaleLowerCase();
+  const explicit = rawPresetId ? PRESET_BY_ID.get(rawPresetId) : null;
+  if (explicit && explicit.defaultNames.some((n) => n.toLocaleLowerCase() === lowerName)) {
+    return explicit.id;
+  }
+  const lowerUrl = (url || '').toLocaleLowerCase();
+  for (const preset of KNOWN_PRESETS) {
+    if (!lowerUrl.includes(preset.urlMatch.toLocaleLowerCase())) continue;
+    if (preset.defaultNames.some((n) => n.toLocaleLowerCase() === lowerName)) {
+      return preset.id;
+    }
+  }
+  return '';
+}
+
+export function customEntryLabelKey(entry) {
+  if (!entry) return '';
+  const preset = entry.presetId ? PRESET_BY_ID.get(entry.presetId) : null;
+  return preset ? preset.labelKey : '';
+}
+
+export function customEntryDisplayName(entry, t) {
+  const key = customEntryLabelKey(entry);
+  return key ? t(key) : (entry?.name || '');
+}
+
 function clampInt(value, min, max, fallback) {
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
@@ -71,10 +230,11 @@ export function normalizeEntry(raw, index = 0) {
   const checked = validateTemplate(raw.url);
   if (!checked.ok) return null;
   const name = cleanText(raw.name, MAX_NAME_LENGTH) || `Source ${index + 1}`;
+  const presetId = detectPresetId(cleanText(raw.presetId, 40), checked.url, name);
   const tileSize = TILE_SIZES.includes(Number(raw.tileSize)) ? Number(raw.tileSize) : 256;
   const minZoom = clampInt(raw.minZoom, MIN_ZOOM, MAX_ZOOM_LIMIT, 1);
   const maxZoom = clampInt(raw.maxZoom, MIN_ZOOM, MAX_ZOOM_LIMIT, 19);
-  return {
+  const entry = {
     id: cleanText(raw.id, 40) || `custom.${Date.now().toString(36)}${index}`,
     name,
     url: checked.url,
@@ -85,6 +245,8 @@ export function normalizeEntry(raw, index = 0) {
     attribution: cleanText(raw.attribution, MAX_ATTRIBUTION_LENGTH),
     tms: raw.tms === true,
   };
+  if (presetId) entry.presetId = presetId;
+  return entry;
 }
 
 /** Reads the host's durable list when supplied, otherwise the legacy browser storage fallback. */

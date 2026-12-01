@@ -35,9 +35,10 @@ async function main() {
 
   await page.locator('.layer-menu-toggle').click();
   await page.locator('.layer-settings-button').click();
+  await page.locator('[data-settings-tab="nodes"]').click();
   await waitForLayout(page);
   const standalone = await page.evaluate(() => ({
-    heading: document.querySelector('.layer-cache-heading')?.textContent,
+    heading: document.querySelector('.layer-cache-section .layer-cache-heading')?.textContent,
     toggle: document.querySelector('[data-tile-cache="toggle"]')?.textContent,
     toggleChecked: document.querySelector('[data-tile-cache="toggle"]')?.getAttribute('aria-checked'),
     limitValues: [...document.querySelectorAll('[data-tile-cache-mb]')].map((node) => node.dataset.tileCacheMb),
@@ -92,6 +93,7 @@ async function main() {
 
   await hostPage.locator('.layer-menu-toggle').click();
   await hostPage.locator('.layer-settings-button').click();
+  await hostPage.locator('[data-settings-tab="nodes"]').click();
   await waitForLayout(hostPage);
 
   check('opening Map settings requests live tile cache stats from host',
@@ -139,7 +141,7 @@ async function main() {
   await switchLanguage(hostPage, 'zh');
   await waitForLayout(hostPage);
   const zhText = await hostPage.evaluate(() => ({
-    heading: document.querySelector('.layer-cache-heading')?.textContent,
+    heading: document.querySelector('.layer-cache-section .layer-cache-heading')?.textContent,
     toggle: document.querySelector('[data-tile-cache="toggle"]')?.textContent,
     unlimitedTitle: document.querySelector('[data-tile-cache-mb="0"]')?.getAttribute('title'),
     forever: document.querySelector('[data-tile-cache-days="0"]')?.textContent,
@@ -155,6 +157,7 @@ async function main() {
 
   await hostPage.locator('.layer-menu-toggle').click();
   await hostPage.locator('.layer-settings-button').click();
+  await hostPage.locator('[data-settings-tab="nodes"]').click();
   await waitForLayout(hostPage);
   await hostPage.evaluate(() => window.__emitHostMessage('tileCacheStats\t134217728\t2410'));
   await hostPage.locator('[data-tile-cache="clear"]').click();
@@ -219,6 +222,7 @@ async function main() {
   await waitForLayout(unlimitedPage);
   await unlimitedPage.locator('.layer-menu-toggle').click();
   await unlimitedPage.locator('.layer-settings-button').click();
+  await unlimitedPage.locator('[data-settings-tab="nodes"]').click();
   await waitForLayout(unlimitedPage);
   const unlimitedInit = await unlimitedPage.evaluate(() => ({
     selectedMb: document.querySelector('[data-tile-cache-mb].selected')?.dataset.tileCacheMb,

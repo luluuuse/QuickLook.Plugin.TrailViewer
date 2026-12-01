@@ -68,8 +68,8 @@ async function main() {
       .every((label) => initial.chips.includes(label)), initial.chips.join('|'));
 
   const long = initial.rows.find((row) => row.name === '长文字提示');
-  check('full-description evidence survives display truncation',
-    long?.primary === 'danger' && /禁止通行/.test(long?.evidence || ''),
+  check('full-description classification survives display truncation without rendering evidence line',
+    long?.primary === 'danger' && long?.badges.includes('Danger') && (long?.evidence || '') === '',
     JSON.stringify(long));
 
   const crossing = page.locator('.waypoint-overview-item', { hasText: '木桥' });

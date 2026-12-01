@@ -1,19 +1,30 @@
 import { CUSTOM_LIMITS, validateTemplate } from './custom-layers.js';
 
+export const PRESET_REGIONS = Object.freeze([
+  { id: 'all', labelKey: 'layer.region.all' },
+  { id: 'eastAsia', labelKey: 'layer.region.eastAsia' },
+  { id: 'europe', labelKey: 'layer.region.europe' },
+  { id: 'northAmerica', labelKey: 'layer.region.northAmerica' },
+  { id: 'oceania', labelKey: 'layer.region.oceania' },
+  { id: 'global', labelKey: 'layer.region.global' },
+]);
+
 export const REGIONAL_PRESETS = Object.freeze([
   {
     id: 'gsi',
+    region: 'eastAsia',
     labelKey: 'layer.preset.gsi',
     url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',
     tileSize: 256,
     minZoom: 4,
     maxZoom: 18,
     subdomains: '',
-    attribution: '国土地理院 (GSI Japan)',
+    attribution: 'GSI Japan',
     tms: false,
   },
   {
     id: 'rudy',
+    region: 'eastAsia',
     labelKey: 'layer.preset.rudy',
     url: 'https://tile.happyman.idv.tw/map/moi_osm/{z}/{x}/{y}.png',
     tileSize: 256,
@@ -24,29 +35,20 @@ export const REGIONAL_PRESETS = Object.freeze([
     tms: false,
   },
   {
-    id: 'usgs',
-    labelKey: 'layer.preset.usgs',
-    url: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',
+    id: 'hk-landsd',
+    region: 'eastAsia',
+    labelKey: 'layer.preset.hkLandsd',
+    url: 'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/{z}/{x}/{y}.png',
     tileSize: 256,
-    minZoom: 1,
-    maxZoom: 16,
+    minZoom: 10,
+    maxZoom: 20,
     subdomains: '',
-    attribution: 'USGS The National Map',
-    tms: false,
-  },
-  {
-    id: 'usgs-classic',
-    labelKey: 'layer.preset.usgsClassic',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/USA_Topo_Maps/MapServer/tile/{z}/{y}/{x}',
-    tileSize: 256,
-    minZoom: 1,
-    maxZoom: 15,
-    subdomains: '',
-    attribution: 'USGS / National Geographic / Esri',
+    attribution: 'Lands Department, HKSAR',
     tms: false,
   },
   {
     id: 'swisstopo',
+    region: 'europe',
     labelKey: 'layer.preset.swisstopo',
     url: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',
     tileSize: 256,
@@ -58,6 +60,7 @@ export const REGIONAL_PRESETS = Object.freeze([
   },
   {
     id: 'swissimage',
+    region: 'europe',
     labelKey: 'layer.preset.swissimage',
     url: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',
     tileSize: 256,
@@ -68,12 +71,145 @@ export const REGIONAL_PRESETS = Object.freeze([
     tms: false,
   },
   {
+    id: 'fr-ign',
+    region: 'europe',
+    labelKey: 'layer.preset.frIgn',
+    url: 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+    tileSize: 256,
+    minZoom: 2,
+    maxZoom: 18,
+    subdomains: '',
+    attribution: 'IGN France',
+    tms: false,
+  },
+  {
+    id: 'no-kartverket',
+    region: 'europe',
+    labelKey: 'layer.preset.noKartverket',
+    url: 'https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png',
+    tileSize: 256,
+    minZoom: 2,
+    maxZoom: 18,
+    subdomains: '',
+    attribution: 'Kartverket',
+    tms: false,
+  },
+  {
+    id: 'es-ign',
+    region: 'europe',
+    labelKey: 'layer.preset.esIgn',
+    url: 'https://www.ign.es/wmts/mapa-raster?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=MTN&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+    tileSize: 256,
+    minZoom: 2,
+    maxZoom: 18,
+    subdomains: '',
+    attribution: 'IGN Spain',
+    tms: false,
+  },
+  {
+    id: 'at-basemap',
+    region: 'europe',
+    labelKey: 'layer.preset.atBasemap',
+    url: 'https://mapsneu.wien.gv.at/basemap/bmaphidpi/normal/google3857/{z}/{y}/{x}.jpeg',
+    tileSize: 512,
+    minZoom: 2,
+    maxZoom: 19,
+    subdomains: '',
+    attribution: 'basemap.at',
+    tms: false,
+  },
+  {
+    id: 'eu-freemap',
+    region: 'europe',
+    labelKey: 'layer.preset.euFreemap',
+    url: 'https://outdoor.tiles.freemap.sk/{z}/{x}/{y}',
+    tileSize: 256,
+    minZoom: 6,
+    maxZoom: 19,
+    subdomains: '',
+    attribution: 'Freemap Slovakia / OpenStreetMap',
+    tms: false,
+  },
+  {
+    id: 'nl-pdok',
+    region: 'europe',
+    labelKey: 'layer.preset.nlPdok',
+    url: 'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png',
+    tileSize: 256,
+    minZoom: 6,
+    maxZoom: 19,
+    subdomains: '',
+    attribution: 'PDOK / Kadaster',
+    tms: false,
+  },
+  {
+    id: 'usgs',
+    region: 'northAmerica',
+    labelKey: 'layer.preset.usgs',
+    url: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',
+    tileSize: 256,
+    minZoom: 1,
+    maxZoom: 16,
+    subdomains: '',
+    attribution: 'USGS The National Map',
+    tms: false,
+  },
+  {
+    id: 'usgs-classic',
+    region: 'northAmerica',
+    labelKey: 'layer.preset.usgsClassic',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/USA_Topo_Maps/MapServer/tile/{z}/{y}/{x}',
+    tileSize: 256,
+    minZoom: 1,
+    maxZoom: 15,
+    subdomains: '',
+    attribution: 'USGS / National Geographic / Esri',
+    tms: false,
+  },
+  {
+    id: 'ca-nrcan',
+    region: 'northAmerica',
+    labelKey: 'layer.preset.caNrcan',
+    url: 'https://maps-cartes.services.geo.ca/server2_serveur2/rest/services/BaseMaps/CBMT_CBCT_GEOM_3857/MapServer/tile/{z}/{y}/{x}',
+    tileSize: 256,
+    minZoom: 2,
+    maxZoom: 17,
+    subdomains: '',
+    attribution: 'Natural Resources Canada',
+    tms: false,
+  },
+  {
+    id: 'au-nsw',
+    region: 'oceania',
+    labelKey: 'layer.preset.auNsw',
+    url: 'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Base_Map/MapServer/tile/{z}/{y}/{x}',
+    tileSize: 256,
+    minZoom: 6,
+    maxZoom: 18,
+    subdomains: '',
+    attribution: 'NSW Spatial Services',
+    tms: false,
+  },
+  {
     id: 'google-sat',
+    region: 'global',
     labelKey: 'layer.preset.googleSat',
     url: 'https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
     tileSize: 256,
     minZoom: 1,
     maxZoom: 20,
+    subdomains: '0123',
+    attribution: 'Google',
+    tms: false,
+  },
+  {
+    id: 'google-terrain',
+    region: 'global',
+    labelKey: 'layer.preset.googleTerrain',
+    url: 'https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}',
+    tileSize: 256,
+    minZoom: 1,
+    maxZoom: 16,
     subdomains: '0123',
     attribution: 'Google',
     tms: false,
@@ -132,18 +268,23 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
   const form = el('form', 'layer-custom-form');
   form.hidden = true;
 
+  let activePresetId = '';
+  let activeRegion = 'all';
+
   const presetsWrap = el('div', 'layer-custom-presets');
-  const buildPresetGroup = (labelKey, list, selectKeyPlaceholder = false) => {
+  const buildPresetGroup = (labelKey, list, { selectKeyPlaceholder = false, regionalFilter = false } = {}) => {
     const heading = el('span', 'layer-custom-presets-label', t(labelKey));
     heading.dataset.labelKey = labelKey;
-    const chipRow = el('div', 'layer-custom-preset-list');
+    const chipRow = el('div', `layer-custom-preset-list${regionalFilter ? ' is-regional' : ''}`);
+    const chips = [];
     for (const preset of list) {
       const chip = el('button', 'layer-custom-preset-chip', t(preset.labelKey));
       chip.type = 'button';
       chip.dataset.customPreset = preset.id;
       chip.dataset.labelKey = preset.labelKey;
+      if (preset.region) chip.dataset.region = preset.region;
       chip.addEventListener('click', () => {
-        fillEntry({ ...preset, name: t(preset.labelKey) });
+        fillEntry({ ...preset, presetId: preset.id, name: t(preset.labelKey) });
         error.hidden = true;
         if (selectKeyPlaceholder) {
           const idx = urlField.input.value.indexOf('YOUR_KEY');
@@ -153,12 +294,42 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
           }
         }
       });
+      chips.push(chip);
       chipRow.append(chip);
+    }
+    if (regionalFilter) {
+      const regionBar = el('div', 'layer-custom-region-tabs');
+      regionBar.setAttribute('role', 'tablist');
+      const regionButtons = [];
+      const applyRegion = (nextRegion) => {
+        activeRegion = nextRegion;
+        for (const btn of regionButtons) {
+          const isCurrent = btn.dataset.regionTab === activeRegion;
+          btn.classList.toggle('active', isCurrent);
+          btn.setAttribute('aria-selected', String(isCurrent));
+        }
+        for (const chip of chips) {
+          chip.hidden = activeRegion !== 'all' && chip.dataset.region !== activeRegion;
+        }
+      };
+      for (const region of PRESET_REGIONS) {
+        const tab = el('button', `layer-custom-region-tab${region.id === activeRegion ? ' active' : ''}`, t(region.labelKey));
+        tab.type = 'button';
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-selected', String(region.id === activeRegion));
+        tab.dataset.regionTab = region.id;
+        tab.dataset.labelKey = region.labelKey;
+        tab.addEventListener('click', () => applyRegion(region.id));
+        regionButtons.push(tab);
+        regionBar.append(tab);
+      }
+      presetsWrap.append(heading, regionBar, chipRow);
+      return;
     }
     presetsWrap.append(heading, chipRow);
   };
-  buildPresetGroup('layer.customPresets', REGIONAL_PRESETS, false);
-  buildPresetGroup('layer.customKeyPresets', KEYED_PRESETS, true);
+  buildPresetGroup('layer.customPresets', REGIONAL_PRESETS, { regionalFilter: true });
+  buildPresetGroup('layer.customKeyPresets', KEYED_PRESETS, { selectKeyPlaceholder: true });
   form.append(presetsWrap);
   const buildField = (name, labelKey, type = 'text', extra = {}) => {
     const wrap = el('label', 'layer-custom-field');
@@ -307,6 +478,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
   }
 
   function reset() {
+    activePresetId = '';
     for (const field of form.querySelectorAll('input')) {
       if (field.type === 'checkbox') field.checked = false;
       else if (field.type === 'radio') field.checked = field.value === '256';
@@ -321,6 +493,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
   }
 
   function fillEntry(entry) {
+    activePresetId = entry.presetId || '';
     const set = (name, next) => {
       const field = form.querySelector(`[name="${name}"]`);
       if (field) field.value = next;
@@ -346,6 +519,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
   function read(editingId) {
     return {
       id: editingId || undefined,
+      presetId: activePresetId || undefined,
       name: value('name').trim(),
       url: value('url').trim(),
       tileSize: Number(form.querySelector('[name="tileSize"]:checked')?.value || 256),

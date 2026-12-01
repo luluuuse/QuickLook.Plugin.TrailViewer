@@ -11,11 +11,45 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
-- 暂无未发布变更。
+#### 新增
+
+- **定制图源库扩容至 21 套一键预设并支持大区筛选**：新增香港地政总署、法国 IGN Plan v2、挪威 Kartverket、西班牙 IGN MTN、奥地利 basemap.at、中欧 Freemap 户外、荷兰 PDOK、加拿大 NRCan、澳大利亚新州地形与全球 Google 地形共 10 套实测免 Key 区域图源，新增表单提供 **全部 / 东亚 / 欧洲 / 北美 / 大洋洲 / 全球** 分区筛选与紧凑滚动列表。
+- **坡面剪面板支持分段管理**：多段轨迹在坡面剪抽屉底部直接展示分段列表，支持点击高亮定位、删除单段与多段合并，无需切换至拆段标签页。
+
+#### 变更
+
+- **地图设置与定制图源管理统一合并**：将定制图源管理并入地图设置，形成 **「图源管理」**（定制图源、添加预设、天地图 Key）与 **「节点与缓存」**（多节点测速、本地瓦片缓存）双分段标签页；移除主面板重复的“管理图源”与顶栏 `+` 图标，统一由设置齿轮进入。
+- **定制图源预设名称按地区双语自动联动**：区域预设统一为“地区 · 标准名”双语格式并清理英文模式残留中文；未手动改名的预设图源（含既有本地记录）随界面语言自动切换显示名称。
+- **精简航点总览列表**：移除列表项徽标下方的“识别: …”说明行与悬停关键词提示，保留分类徽标与手动纠偏入口。
+- **更新 README 安装说明**：说明安装 `.qlplugin` 后可直接点击插件面板中的 **Restart now...** 重启 QuickLook。
+
+#### 修复
+
+- **坡面剪竖条起终点吸附修复**：将内部边界吸附半径从 10 px 降至 5 px，并优先吸附起点与终点，解决靠近起终点存在分段边界时竖条无法拖至两端的问题。
+- **编辑器航点列表独立滚动**：修复航点列表随整个抽屉滚动导致选点后需滑回顶部编辑的问题，固定顶部编辑表单并放大下方独立滚动列表高度。
+- **液态玻璃主题视觉修复**：为无图航点弹窗补齐毛玻璃模糊与抬升底色提升可读性；修复点击航点触发地图自动聚焦平移时编辑器面板闪变深色的问题。
+- **定制图源删除后保持面板打开**：删除当前激活的定制图源并切回备用底图时不再自动关闭设置面板，支持连续管理操作。
 
 ### English
 
-- No unreleased changes yet.
+#### Added
+
+- **Expanded Custom Source Presets to 21 with Region Filters**: Added 10 verified free regional raster presets (Hong Kong LandsD, France IGN Plan v2, Norway Kartverket, Spain IGN MTN, Austria basemap.at, Central Europe Freemap Outdoor, Netherlands PDOK, Canada NRCan, Australia NSW Topo, and Global Google Terrain) with **All / East Asia / Europe / N. America / Oceania / Global** filter tabs and a compact scrollable chip area.
+- **Segment Management in Profile Crop**: Multi-segment tracks now display the segment list directly inside the Profile Crop drawer for one-click focus, single-segment deletion, and merging without switching to the Split tab.
+
+#### Changed
+
+- **Unified Map Settings & Custom Source Manager**: Merged custom source management into Map Settings as two segmented tabs—**Sources** (custom sources, presets, Tianditu key) and **Nodes & cache** (multi-node probing and local tile cache)—and removed the redundant "Manage sources" link and topbar `+` button.
+- **Bilingual Regional Standard Names for Preset Sources**: Standardized regional preset labels as `Region · Standard Name` in both English and Chinese and removed stray Chinese attribution; unrenamed preset sources (including existing saved entries) automatically follow the active UI language.
+- **Cleaner Waypoint Overview Rows**: Removed the `Detected: ...` evidence line and tooltip from waypoint overview items while keeping insight badges and manual correction controls.
+- **Updated README Restart Instruction**: Documented clicking **Restart now...** directly inside the QuickLook plugin installer panel.
+
+#### Fixed
+
+- **Profile Crop Handle Endpoint Reachability**: Reduced internal divider snap radius from 10 px to 5 px and prioritized start/end snapping so nearby split boundaries no longer block dragging handles to the exact endpoints.
+- **Independent Scrolling for Editor Waypoint List**: Restored independent scrolling on the editor waypoint list with a pinned edit form above so selecting lower waypoints no longer scrolls the form out of view.
+- **Liquid Glass Theme Polish**: Added frosted backdrop blur and raised surface opacity to text-only waypoint popups, and prevented Liquid Glass editor panels from flashing dark during programmatic map pans.
+- **Keep Custom Source Manager Open After Deletion**: Deleting the active custom source now keeps the Map Settings panel open for consecutive edits instead of dismissing it.
 
 ## 1.38.0 — 2026-11-30
 

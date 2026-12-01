@@ -830,7 +830,6 @@ body.is-editing #map.editor-cursor-grabbing {
   display: none;
 }
 
-.editor-wpt-list,
 .editor-btn-outline {
   border: 1px solid var(--border-control);
   background: var(--surface-control);
@@ -885,8 +884,12 @@ body.is-editing #map.editor-cursor-grabbing {
 }
 
 .editor-wpt-list {
+  display: flex;
+  flex-direction: column;
   gap: 0;
-  max-height: 118px;
+  max-height: 220px;
+  min-height: 0;
+  overflow-y: auto;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-inset);

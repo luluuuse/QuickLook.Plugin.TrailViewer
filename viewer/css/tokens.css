@@ -1684,16 +1684,6 @@ body.is-map-dragging .editor-mode-hint {
   text-shadow: 0 1px 1px rgba(255, 255, 255, 0.65);
 }
 
-:root[data-theme="ios"][data-map-tone="light"] body.is-map-dragging .editor-topbar,
-:root[data-theme="ios"][data-map-tone="light"] body.is-map-dragging .editor-rail,
-:root[data-theme="ios"][data-map-tone="light"] body.is-map-dragging .editor-drawer,
-:root[data-theme="ios"][data-map-tone="light"] body.is-map-dragging .editor-save-popover,
-:root[data-theme="ios"][data-map-tone="light"] body.is-map-dragging .editor-context-menu,
-:root[data-theme="ios"][data-map-tone="light"] body.is-map-dragging .editor-exit-guard,
-:root[data-theme="ios"][data-map-tone="light"] body.is-map-dragging .editor-mode-hint {
-  background-color: rgba(255, 255, 255, 0.84);
-}
-
 :root[data-theme="ios"] #info .stats .pair.accent {
   border-left-color: var(--icon-active-line);
 }
@@ -1704,11 +1694,7 @@ body.is-map-dragging .editor-mode-hint {
 
 :root[data-theme="ios"] body.is-map-dragging .toolbox-panel,
 :root[data-theme="ios"] body.is-map-dragging .layer-source-menu,
-:root[data-theme="ios"] body.is-map-dragging .waypoint-overview {
-  -webkit-backdrop-filter: var(--tool-panel-filter);
-  backdrop-filter: var(--tool-panel-filter);
-}
-
+:root[data-theme="ios"] body.is-map-dragging .waypoint-overview,
 :root[data-theme="ios"] body.is-map-dragging .editor-topbar,
 :root[data-theme="ios"] body.is-map-dragging .editor-rail,
 :root[data-theme="ios"] body.is-map-dragging .editor-drawer,
@@ -1716,9 +1702,8 @@ body.is-map-dragging .editor-mode-hint {
 :root[data-theme="ios"] body.is-map-dragging .editor-context-menu,
 :root[data-theme="ios"] body.is-map-dragging .editor-exit-guard,
 :root[data-theme="ios"] body.is-map-dragging .editor-mode-hint {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background-color: rgba(18, 22, 28, 0.68);
+  -webkit-backdrop-filter: var(--tool-panel-filter);
+  backdrop-filter: var(--tool-panel-filter);
 }
 
 @media (prefers-reduced-motion: reduce) {

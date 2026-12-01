@@ -179,7 +179,7 @@ async function main() {
   check('reopening with saved custom sources shows the regular source picker',
     await page.locator('.layer-main-view').evaluate((node) => !node.hidden)
       && await page.locator('.layer-custom-view').evaluate((node) => node.hidden)
-      && await page.locator('[data-custom-manage]').evaluate((node) => !node.hidden));
+      && await page.locator('[data-custom-manage]').count() === 0);
   await page.mouse.click(80, 600);
   await waitForLayout(page);
   check('pressing the map still closes the layer panel',
@@ -206,9 +206,9 @@ async function main() {
       && await page.locator('[data-provider]').filter({ hasText: 'Windy Outdoor' })
         .getAttribute('aria-checked') === 'true');
 
-  await page.locator('[data-custom-manage]').click();
+  await page.locator('.layer-settings-button').click();
   await waitForLayout(page);
-  check('the manage action opens the custom source manager',
+  check('map settings opens the unified custom source manager',
     await page.locator('.layer-custom-view').evaluate((node) => !node.hidden));
   check('the custom source manager omits the source and licence note',
     await page.locator('.layer-custom-help').count() === 0
@@ -289,8 +289,7 @@ async function main() {
     secondSettingsMessage.includes('layer=terrain.openTopo'),
     secondSettingsMessage);
   await hostedPage.locator('.layer-menu-toggle').click();
-  await hostedPage.locator('.layer-category-button[data-layer="custom"]').click();
-  await hostedPage.locator('[data-custom-manage]').click();
+  await hostedPage.locator('.layer-settings-button').click();
   await hostedPage.locator('[data-custom-edit]').click();
   await hostedPage.locator('[name="name"]').fill('Hosted edit');
   await hostedPage.locator('[data-custom-save]').click();

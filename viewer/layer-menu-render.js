@@ -48,7 +48,7 @@ export function updateChoiceButtons({ categoryButtons, providerButtons, provider
 
 export function renderLayerMenu({
   currentCategory, keyReady, providers, providerButtons, providerList, sourceEmpty, sourceSection,
-  customManageButton, customEntryCount, keyStatus, removeButton, relabelKeyActions,
+  keyStatus, removeButton, relabelKeyActions,
   updateChoiceButtons, renderCustomList, t,
 }) {
   if (!currentCategory) return;
@@ -66,9 +66,6 @@ export function renderLayerMenu({
   if (providerList) providerList.hidden = noSource;
   if (sourceEmpty) sourceEmpty.hidden = !noSource;
   if (sourceSection) sourceSection.hidden = noSource;
-  if (customManageButton) {
-    customManageButton.hidden = currentCategory !== 'custom' || customEntryCount === 0;
-  }
   if (keyStatus) {
     keyStatus.textContent = t(keyReady ? 'layer.keyConfigured' : 'layer.keyMissing');
     keyStatus.dataset.configured = String(keyReady);
@@ -158,9 +155,9 @@ export function relabelLayerSwitcher({
     button.setAttribute('aria-label', t(layers[key].title));
   }
   if (menuHeading) {
-    menuHeading.textContent = t(customViewOpen
-      ? (customManager.isEditing() ? customManager.headingKey() : 'layer.customHeading')
-      : settingsViewOpen ? 'layer.settingsTitle' : 'layer.menuTitle');
+    menuHeading.textContent = t(settingsViewOpen || customViewOpen
+      ? (customManager.isEditing() ? customManager.headingKey() : 'layer.settingsTitle')
+      : 'layer.menuTitle');
   }
   if (backButton) {
     backButton.title = t('layer.backToLayers');
@@ -184,11 +181,6 @@ export function relabelLayerSwitcher({
   if (addButton) {
     addButton.title = t('layer.customAdd');
     addButton.setAttribute('aria-label', addButton.title);
-  }
-  const manageButton = customManager.manageButton();
-  if (manageButton) {
-    manageButton.title = t('layer.customManage');
-    manageButton.setAttribute('aria-label', manageButton.title);
   }
   if (sourceEmpty) sourceEmpty.textContent = t('layer.noMapHint');
   if (categoryKey) {

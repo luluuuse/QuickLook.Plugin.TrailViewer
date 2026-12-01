@@ -158,6 +158,7 @@ export function createLayerSwitcher({
   let settingsViewOpen = false;
   let customView;
   let customViewOpen = false;
+  let selectSettingsTab = null;
   let noMapReturn = 'road.osm';
   const tileCacheState = {
     enabled: tileCacheConfig?.enabled ?? true,
@@ -358,56 +359,45 @@ export function createLayerSwitcher({
     }
   }
 
-  function showSettings({ focus = true } = {}) {
+  function showSettings({ focus = true, tab = 'general', focusAdd = false } = {}) {
     if (!mainView || !settingsView) return;
     settingsViewOpen = true;
-    customViewOpen = false;
+    customViewOpen = tab !== 'nodes';
     tileCacheState.clearArmed = false;
     mainView.hidden = true;
     settingsView.hidden = false;
-    if (customView) customView.hidden = true;
+    selectSettingsTab?.(tab);
     backButton.hidden = false;
     settingsButton.hidden = true;
-    menuHeading.textContent = t('layer.settingsTitle');
+    menuHeading.textContent = t(customManager.isEditing()
+      ? customManager.headingKey() : 'layer.settingsTitle');
     renderMenu();
     if (hasHost) onRequestTileCacheStats?.();
-    if (focus) configureButton?.focus({ preventScroll: true });
+    if (focus) {
+      if (focusAdd) customManager.focusAdd();
+      else configureButton?.focus({ preventScroll: true });
+    }
   }
 
   function showCustomView({ focus = true } = {}) {
-    if (!customView) return;
-    settingsViewOpen = false;
-    customViewOpen = true;
-    mainView.hidden = true;
-    settingsView.hidden = true;
-    customView.hidden = false;
-    backButton.hidden = false;
-    settingsButton.hidden = true;
-    menuHeading.textContent = t('layer.customHeading');
-    customManager.renderList();
-    if (focus) customManager.focusAdd();
+    showSettings({ focus, tab: 'general', focusAdd: focus });
   }
 
   function backFromCurrentView() {
     tileCacheState.clearArmed = false;
-    if (customViewOpen) {
-      if (customManager.isEditing()) {
-        customManager.clearForm();
-        customManager.focusAdd();
-      } else {
-        showLayers({ focus: true });
-      }
+    if (customManager.isEditing()) {
+      customManager.clearForm();
+      customManager.focusAdd();
       return;
     }
-    showLayers({ focusSettings: true });
+    showLayers({ focus: true, focusSettings: true });
   }
 
   function renderMenu() {
     if (!menu) return;
     renderLayerMenu({
       currentCategory, keyReady, providers: PROVIDERS, providerButtons, providerList,
-      sourceEmpty, sourceSection, customManageButton: customManager.manageButton(),
-      customEntryCount: customManager.entries().length, keyStatus, removeButton,
+      sourceEmpty, sourceSection, keyStatus, removeButton,
       relabelKeyActions,
       updateChoiceButtons: () => updateChoiceButtons({
         categoryButtons, providerButtons, providerLabels, currentCategory, current,
@@ -484,7 +474,6 @@ export function createLayerSwitcher({
           }
           select(category, true, { keepMenu: true });
         },
-        onCustomManage: () => showCustomView(),
         onCustomAdd: () => customManager.add(),
         onClearCustom: () => customManager.clearForm(),
         onSubmitCustom: () => customManager.submit(),
@@ -536,6 +525,7 @@ export function createLayerSwitcher({
       mainView = view.mainView;
       settingsView = view.settingsView;
       customView = view.customView;
+      selectSettingsTab = view.selectSettingsTab;
       menuHeading = view.menuHeading;
       backButton = view.backButton;
       settingsButton = view.settingsButton;
@@ -574,8 +564,10 @@ export function createLayerSwitcher({
         list: view.customList,
         empty: view.customEmpty,
         count: view.customCount,
+        customHeader: view.customHeader,
+        keySection: view.keySection,
+        settingsTabs: view.settingsTabs,
         addButton: view.customAddButton,
-        manageButton: view.customManageButton,
         menuHeading,
         providerList,
         providerButtons,

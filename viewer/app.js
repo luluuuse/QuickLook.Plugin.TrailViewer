@@ -1244,9 +1244,9 @@ async function main() {
       };
     }
     const provider = spec.provider;
-    const shortName = provider.custom
-      ? (provider.custom.name || t('layer.custom'))
-      : (provider.label ? t(provider.label) : spec.key);
+    const shortName = provider.label
+      ? t(provider.label)
+      : (provider.custom ? t('layer.custom') : spec.key);
     const rawAttrib = provider.custom
       ? (provider.custom.attribution || '')
       : (provider.options?.attribution || provider.layers?.[0]?.options?.attribution || '');

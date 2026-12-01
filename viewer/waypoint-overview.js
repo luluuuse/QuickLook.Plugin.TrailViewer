@@ -294,9 +294,6 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
         row.dataset.primary = insight.primary;
       }
       if (insight.important) row.classList.add('important');
-      if (insight.evidence.length > 0) {
-        row.title = `${t('overview.evidence')}: ${insight.evidence.join(', ')}`;
-      }
       const heading = el('span', 'heading');
       const name = stop.point.name || t('label.waypoint');
       const actions = el('span', 'waypoint-heading-actions');
@@ -338,9 +335,6 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
           badges.append(badge);
         }
         row.append(badges);
-        const context = insight.categories[0]?.contexts?.[0];
-        row.append(el('span', 'waypoint-evidence',
-          `${t('overview.evidence')}: ${context || insight.evidence.join(', ')}`));
       }
       if (stop.point.description) row.append(el('span', 'description', stop.point.description));
       const selected = (item.members || [index]).includes(selectedIndex);

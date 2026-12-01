@@ -173,6 +173,69 @@ export function createEditorDrawers(ctx) {
       drawerBody.append(appendBox);
       return;
     }
+    const renderSegmentSection = (target, trackData) => {
+      const tracks = normalizedTracks(trackData);
+      const segColors = state.getSegmentColors ? state.getSegmentColors(tracks) : [];
+      const selectedSeg = state.getSelectedSegIndex ? state.getSelectedSegIndex() : -1;
+      const segTitle = el('div', 'editor-stat-label', t('editor.split.segments', { count: tracks.length }));
+      const segList = el('div', 'editor-seg-list');
+      tracks.forEach((trk, idx) => {
+        const row = el('div', `editor-list-row${idx === selectedSeg ? ' is-selected' : ''}`);
+        row.dataset.segIndex = String(idx);
+        const swatch = el('span', 'editor-seg-swatch');
+        swatch.style.background = segColors[idx] || '#f97316';
+        const label = trk.name || `#${idx + 1}`;
+        const segMeters = trackTotalDistance({ name: '', tracks: [trk], routes: [], waypoints: [] });
+        const distText = formatDistance(segMeters);
+        const main = el('span', 'editor-list-row-main editor-seg-main');
+        main.title = `${label} · ${distText}`;
+        const info = el('span', 'editor-seg-info');
+        const nameSpan = el('span', 'editor-seg-name', label);
+        const distSpan = el('span', 'editor-seg-dist', distText);
+        info.append(nameSpan, distSpan);
+        main.append(swatch, info);
+        main.addEventListener('click', () => {
+          state.setSelectedSegIndex?.(idx);
+          for (const item of segList.querySelectorAll('.editor-list-row')) {
+            item.classList.toggle('is-selected', Number(item.dataset.segIndex) === idx);
+          }
+          overlay.focusTrackSegment?.(idx);
+        });
+        row.addEventListener('pointerenter', () => {
+          state.setHoveredSegIndex?.(idx);
+        });
+        row.addEventListener('pointerleave', () => {
+          state.setHoveredSegIndex?.(-1);
+        });
+        row.append(main);
+        if (tracks.length > 1) {
+          const del = makeBtn('editor-btn editor-btn-danger', null, t('editor.split.deleteSeg'), () => {
+            state.setHoveredSegIndex?.(-1);
+            state.setSelectedSegIndex?.(-1);
+            store.apply('delete-segment', deleteTrackSegment(store.getCurrent(), idx));
+          });
+          row.append(del);
+        }
+        segList.append(row);
+      });
+      target.append(segTitle, segList);
+      const totalSegments = tracks.reduce((n, trk) => n + (trk.segments?.length || 0), 0);
+      if (totalSegments > 1) {
+        const mergeBtn = makeBtn('editor-btn editor-btn-primary', 'editor-merge', t('editor.split.merge'), () => {
+          const { track, reorderedByTime, timestampsCleared, maxGapMeters } = mergeTrackSegments(store.getCurrent());
+          store.apply('merge', track);
+          if (maxGapMeters > 500) {
+            notifyToast(t('editor.split.mergeGap', { dist: formatDistance(maxGapMeters) }), 2600, 'warn');
+          } else if (timestampsCleared) {
+            notifyToast(t('editor.split.mergeCleared'));
+          } else if (reorderedByTime) {
+            notifyToast(t('editor.split.mergeReordered'));
+          }
+        });
+        target.append(mergeBtn);
+      }
+    };
+
     if (isCrop) {
       const statsBox = el('div', 'editor-stat-box');
       const rangeRow = el('div', 'editor-stat-row');
@@ -246,68 +309,13 @@ export function createEditorDrawers(ctx) {
       });
       actions.append(applyBtn, cancelBtn);
       drawerBody.append(statsBox, actions);
+      if (normalizedTracks(current).length > 1) {
+        drawerBody.append(el('div', 'editor-tab-divider'));
+        renderSegmentSection(drawerBody, current);
+      }
     } else {
       drawerBody.append(el('p', 'editor-drawer-hint', t('editor.split.hint')));
-      const tracks = normalizedTracks(current);
-      const segColors = state.getSegmentColors ? state.getSegmentColors(tracks) : [];
-      const selectedSeg = state.getSelectedSegIndex ? state.getSelectedSegIndex() : -1;
-      const segTitle = el('div', 'editor-stat-label', t('editor.split.segments', { count: tracks.length }));
-      const segList = el('div', 'editor-seg-list');
-      tracks.forEach((trk, idx) => {
-        const row = el('div', `editor-list-row${idx === selectedSeg ? ' is-selected' : ''}`);
-        row.dataset.segIndex = String(idx);
-        const swatch = el('span', 'editor-seg-swatch');
-        swatch.style.background = segColors[idx] || '#f97316';
-        const label = trk.name || `#${idx + 1}`;
-        const segMeters = trackTotalDistance({ name: '', tracks: [trk], routes: [], waypoints: [] });
-        const distText = formatDistance(segMeters);
-        const main = el('span', 'editor-list-row-main editor-seg-main');
-        main.title = `${label} · ${distText}`;
-        const info = el('span', 'editor-seg-info');
-        const nameSpan = el('span', 'editor-seg-name', label);
-        const distSpan = el('span', 'editor-seg-dist', distText);
-        info.append(nameSpan, distSpan);
-        main.append(swatch, info);
-        main.addEventListener('click', () => {
-          state.setSelectedSegIndex?.(idx);
-          for (const item of segList.querySelectorAll('.editor-list-row')) {
-            item.classList.toggle('is-selected', Number(item.dataset.segIndex) === idx);
-          }
-          overlay.focusTrackSegment?.(idx);
-        });
-        row.addEventListener('pointerenter', () => {
-          state.setHoveredSegIndex?.(idx);
-        });
-        row.addEventListener('pointerleave', () => {
-          state.setHoveredSegIndex?.(-1);
-        });
-        row.append(main);
-        if (tracks.length > 1) {
-          const del = makeBtn('editor-btn editor-btn-danger', null, t('editor.split.deleteSeg'), () => {
-            state.setHoveredSegIndex?.(-1);
-            state.setSelectedSegIndex?.(-1);
-            store.apply('delete-segment', deleteTrackSegment(store.getCurrent(), idx));
-          });
-          row.append(del);
-        }
-        segList.append(row);
-      });
-      drawerBody.append(segTitle, segList);
-      const totalSegments = tracks.reduce((n, trk) => n + (trk.segments?.length || 0), 0);
-      if (totalSegments > 1) {
-        const mergeBtn = makeBtn('editor-btn editor-btn-primary', 'editor-merge', t('editor.split.merge'), () => {
-          const { track, reorderedByTime, timestampsCleared, maxGapMeters } = mergeTrackSegments(store.getCurrent());
-          store.apply('merge', track);
-          if (maxGapMeters > 500) {
-            notifyToast(t('editor.split.mergeGap', { dist: formatDistance(maxGapMeters) }), 2600, 'warn');
-          } else if (timestampsCleared) {
-            notifyToast(t('editor.split.mergeCleared'));
-          } else if (reorderedByTime) {
-            notifyToast(t('editor.split.mergeReordered'));
-          }
-        });
-        drawerBody.append(mergeBtn);
-      }
+      renderSegmentSection(drawerBody, current);
     }
   }
 

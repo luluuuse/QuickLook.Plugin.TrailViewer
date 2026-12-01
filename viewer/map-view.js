@@ -789,9 +789,12 @@ export function createMapView({ map, isChromeHidden }) {
     return list;
   }
 
-  map.on('dragstart', () => stopFollow({ emitMoveEnd: false }));
+  map.on('dragstart', () => {
+    stopFollow({ emitMoveEnd: false });
+    document.body.classList.add('is-map-dragging');
+  });
+  map.on('dragend', () => document.body.classList.remove('is-map-dragging'));
   map.on('zoomstart', () => stopFollow({ emitMoveEnd: false }));
-  map.on('movestart', () => document.body.classList.add('is-map-dragging'));
   map.on('move', () => {
     const renderers = collectActiveRenderers();
     if (renderers.length === 0) return;

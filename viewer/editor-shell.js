@@ -426,25 +426,35 @@ export function createEditorShell({
             dragFrame = 0;
             const rect = cropOverlay.getBoundingClientRect();
             if (rect.width <= 0 || cachedTotalMeters <= 0) return;
-            const ratio = Math.max(0, Math.min(1, (latestClientX - rect.left) / rect.width));
+            const rawRatio = (latestClientX - rect.left) / rect.width;
+            const ratio = Math.max(0, Math.min(1, rawRatio));
             let meters = ratio * cachedTotalMeters;
             const minSpan = Math.min(cachedTotalMeters * 0.02, 50);
             let snappedNode = null;
-            if (!latestAltKey && snapNodes.length > 0) {
-              const snapRadiusMeters = (10 / rect.width) * cachedTotalMeters;
-              let bestDist = snapRadiusMeters;
+            const atEdge = isLeft ? rawRatio <= 0 : rawRatio >= 1;
+            const edgeMeters = isLeft ? 0 : cachedTotalMeters;
+            if (!latestAltKey && !atEdge && snapNodes.length > 0) {
+              const snapRadiusMeters = (5 / rect.width) * cachedTotalMeters;
+              const edgeDist = Math.abs(meters - edgeMeters);
+              let bestDist = Math.min(snapRadiusMeters, edgeDist);
               for (const node of snapNodes) {
                 const valid = isLeft
                   ? node <= cropToMeters - minSpan
                   : node >= cropFromMeters + minSpan;
                 if (!valid) continue;
                 const d = Math.abs(node - meters);
-                if (d <= bestDist) {
+                if (d < bestDist) {
                   bestDist = d;
                   snappedNode = node;
                 }
               }
               if (snappedNode != null) meters = snappedNode;
+            }
+            if (!latestAltKey && snappedNode == null) {
+              const edgeSnapMeters = (4 / rect.width) * cachedTotalMeters;
+              if (Math.abs(meters - edgeMeters) <= edgeSnapMeters) {
+                meters = edgeMeters;
+              }
             }
             handle.classList.toggle('is-snapped', snappedNode != null);
             highlightSnappedDivider(snappedNode);

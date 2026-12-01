@@ -36,8 +36,8 @@
 
 #### 定制图源
 
-- 最多保存 **20 个** HTTPS 定制图源，持久保存在本机应用数据目录（覆盖升级不丢失）。首次点击 **定制** 进入管理页，有图源后常规展示选择列表，点击标题旁 **管理图源** 进行增删改（删除需二次确认）。
-- **11 套一键预设**：新增表单顶部内置 7 套免 Key 区域/全球预设（日本 GSI 地形、台湾鲁地图、美国 USGS 新版与经典镜像、瑞士 swisstopo 地形与航拍、Google 卫星）及 4 套专业户外预设（Tracestrack、Thunderforest、Stadia Stamen 512 px、MapTiler，填入个人 API Key 即可使用）。
+- 最多保存 **20 个** HTTPS 定制图源，持久保存在本机应用数据目录（覆盖升级不丢失）。首次点击 **定制** 会直接跳入 **地图设置 → 图源管理**；已有图源时主面板展示选择列表，通过右上角齿轮进入 **地图设置 → 图源管理** 进行增删改（删除需二次确认，删除后保持面板打开便于连续操作）。
+- **21 套一键预设与大区筛选**：新增表单内置 17 套免 Key 区域/全球预设（按 **全部 / 东亚 / 欧洲 / 北美 / 大洋洲 / 全球** 筛选，涵盖日本 GSI、台湾鲁地图、香港地政总署、瑞士 swisstopo 地形与航拍、法国 IGN、挪威 Kartverket、西班牙 IGN、奥地利 basemap.at、中欧 Freemap、荷兰 PDOK、美国 USGS 新版与经典、加拿大 NRCan、澳大利亚新州地形、Google 卫星与地形）及 4 套专业户外预设（Tracestrack、Thunderforest、Stadia Stamen 512 px、MapTiler，填入个人 API Key 即可使用）；未手动改名的预设图源会随中英文切换自动显示对应地区标准名称。
 - **配置字段**：
   - **瓦片地址**：仅接受 HTTPS，须包含 `{z}`、`{x}`、`{y}`（可选 `{s}`）；直接粘贴两步路 `{$x}`、`{$y}`、`{$z}` 会自动转换。
   - **瓦片大小**：`256` 或 `512`（地址含 `@2x` / `%402x` 自动选 512）。
@@ -171,8 +171,8 @@ Click the gear icon in the layer panel header to open **Map settings**:
 
 #### Custom sources
 
-- Stores up to **20** HTTPS custom raster sources in local application data (preserved across upgrades). Click **Manage sources** to add, edit or delete entries (deletion requires a second confirmation).
-- **11 one-click presets:** the Add form includes 7 free regional/global presets (Japan GSI, Taiwan RudyMap, US USGS New & Classic mirror, Swiss swisstopo Topo & Imagery, Google Satellite) and 4 pro outdoor presets (Tracestrack, Thunderforest, Stadia Stamen 512 px, MapTiler—supply your own API key).
+- Stores up to **20** HTTPS custom raster sources in local application data (preserved across upgrades). Selecting an empty **Custom** category jumps straight to **Map settings → Sources**; once sources exist, open **Map settings → Sources** via the gear icon to add, edit or delete entries (deletion requires a second confirmation and keeps the panel open for consecutive edits).
+- **21 one-click presets with region filters:** the Add form includes 17 free regional/global presets filterable by **All / East Asia / Europe / N. America / Oceania / Global** (Japan GSI, Taiwan RudyMap, Hong Kong LandsD, Switzerland swisstopo Topo & Imagery, France IGN Plan v2, Norway Kartverket, Spain IGN MTN, Austria basemap.at, Central Europe Freemap, Netherlands PDOK, US USGS & Classic, Canada NRCan, Australia NSW, Google Satellite & Terrain) plus 4 pro outdoor presets (Tracestrack, Thunderforest, Stadia Stamen 512 px, MapTiler—supply your own API key). Unrenamed preset sources automatically follow the active UI language.
 - **Fields:** HTTPS URL with `{z}`, `{x}`, `{y}` (optional `{s}`; 2bulu `{$x}`/`{$y}`/`{$z}` placeholders convert automatically), tile size `256` or `512` (`@2x`/`%402x` auto-selects 512), zoom range (`1–19` default), plus optional subdomains, attribution and Flip Y for TMS sources.
 - Status reads **Loading / Ready / Partially available / Unavailable**; failures warn without silently falling back to another basemap.
 

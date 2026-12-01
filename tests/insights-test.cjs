@@ -76,9 +76,8 @@ async function main() {
   check('a waypoint can carry multiple insight badges',
     mixed?.primary === 'danger' && mixed.badges.join('|') === 'Danger|Water',
     JSON.stringify(mixed));
-  check('the row keeps the matched words as evidence',
-    /Detected:.*落石区.*泉水/.test(mixed?.evidence || '')
-      && /Detected:.*危险.*落石.*水源/.test(mixed?.title || ''),
+  check('the row omits the detected evidence line and tooltip',
+    (mixed?.evidence || '') === '' && (mixed?.title || '') === '',
     `${mixed?.evidence} / ${mixed?.title}`);
   check('category-specific negation leaves dry water and closed camp neutral',
     initial.rows.find((row) => row.name === '干涸水源')?.primary === ''

@@ -125,6 +125,19 @@
   background: var(--panel);
 }
 
+/* Liquid Glass uses a very low-alpha --panel paired with backdrop blur; give text-only waypoint cards
+   the raised frosted glass surface so map lines never bleed through the copy. */
+:root[data-theme="ios"] .place-popup .leaflet-popup-content-wrapper {
+  background: var(--surface-raised);
+  backdrop-filter: var(--tool-panel-filter);
+  -webkit-backdrop-filter: var(--tool-panel-filter);
+  box-shadow: var(--hud-shadow);
+}
+
+:root[data-theme="ios"] .place-popup .leaflet-popup-tip {
+  background: var(--surface-raised);
+}
+
 .gpx-pin {
   background: none;
   border: 0;

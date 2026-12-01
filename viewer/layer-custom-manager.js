@@ -1,4 +1,4 @@
-import { CUSTOM_LIMITS, createCustomLayer, normalizeEntry, saveCustomLayers } from './custom-layers.js';
+import { CUSTOM_LIMITS, createCustomLayer, customEntryDisplayName, normalizeEntry, saveCustomLayers } from './custom-layers.js';
 import { iconElement, setIcon } from './icons.js';
 import { writeStored } from './storage.js';
 
@@ -98,7 +98,7 @@ export function createCustomSourceManager({
       updateMenuButton();
     }
     if (getCurrentCategory() === 'custom' && !PROVIDERS[current]) {
-      select('road.osm', true);
+      select('road.osm', true, { keepMenu: true });
     }
     renderMenu();
   }
@@ -108,7 +108,10 @@ export function createCustomSourceManager({
     if (!ui?.form) return;
     ui.formView.reset();
     ui.form.hidden = true;
-    if (ui.menuHeading) ui.menuHeading.textContent = t('layer.customHeading');
+    if (ui.keySection) ui.keySection.hidden = false;
+    if (ui.customHeader) ui.customHeader.hidden = false;
+    if (ui.settingsTabs) ui.settingsTabs.hidden = false;
+    if (ui.menuHeading) ui.menuHeading.textContent = t('layer.settingsTitle');
     renderList();
   }
 
@@ -126,7 +129,7 @@ export function createCustomSourceManager({
       return;
     }
     const duplicate = entries.some((entry) => entry.id !== editingId
-      && entry.name.toLocaleLowerCase() === draft.name.toLocaleLowerCase());
+      && customEntryDisplayName(entry, t).toLocaleLowerCase() === draft.name.toLocaleLowerCase());
     if (duplicate) {
       ui.formView.showError('duplicate');
       return;
@@ -149,7 +152,7 @@ export function createCustomSourceManager({
     if (!entry || !ui?.form) return;
     pendingDelete = null;
     editingId = id;
-    ui.formView.setEntry(entry);
+    ui.formView.setEntry({ ...entry, name: customEntryDisplayName(entry, t) });
     openForm();
   }
 
@@ -159,7 +162,7 @@ export function createCustomSourceManager({
     const remaining = entries.filter((entry) => entry.id !== id);
     if (getNoMapReturn() === id) setNoMapReturn(remaining[0]?.id || 'road.osm');
     if (wasCurrent) {
-      select(remaining[0]?.id || 'road.osm', true);
+      select(remaining[0]?.id || 'road.osm', true, { keepMenu: true });
     }
     delete layers[id];
     errors.delete(id);
@@ -188,7 +191,11 @@ export function createCustomSourceManager({
         const check = el('span', 'layer-selected-icon');
         check.hidden = true;
         check.append(iconElement('check', { size: 12 }));
-        const label = el('span', 'layer-provider-label', provider.custom ? provider.label : t(provider.label));
+        const label = el(
+          'span',
+          'layer-provider-label',
+          provider.custom ? customEntryDisplayName(provider.custom, t) : t(provider.label),
+        );
         button.append(check, label);
         button.addEventListener('click', () => select(provider.key, true, { restoreFocus: true }));
         ui.providerButtons[provider.key] = button;
@@ -216,6 +223,9 @@ export function createCustomSourceManager({
     ui.empty.hidden = true;
     ui.addButton.hidden = true;
     ui.count.hidden = true;
+    if (ui.customHeader) ui.customHeader.hidden = true;
+    if (ui.keySection) ui.keySection.hidden = true;
+    if (ui.settingsTabs) ui.settingsTabs.hidden = true;
     if (ui.menuHeading) {
       ui.menuHeading.textContent = t(editingId
         ? 'layer.customEditTitle' : 'layer.customAddTitle');
@@ -228,15 +238,11 @@ export function createCustomSourceManager({
     if (!ui?.list) return;
     const current = getCurrent();
     const editing = Boolean(ui.form && !ui.form.hidden);
-    const customPage = inCustomView();
     ui.list.hidden = editing;
-    ui.addButton.hidden = (!customPage && !inSettingsView()) || editing;
+    ui.addButton.hidden = editing;
     ui.empty.hidden = editing || entries.length > 0;
-    ui.count.hidden = editing || !customPage;
+    ui.count.hidden = editing;
     ui.count.textContent = `${entries.length}/${CUSTOM_LIMITS.maxEntries}`;
-    // The manage link belongs to the source list heading, so it follows the same rule as the rest of that list:
-    // only in the Custom category, and not while the management page is already open.
-    ui.manageButton.hidden = getCurrentCategory() !== 'custom' || customPage || entries.length === 0;
     ui.list.replaceChildren();
     for (const entry of entries) {
       const state = states.get(entry.id) || '';
@@ -250,7 +256,7 @@ export function createCustomSourceManager({
       if (entry.id === current) check.append(iconElement('check', { size: 12 }));
       choose.append(check);
       const copy = el('div', 'layer-custom-copy');
-      const title = el('span', 'layer-custom-name', entry.name);
+      const title = el('span', 'layer-custom-name', customEntryDisplayName(entry, t));
       title.title = entry.url;
       let host = '';
       try { host = new URL(entry.url.replaceAll('{s}', 'a')).host; } catch { host = entry.url; }
@@ -325,6 +331,5 @@ export function createCustomSourceManager({
     headingKey: () => editingId ? 'layer.customEditTitle' : 'layer.customAddTitle',
     focusAdd: () => ui?.addButton?.focus({ preventScroll: true }),
     addButton: () => ui?.addButton,
-    manageButton: () => ui?.manageButton,
   };
 }

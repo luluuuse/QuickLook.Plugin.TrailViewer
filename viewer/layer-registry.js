@@ -1,5 +1,5 @@
 import { readStored } from './storage.js';
-import { loadCustomLayers } from './custom-layers.js';
+import { customEntryLabelKey, loadCustomLayers } from './custom-layers.js';
 export const LAYERS = {
   road: {
     label: 'layer.road',
@@ -194,7 +194,7 @@ export const PROVIDERS = Object.fromEntries(Object.entries(LAYERS).flatMap(([cat
 export function registerCustomProvider(entry) {
   LAYERS.custom.providers[entry.id] = {
     key: entry.id,
-    label: entry.name,
+    label: customEntryLabelKey(entry) || entry.name,
     custom: entry,
   };
   PROVIDERS[entry.id] = { category: 'custom', provider: LAYERS.custom.providers[entry.id] };

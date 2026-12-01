@@ -122,7 +122,7 @@ async function main() {
   check('no-map control is no longer inside map settings',
     await page.locator('.layer-settings-view [data-no-map]').count() === 0);
   check('map settings no longer shows the key scope or encryption note',
-    await page.locator('.layer-settings-view:not([hidden]) .layer-setting-note').count() === 0);
+    await page.locator('.layer-settings-view:not([hidden]) .layer-settings-section .layer-setting-note').count() === 0);
   // The settings page now also holds the custom-source form, so scope the key assertions to its own section.
   check('map settings still hides key removal before setup',
     await page.locator('.layer-settings-view:not([hidden]) .layer-key-actions .layer-key-action:visible')
