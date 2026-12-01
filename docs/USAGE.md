@@ -49,21 +49,21 @@
 #### 轨迹摘要与热力着彩
 
 - **摘要复制**：点击左上角轨迹摘要标题栏的复制图标，生成适用于聊天或攻略的纯文本摘要（含名称、里程、日期、用时、运动均速、爬升/下降、顶点海拔与点数，缺失字段自动省略）。
-- **多维热力着彩**：点击工具箱左侧的轨迹图标或按 <kbd>L</kbd>，循环切换 **单色 / 海拔 / 配速 / 心率**（缺失对应字段时自动跳过）。
-- **窄窗联动精简**：窗口宽度 `≤ 720 px` 或高度 `≤ 520 px` 时，轨迹摘要、每公里入口与缩放/定位控件自动收拢为紧凑左列栈。
+- **多维热力着彩**：点击工具箱左侧的轨迹图标或按 <kbd>L</kbd>，循环切换 **单色 / 海拔 / 配速 / 心率**（缺失对应字段时自动跳过）；配速着彩自动过滤超时停顿并采用 `P5–P95` 稳健分位数色阶（叠加中位数双峰封顶），偶发 GPS 飞点或长段坐车不会压扁正常徒步色阶。
+- **窄窗联动精简**：窗口宽度 `≤ 720 px` 或高度 `≤ 520 px` 时，轨迹摘要、每公里入口与缩放/定位/3D 指南针控件自动收拢为紧凑左列栈。
 
 #### 海拔剖面与 ClimbPro
 
-- **坡度与游标**：曲线按坡度着色并标注最高/最低点，底部带 25% / 50% / 75% 里程刻度；悬停查看海拔、里程与时间，全览路线时不拖动地图，放大看细节时在安全区正中 55% 舒适区内保持静止、滑出舒适区后平滑回中（停留约 120 ms 或横向扫动触发，避免划向任务栏误触跳动），点击可立即定位并固定游标。
-- **异常清洗与断点隔离**：段内短距孤立毛刺自动线性插值拉平；跨段高差或段内垂直阶跃断点在剖面图上断开留白并以细虚线连接，不计入累计爬升、最陡坡度与 ClimbPro 主坡段，悬停摘要卡“爬升/下降”可查看按方向剔除的断点数与高度。
-- **区间刷选分析**：在剖面绘图区水平拖拽框选任意区间，实时统计里程、爬升/下降、平均坡度、用时、均速与平均心率，并同步高亮地图轨迹（点击关闭按钮或画布空白处清除）。
+- **坡度与游标**：曲线按坡度着色并标注最高/最低点，底部带 25% / 50% / 75% 里程刻度；悬停查看海拔、里程与时间，全览路线时不拖动地图，放大看细节时在安全区正中 55% 舒适区内保持静止、滑出舒适区后单次连续平滑回中（停留约 120 ms 或横向扫动触发，避免划向任务栏误触跳动），点击可立即定位并固定游标。
+- **异常清洗与断点隔离**：段内短距孤立毛刺及首尾气压计冷启动归零毛刺自动修复；跨段高差或段内垂直阶跃断点在剖面图上断开留白并以细虚线连接（断点后子段保持独立全宽分辨率），不计入累计爬升、最陡坡度与 ClimbPro 主坡段，悬停摘要卡“爬升/下降”可查看按方向剔除的断点数与高度。
+- **区间刷选分析**：在剖面绘图区水平拖拽框选任意区间，实时统计里程、爬升/下降、平均坡度、用时、有效运动均速与平均心率，并同步高亮地图轨迹（点击关闭按钮或画布空白处清除）。
 - **ClimbPro 主坡段**：自动识别主要爬坡段并在标题栏展示横滑列表，点击任一坡段同步聚焦地图与剖面。
 - **心率叠加与一键折叠**：含逐点心率时可点击 **心率** 开关叠加独立纵轴曲线与全程平均心率虚线（缺失点断开不插值）；点击折叠按钮或按 <kbd>P</kbd> 可收起/展开剖面。
 
 #### 每公里分段
 
-- 带时间戳的轨迹在摘要下方提供独立的 **每公里** 折叠表（默认收起），点击展开查看各公里耗时、运动速度与表底总计；点击 **详细** 可展开累计时间、爬升/下降、平均心率与垂直速度。
-- **排序与抗极值比例条**：点击任意列头循环切换降序 / 升序 / 默认顺序；数值单元格内嵌比例条，运动速度、垂直速度与单公里时间自动识别坐车/长休等异常极值（以满格斜纹与侧边竖条标识），保持正常徒步段对比清晰。
+- 带时间戳的轨迹在摘要下方提供独立的 **每公里** 折叠表（默认收起），点击展开查看各公里耗时、运动速度与表底总计；点击 **详细** 可展开累计时间、爬升/下降、平均心率与垂直速度。单圈运动速度与总览运动均速统一按“有效运动里程 ÷ 有效运动时间”计算，对 5–20 分钟正常徒步抽稀点段自动保留为有效运动，同时接入高程毛刺去噪与断点过滤。
+- **排序与抗极值比例条**：点击任意列头循环切换降序 / 升序 / 默认顺序；数值单元格内嵌比例条，运动速度、垂直速度与单公里时间自动识别坐车/长休等异常极值（即使长段坐车超过 25% 也能基于中位数准确以满格斜纹与侧边竖条标识），保持正常徒步段对比清晰。
 - **地图与剖面联动**：点击或 `Tab` 选中某一公里，地图与海拔剖面图同步青色高亮该区间；再次点击或收起表格清除高亮。
 
 #### 多段轨迹切换
@@ -89,12 +89,12 @@
 
 - **顶部控制条**：显示文件名、修改标记、里程增减徽标、撤销/重做（<kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>）、一键复原、图层与航点快捷开关及 **保存**（<kbd>Ctrl</kbd>+<kbd>S</kbd>）。
 - **六大工具模块**：
-  - **剪辑拼接**：剖面双柄区间裁剪、地图或剖面点击拆分删段、多段一键合并、导入本地或同目录 GPX / KML 拼接。
-  - **清洗优化**：异常漂移点逐条勾选定位与清洗、轻度/标准/强力三档海拔平滑（实时预览爬升变化）、容差抽稀。
+  - **剪辑拼接**：剖面双柄区间裁剪（起终点优先吸附，多段轨迹同步内置分段定位、删段与合并）、地图或剖面点击拆分删段、多段一键合并、导入本地或同目录 GPX / KML 拼接。
+  - **清洗优化**：异常漂移点逐条勾选定位与清洗、轻度/标准/强力三档海拔平滑（实时预览爬升变化）、容差抽稀（自动保护显著山顶/垭口高程极值点）。
   - **路线方向**：反转方向、往返倍增、闭合环线、环线点击重设起点。
   - **绘制修点**：手绘补线（自动识别区段替换/闭合/续画/追加）、放大至 15 级以上顶点精修（拖拽/中点插点/右键删除）、框选擦除（实时统计待删点数与航点数）。
-  - **时间轴**：整体时间平移、按坡度（Naismith 规则）或配速生成虚拟时间轴。
-  - **航点管理**：点击轨迹吸附落点或 `Alt+点击` 自由落点，支持沿轨重排、20 米内去重及按里程间隔批量生成里程/最高点航点。
+  - **时间轴**：整体时间平移、按坡度（先平滑高程并按 Naismith / Langmuir 与陡上坡修正规则）或匀速生成虚拟时间轴。
+  - **航点管理**：固定顶部表单与独立滚动列表，点击轨迹吸附落点或 `Alt+点击` 自由落点，支持沿轨重排、20 米内去重及按里程间隔批量生成里程/最高点航点。
 - **保存与多格式导出**：支持导出 **GPX / KML / KMZ / GeoJSON / TCX / CSV** 六种格式；导出 KML / KMZ 自动保留时间与心率，KMZ 可选下载并离线打包外链照片；GPX / KML / KMZ 支持同格式覆盖原文件并在首次覆盖前自动留存 `.bak` 备份（跨格式禁止覆盖以防损坏原文件）。
 
 ### 6. 工具箱实用工具
@@ -181,21 +181,21 @@ Click the gear icon in the layer panel header to open **Map settings**:
 #### Track summary & coloring
 
 - **Summary copy:** click the copy icon in the route summary header to copy a plain-text summary (name, distance, date, duration, moving speed, ascent/descent, peak elevation and point count; missing fields are omitted).
-- **Multi-dimensional track coloring:** click the trail icon beside the Toolbox or press <kbd>L</kbd> to cycle **Single / Elevation / Speed / Heart rate** (unavailable modes are skipped automatically).
-- **Responsive compact stack:** at `≤ 720 px` width or `≤ 520 px` height, the summary pill, per-km entry and zoom/locate controls collapse into a unified compact left column.
+- **Multi-dimensional track coloring:** click the trail icon beside the Toolbox or press <kbd>L</kbd> to cycle **Single / Elevation / Speed / Heart rate** (unavailable modes are skipped automatically); Speed coloring filters long pauses and uses `P5–P95` robust quantiles (with median bimodal capping) so GPS spikes or long shuttle rides never flatten hiking color contrast.
+- **Responsive compact stack:** at `≤ 720 px` width or `≤ 520 px` height, the summary pill, per-km entry and zoom/locate/3D compass controls collapse into a unified compact left column.
 
 #### Elevation profile & ClimbPro
 
-- **Gradient & scrub:** gradient-colored terrain with high/low labels and 25% / 50% / 75% distance ticks; hover for live readout (overview stays stationary; when zoomed in, moving inside the central 55% comfort zone keeps the map still and exiting it smoothly recenters after a ~120 ms dwell or horizontal scrub to prevent accidental jumps toward the taskbar) or click to pin and pan immediately.
-- **Spike cleaning & break isolation:** isolated in-segment spikes are linearly interpolated, while cross-segment or vertical step jumps break cleanly with dashed connectors and are excluded from ascent, steepest grade, and ClimbPro climbs (hover Ascent/Descent in the summary card to inspect per-direction excluded breaks).
-- **Range brush analysis:** drag horizontally across the chart to inspect distance, ascent/descent, average grade, duration, average speed and average heart rate while highlighting the matching map segment (clear via the close button or clicking outside the chart).
+- **Gradient & scrub:** gradient-colored terrain with high/low labels and 25% / 50% / 75% distance ticks; hover for live readout (overview stays stationary; when zoomed in, moving inside the central 55% comfort zone keeps the map still and exiting it smoothly recenters in a single continuous pan after a ~120 ms dwell or horizontal scrub to prevent accidental jumps toward the taskbar) or click to pin and pan immediately.
+- **Spike cleaning & break isolation:** isolated in-segment spikes and start/end barometer cold-start zero spikes are repaired automatically, while cross-segment or vertical step jumps break cleanly with dashed connectors (preserving full per-segment bucket resolution) and are excluded from ascent, steepest grade, and ClimbPro climbs (hover Ascent/Descent in the summary card to inspect per-direction excluded breaks).
+- **Range brush analysis:** drag horizontally across the chart to inspect distance, ascent/descent, average grade, duration, moving average speed and average heart rate while highlighting the matching map segment (clear via the close button or clicking outside the chart).
 - **ClimbPro major climbs:** automatically detects major climbs in a scrollable header strip; click any climb chip to focus both map and profile.
 - **Heart-rate overlay & collapse:** toggle **Heart rate** when per-point data is available to plot a dual-axis curve with a whole-route average line (gaps stay broken, never interpolated); click the collapse toggle or press <kbd>P</kbd> to fold/expand the profile.
 
 #### Per-kilometre splits
 
-- Timed routes show a collapsible **Splits** table below the summary with distance, elapsed time, moving speed and bottom totals; toggle **Details** for cumulative time, ascent/descent, average heart rate and vertical speed.
-- **Sorting & outlier-resistant bars:** click any column header to cycle descending, ascending and default order; inline proportion bars use IQR-based outlier capping (diagonal hatch and edge bar) so isolated car-ride or long-rest spikes do not crush normal hiking splits.
+- Timed routes show a collapsible **Splits** table below the summary with distance, elapsed time, moving speed and bottom totals; toggle **Details** for cumulative time, ascent/descent, average heart rate and vertical speed. Moving speed across splits and summary uses moving distance divided by moving time, preserves 5–20 min sparse simplified hiking intervals, and applies elevation denoising and break filtering.
+- **Sorting & outlier-resistant bars:** click any column header to cycle descending, ascending and default order; inline proportion bars use robust outlier capping (including median-anchored protection when >25% of splits are shuttle/car rides, marked with diagonal hatch and edge bar) so outliers never crush normal hiking splits.
 - **Map & profile sync:** click or `Tab` onto a split row to spotlight that kilometre in cyan on both map and elevation profile; click again or collapse to clear.
 
 #### Multi-track switcher
@@ -221,12 +221,12 @@ Click **Edit track** at the top of the Toolbox to open the offline editor:
 
 - **Top bar:** displays track name, modified indicator, distance delta pill, Undo/Redo (<kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>), Reset, Layers/Pins toggles and **Save** (<kbd>Ctrl</kbd>+<kbd>S</kbd>).
 - **Six tool modules:**
-  - **Clip & Merge:** dual-handle profile crop, click-to-split on map or profile with segment deletion, segment merge, and local/sibling GPX & KML append.
-  - **Clean & Optimize:** checkable GPS drift list with map focus, three-level elevation smoothing (live ascent preview), and simplification.
+  - **Clip & Merge:** dual-handle profile crop (endpoint-priority snapping with inline multi-segment focus, delete and merge), click-to-split on map or profile with segment deletion, segment merge, and local/sibling GPX & KML append.
+  - **Clean & Optimize:** checkable GPS drift list with map focus, three-level elevation smoothing (live ascent preview), and simplification (protecting prominent elevation summits and passes).
   - **Route Direction:** reverse, out-and-back, close loop, and click-to-rotate loop start.
   - **Draw & Refine:** hand-drawn path splicing (replace span, close loop, extend or append), zoom `>= 15` vertex editing (drag, midpoint insert, right-click delete), and live-count box erase.
-  - **Timeline:** timestamp shifting and grade-adjusted (Naismith) or pace-based virtual timeline generation.
-  - **Waypoints:** snap onto the track or `Alt+Click` to place freely, sort along track, dedupe within 20 m, and batch-generate distance milestone or summit waypoints.
+  - **Timeline:** timestamp shifting and grade-adjusted (smoothed Naismith / Langmuir + steep-uphill penalty) or constant-pace virtual timeline generation.
+  - **Waypoints:** pinned edit form over an independently scrollable list, snap onto the track or `Alt+Click` to place freely, sort along track, dedupe within 20 m, and batch-generate distance milestone or summit waypoints.
 - **Save & multi-format export:** export to **GPX, KML, KMZ, GeoJSON, TCX or CSV**; KML/KMZ exports preserve timestamps and heart rate, and KMZ optionally downloads and packs remote HTTPS photos offline. GPX, KML and KMZ support same-format overwrite with an automatic `.bak` backup on first overwrite (cross-format overwrites are blocked).
 
 ### 6. Toolbox utilities
