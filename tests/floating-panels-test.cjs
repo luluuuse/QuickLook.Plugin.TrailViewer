@@ -102,13 +102,13 @@ async function run(width, height) {
       toolbox: true, layer: false, overview: false,
     }));
   const draggingStyle = await page.evaluate(() => {
-    window.trailViewer.map.fire('movestart');
+    window.trailViewer.map.fire('dragstart');
     const style = getComputedStyle(document.querySelector('#toolbox-panel'));
     const result = {
       dragging: document.body.classList.contains('is-map-dragging'),
       filter: style.backdropFilter,
     };
-    window.trailViewer.map.fire('moveend');
+    window.trailViewer.map.fire('dragend');
     return result;
   });
   check(`${width}px: dragging temporarily removes the expensive panel blur`,

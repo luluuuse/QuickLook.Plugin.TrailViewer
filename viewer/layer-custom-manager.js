@@ -30,11 +30,6 @@ export function createCustomSourceManager({
     return typeof value === 'function' ? Boolean(value()) : Boolean(value);
   }
 
-  function inSettingsView() {
-    const value = ui?.settingsViewOpen;
-    return typeof value === 'function' ? Boolean(value()) : Boolean(value);
-  }
-
   function refreshProviders() {
     for (const id of Object.keys(LAYERS.custom.providers)) unregisterProvider(id);
     for (const entry of entries) registerProvider(entry);
