@@ -69,6 +69,11 @@ async function main() {
 
   // Helpers: a pin click opens the card; the hero photo opens the viewer.
   const openCard = async (name) => {
+    const existingClose = page.locator('.photo-popup .photo-card-close');
+    if (await existingClose.count() > 0 && await existingClose.first().isVisible()) {
+      await existingClose.first().click();
+      await settlePopup(page, '.photo-popup', 0);
+    }
     await page.locator(`.gpx-pin[title="${name}"]`).click();
     await page.waitForFunction(() => {
       const img = document.querySelector('.photo-popup .photo-frame img');
@@ -85,6 +90,7 @@ async function main() {
     await page.locator('.photo-popup .photo-frame').click();
     await waitForPhoto(page);
     await waitForFocus(page, '.photo-close');
+    await waitForImageMotion();
   };
   const viewer = async () => page.evaluate(() => ({
     open: window.trailViewer.photos.isOpen(),
@@ -233,10 +239,8 @@ async function main() {
     return {
       surfaces: surface,
       mapBehind: Boolean(document.querySelector('#map .leaflet-map-pane')),
-      chromeHidden: ['.info', '#info', '#profile', '#map .leaflet-top']
-        .every((selector) => {
-          const node = document.querySelector(selector);
-          if (!node) return true;
+      popupHidden: [...document.querySelectorAll('.leaflet-popup')]
+        .every((node) => {
           const style = getComputedStyle(node);
           return style.display === 'none' || style.visibility === 'hidden';
         }),
@@ -245,7 +249,7 @@ async function main() {
   check('non-photo areas keep the map visible through a semi-transparent surface',
     photoBackground.surfaces[0].background === 'rgba(11, 11, 12, 0.78)'
       && photoBackground.surfaces.slice(1).every((item) => item.background === 'rgba(0, 0, 0, 0)')
-      && photoBackground.mapBehind && photoBackground.chromeHidden,
+      && photoBackground.mapBehind && photoBackground.popupHidden,
     JSON.stringify(photoBackground));
   check('the photo viewer adds subtle backdrop blur while keeping stage and bar clean',
     photoBackground.surfaces[0].backdropFilter.includes('blur(')
@@ -314,13 +318,17 @@ async function main() {
   check('clicking the percentage returns to fit and reports the fitted percentage',
     Number.parseInt(state.zoom, 10) === initialPercent && state.transform === '',
     `${state.zoom} ${state.transform}`);
-  await settlePopup(page, '.leaflet-popup', 0);
-  const cardLeft = await page.locator('.photo-popup').isVisible().catch(() => false);
-  check('the card is closed behind the viewer', cardLeft === false);
+  const cardVisibleDuringViewer = await page.locator('.photo-popup').isVisible().catch(() => false);
+  check('the card is hidden behind the viewer', cardVisibleDuringViewer === false);
 
-  // 5. Closing works with the close button, and the map keeps working afterwards.
+  // 5. Closing works with the close button, returns to the thumbnail card, and the map keeps working afterwards.
   await page.locator('.photo-close').click();
+  await page.waitForFunction(() => document.querySelector('.photo-viewer')?.hidden === true);
   check('close button hides the viewer', (await page.evaluate(() => window.trailViewer.photos.isOpen())) === false);
+  const cardRestored = await page.locator('.photo-popup').isVisible().catch(() => false);
+  check('closing the viewer returns to the original thumbnail card', cardRestored === true);
+  await page.locator('.photo-popup .photo-card-close').click();
+  await settlePopup(page, '.photo-popup', 0);
 
   // 6. A relative path resolves against the document it came from; the frame keeps its shape for an album.
   await openCard('Album');

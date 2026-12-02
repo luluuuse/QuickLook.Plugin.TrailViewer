@@ -627,7 +627,7 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
     relabel,
     stepWithin,
     current: () => shownPoint,
-    isOpen: () => Boolean(root) && !root.hidden,
+    isOpen: () => Boolean(root) && !root.hidden && !closing,
     count: () => list.length,
   };
 }

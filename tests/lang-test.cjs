@@ -163,12 +163,14 @@ async function main() {
   await page.waitForSelector('.photo-popup .photo-frame');
   await page.locator('.photo-popup .photo-frame').nth(0).click();
   await waitForPhoto(page);
-  await settlePopup(page, '.leaflet-popup', 0);
+  await settlePopup(page, '.leaflet-popup', 1);
   s = await snapshot(page);
   check('the close button explains itself in Chinese', s.photoClose === '关闭（点击空白处亦可）', s.photoClose);
   check('the arrows are named in Chinese', s.photoArrows.join('/') === '上一张/下一张', s.photoArrows.join('/'));
   check('the photo meta keeps the international unit', /\d+ m\b/.test(s.photoMeta), s.photoMeta);
-  check('the viewer keeps the placemark name', s.card === '', 'card closed behind the viewer');
+  check('the viewer keeps the placemark name',
+    (await page.evaluate(() => document.querySelector('.photo-titles strong')?.textContent || '')) === 'Album',
+    s.card);
 
   // 6. The keys and the map are untouched by any of this: Album has two photos, so the second press is the
   // one that crosses over to the next pin.

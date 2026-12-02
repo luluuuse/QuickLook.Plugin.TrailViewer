@@ -662,6 +662,7 @@ async function main() {
   await waitForLayout(page);
 
   await page.keyboard.press('p');
+  await page.waitForSelector('#profile.collapsed');
   await waitForLayout(page);
   const collapsedProfile = await page.evaluate(() => ({
     collapsed: document.getElementById('profile')?.classList.contains('collapsed'),

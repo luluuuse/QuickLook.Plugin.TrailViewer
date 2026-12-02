@@ -252,7 +252,8 @@ async function main() {
     expectedDefault(photo.close, 'close') && expectedDefault(photo.previous, 'arrow-left')
       && expectedDefault(photo.next, 'arrow-right'), JSON.stringify(photo));
   await page.click('.photo-close');
-  await settlePopup(page, '.leaflet-popup', 0);
+  await page.waitForFunction(() => !window.trailViewer.photos.isOpen());
+  await settlePopup(page, '.leaflet-popup', 1);
 
   await openViewer(page, base, 'track-time-ele.gpx');
   await waitForLayout(page);
