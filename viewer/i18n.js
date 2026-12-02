@@ -98,6 +98,8 @@ const DICT = {
     'summary.copied': 'Track summary copied',
     'summary.copyFailed': 'Could not copy the track summary ({detail})',
     'host.exitEditFirst': 'Exit edit mode first',
+    'host.reloadBlocked': 'Reload blocked while unsaved edits are open',
+    'host.editGuardBlocked': 'Unsaved edits open — save or discard to exit',
     'summary.peak': 'Peak elevation',
 
     'splits.title': 'Splits',
@@ -889,6 +891,8 @@ const DICT = {
     'summary.copied': '已复制轨迹摘要',
     'summary.copyFailed': '复制轨迹摘要失败（{detail}）',
     'host.exitEditFirst': '请先退出编辑模式',
+    'host.reloadBlocked': '编辑中存在未保存修改，已拦截刷新',
+    'host.editGuardBlocked': '存在未保存修改，请先保存或放弃编辑',
     'summary.peak': '顶点海拔',
 
     'splits.title': '每公里',

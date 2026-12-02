@@ -51,6 +51,15 @@ function makeController(overrides = {}) {
     }),
     fit: () => calls.push('fit'),
     toggleChrome: () => calls.push('chrome'),
+    toggle3d: () => calls.push('3d'),
+    onReloadBlocked: () => calls.push('reload-blocked'),
+    onEditGuardBlocked: () => calls.push('edit-guard-blocked'),
+    editor: () => ({
+      isActive: () => overrides.editorActive ?? false,
+      undo: () => calls.push('editor-undo'),
+      redo: () => calls.push('editor-redo'),
+      save: () => calls.push('editor-save'),
+    }),
     toolbox: () => ({ toggle: () => calls.push('toolbox') }),
   });
   return { controller, calls, layer: () => selectedLayer, measurement };
@@ -205,4 +214,17 @@ test('measurement history uses Ctrl+Z and Ctrl+Shift+Z only while active', () =>
   assert.equal(undo.prevented, 1);
   assert.equal(redo.prevented, 1);
   assert.deepEqual(calls, ['measure-undo', 'measure-redo', 'measure-undo', 'measure-redo']);
+});
+
+test('f5-blocked notifies user even while editing and 3 toggles 3D only outside edit mode', () => {
+  const normal = makeController();
+  normal.controller.pressKey('3');
+  normal.controller.pressKey('f5-blocked');
+  assert.deepEqual(normal.calls, ['3d', 'reload-blocked']);
+
+  const editing = makeController({ editorActive: true });
+  editing.controller.pressKey('3');
+  editing.controller.pressKey('f5-blocked');
+  editing.controller.pressKey('edit-guard-blocked');
+  assert.deepEqual(editing.calls, ['reload-blocked', 'edit-guard-blocked']);
 });

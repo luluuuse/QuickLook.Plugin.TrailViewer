@@ -707,6 +707,8 @@ const keyboardController = createKeyboardController({
     if (editorStore?.isActive()) return;
     void toggle3DView();
   },
+  onReloadBlocked: () => showToast(t('host.reloadBlocked'), 3000),
+  onEditGuardBlocked: () => showToast(t('host.editGuardBlocked'), 3000),
 });
 const pressKey = keyboardController.pressKey;
 const onKeyDown = keyboardController.onKeyDown;

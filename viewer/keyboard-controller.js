@@ -14,6 +14,8 @@ export function createKeyboardController({
   fit,
   toggleChrome,
   toggle3d,
+  onReloadBlocked,
+  onEditGuardBlocked,
 }) {
   function cycleLayer(step) {
     const switcher = getLayerSwitch();
@@ -35,6 +37,14 @@ export function createKeyboardController({
   }
 
   function pressKey(name) {
+    if (name === 'f5-blocked') {
+      onReloadBlocked?.();
+      return;
+    }
+    if (name === 'edit-guard-blocked') {
+      onEditGuardBlocked?.();
+      return;
+    }
     if (photoViewer.isOpen()) return;
     const editor = getEditor?.();
     if (editor?.isActive?.()) {

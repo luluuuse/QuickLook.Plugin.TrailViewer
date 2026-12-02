@@ -231,6 +231,26 @@ internal sealed partial class TrailViewerPanel
         if (window == null || !window.IsActive)
             return;
 
+        if (key.Key == Key.F5 && modifiers == ModifierKeys.None && _editorActive && _editorDirty)
+        {
+            key.Handled = true;
+            SendKeyToViewer("f5-blocked");
+            return;
+        }
+        if (modifiers == ModifierKeys.None && _editorActive)
+        {
+            var isGuardKey = key.Key == Key.Enter
+                || (_editorDirty && (key.Key == Key.Escape || key.Key == Key.Space
+                    || key.Key == Key.Left || key.Key == Key.Up || key.Key == Key.Right || key.Key == Key.Down));
+            if (isGuardKey && (!_textInput || key.Key == Key.Escape))
+            {
+                key.Handled = true;
+                if (_editorDirty)
+                    SendKeyToViewer("edit-guard-blocked");
+                return;
+            }
+        }
+
         string name;
         switch (key.Key)
         {
@@ -241,6 +261,7 @@ internal sealed partial class TrailViewerPanel
             case Key.M: name = "m"; break;
             case Key.T: name = "t"; break;
             case Key.X: name = "x"; break;
+            case Key.D3: name = "3"; break;
             case Key.Z when measureHistory:
                 name = (modifiers & ModifierKeys.Shift) != 0 ? "Z" : "z";
                 break;

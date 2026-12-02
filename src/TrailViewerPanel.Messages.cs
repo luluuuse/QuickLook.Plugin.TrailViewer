@@ -607,7 +607,18 @@ internal sealed partial class TrailViewerPanel
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_disposed) return;
-            if (TiandituKeyDialog.Show(Window.GetWindow(this), english))
+            var prevTextInput = _textInput;
+            _textInput = true;
+            bool saved;
+            try
+            {
+                saved = TiandituKeyDialog.Show(Window.GetWindow(this), english);
+            }
+            finally
+            {
+                _textInput = prevTextInput;
+            }
+            if (saved)
                 NotifyTiandituKeyState();
         }));
     }
@@ -617,7 +628,18 @@ internal sealed partial class TrailViewerPanel
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_disposed) return;
-            if (TiandituKeyDialog.Remove(Window.GetWindow(this), english))
+            var prevTextInput = _textInput;
+            _textInput = true;
+            bool removed;
+            try
+            {
+                removed = TiandituKeyDialog.Remove(Window.GetWindow(this), english);
+            }
+            finally
+            {
+                _textInput = prevTextInput;
+            }
+            if (removed)
                 NotifyTiandituKeyState();
         }));
     }

@@ -30,6 +30,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **液态玻璃主题视觉修复**：为无图航点弹窗补齐毛玻璃模糊与抬升底色提升可读性；修复点击航点触发地图自动聚焦平移时编辑器面板闪变深色的问题。
 - **定制图源删除后保持面板打开**：删除当前激活的定制图源并切回备用底图时不再自动关闭设置面板，支持连续管理操作。
 - **编辑模式下隐藏 3D 按钮并禁用 `3` 快捷键**：进入轨迹编辑器时自动隐藏右上角 3D 入口并屏蔽 `3` 键切换，避免编辑态误触 3D 视图。
+- **适配 QuickLook 4.6.0 与完善编辑态宿主按键防误退**：编辑存在未保存修改时拦截 `F5` 重载、`Esc`、`Enter`、非输入框 `Space` 与方向键切文件并弹出轻提示；输入框内按 `Enter` 正常换行不再触发外部打开；白名单补充 `FPilot` / `FilePilot`、`DeskBox`、`IDMan`、`TOTALCMD64`，并支持免点击按 `3` 切换 3D 视图与天地图密钥弹窗防吞键。
 - **修复每公里分段运动速度因断记偏高并优化稀疏轨迹运动判定**：分段与总览卡的运动均速统一按“有效运动里程 ÷ 有效运动时间”计算，避免断记里程计入分子导致速度虚高；同时对 5–20 分钟且区间均速在正常徒步范围（1.2–15 km/h）的抽稀点段保留为有效运动，不再被固定 5 分钟阈值误杀。
 - **修复带全局暂停元数据的多日轨迹单圈车速虚增与长段坐车未标红问题**：有逐点时间戳时单圈直接使用真实逐点运动时间，不再用全局扎营休息比例缩放每一圈；抗极值比例条新增针对 >25% 坐车段污染 `Q3` 的中位数兜底封顶，长段坐车/转场也能准确标红。
 - **修复 3D 竖屏/紧凑模式下指南针尺寸对齐问题**：窄屏下将 3D 指南针同步收窄至与左侧缩放、定位按钮一致的 `28 px` 宽度。
@@ -56,6 +57,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Liquid Glass Theme Polish**: Added frosted backdrop blur and raised surface opacity to text-only waypoint popups, and prevented Liquid Glass editor panels from flashing dark during programmatic map pans.
 - **Keep Custom Source Manager Open After Deletion**: Deleting the active custom source now keeps the Map Settings panel open for consecutive edits instead of dismissing it.
 - **Hide 3D Button & Guard `3` Shortcut in Edit Mode**: Entering the track editor now hides the top-right 3D toggle button and ignores the `3` shortcut so 3D mode cannot be accidentally triggered while editing.
+- **QuickLook 4.6.0 Compatibility & Edit-Mode Host Key Guards**: Block `F5` reload, `Esc`, `Enter`, non-input `Space`, and file-switching arrow keys with toast feedback while unsaved edits are open; allow `Enter` newlines inside text inputs without triggering host open-and-close; expand the host file-manager whitelist (`FPilot`, `FilePilot`, `DeskBox`, `IDMan`, `TOTALCMD64`), enable click-free `3` for 3D toggle, and suspend global single-key shortcuts while the Tianditu key dialog is open.
 - **Fix Inflated Moving Speed Across Gaps & Sparse Track Movement Detection**: Both per-kilometre splits and the summary/export moving speed now divide moving distance by moving time rather than total distance by moving time; heavily simplified 5–20 minute intervals at plausible on-foot speed (1.2–15 km/h) are now preserved as moving instead of being discarded by the fixed 5-minute gap threshold.
 - **Fix Multi-Day Metadata Pause Scaling & Long Shuttle Outlier Detection**: Splits with per-point timestamps now compute moving time directly from their own intervals instead of scaling every split by the global pause ratio; robust bar scaling now guards against >25% car-ride splits contaminating Q3 by anchoring to the median lower spread.
 - **Align 3D Compass Size in Compact/Portrait Mode**: Scaled the 3D compass control to `28 px` in compact mode so it aligns flush with the zoom and locate buttons above it.

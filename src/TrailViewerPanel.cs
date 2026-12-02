@@ -259,7 +259,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             var hookClock = Stopwatch.StartNew();
             _keys = new GlobalKeys(
                 () => _onScreen, () => _measureActive, () => _textInput, OnGlobalKey,
-                () => _editorActive, () => _textComposing);
+                () => _editorActive, () => _textComposing, () => _editorDirty);
             _keys.Start();
             Trace($"keyboard hook ready in {hookClock.ElapsedMilliseconds} ms (installed={_keys.Installed})");
             // Kept as a fallback: when the hook is unavailable, a preview that did get the keyboard still works.

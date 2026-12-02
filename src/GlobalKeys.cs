@@ -26,12 +26,19 @@ internal sealed class GlobalKeys : IDisposable
     private const int WmSysKeyDown = 0x0104;
     private const int WmSysKeyUp = 0x0105;
 
+    private const int VkReturn = 0x0D;
     private const int VkShift = 0x10;
     private const int VkControl = 0x11;
     private const int VkMenu = 0x12;
+    private const int VkEscape = 0x1B;
     private const int VkSpace = 0x20;
+    private const int VkLeft = 0x25;
+    private const int VkUp = 0x26;
+    private const int VkRight = 0x27;
+    private const int VkDown = 0x28;
     private const int VkLWin = 0x5B;
     private const int VkRWin = 0x5C;
+    private const int VkF5 = 0x74;
     private const uint InputKeyboard = 1;
     private const uint KeyEventFKeyUp = 0x0002;
     private const ushort VkDigitOne = 0x31;
@@ -42,6 +49,7 @@ internal sealed class GlobalKeys : IDisposable
     private static readonly HashSet<string> HostProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
         "explorer", "Everything", "dopus", "MultiCommander", "Directory", "FreeCommander", "XYplorer", "TotalCMD",
+        "TOTALCMD64", "FPilot", "FilePilot", "DeskBox", "IDMan",
     };
 
     private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
@@ -49,6 +57,7 @@ internal sealed class GlobalKeys : IDisposable
     private readonly Func<bool> _onScreen;
     private readonly Func<bool> _measureActive;
     private readonly Func<bool> _editorActive;
+    private readonly Func<bool> _editorDirty;
     private readonly Func<bool> _textInputActive;
     private readonly Func<bool> _textComposing;
     private readonly Action<string> _onKey;
@@ -57,6 +66,7 @@ internal sealed class GlobalKeys : IDisposable
     private readonly Dictionary<uint, bool> _hostPids = new();
     private readonly Dictionary<uint, string> _foregroundNames = new();
     private readonly HashSet<int> _held = new();
+    private readonly HashSet<int> _guardedHeld = new();
     private readonly uint _ownPid = (uint)Process.GetCurrentProcess().Id;
 
     private int _calls; // test harness only: how many keys the OS actually routed through the hook
@@ -66,6 +76,7 @@ internal sealed class GlobalKeys : IDisposable
     private IntPtr _hook;
     private bool _swallowedSpace;
     private bool _swallowedSpaceAsImeCommit;
+    private bool _swallowedReturn;
     private bool _disposed;
 
     /// <param name="onScreen">Asked on the hook thread: is there a preview to act on right now?</param>
@@ -80,11 +91,13 @@ internal sealed class GlobalKeys : IDisposable
         Func<bool> textInputActive,
         Action<string> onKey,
         Func<bool>? editorActive = null,
-        Func<bool>? textComposing = null)
+        Func<bool>? textComposing = null,
+        Func<bool>? editorDirty = null)
     {
         _onScreen = onScreen;
         _measureActive = measureActive;
         _editorActive = editorActive ?? (() => false);
+        _editorDirty = editorDirty ?? (() => false);
         _textInputActive = textInputActive;
         _textComposing = textComposing ?? (() => false);
         _onKey = onKey;
@@ -144,10 +157,37 @@ internal sealed class GlobalKeys : IDisposable
         {
             _calls++;
             var info = Marshal.PtrToStructure<KbdHook>(lParam);
-            if ((int)info.vkCode == VkSpace)
+            var vk = (int)info.vkCode;
+            if (vk == VkSpace)
+            {
+                if (!_swallowedSpace && !TextInputActive()
+                    && TryHandleEditGuardKey(vk, (int)wParam, dirtyOnly: true, notifyWhenClean: false, out var spaceResult))
+                    return spaceResult;
                 return HandleSpace(code, wParam, lParam, info);
+            }
 
-            var name = NameOf((int)info.vkCode);
+            if (vk == VkReturn)
+                return HandleReturn(code, wParam, lParam, info);
+
+            if (vk == VkEscape)
+            {
+                if (TryHandleEscape(vk, (int)wParam, out var escResult))
+                    return escResult;
+                return Next(code, wParam, lParam);
+            }
+
+            if (vk == VkLeft || vk == VkUp || vk == VkRight || vk == VkDown)
+            {
+                if (!TextInputActive()
+                    && TryHandleEditGuardKey(vk, (int)wParam, dirtyOnly: true, notifyWhenClean: false, out var arrowResult))
+                    return arrowResult;
+                return Next(code, wParam, lParam);
+            }
+
+            if (vk == VkF5)
+                return HandleF5(code, wParam, lParam);
+
+            var name = NameOf(vk);
             if (name == null) // the common case: one comparison and back out
                 return Next(code, wParam, lParam);
 
@@ -202,6 +242,164 @@ internal sealed class GlobalKeys : IDisposable
             Trace("key filter failed: " + ex.Message);
             return Next(code, wParam, lParam);
         }
+    }
+
+    private IntPtr HandleReturn(int code, IntPtr wParam, IntPtr lParam, KbdHook info)
+    {
+        var message = (int)wParam;
+        if (message == WmKeyUp || message == WmSysKeyUp)
+        {
+            if (_guardedHeld.Remove(VkReturn))
+                return (IntPtr)1;
+            if (!_swallowedReturn)
+                return Next(code, wParam, lParam);
+            _swallowedReturn = false;
+            PostReturnKey((uint)WmKeyUp, info.scanCode, isKeyUp: true, isRepeat: false);
+            Reason = "return-text-input-up";
+            return (IntPtr)1;
+        }
+
+        if (message != WmKeyDown && message != WmSysKeyDown)
+            return Next(code, wParam, lParam);
+
+        var alt = Down(VkMenu);
+        var win = Down(VkLWin) || Down(VkRWin);
+        if (!alt && !win && TextInputActive() && IsOnScreen() && OwnWindowIsForeground())
+        {
+            var isRepeat = _swallowedReturn;
+            _swallowedReturn = true;
+            PostReturnKey((uint)WmKeyDown, info.scanCode, isKeyUp: false, isRepeat: isRepeat);
+            Reason = "return-text-input";
+            return (IntPtr)1;
+        }
+
+        if (TryHandleEditGuardKey(VkReturn, message, dirtyOnly: false, notifyWhenClean: false, out var guardResult))
+            return guardResult;
+
+        return Next(code, wParam, lParam);
+    }
+
+    private bool TryHandleEscape(int vk, int message, out IntPtr result)
+    {
+        if (message == WmKeyUp || message == WmSysKeyUp)
+        {
+            if (_guardedHeld.Remove(vk))
+            {
+                result = (IntPtr)1;
+                return true;
+            }
+            result = IntPtr.Zero;
+            return false;
+        }
+        if (message != WmKeyDown && message != WmSysKeyDown)
+        {
+            result = IntPtr.Zero;
+            return false;
+        }
+
+        var control = Down(VkControl);
+        var shift = Down(VkShift);
+        var alt = Down(VkMenu);
+        var win = Down(VkLWin) || Down(VkRWin);
+        if (control || shift || alt || win || !IsOnScreen() || !HostIsForeground())
+        {
+            result = IntPtr.Zero;
+            return false;
+        }
+
+        var dirtyEdit = _editorActive() && _editorDirty();
+        var inText = TextInputActive() && OwnWindowIsForeground();
+        if (!dirtyEdit && !inText)
+        {
+            result = IntPtr.Zero;
+            return false;
+        }
+
+        if (_guardedHeld.Add(vk) && dirtyEdit)
+            _onKey("edit-guard-blocked");
+        Reason = dirtyEdit ? "edit-guard-blocked" : "esc-text-input-blocked";
+        result = (IntPtr)1;
+        return true;
+    }
+
+    private bool TryHandleEditGuardKey(int vk, int message, bool dirtyOnly, bool notifyWhenClean, out IntPtr result)
+    {
+        if (message == WmKeyUp || message == WmSysKeyUp)
+        {
+            if (_guardedHeld.Remove(vk))
+            {
+                result = (IntPtr)1;
+                return true;
+            }
+            result = IntPtr.Zero;
+            return false;
+        }
+        if (message != WmKeyDown && message != WmSysKeyDown)
+        {
+            result = IntPtr.Zero;
+            return false;
+        }
+
+        var control = Down(VkControl);
+        var shift = Down(VkShift);
+        var alt = Down(VkMenu);
+        var win = Down(VkLWin) || Down(VkRWin);
+        if (control || shift || alt || win || !IsOnScreen() || !HostIsForeground() || !_editorActive())
+        {
+            result = IntPtr.Zero;
+            return false;
+        }
+
+        var dirty = _editorDirty();
+        if (dirtyOnly && !dirty)
+        {
+            result = IntPtr.Zero;
+            return false;
+        }
+
+        if (_guardedHeld.Add(vk) && (dirty || notifyWhenClean))
+            _onKey("edit-guard-blocked");
+        Reason = "edit-guard-blocked";
+        result = (IntPtr)1;
+        return true;
+    }
+
+    private void PostReturnKey(uint message, uint scanCode, bool isKeyUp, bool isRepeat)
+    {
+        var target = FocusedForegroundWindow();
+        if (target == IntPtr.Zero)
+            return;
+        var sc = scanCode != 0 ? (scanCode & 0xFFu) : 0x1Cu;
+        PostMessage(target, message, (IntPtr)VkReturn, MakeKeyLParam(sc, isKeyUp, isRepeat));
+    }
+
+    private IntPtr HandleF5(int code, IntPtr wParam, IntPtr lParam)
+    {
+        var message = (int)wParam;
+        if (message == WmKeyUp || message == WmSysKeyUp)
+        {
+            _held.Remove(VkF5);
+            return Next(code, wParam, lParam);
+        }
+        if (message != WmKeyDown && message != WmSysKeyDown)
+            return Next(code, wParam, lParam);
+
+        var control = Down(VkControl);
+        var shift = Down(VkShift);
+        var alt = Down(VkMenu);
+        var win = Down(VkLWin) || Down(VkRWin);
+        if (control || shift || alt || win || !IsOnScreen() || !HostIsForeground()
+            || !_editorActive() || !_editorDirty())
+        {
+            return Next(code, wParam, lParam);
+        }
+
+        if (!_held.Add(VkF5))
+            return (IntPtr)1;
+
+        _onKey("f5-blocked");
+        Reason = "f5-blocked";
+        return (IntPtr)1;
     }
 
     private IntPtr HandleSpace(int code, IntPtr wParam, IntPtr lParam, KbdHook info)
@@ -420,6 +618,7 @@ internal sealed class GlobalKeys : IDisposable
 
     private static string? NameOf(int vk) => vk switch
     {
+        0x33 => "3",
         0x57 => "w",
         0x51 => "q",
         0x45 => "e",
