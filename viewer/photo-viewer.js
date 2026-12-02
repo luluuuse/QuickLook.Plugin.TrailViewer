@@ -42,6 +42,55 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
   let layoutFrame = 0;
   let resizeObserver = null;
   let preloader = null;
+  let sourceEl = null;
+  let sourceStartIndex = 0;
+  let pendingOpenFlip = false;
+  let closing = false;
+  let activeAnim = null;
+
+  function prefersReducedMotion() {
+    if (document.documentElement.classList.contains('is-window-resizing')) return true;
+    return typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function measureVisibleRect(node) {
+    if (!node || !node.isConnected || typeof node.getBoundingClientRect !== 'function') return null;
+    const rect = node.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8) return null;
+    if (rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) {
+      return null;
+    }
+    return rect;
+  }
+
+  function computeFlipKeyframe(thumbRect, fullRect, thumbRadius = 12) {
+    const dx = (thumbRect.left + thumbRect.width / 2) - (fullRect.left + fullRect.width / 2);
+    const dy = (thumbRect.top + thumbRect.height / 2) - (fullRect.top + fullRect.height / 2);
+    const fullW = Math.max(1, fullRect.width);
+    const fullH = Math.max(1, fullRect.height);
+    const scale = Math.max(0.05, Math.max(thumbRect.width / fullW, thumbRect.height / fullH));
+    const cropX = Math.max(0, (fullW - thumbRect.width / scale) / 2);
+    const cropY = Math.max(0, (fullH - thumbRect.height / scale) / 2);
+    const radius = Math.min(Math.min(fullW, fullH) / 2, thumbRadius / scale);
+    return {
+      transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${scale.toFixed(4)})`,
+      clipPath: `inset(${cropY.toFixed(1)}px ${cropX.toFixed(1)}px ${cropY.toFixed(1)}px ${cropX.toFixed(1)}px round ${radius.toFixed(1)}px)`,
+    };
+  }
+
+  function thumbCornerRadius(node) {
+    if (!node || typeof getComputedStyle !== 'function') return 12;
+    const parsed = parseFloat(getComputedStyle(node).borderTopLeftRadius);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 12;
+  }
+
+  function cancelActiveAnimation() {
+    if (!activeAnim) return;
+    const anim = activeAnim;
+    activeAnim = null;
+    try { anim.cancel(); } catch { /* ignore */ }
+  }
 
   function build() {
     root = el('div', 'photo-viewer');
@@ -238,6 +287,31 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
     clampPan();
     applyTransform();
     paintZoom();
+    if (pendingOpenFlip) {
+      pendingOpenFlip = false;
+      const fromRect = measureVisibleRect(sourceEl);
+      const toRect = img.getBoundingClientRect();
+      if (fromRect && toRect.width > 0 && typeof img.animate === 'function' && !prefersReducedMotion()) {
+        cancelActiveAnimation();
+        const startFrame = computeFlipKeyframe(fromRect, toRect, thumbCornerRadius(sourceEl));
+        const anim = img.animate(
+          [
+            { ...startFrame, opacity: 0.96 },
+            { transform: 'translate(0px, 0px) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 4px)', opacity: 1 },
+          ],
+          { duration: 200, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'none' },
+        );
+        activeAnim = anim;
+        const done = () => {
+          if (activeAnim === anim) activeAnim = null;
+          root?.classList.remove('is-opening-flip');
+        };
+        anim.addEventListener('finish', done, { once: true });
+        anim.addEventListener('cancel', done, { once: true });
+      } else {
+        root.classList.remove('is-opening-flip');
+      }
+    }
   }
 
   function scheduleLayout() {
@@ -375,6 +449,7 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
   }
 
   function load() {
+    cancelActiveAnimation();
     const url = list[index];
     const mine = ++token;
     const many = list.length > 1;
@@ -399,6 +474,8 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
     };
     img.onerror = () => {
       if (mine !== token) return;
+      pendingOpenFlip = false;
+      root?.classList.remove('is-opening-flip');
       img.hidden = true;
       zoomOutput.hidden = true;
       status.hidden = false;
@@ -423,12 +500,27 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
     return true;
   }
 
-  function show(urls, title, point, startIndex) {
+  function show(urls, title, point, startIndex, options = {}) {
     if (!root) build();
+    if (closing) {
+      cancelActiveAnimation();
+      closing = false;
+      root.classList.remove('is-closing');
+    }
     const opening = root.hidden;
     list = urls;
     shownPoint = point;
     index = startIndex > 0 && startIndex < urls.length ? startIndex : 0;
+    if (opening) {
+      sourceEl = options.sourceEl || null;
+      sourceStartIndex = index;
+      pendingOpenFlip = Boolean(sourceEl) && !prefersReducedMotion();
+      root.classList.toggle('is-opening-flip', pendingOpenFlip);
+    } else {
+      pendingOpenFlip = false;
+      root.classList.remove('is-opening-flip');
+      if (!options.sourceEl) sourceEl = null;
+    }
     caption.textContent = title || t('label.photo');
     paintMeta(point);
     root.hidden = false;
@@ -438,18 +530,73 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
     load();
   }
 
-  function hide() {
-    if (!root || root.hidden) return;
-    root.hidden = true;
+  function finalizeHide(instant = false) {
+    closing = false;
+    pendingOpenFlip = false;
+    if (root) {
+      if (instant) {
+        // Hide the overlay BEFORE cancelling the fill:forwards animation so the image never snaps back to scale(1).
+        root.classList.add('is-closing');
+        root.hidden = true;
+        void root.offsetWidth;
+      } else {
+        root.hidden = true;
+      }
+      root.classList.remove('is-opening-flip', 'is-closing');
+    }
+    cancelActiveAnimation();
     document.body.classList.remove('showing-photo');
     clearTimeout(wheelReset);
     wheelDelta = 0;
     token += 1;
-    img.hidden = true;
-    img.removeAttribute('src');
+    if (img) {
+      img.hidden = true;
+      img.removeAttribute('src');
+    }
     if (preloader) preloader.removeAttribute('src');
-    // The thumbnail may still be fading out inside a closed Leaflet popup; the map is the stable return point.
-    trap.deactivate(true);
+    sourceEl = null;
+    trap.deactivate(false);
+  }
+
+  function hide() {
+    if (!root || root.hidden) return;
+    if (closing) {
+      finalizeHide(true);
+      return;
+    }
+    cancelActiveAnimation();
+    const canReverseFlip = !prefersReducedMotion()
+      && !img.hidden
+      && img.naturalWidth > 0
+      && index === sourceStartIndex
+      && fitMode
+      && Math.abs(panX) < 1
+      && Math.abs(panY) < 1
+      && typeof img.animate === 'function';
+    if (canReverseFlip) {
+      const toRect = measureVisibleRect(sourceEl);
+      const fromRect = img.getBoundingClientRect();
+      if (toRect && fromRect.width > 0) {
+        closing = true;
+        root.classList.remove('is-opening-flip');
+        root.classList.add('is-closing');
+        const endFrame = computeFlipKeyframe(toRect, fromRect, thumbCornerRadius(sourceEl));
+        const anim = img.animate(
+          [
+            { transform: 'translate(0px, 0px) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 4px)', opacity: 1 },
+            { ...endFrame, opacity: 1 },
+          ],
+          { duration: 180, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' },
+        );
+        activeAnim = anim;
+        anim.addEventListener('finish', () => {
+          if (activeAnim !== anim) return;
+          finalizeHide(true);
+        }, { once: true });
+        return;
+      }
+    }
+    finalizeHide(false);
   }
 
   function relabel() {

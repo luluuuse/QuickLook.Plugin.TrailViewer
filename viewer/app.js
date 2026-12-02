@@ -1393,15 +1393,42 @@ async function main() {
     return map3dControlsBar;
   }
 
-  exit3DView = ({ syncCamera = true } = {}) => {
+  let map3dFadeTimer = 0;
+  let map3dClosingController = null;
+
+  function clear3DFadeTimer() {
+    if (map3dFadeTimer) {
+      clearTimeout(map3dFadeTimer);
+      map3dFadeTimer = 0;
+    }
+    if (map3dClosingController) {
+      map3dClosingController.destroy?.();
+      map3dClosingController = null;
+    }
+  }
+
+  function is3DMotionReduced() {
+    if (document.documentElement.classList.contains('is-window-resizing')) return true;
+    return typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  exit3DView = ({ syncCamera = true, animate = syncCamera } = {}) => {
     map3dSessionToken += 1;
-    if (!map3dActive) return;
+    clear3DFadeTimer();
+    const container3d = document.getElementById('map-3d');
+    if (!map3dActive) {
+      if (container3d) {
+        container3d.classList.remove('is-fading');
+        container3d.hidden = true;
+      }
+      document.body.classList.remove('is-3d');
+      return;
+    }
     const cam = syncCamera ? map3dController?.getCamera?.() : null;
-    map3dController?.destroy?.();
+    const ctrl = map3dController;
     map3dController = null;
     map3dActive = false;
-    const container3d = document.getElementById('map-3d');
-    if (container3d) container3d.hidden = true;
     if (map3dControlsBar) map3dControlsBar.node.hidden = true;
     if (map3dHudLeft) map3dHudLeft.node.hidden = true;
     compassCtrl.setVisible(false);
@@ -1411,12 +1438,30 @@ async function main() {
     if (cam && Number.isFinite(cam.center?.lat) && Number.isFinite(cam.center?.lng)) {
       map.setView([cam.center.lat, cam.center.lng], cam.zoom, { animate: false });
     }
+    if (animate && container3d && !container3d.hidden && !is3DMotionReduced()) {
+      map3dClosingController = ctrl;
+      container3d.classList.add('is-fading');
+      map3dFadeTimer = setTimeout(() => {
+        map3dFadeTimer = 0;
+        if (map3dClosingController === ctrl) map3dClosingController = null;
+        ctrl?.destroy?.();
+        container3d.hidden = true;
+        container3d.classList.remove('is-fading');
+      }, 140);
+      return;
+    }
+    ctrl?.destroy?.();
+    if (container3d) {
+      container3d.classList.remove('is-fading');
+      container3d.hidden = true;
+    }
   };
 
   async function enter3DView() {
     if (map3dActive || map3dToggling || editorStore?.isActive?.()) return;
     const container3d = document.getElementById('map-3d');
     if (!container3d) return;
+    clear3DFadeTimer();
     const token = ++map3dSessionToken;
     map3dToggling = true;
     map3dControl?.setLoading(true);
@@ -1442,12 +1487,42 @@ async function main() {
       const center = map.getCenter();
       const zoom = map.getZoom();
 
+      const animateIn = !is3DMotionReduced();
+      container3d.classList.add('is-fading');
       container3d.hidden = false;
-      document.body.classList.add('is-3d');
       const hudLeft = ensure3DHudLeft();
       hudLeft.updateAttrib();
       const controls = ensure3DControlsBar();
       const drawOptions = trackViewController?.getDrawOptions?.() || {};
+      let revealed3d = false;
+      let reveal3dFallback = 0;
+      const reveal3D = () => {
+        if (revealed3d) return;
+        revealed3d = true;
+        if (reveal3dFallback) {
+          clearTimeout(reveal3dFallback);
+          reveal3dFallback = 0;
+        }
+        if (token !== map3dSessionToken || !map3dActive) return;
+        controls.node.hidden = false;
+        hudLeft.node.hidden = false;
+        compassCtrl.setVisible(true);
+        if (animateIn) {
+          requestAnimationFrame(() => {
+            if (token !== map3dSessionToken || !map3dActive) return;
+            container3d.classList.remove('is-fading');
+          });
+          map3dFadeTimer = setTimeout(() => {
+            map3dFadeTimer = 0;
+            if (token === map3dSessionToken && map3dActive) {
+              document.body.classList.add('is-3d');
+            }
+          }, 160);
+        } else {
+          container3d.classList.remove('is-fading');
+          document.body.classList.add('is-3d');
+        }
+      };
       await controller.mount(container3d, {
         center: { lat: center.lat, lng: center.lng },
         zoom,
@@ -1475,10 +1550,12 @@ async function main() {
         },
         onScaleChange: (metrics) => hudLeft.updateScale(metrics),
         onCompassChange: (state) => compassCtrl.update(state),
+        onFirstFrame: reveal3D,
       });
       if (isStale()) {
         controller.destroy();
         pendingController = null;
+        container3d.classList.remove('is-fading');
         container3d.hidden = true;
         document.body.classList.remove('is-3d');
         map3dControl?.setActive(false);
@@ -1488,12 +1565,11 @@ async function main() {
       map3dController = controller;
       map3dActive = true;
       map3dControl?.setActive(true);
-      compassCtrl.setVisible(true);
-      controls.node.hidden = false;
-      hudLeft.node.hidden = false;
+      reveal3dFallback = setTimeout(reveal3D, 650);
     } catch (err) {
       pendingController?.destroy?.();
       pendingController = null;
+      container3d.classList.remove('is-fading');
       container3d.hidden = true;
       document.body.classList.remove('is-3d');
       map3dController?.destroy?.();
@@ -1682,8 +1758,36 @@ async function main() {
       toolboxController?.openView?.('attachments');
     }
   };
+  let resizeMotionTimer = 0;
+  let lastViewportWidth = window.innerWidth;
+  let lastViewportHeight = window.innerHeight;
+  function onWindowResizeMotionGuard(event) {
+    const nextWidth = window.innerWidth;
+    const nextHeight = window.innerHeight;
+    if (event?.isTrusted === false && nextWidth === lastViewportWidth && nextHeight === lastViewportHeight) {
+      return;
+    }
+    if (nextWidth === lastViewportWidth && nextHeight === lastViewportHeight) {
+      return;
+    }
+    lastViewportWidth = nextWidth;
+    lastViewportHeight = nextHeight;
+    document.documentElement.classList.add('is-window-resizing');
+    if (resizeMotionTimer) clearTimeout(resizeMotionTimer);
+    resizeMotionTimer = setTimeout(() => {
+      resizeMotionTimer = 0;
+      document.documentElement.classList.remove('is-window-resizing');
+    }, 140);
+  }
+  window.addEventListener('resize', onWindowResizeMotionGuard, { passive: true });
   window.trailViewer = api;
   window.addEventListener('pagehide', () => {
+    window.removeEventListener('resize', onWindowResizeMotionGuard);
+    if (resizeMotionTimer) {
+      clearTimeout(resizeMotionTimer);
+      resizeMotionTimer = 0;
+    }
+    document.documentElement.classList.remove('is-window-resizing');
     if (revealFallbackTimer) {
       clearTimeout(revealFallbackTimer);
       revealFallbackTimer = 0;

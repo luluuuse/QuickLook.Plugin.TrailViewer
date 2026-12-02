@@ -526,7 +526,35 @@ export function createProfileChart({
     box.hidden = false;
     document.body.classList.add('with-profile');
 
-    function setCollapsed(next) {
+    let collapseAnims = [];
+    let lastCollapsedHeight = 34;
+
+    function cancelCollapseAnim() {
+      if (collapseAnims.length === 0) return;
+      const running = collapseAnims;
+      collapseAnims = [];
+      for (const anim of running) {
+        try { anim.cancel(); } catch { /* ignore */ }
+      }
+    }
+
+    function profileRiderNodes() {
+      const nodes = [];
+      for (const node of document.querySelectorAll(
+        '#map .leaflet-bottom, .map3d-controls, .map3d-hud-left, .editor-mode-hint, .coordinate-pick-hint',
+      )) {
+        if (node instanceof HTMLElement && !node.hidden) nodes.push(node);
+      }
+      return nodes;
+    }
+
+    function isProfileMotionReduced() {
+      if (document.documentElement.classList.contains('is-window-resizing')) return true;
+      return typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    function applyCollapsedState(next) {
       collapsed = Boolean(next);
       box.classList.toggle('collapsed', collapsed);
       collapseButton.setAttribute('aria-expanded', String(!collapsed));
@@ -538,9 +566,68 @@ export function createProfileChart({
       } else if (brushStatsText.textContent) {
         brushStats.hidden = false;
       }
+      if (collapsed && box.offsetHeight > 0) {
+        lastCollapsedHeight = box.offsetHeight;
+      }
       document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
       if (!collapsed) fit();
       onLayoutChange?.();
+    }
+
+    function setCollapsed(next) {
+      const wantCollapsed = Boolean(next);
+      const wasAnimating = collapseAnims.length > 0;
+      if (wantCollapsed === collapsed && !wasAnimating) return;
+      cancelCollapseAnim();
+      box.classList.remove('is-profile-expanding', 'is-profile-collapsing');
+      if (isProfileMotionReduced() || typeof box.animate !== 'function') {
+        applyCollapsedState(wantCollapsed);
+        return;
+      }
+      if (!wantCollapsed) {
+        const prevH = box.offsetHeight || lastCollapsedHeight;
+        applyCollapsedState(false);
+        const dy = Math.max(0, box.offsetHeight - prevH);
+        if (dy > 4) {
+          box.classList.add('is-profile-expanding');
+          const opts = { duration: 160, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'none' };
+          const keyframes = [{ translate: `0 ${dy}px` }, { translate: '0 0px' }];
+          const lead = box.animate(keyframes, opts);
+          const riders = profileRiderNodes().map((node) => node.animate(keyframes, opts));
+          const group = [lead, ...riders];
+          collapseAnims = group;
+          const done = () => {
+            if (collapseAnims[0] === lead) collapseAnims = [];
+            box.classList.remove('is-profile-expanding');
+          };
+          lead.addEventListener('finish', done, { once: true });
+          lead.addEventListener('cancel', done, { once: true });
+        }
+        return;
+      }
+      const prevH = box.offsetHeight;
+      const dy = Math.max(0, prevH - Math.min(prevH, lastCollapsedHeight || 34));
+      if (dy <= 4) {
+        applyCollapsedState(true);
+        return;
+      }
+      collapsed = true;
+      collapseButton.setAttribute('aria-expanded', 'false');
+      const title = collapseTitle();
+      collapseButton.title = title;
+      collapseButton.setAttribute('aria-label', title);
+      box.classList.add('is-profile-collapsing');
+      const opts = { duration: 130, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' };
+      const keyframes = [{ translate: '0 0px' }, { translate: `0 ${dy}px` }];
+      const lead = box.animate(keyframes, opts);
+      const riders = profileRiderNodes().map((node) => node.animate(keyframes, opts));
+      collapseAnims = [lead, ...riders];
+      lead.addEventListener('finish', () => {
+        if (collapseAnims[0] !== lead) return;
+        box.classList.remove('is-profile-collapsing');
+        applyCollapsedState(true);
+        cancelCollapseAnim();
+      }, { once: true });
     }
     collapseButton.addEventListener('click', () => setCollapsed(!collapsed));
 
@@ -717,6 +804,7 @@ export function createProfileChart({
         fit();
       });
     }, { signal: chartLifecycle.signal });
+    chartLifecycle.signal.addEventListener('abort', cancelCollapseAnim, { once: true });
     fit();
 
     return {

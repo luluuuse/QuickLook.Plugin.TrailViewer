@@ -333,13 +333,16 @@ export function createLayerSwitcher({
   }
   function closeMenu({ restoreFocus = false } = {}) {
     if (!menu || !menuOpen) return;
+    const focusWasInside = menu.contains(document.activeElement);
     menuOpen = false;
     settingsViewOpen = false;
     customViewOpen = false;
     tileCacheState.clearArmed = false;
     menu.hidden = true;
     menuToggle?.setAttribute('aria-expanded', 'false');
-    if (restoreFocus) menuToggle?.focus({ preventScroll: true });
+    if ((restoreFocus || focusWasInside) && menuToggle?.getClientRects().length > 0) {
+      menuToggle.focus({ preventScroll: true });
+    }
   }
   function showLayers({ focus = true, focusSettings = false } = {}) {
     if (!mainView || !settingsView) return;

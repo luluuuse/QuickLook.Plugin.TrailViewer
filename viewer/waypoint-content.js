@@ -64,12 +64,11 @@ export function createWaypointContent({ el, src, photoViewer }) {
   function photoPreview(photos, point, closePopup, options = {}) {
     const { onNext = null, position = 0, total = 0 } = options;
     const box = el('div', 'photo-preview');
+    const frame = el('div', 'photo-frame');
     const open = () => {
-      closePopup?.();
-      photoViewer.show(photos, point.name || t('label.photo'), point, 0);
+      photoViewer.show(photos, point.name || t('label.photo'), point, 0, { sourceEl: frame });
     };
 
-    const frame = el('div', 'photo-frame');
     frame.title = t('photo.openSingle');
     const heroImage = el('img', 'photo-image-thumb');
     heroImage.alt = '';

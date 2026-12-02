@@ -1388,7 +1388,14 @@ export function createEditorShell({
     excludedAnomalyKeys = new Set();
     excludedAnomalyTrackRef = store.getCurrent();
 
+    if (closeAnimTimer) {
+      clearTimeout(closeAnimTimer);
+      closeAnimTimer = 0;
+    }
+    returnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.classList.add('is-editing');
+    root.classList.remove('is-closing');
+    modeHint?.classList.remove('is-closing');
     root.hidden = false;
     hideExitGuard();
     closeSavePopover();
@@ -1438,7 +1445,20 @@ export function createEditorShell({
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
   }
 
-  function close() {
+  let closeAnimTimer = 0;
+  let returnFocusEl = null;
+
+  function prefersReducedMotion() {
+    if (document.documentElement.classList.contains('is-window-resizing')) return true;
+    return typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function finalizeClose() {
+    if (closeAnimTimer) {
+      clearTimeout(closeAnimTimer);
+      closeAnimTimer = 0;
+    }
     sessionId += 1;
     isSaving = false;
     if (saveBtn) saveBtn.disabled = false;
@@ -1457,8 +1477,14 @@ export function createEditorShell({
       updateSplitHoverDisplay(null);
       splitOverlay.hidden = true;
     }
-    if (root) root.hidden = true;
-    if (modeHint) modeHint.hidden = true;
+    if (root) {
+      root.classList.remove('is-closing');
+      root.hidden = true;
+    }
+    if (modeHint) {
+      modeHint.classList.remove('is-closing');
+      modeHint.hidden = true;
+    }
     document.documentElement.style.setProperty('--editor-hint-offset', '0px');
     document.body.classList.remove('is-editing');
     const committed = sessionOverwroteOriginal ? lastOverwrittenTrack : null;
@@ -1466,7 +1492,34 @@ export function createEditorShell({
     overlay.unmount();
     store.exit();
     onExit({ overwroteOriginal: sessionOverwroteOriginal, committed });
-    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    const target = returnFocusEl;
+    returnFocusEl = null;
+    requestAnimationFrame(() => {
+      window.dispatchEvent(new Event('resize'));
+      if (target && target.isConnected && target.getClientRects().length > 0) {
+        target.focus({ preventScroll: true });
+      } else {
+        document.getElementById('map')?.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function close() {
+    if (closeAnimTimer) {
+      finalizeClose();
+      return;
+    }
+    if (root && !root.hidden && !prefersReducedMotion()) {
+      hideExitGuard();
+      closeSavePopover();
+      closeMetaPopover();
+      closeContextMenu();
+      root.classList.add('is-closing');
+      if (modeHint && !modeHint.hidden) modeHint.classList.add('is-closing');
+      closeAnimTimer = setTimeout(finalizeClose, 110);
+      return;
+    }
+    finalizeClose();
   }
 
   return {

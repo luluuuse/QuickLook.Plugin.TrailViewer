@@ -347,8 +347,10 @@ export function createLayerSettingsView({
   customSection.append(customEmpty, customList, customForm.form);
   customView.append(customHeader, customSection);
 
-  const settingsTabs = el('div', 'layer-settings-tabs');
+  const settingsTabs = el('div', 'layer-settings-tabs has-indicator');
   settingsTabs.setAttribute('role', 'tablist');
+  const tabIndicator = el('span', 'layer-settings-tab-indicator');
+  tabIndicator.setAttribute('aria-hidden', 'true');
   const generalTab = el('button', 'layer-settings-tab active', t('layer.settingsTabGeneral'));
   generalTab.type = 'button';
   generalTab.setAttribute('role', 'tab');
@@ -361,7 +363,7 @@ export function createLayerSettingsView({
   nodesTab.setAttribute('aria-selected', 'false');
   nodesTab.dataset.settingsTab = 'nodes';
   nodesTab.dataset.labelKey = 'layer.settingsTabNodes';
-  settingsTabs.append(generalTab, nodesTab);
+  settingsTabs.append(tabIndicator, generalTab, nodesTab);
 
   const generalPane = el('div', 'layer-settings-pane');
   generalPane.setAttribute('role', 'tabpanel');
@@ -374,12 +376,52 @@ export function createLayerSettingsView({
   nodesPane.hidden = true;
   nodesPane.append(nodesSection, cacheSection);
 
+  let activeSettingsTabIndex = 0;
+  let tabIndicatorAnim = null;
+
+  function tabShift(idx) {
+    return idx === 0 ? 'translateX(0px)' : `translateX(calc(${idx * 100}% + ${idx * 3}px))`;
+  }
+
+  function animateTabIndicator(prevIdx, nextIdx) {
+    const toX = tabShift(nextIdx);
+    if (tabIndicatorAnim) {
+      try { tabIndicatorAnim.cancel(); } catch { /* ignore */ }
+      tabIndicatorAnim = null;
+    }
+    tabIndicator.style.transform = toX;
+    const reduced = document.documentElement.classList.contains('is-window-resizing')
+      || (typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (prevIdx === nextIdx || reduced || typeof tabIndicator.animate !== 'function') return;
+    const fromX = tabShift(prevIdx);
+    const midPct = ((prevIdx + nextIdx) / 2) * 100;
+    const midGap = ((prevIdx + nextIdx) / 2) * 3;
+    const midX = `translateX(calc(${midPct}% + ${midGap}px))`;
+    const anim = tabIndicator.animate(
+      [
+        { transform: `${fromX} scaleX(1) scaleY(1)` },
+        { transform: `${midX} scaleX(1.08) scaleY(0.86)`, offset: 0.45 },
+        { transform: `${toX} scaleX(1) scaleY(1)` },
+      ],
+      { duration: 180, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'none' },
+    );
+    tabIndicatorAnim = anim;
+    const done = () => { if (tabIndicatorAnim === anim) tabIndicatorAnim = null; };
+    anim.addEventListener('finish', done, { once: true });
+    anim.addEventListener('cancel', done, { once: true });
+  }
+
   function selectSettingsTab(tab) {
     const isGeneral = tab !== 'nodes';
+    const nextIdx = isGeneral ? 0 : 1;
+    const prevIdx = activeSettingsTabIndex;
+    activeSettingsTabIndex = nextIdx;
     generalTab.classList.toggle('active', isGeneral);
     generalTab.setAttribute('aria-selected', String(isGeneral));
     nodesTab.classList.toggle('active', !isGeneral);
     nodesTab.setAttribute('aria-selected', String(!isGeneral));
+    animateTabIndicator(prevIdx, nextIdx);
     generalPane.hidden = !isGeneral;
     nodesPane.hidden = isGeneral;
     customView.hidden = !isGeneral;

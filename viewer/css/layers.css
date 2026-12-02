@@ -696,6 +696,7 @@
 }
 
 .layer-settings-tabs {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 3px;
@@ -706,7 +707,23 @@
   flex: none;
 }
 
+.layer-settings-tab-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 9px) / 2);
+  border: 1px solid var(--accent);
+  border-radius: calc(var(--control-radius) - 2px);
+  background: var(--icon-active-background);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform;
+}
+
 .layer-switch .layer-source-menu .layer-settings-tab {
+  position: relative;
+  z-index: 1;
   width: 100%;
   padding: 5px 8px;
   border: 1px solid transparent;
@@ -737,6 +754,12 @@
   border-color: var(--accent-hover);
   background: var(--accent-tint);
   color: var(--icon-active);
+}
+
+.layer-switch .layer-source-menu .layer-settings-tabs.has-indicator .layer-settings-tab.active,
+.layer-switch .layer-source-menu .layer-settings-tabs.has-indicator .layer-settings-tab.active:hover {
+  border-color: transparent;
+  background: transparent;
 }
 
 .layer-settings-pane {
@@ -2605,6 +2628,19 @@
   border-color: var(--glass-selected-border);
   background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
   color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"] .layer-settings-tab-indicator {
+  border-color: var(--glass-selected-border);
+  background: var(--glass-selected-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-settings-tabs.has-indicator .layer-settings-tab.active,
+:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-settings-tabs.has-indicator .layer-settings-tab.active:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
 }
 
 :root[data-theme="ios"] .layer-switch .layer-source-menu .layer-custom-save {

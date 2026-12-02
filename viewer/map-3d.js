@@ -806,6 +806,7 @@ export function createMap3D() {
     onWaypointClick = null,
     onScaleChange = null,
     onCompassChange = null,
+    onFirstFrame = null,
   }) {
     if (!isWebGL2Supported()) {
       const err = new Error('WebGL2 is not available');
@@ -1022,6 +1023,16 @@ export function createMap3D() {
         bearing,
         duration: prefersReducedMotion() ? 0 : 520,
       });
+      if (onFirstFrame) {
+        let notified = false;
+        const notify = () => {
+          if (notified) return;
+          notified = true;
+          onFirstFrame();
+        };
+        map.once('render', () => requestAnimationFrame(notify));
+        map.triggerRepaint();
+      }
     });
 
     mounted = true;
@@ -1141,6 +1152,25 @@ export function createMap3D() {
       for (const layerDef of raster.layers) {
         map.addLayer(layerDef, beforeId);
       }
+      // Force MapLibre v5 to discard its stale 3D terrain drape FBO when toggling color-relief / basemaps.
+      try {
+        if (map.getSource('terrain-dem')) {
+          map.setTerrain(null);
+          map.setTerrain({ source: 'terrain-dem', exaggeration: currentExaggeration });
+        }
+      } catch {}
+      map.triggerRepaint();
+      requestAnimationFrame(() => {
+        if (!map) return;
+        const c = map.getCenter();
+        map.jumpTo({
+          center: [c.lng, c.lat],
+          zoom: map.getZoom(),
+          pitch: map.getPitch(),
+          bearing: map.getBearing(),
+        });
+        map.triggerRepaint();
+      });
     });
   }
 

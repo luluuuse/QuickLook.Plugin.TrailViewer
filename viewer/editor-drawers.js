@@ -69,6 +69,41 @@ export function createEditorDrawers(ctx) {
   let cachedWptOrderTrack = null;
   let cachedWptOrder = [];
   let listChunkFrame = 0;
+  const lastSegmentedIndex = new Map();
+
+  function segmentedShift(idx) {
+    return idx === 0 ? 'translateX(0px)' : `translateX(calc(${idx * 100}% + ${idx * 3}px))`;
+  }
+
+  function attachSegmentedIndicator(container, groupKey, activeIndex) {
+    container.classList.add('has-indicator');
+    const indicator = el('span', 'editor-segmented-indicator');
+    indicator.setAttribute('aria-hidden', 'true');
+    const toX = segmentedShift(activeIndex);
+    indicator.style.transform = toX;
+    container.prepend(indicator);
+
+    const prevIndex = lastSegmentedIndex.get(groupKey);
+    lastSegmentedIndex.set(groupKey, activeIndex);
+    const reduced = document.documentElement.classList.contains('is-window-resizing')
+      || (typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (prevIndex === undefined || prevIndex === activeIndex || reduced || typeof indicator.animate !== 'function') {
+      return;
+    }
+    const fromX = segmentedShift(prevIndex);
+    const midPct = ((prevIndex + activeIndex) / 2) * 100;
+    const midGap = ((prevIndex + activeIndex) / 2) * 3;
+    const midX = `translateX(calc(${midPct}% + ${midGap}px))`;
+    indicator.animate(
+      [
+        { transform: `${fromX} scaleX(1) scaleY(1)` },
+        { transform: `${midX} scaleX(1.08) scaleY(0.86)`, offset: 0.45 },
+        { transform: `${toX} scaleX(1) scaleY(1)` },
+      ],
+      { duration: 180, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'none' },
+    );
+  }
 
   function getOrderedWaypoints(current) {
     if (cachedWptOrderTrack !== current) {
@@ -116,6 +151,7 @@ export function createEditorDrawers(ctx) {
     });
 
     modeList.append(cropModeBtn, splitModeBtn, appendModeBtn);
+    attachSegmentedIndicator(modeList, 'crop-mode', isCrop ? 0 : (isSplit ? 1 : 2));
     drawerBody.append(modeList, el('div', 'editor-tab-divider'));
 
     const current = store.getCurrent();
@@ -177,10 +213,27 @@ export function createEditorDrawers(ctx) {
       const tracks = normalizedTracks(trackData);
       const segColors = state.getSegmentColors ? state.getSegmentColors(tracks) : [];
       const selectedSeg = state.getSelectedSegIndex ? state.getSelectedSegIndex() : -1;
+      const segHeader = el('div', 'editor-seg-header');
       const segTitle = el('div', 'editor-stat-label', t('editor.split.segments', { count: tracks.length }));
-      const segList = el('div', 'editor-seg-list');
+      segHeader.append(segTitle);
+      const totalSegments = tracks.reduce((n, trk) => n + (trk.segments?.length || 0), 0);
+      if (totalSegments > 1) {
+        const mergeBtn = makeBtn('editor-btn editor-btn-primary editor-seg-merge-btn', 'editor-merge', t('editor.split.merge'), () => {
+          const { track, reorderedByTime, timestampsCleared, maxGapMeters } = mergeTrackSegments(store.getCurrent());
+          store.apply('merge', track);
+          if (maxGapMeters > 500) {
+            notifyToast(t('editor.split.mergeGap', { dist: formatDistance(maxGapMeters) }), 2600, 'warn');
+          } else if (timestampsCleared) {
+            notifyToast(t('editor.split.mergeCleared'));
+          } else if (reorderedByTime) {
+            notifyToast(t('editor.split.mergeReordered'));
+          }
+        });
+        segHeader.append(mergeBtn);
+      }
+      const segList = el('div', 'editor-seg-list is-compact');
       tracks.forEach((trk, idx) => {
-        const row = el('div', `editor-list-row${idx === selectedSeg ? ' is-selected' : ''}`);
+        const row = el('div', `editor-list-row editor-seg-row${idx === selectedSeg ? ' is-selected' : ''}`);
         row.dataset.segIndex = String(idx);
         const swatch = el('span', 'editor-seg-swatch');
         swatch.style.background = segColors[idx] || '#f97316';
@@ -209,7 +262,7 @@ export function createEditorDrawers(ctx) {
         });
         row.append(main);
         if (tracks.length > 1) {
-          const del = makeBtn('editor-btn editor-btn-danger', null, t('editor.split.deleteSeg'), () => {
+          const del = makeBtn('editor-btn editor-btn-danger editor-seg-del-btn', null, t('editor.split.deleteSeg'), () => {
             state.setHoveredSegIndex?.(-1);
             state.setSelectedSegIndex?.(-1);
             store.apply('delete-segment', deleteTrackSegment(store.getCurrent(), idx));
@@ -218,22 +271,7 @@ export function createEditorDrawers(ctx) {
         }
         segList.append(row);
       });
-      target.append(segTitle, segList);
-      const totalSegments = tracks.reduce((n, trk) => n + (trk.segments?.length || 0), 0);
-      if (totalSegments > 1) {
-        const mergeBtn = makeBtn('editor-btn editor-btn-primary', 'editor-merge', t('editor.split.merge'), () => {
-          const { track, reorderedByTime, timestampsCleared, maxGapMeters } = mergeTrackSegments(store.getCurrent());
-          store.apply('merge', track);
-          if (maxGapMeters > 500) {
-            notifyToast(t('editor.split.mergeGap', { dist: formatDistance(maxGapMeters) }), 2600, 'warn');
-          } else if (timestampsCleared) {
-            notifyToast(t('editor.split.mergeCleared'));
-          } else if (reorderedByTime) {
-            notifyToast(t('editor.split.mergeReordered'));
-          }
-        });
-        target.append(mergeBtn);
-      }
+      target.append(segHeader, segList);
     };
 
     if (isCrop) {
@@ -342,6 +380,7 @@ export function createEditorDrawers(ctx) {
       renderDrawer();
     });
     modeList.append(autoBtn, smoothBtn, simplifyBtn);
+    attachSegmentedIndicator(modeList, 'clean-mode', isAuto ? 0 : (isSmooth ? 1 : 2));
     drawerBody.append(modeList, el('div', 'editor-tab-divider'));
 
     const current = store.getCurrent();
@@ -377,7 +416,11 @@ export function createEditorDrawers(ctx) {
       const windowSize = state.getSmoothWindow?.() || 5;
       const preview = smoothTrackElevation(current, { windowSize });
       const levelRow = el('div', 'editor-segmented-tabs');
-      for (const [win, key] of [[3, 'editor.clean.smoothLight'], [5, 'editor.clean.smoothStandard'], [9, 'editor.clean.smoothStrong']]) {
+      const smoothLevels = [[3, 'editor.clean.smoothLight'], [5, 'editor.clean.smoothStandard'], [9, 'editor.clean.smoothStrong']];
+      let activeSmoothIdx = 1;
+      for (let i = 0; i < smoothLevels.length; i += 1) {
+        const [win, key] = smoothLevels[i];
+        if (windowSize === win) activeSmoothIdx = i;
         const btn = makeBtn(
           `editor-segmented-tab${windowSize === win ? ' is-active' : ''}`,
           null,
@@ -389,6 +432,7 @@ export function createEditorDrawers(ctx) {
         );
         levelRow.append(btn);
       }
+      attachSegmentedIndicator(levelRow, 'smooth-level', activeSmoothIdx);
       const previewText = preview.adjustedCount > 0
         ? t('editor.clean.smoothPreview', { before: preview.beforeAscent, after: preview.afterAscent })
         : t('editor.clean.smoothNoChange');
@@ -691,6 +735,7 @@ export function createEditorDrawers(ctx) {
       },
     );
     tabs.append(drawTabBtn, vertexTabBtn, boxTabBtn);
+    attachSegmentedIndicator(tabs, 'draw-mode', isDraw ? 0 : (isVertex ? 1 : 2));
     drawerBody.append(tabs, el('div', 'editor-tab-divider'));
 
     if (isVertex) {
@@ -756,6 +801,7 @@ export function createEditorDrawers(ctx) {
       },
     );
     tabs.append(listTabBtn, batchTabBtn);
+    attachSegmentedIndicator(tabs, 'wpt-mode', batchOpen ? 1 : 0);
     drawerBody.append(tabs, el('div', 'editor-tab-divider'));
 
     if (batchOpen) {

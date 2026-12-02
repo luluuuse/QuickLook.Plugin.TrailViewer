@@ -1442,8 +1442,24 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   padding-bottom: 7px;
 }
 
-#profile.collapsed .profile-collapse-icon {
+#profile.collapsed .profile-collapse-icon,
+#profile.is-profile-collapsing .profile-collapse-icon {
   transform: rotate(180deg);
+}
+
+#profile.is-profile-expanding .plot,
+#profile.is-profile-expanding .legend,
+#profile.is-profile-expanding .distance-axis {
+  animation: profile-body-in 120ms cubic-bezier(0.32, 0.72, 0, 1) 45ms both;
+}
+
+@keyframes profile-body-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 #profile.collapsed .climb-drawer,
@@ -2421,6 +2437,13 @@ body.failed #map {
   inset: 0;
   z-index: 450;
   background: var(--bg);
+  opacity: 1;
+  transition: opacity 160ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+#map-3d.is-fading {
+  opacity: 0;
+  pointer-events: none;
 }
 
 #map-3d[hidden] {
@@ -2472,11 +2495,26 @@ body.is-3d #map .leaflet-control-zoom a.leaflet-disabled:hover {
   color: var(--text);
   font-size: var(--text-sm);
   user-select: none;
+  opacity: 1;
+  transition:
+    opacity 140ms cubic-bezier(0.32, 0.72, 0, 1),
+    translate 140ms cubic-bezier(0.32, 0.72, 0, 1),
+    display 140ms allow-discrete;
 }
 
 .map3d-controls[hidden],
 body.chrome-hidden .map3d-controls {
   display: none;
+  opacity: 0;
+  translate: 0 4px;
+  pointer-events: none;
+}
+
+@starting-style {
+  .map3d-controls:not([hidden]) {
+    opacity: 0;
+    translate: 0 4px;
+  }
 }
 
 body:not(.with-profile) .map3d-controls {
@@ -2494,11 +2532,25 @@ body:not(.with-profile) .map3d-controls {
   max-width: calc(50vw - 20px);
   pointer-events: none;
   user-select: none;
+  opacity: 1;
+  transition:
+    opacity 140ms cubic-bezier(0.32, 0.72, 0, 1),
+    translate 140ms cubic-bezier(0.32, 0.72, 0, 1),
+    display 140ms allow-discrete;
 }
 
 .map3d-hud-left[hidden],
 body.chrome-hidden .map3d-hud-left {
   display: none;
+  opacity: 0;
+  translate: 0 4px;
+}
+
+@starting-style {
+  .map3d-hud-left:not([hidden]) {
+    opacity: 0;
+    translate: 0 4px;
+  }
 }
 
 body:not(.with-profile) .map3d-hud-left {

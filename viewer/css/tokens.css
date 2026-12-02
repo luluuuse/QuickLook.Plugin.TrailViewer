@@ -1706,6 +1706,14 @@ body.is-map-dragging .editor-mode-hint {
   backdrop-filter: var(--tool-panel-filter);
 }
 
+/* Static exemption: suppress UI transitions while resizing the window (never toggle animation:none,
+   which would replay completed one-shot entry animations once resizing stops). */
+html.is-window-resizing *,
+html.is-window-resizing *::before,
+html.is-window-resizing *::after {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1714,6 +1722,84 @@ body.is-map-dragging .editor-mode-hint {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  /* Keep a gentle 140ms pure-opacity fade on state changes without movement or scaling */
+  .toolbox-panel,
+  .layer-source-menu,
+  .waypoint-overview,
+  .editor-drawer,
+  .editor-save-popover,
+  .photo-viewer,
+  .map3d-controls,
+  .map3d-hud-left {
+    transition: opacity 140ms ease, display 140ms allow-discrete !important;
+  }
+
+  .toolbox-panel[hidden],
+  .layer-source-menu[hidden],
+  .waypoint-overview[hidden],
+  .editor-drawer[hidden],
+  .editor-save-popover[hidden],
+  .photo-viewer[hidden],
+  .map3d-controls[hidden],
+  .map3d-hud-left[hidden] {
+    translate: none !important;
+    scale: none !important;
+  }
+
+  @starting-style {
+    .toolbox-panel:not([hidden]),
+    .layer-source-menu:not([hidden]),
+    .waypoint-overview:not([hidden]),
+    .editor-drawer:not([hidden]),
+    .editor-save-popover:not([hidden]),
+    .photo-viewer:not([hidden]),
+    .map3d-controls:not([hidden]),
+    .map3d-hud-left:not([hidden]) {
+      opacity: 0;
+      translate: none !important;
+      scale: none !important;
+    }
+  }
+
+  #info:not([hidden]),
+  #splits:not([hidden]),
+  #track-selector:not([hidden]),
+  #profile:not([hidden]),
+  .photo-popup .leaflet-popup-content-wrapper,
+  .place-popup .leaflet-popup-content-wrapper,
+  .editor-topbar,
+  .editor-rail,
+  .editor-exit-guard,
+  .editor-context-menu,
+  .editor-drawer-tooltip {
+    animation: panel-fade 140ms ease both !important;
+  }
+
+  .toast {
+    transition: opacity 140ms ease !important;
+  }
+
+  .toolbox-switch > button:active:not(:disabled),
+  .layer-menu-toggle:active:not(:disabled),
+  .track-color-toggle:active:not(:disabled),
+  .pins-switch button:active:not(:disabled),
+  .waypoint-overview-switch button:active:not(:disabled),
+  .locate-switch button:active:not(:disabled),
+  .toolbox-action:active:not(:disabled),
+  .toolbox-quick-action:active:not(:disabled),
+  .toolbox-back:active:not(:disabled),
+  .toolbox-lang:active:not(:disabled),
+  .toolbox-version-btn:active:not(:disabled),
+  .layer-item:active:not(:disabled),
+  .layer-source-item:active:not(:disabled),
+  .editor-btn:active:not(:disabled),
+  .editor-rail-btn:active:not(:disabled),
+  .editor-mode-btn:active:not(:disabled),
+  .editor-segmented-tab:active:not(:disabled) {
+    translate: none !important;
+    scale: none !important;
   }
 }
 
