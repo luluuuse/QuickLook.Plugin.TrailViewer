@@ -370,7 +370,7 @@ let map3dControl = null;
 let map3dControlsBar = null;
 let map3dHudLeft = null;
 let map3dExaggeration = 1.0;
-let exit3DView = (/** @type {{ syncCamera?: boolean }} */ _opts = {}) => {};
+let exit3DView = (/** @type {{ syncCamera?: boolean, animate?: boolean }} */ _opts = {}) => {};
 let toggle3DView = () => {};
 let sync3DTracks = () => {};
 let open3DWaypointCard = (/** @type {any} */ _point, /** @type {{ focus?: boolean }} */ _opts = {}) => {};

@@ -590,6 +590,7 @@ export function createProfileChart({
         const dy = Math.max(0, box.offsetHeight - prevH);
         if (dy > 4) {
           box.classList.add('is-profile-expanding');
+          /** @type {KeyframeAnimationOptions} */
           const opts = { duration: 160, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'none' };
           const keyframes = [{ translate: `0 ${dy}px` }, { translate: '0 0px' }];
           const lead = box.animate(keyframes, opts);
@@ -617,6 +618,7 @@ export function createProfileChart({
       collapseButton.title = title;
       collapseButton.setAttribute('aria-label', title);
       box.classList.add('is-profile-collapsing');
+      /** @type {KeyframeAnimationOptions} */
       const opts = { duration: 130, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' };
       const keyframes = [{ translate: '0 0px' }, { translate: `0 ${dy}px` }];
       const lead = box.animate(keyframes, opts);
