@@ -22,6 +22,7 @@
     "test:live": "node tests/smoke/terrain-live.cjs",
     "test:version": "node tests/version-test.cjs",
     "release:prepare": "node scripts/release.cjs",
+    "release:check": "node scripts/release-check.cjs",
     "build:viewer": "node scripts/build-viewer.cjs",
     "pack": "node scripts/pack.cjs"
   },

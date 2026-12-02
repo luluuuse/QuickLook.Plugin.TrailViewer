@@ -351,6 +351,8 @@ async function main() {
     await page.evaluate(() => window.trailViewer.panelOpen()) === false);
   await page.click('.toolbox-switch button');
   await page.click('.toolbox-action[data-tool="export"]');
+  await page.locator('.toolbox-export-settings .go').waitFor({ state: 'visible' });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   check('the export settings are a toolbox page',
     await page.locator('#toolbox-panel .toolbox-export').isVisible()
       && await page.evaluate(() => window.trailViewer.panelOpen()) === true);
