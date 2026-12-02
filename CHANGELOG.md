@@ -9,6 +9,8 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ## Unreleased
 
+## 1.39.0 — 2026-12-03
+
 ### 中文
 
 #### 新增
