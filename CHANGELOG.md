@@ -13,7 +13,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### English
 
-## 1.39.2 — 2026-12-03
+## 1.39.3 — 2026-12-03
 
 ### 中文
 

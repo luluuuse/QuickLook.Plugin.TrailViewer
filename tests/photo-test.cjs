@@ -108,8 +108,14 @@ async function main() {
     displayWidth: document.querySelector('.photo-image')?.getBoundingClientRect().width || 0,
   }));
   const waitForImageMotion = async () => {
-    await page.waitForFunction(() => document.querySelector('.photo-image')
-      ?.getAnimations().every((animation) => animation.playState !== 'running'));
+    await page.waitForFunction(() => {
+      const root = document.querySelector('.photo-viewer');
+      const image = document.querySelector('.photo-image');
+      if (!image || root?.classList.contains('is-opening-flip')) return false;
+      return image.getAnimations().every(
+        (animation) => animation.playState === 'finished' || animation.playState === 'idle',
+      );
+    });
   };
   const wheelPhoto = async (deltaY, expected = null) => {
     const before = await page.locator('.photo-zoom').textContent();
