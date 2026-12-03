@@ -86,6 +86,8 @@ internal static class ViewerPreferences
         ["exportScrim"] = new[] { "none", "soft" },
         ["exportContent"] = new[] { "full", "track" },
         ["exportProfile"] = new[] { "off", "ele" },
+        ["exportFormat"] = new[] { "png", "svg" },
+        ["exportSide"] = new[] { "right", "left" },
         ["trackColor"] = new[] { "single", "elevation", "speed", "heartRate" },
         ["tileCache"] = new[] { "0", "1" },
         ["tileCacheMaxMb"] = new[] { "0", "256", "512", "2048" },

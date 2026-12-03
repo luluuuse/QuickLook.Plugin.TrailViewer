@@ -294,6 +294,12 @@ export function createWaypointController({
     return selectNode(stops[index]?.navigationIndex ?? -1);
   }
 
+  function photoPositionOf(point) {
+    if (!point || photoStops.length === 0) return { position: 0, total: photoStops.length };
+    const at = photoStops.findIndex((stop) => stop.point === point);
+    return { position: at >= 0 ? at + 1 : 0, total: photoStops.length };
+  }
+
   function stepPhoto(delta) {
     if (photoNodes.length === 0) return;
     const node = photoNodes.find((candidate) => candidate.point === photoViewer.current());
@@ -305,12 +311,14 @@ export function createWaypointController({
     if (photoViewer.stepWithin(delta)) return;
     const index = photoNodes.indexOf(node);
     const neighbour = photoNodes[(index + delta + photoNodes.length) % photoNodes.length];
-    selectNode(neighbour.navIndex);
+    const opened = selectNode(neighbour.navIndex);
+    const sourceEl = opened?.marker?.getPopup?.()?.getElement?.()?.querySelector?.('.photo-frame') || null;
     photoViewer.show(
       neighbour.stop.photos,
       neighbour.point.name || t('label.photo'),
       neighbour.point,
       delta > 0 ? 0 : neighbour.stop.photos.length - 1,
+      { sourceEl },
     );
   }
 
@@ -576,17 +584,19 @@ export function createWaypointController({
           // resolved when the popup opens, not when the marker is bound: photoStops is filled by buildNavigation,
           // which runs after this loop.
           marker.bindPopup(() => {
-            const next = photoStops.length > 1
-              ? () => {
-                const at = photoStops.indexOf(stop);
-                const neighbour = photoStops[(at + 1) % photoStops.length];
-                // navigationIndex, not sourceIndex: sourceIndex is assigned while the stops are still in file
-                // order, and sortStops reorders them afterwards, so using it here jumped to an unrelated pin.
-                if (neighbour) selectNode(neighbour.navigationIndex);
-              }
-              : null;
+            const stepPhoto = (delta) => {
+              const at = photoStops.indexOf(stop);
+              if (at < 0) return;
+              const neighbour = photoStops[(at + delta + photoStops.length) % photoStops.length];
+              // navigationIndex, not sourceIndex: sourceIndex is assigned while the stops are still in file
+              // order, and sortStops reorders them afterwards, so using it here jumped to an unrelated pin.
+              if (neighbour) selectNode(neighbour.navigationIndex);
+            };
+            const prev = photoStops.length > 1 ? () => stepPhoto(-1) : null;
+            const next = photoStops.length > 1 ? () => stepPhoto(1) : null;
             const at = photoStops.indexOf(stop);
             return photoPreview(photos, waypoint, () => marker.closePopup(), {
+              onPrev: prev,
               onNext: next,
               position: at >= 0 ? at + 1 : 0,
               total: photoStops.length,
@@ -625,6 +635,8 @@ export function createWaypointController({
     focus,
     select,
     stepByKey,
+    stepPhoto,
+    photoPositionOf,
     set,
     show: () => set(true, true),
     hide: () => set(false, true),

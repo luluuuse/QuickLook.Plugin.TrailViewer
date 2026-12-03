@@ -114,21 +114,21 @@ async function main() {
   await waitForPhoto(page);
   s = await state();
   check('the viewer opens on the selected marker', s.viewing === true && s.caption === 'Remote', s.caption);
-  check('a single photo has no counter', s.counter === '', s.counter);
+  check('a single photo in a multi-pin route shows global stop counter', s.counter === '1 / 3', s.counter);
 
   // Remote has one photo, so the next press continues with the next pin rather than staying put.
   await press('ArrowRight');
   await waitForPhoto(page);
   s = await state();
   check('right arrow moves to the next pin', s.viewing === true && s.caption === 'Album', `${s.caption} ${s.src}`);
-  check('the viewer starts at that pin\'s first photo', s.counter === '1 / 2', s.counter);
+  check('the viewer starts at that pin\'s first photo', s.counter === '2 / 3 · 1/2', s.counter);
   check('the map selection follows the viewer', s.selected === 'Album', s.selected);
 
   // Inside an album the key moves one photo first.
   await press('D');
   await waitForPhoto(page);
   s = await state();
-  check('inside an album the key steps one photo', s.caption === 'Album' && s.counter === '2 / 2', `${s.caption} ${s.counter}`);
+  check('inside an album the key steps one photo', s.caption === 'Album' && s.counter === '2 / 3 · 2/2', `${s.caption} ${s.counter}`);
   check('the second photo is on screen', s.src === 'photo2.png', s.src);
 
   await press('ArrowRight');
@@ -150,7 +150,7 @@ async function main() {
   await press('ArrowLeft');
   await waitForPhoto(page);
   s = await state();
-  check('back into an album starts at its last photo', s.caption === 'Album' && s.counter === '2 / 2',
+  check('back into an album starts at its last photo', s.caption === 'Album' && s.counter === '2 / 3 · 2/2',
     `${s.caption} ${s.counter}`);
 
   // 6. Closing the viewer returns the keys to the map, on the marker the viewer left behind.

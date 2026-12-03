@@ -695,6 +695,69 @@ internal sealed partial class TrailViewerPanel
         }
     }
 
+    /// <summary>Copies a completed transparent PNG overlay onto the Windows clipboard (preserving alpha via the PNG format).</summary>
+    private async System.Threading.Tasks.Task FinishExportClipboardAsync(string body)
+    {
+        OverlayTransferResult? picture;
+        try
+        {
+            picture = _overlay.Complete(body);
+        }
+        catch (InvalidDataException ex)
+        {
+            Trace($"clipboard overlay failed: {ex.Message}");
+            return;
+        }
+        if (picture == null)
+            return;
+
+        using (picture)
+        {
+            var pngBytes = picture.Picture.ToArray();
+            if (pngBytes.Length == 0)
+                return;
+
+            try
+            {
+                await SetClipboardPngAsync(pngBytes);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ExternalException or NotSupportedException)
+            {
+                Trace($"clipboard overlay write failed: {ex.Message}");
+            }
+        }
+    }
+
+    private static async System.Threading.Tasks.Task SetClipboardPngAsync(
+        byte[] pngBytes, int attempts = 20, int delayMilliseconds = 50)
+    {
+        attempts = Math.Max(1, attempts);
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var data = new DataObject();
+                data.SetData("PNG", new MemoryStream(pngBytes, writable: false), false);
+                using (var bmpStream = new MemoryStream(pngBytes, writable: false))
+                {
+                    var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    bitmap.StreamSource = bmpStream;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    data.SetImage(bitmap);
+                }
+                Clipboard.SetDataObject(data, true);
+                return;
+            }
+            catch (ExternalException) when (attempt + 1 < attempts)
+            {
+                await System.Threading.Tasks.Task.Delay(delayMilliseconds);
+            }
+        }
+    }
+
     /// <summary>Writes the picture beside the track, or into the plugin's own folder when that one is read-only.</summary>
     private async System.Threading.Tasks.Task FinishExportAsync(string body)
     {

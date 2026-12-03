@@ -602,6 +602,11 @@ export function createEditorShell({
     handleLayoutChange();
   }
 
+  function setPendingWaypointCoords(coords, { animate = false } = {}) {
+    pendingWptCoords = coords || null;
+    overlay.setPendingWaypoint?.(pendingWptCoords, { animate });
+  }
+
   function ensureWaypointVisibility() {
     if (activeTool !== 'waypoint') return;
     if (!isPinsVisible()) {
@@ -664,7 +669,7 @@ export function createEditorShell({
       getSelectedWptIndex: () => selectedWptIndex,
       setSelectedWptIndex: (idx) => { selectedWptIndex = idx; },
       getPendingWptCoords: () => pendingWptCoords,
-      setPendingWptCoords: (coords) => { pendingWptCoords = coords; },
+      setPendingWptCoords: (coords) => { setPendingWaypointCoords(coords, { animate: false }); },
       getWptNoteOpen: () => wptNoteOpen,
       setWptNoteOpen: (openVal) => { wptNoteOpen = openVal; },
       getWptScrollTop: () => wptListScrollTop,
@@ -1175,6 +1180,7 @@ export function createEditorShell({
           drawerOpen = !drawerOpen;
           overlay.setTool(activeTool, activeSubMode);
         } else {
+          if (tool.id !== 'waypoint') setPendingWaypointCoords(null);
           activeTool = tool.id;
           activeSubMode = tool.defaultSubMode ?? '';
           drawerOpen = true;
@@ -1277,10 +1283,12 @@ export function createEditorShell({
         activeTool = 'waypoint';
         activeSubMode = '';
         drawerOpen = true;
+        wptBatchOpen = false;
         selectedWptIndex = -1;
-        pendingWptCoords = { lat, lon, ele };
         ensureWaypointVisibility();
         overlay.setTool('waypoint', '');
+        overlay.setSelectedWaypoint(-1);
+        setPendingWaypointCoords({ lat, lon, ele, snapped: splitMeters != null }, { animate: true });
         mountCropOverlay();
         updateRail();
         renderDrawer();
@@ -1547,6 +1555,7 @@ export function createEditorShell({
         excludedAnomalyTrackRef = current;
         overlay.setExcludedAnomalyKeys?.(excludedAnomalyKeys, { render: false });
       }
+      if (pendingWptCoords) setPendingWaypointCoords(null);
       ensureWaypointSelection();
       overlay.setTrack(current);
       overlay.setCropRange(0, total);
@@ -1555,15 +1564,28 @@ export function createEditorShell({
       renderDrawer();
     },
     showContextMenu,
-    pickWaypointLocation(loc) {
-      pendingWptCoords = loc;
+    pickWaypointLocation(loc, { fromDrag = false } = {}) {
+      const keepForm = Boolean(pendingWptCoords)
+        && selectedWptIndex < 0
+        && !wptBatchOpen
+        && activeTool === 'waypoint'
+        && drawerOpen;
+      if (keepForm) {
+        setPendingWaypointCoords(loc, { animate: !fromDrag });
+        return;
+      }
       selectedWptIndex = -1;
       wptBatchOpen = false;
+      if (!drawerOpen) {
+        drawerOpen = true;
+        updateRail();
+      }
       overlay.setSelectedWaypoint(-1);
+      setPendingWaypointCoords(loc, { animate: !fromDrag });
       renderDrawer();
     },
     selectWaypoint(index) {
-      pendingWptCoords = null;
+      setPendingWaypointCoords(null);
       selectedWptIndex = index;
       wptBatchOpen = false;
       scrollWptIntoView = true;

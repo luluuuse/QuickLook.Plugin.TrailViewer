@@ -45,27 +45,35 @@ const FONT = '"Segoe UI", "Microsoft YaHei", sans-serif';
 // warm ivory backing wash).
 const PENS = {
   black: {
-    text: '#000000',
-    label: 'rgba(0, 0, 0, 0.72)',
-    faint: 'rgba(0, 0, 0, 0.55)',
-    rule: 'rgba(0, 0, 0, 0.45)',
-    hair: 'rgba(0, 0, 0, 0.30)',
-    accent: null,
+    text: '#11161d',
+    label: 'rgba(17, 22, 29, 0.62)',
+    faint: 'rgba(17, 22, 29, 0.56)',
+    rule: 'rgba(17, 22, 29, 0.22)',
+    hair: 'rgba(17, 22, 29, 0.14)',
+    accent: '#e03e2d',
+    startColor: '#26b880',
+    endColor: '#e03e2d',
+    casing: 'rgba(255, 255, 255, 0.82)',
+    badgeRing: '#ffffff',
     shadow: null,
-    wash: ['rgba(255, 255, 255, 0)', 'rgba(255, 255, 255, 0.26)', 'rgba(255, 255, 255, 0.52)'],
-    silhouette: ['rgba(0, 0, 0, 0.26)', 'rgba(0, 0, 0, 0.02)'],
+    wash: ['rgba(255, 255, 255, 0)', 'rgba(255, 255, 255, 0.30)', 'rgba(255, 255, 255, 0.68)'],
+    silhouette: ['rgba(17, 22, 29, 0.18)', 'rgba(17, 22, 29, 0.02)'],
     routeStyle: 'elevation',
   },
   white: {
     text: '#ffffff',
-    label: 'rgba(255, 255, 255, 0.8)',
-    faint: 'rgba(255, 255, 255, 0.74)',
-    rule: 'rgba(255, 255, 255, 0.45)',
-    hair: 'rgba(255, 255, 255, 0.28)',
-    accent: null,
-    shadow: 'rgba(0, 0, 0, 0.45)',
-    wash: ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.22)', 'rgba(0, 0, 0, 0.44)'],
-    silhouette: ['rgba(255, 255, 255, 0.34)', 'rgba(255, 255, 255, 0.03)'],
+    label: 'rgba(255, 255, 255, 0.72)',
+    faint: 'rgba(255, 255, 255, 0.68)',
+    rule: 'rgba(255, 255, 255, 0.24)',
+    hair: 'rgba(255, 255, 255, 0.16)',
+    accent: '#ff6b3d',
+    startColor: '#38d39f',
+    endColor: '#ff6b3d',
+    casing: 'rgba(0, 0, 0, 0.46)',
+    badgeRing: '#ffffff',
+    shadow: 'rgba(0, 0, 0, 0.5)',
+    wash: ['rgba(10, 14, 20, 0)', 'rgba(10, 14, 20, 0.34)', 'rgba(10, 14, 20, 0.76)'],
+    silhouette: ['rgba(255, 255, 255, 0.24)', 'rgba(255, 255, 255, 0.02)'],
     routeStyle: 'elevation',
   },
   swiss: {
@@ -73,24 +81,27 @@ const PENS = {
     label: '#556272',
     faint: '#5a6776',
     rule: '#18212b',
-    hair: 'rgba(24, 33, 43, 0.22)',
+    hair: 'rgba(24, 33, 43, 0.18)',
     accent: '#df2b1d',
+    startColor: '#249e58',
+    endColor: '#df2b1d',
+    casing: 'rgba(255, 255, 255, 0.94)',
+    badgeRing: '#ffffff',
     shadow: null,
-    wash: ['rgba(250, 248, 243, 0)', 'rgba(250, 248, 243, 0.52)', 'rgba(250, 248, 243, 0.84)'],
-    silhouette: ['rgba(41, 123, 184, 0.28)', 'rgba(41, 123, 184, 0.03)'],
+    wash: ['rgba(250, 248, 243, 0)', 'rgba(250, 248, 243, 0.50)', 'rgba(250, 248, 243, 0.88)'],
+    silhouette: ['rgba(41, 123, 184, 0.24)', 'rgba(41, 123, 184, 0.02)'],
     routeStyle: 'swiss',
   },
 };
 
-// Green at the lowest point, red at the highest, yellow and orange in between: the ramp a topographic print
-// uses, and the one that still reads once the overlay lands on a dark photo.
+// Refined outdoor elevation ramp: emerald -> warm amber -> coral orange-red.
 /** @type {Array<[number, [number, number, number]]>} */
 const RAMP = [
-  [0.0, [46, 204, 64]],
-  [0.28, [143, 212, 0]],
-  [0.5, [255, 208, 0]],
-  [0.74, [255, 140, 0]],
-  [1.0, [255, 45, 0]],
+  [0.0, [56, 211, 159]],
+  [0.35, [154, 214, 78]],
+  [0.58, [245, 184, 46]],
+  [0.82, [245, 130, 56]],
+  [1.0, [255, 107, 61]],
 ];
 
 const BANDS = 24; // one stroke per band, not one per point: a 20,000 point track is still ~24 draws
@@ -100,72 +111,58 @@ const presetOf = (key) => PRESETS.find((p) => p.key === key)
   || PRESETS[0];
 
 /**
- * Where everything goes, worked out from the canvas size alone.
- *
- * These are the proportions the 3:4 layout was drawn at: the rule at 64.8 % of the width, the column between
- * 21.5 % and 78.5 % of the height, the track inside the left 61 %. A taller canvas gives the column more room
- * and the type grows with it, a square one takes room away and the type shrinks -- within limits, because the
- * numbers are read at arm's length on the same phone either way.
+ * Portrait & square layout (B2): full-height vertical track on the left (up to 82% of canvas height) paired
+ * with a clean, frameless right-aligned typographic spine (title at top-right, bold hero distance + secondary
+ * metrics below without table rules).
  */
-function layout(width, height) {
+function layout(width, height, side = 'right') {
   if (width > height) return landscape(width, height);
-  const columnTop = height * 0.215;
-  const columnBottom = height * 0.785;
+  const columnTop = height * 0.26;
+  const columnBottom = height * 0.80;
+  const isLeft = side === 'left';
   return {
     width,
     height,
-    rule: width * 0.648,
-    textX: width * 0.935,
+    side: isLeft ? 'left' : 'right',
+    rule: isLeft ? width * 0.365 : width * 0.635,
+    textX: isLeft ? width * 0.06 : width * 0.94,
     columnTop,
     columnBottom,
-    // 820 is the column of the 3:4 layout: the height the type was set for.
-    fit: Math.min(Math.max((columnBottom - columnTop) / 820, 0.72), 1.22),
-    track: { left: width * 0.056, top: height * 0.104, right: width * 0.611, bottom: height * 0.868 },
+    fit: Math.min(Math.max((columnBottom - columnTop) / 860, 0.72), 1.18),
+    track: isLeft
+      ? { left: width * 0.40, top: height * 0.06, right: width * 0.948, bottom: height * 0.88 }
+      : { left: width * 0.052, top: height * 0.06, right: width * 0.60, bottom: height * 0.88 },
   };
 }
 
 /**
- * The landscape page is read top down: the figures in the upper third, the track across the band below.
- *
- * The block sits inside the top left -- half the width, a third of the height -- so everything under it stays
- * photograph. The distance is the heading: set large, flush left, with no name under it. The other four are a
- * 2 x 2 grid, each number centred with its label centred beneath, the label in a lighter ink so the eye lands
- * on the numbers first.
- *
- * The heading is twice the size of the grid: clearly the subject of the page, and the four still large enough
- * to be read at a glance once the picture is laid into a photo. A wider ratio turned the four into footnotes;
- * a narrower one cost the distance its place as the heading.
- *
- * Every size below was set on the 1080-high page and scales with the height, so the 2048 x 1536 file reads the
- * same. The gaps are set from the type they follow, which is why they move with it.
+ * Landscape layout (4:3): wide unobstructed track in the upper 56%, anchored by a flush-left editorial footer
+ * band along the bottom (accent bar + title/date, bold hero distance + inline secondary metrics, optional
+ * elevation silhouette on the bottom right).
  */
-const LS = { distance: 112, unit: 0.34, value: 54, label: 20, headGap: 48, row: 83, rowGap: 20 };
+const LS = { distance: 108, unit: 0.34, value: 44, label: 19, title: 34, meta: 20 };
 
 function landscape(width, height) {
   const k = height / 1080;
-  const pad = width * 0.05;
-  const columnRight = width * 0.47;
-  const gapX = width * 0.017;
+  const pad = width * 0.055;
   const distanceSize = LS.distance * k;
+  const footerTop = height * 0.66;
+  const footerBottom = height * 0.945;
   return {
     width,
     height,
     row: true,
     pad,
-    gapX,
-    columnWidth: columnRight - pad,
-    cellWidth: (columnRight - pad - gapX) / 2,
-    distanceTop: 48 * k,
+    footerTop,
+    footerBottom,
+    titleSize: LS.title * k,
+    metaSize: LS.meta * k,
     distanceSize,
     unitSize: distanceSize * LS.unit,
-    gridTop: 48 * k + distanceSize * 0.78 + LS.headGap * k,
-    cellHeight: LS.row * k,
-    gapY: LS.rowGap * k,
     valueSize: LS.value * k,
     cellLabelSize: LS.label * k,
-    // Below the block and full width: a landscape page is for a track that runs wide, so the band is 2:1
-    // and a straight east-west ride uses every pixel of it. A loop only fills its height, and centres.
-    track: { left: width * 0.05, top: height * 0.38, right: width * 0.95, bottom: height * 0.96 },
+    // Wide track band across the upper canvas: keeps landscapes and east-west traverses sweeping and unobstructed.
+    track: { left: width * 0.055, top: height * 0.065, right: width * 0.945, bottom: height * 0.61 },
   };
 }
 
@@ -315,8 +312,8 @@ function paintRoute(ctx, lines, minEle, maxEle, flat, pen) {
 
   for (const line of lines) {
     const points = line.map((p) => p.xy);
-    ctx.lineWidth = 22;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.lineWidth = 20;
+    ctx.strokeStyle = pen?.casing || 'rgba(255, 255, 255, 0.34)';
     if (points.length > 1) strokeRun(ctx, points, 0, points.length - 1);
 
     ctx.lineWidth = 10;
@@ -325,12 +322,12 @@ function paintRoute(ctx, lines, minEle, maxEle, flat, pen) {
     for (let i = 1; i < line.length; i += 1) {
       const next = bandOf(line[i]);
       if (next === band) continue;
-      ctx.strokeStyle = flat ? '#2ecc40' : ramp(band / BANDS);
+      ctx.strokeStyle = flat ? (pen?.startColor || '#38d39f') : ramp(band / BANDS);
       strokeRun(ctx, points, start, i);
       start = i - 1; // the seam: the next run starts where this one ended
       band = next;
     }
-    ctx.strokeStyle = flat ? '#2ecc40' : ramp(band / BANDS);
+    ctx.strokeStyle = flat ? (pen?.startColor || '#38d39f') : ramp(band / BANDS);
     if (points.length > 1) strokeRun(ctx, points, start, points.length - 1);
   }
 }
@@ -345,40 +342,45 @@ function paintRoute(ctx, lines, minEle, maxEle, flat, pen) {
 function paintScrim(ctx, box, wash) {
   const { width, height } = box;
   ctx.save();
-  // The wash goes where the type is: the right half of a portrait page, the top of a landscape one.
+  // Portrait/square: soft haze behind the right typographic spine.
+  // Landscape: soft haze behind the bottom editorial footer band.
   const shade = box.row
-    ? ctx.createLinearGradient(0, 0, 0, height * 0.66)
-    : ctx.createLinearGradient(width * 0.5, 0, width, 0);
-  shade.addColorStop(0, box.row ? wash[2] : wash[0]);
+    ? ctx.createLinearGradient(0, height * 0.50, 0, height)
+    : box.side === 'left'
+      ? ctx.createLinearGradient(width * 0.52, 0, 0, 0)
+      : ctx.createLinearGradient(width * 0.48, 0, width, 0);
+  shade.addColorStop(0, wash[0]);
   shade.addColorStop(0.45, wash[1]);
-  shade.addColorStop(1, box.row ? wash[0] : wash[2]);
+  shade.addColorStop(1, wash[2]);
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, width, height);
 
-  // Erase the far ends of the band: destination-out takes away the wash that is already there and nothing
-  // else, because at this point it is the only thing on the canvas.
+  // Feather outer edges so the corners stay completely transparent on any photo.
   ctx.globalCompositeOperation = 'destination-out';
-  const fade = height * 0.16;
-  const along = ctx.createLinearGradient(0, 0, 0, fade);
-  along.addColorStop(0, 'rgba(0, 0, 0, 1)');
-  along.addColorStop(1, 'rgba(0, 0, 0, 0)');
   if (!box.row) {
-    // Portrait: the wash is a vertical strip, so it is the top and bottom edges that have to go.
-    ctx.fillStyle = along;
+    const fade = height * 0.14;
+    const topFade = ctx.createLinearGradient(0, 0, 0, fade);
+    topFade.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    topFade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = topFade;
     ctx.fillRect(0, 0, width, fade);
-    const foot = ctx.createLinearGradient(0, height, 0, height - fade);
-    foot.addColorStop(0, 'rgba(0, 0, 0, 1)');
-    foot.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = foot;
+    const botFade = ctx.createLinearGradient(0, height, 0, height - fade);
+    botFade.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    botFade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = botFade;
     ctx.fillRect(0, height - fade, width, fade);
   } else {
-    // Landscape: it is a band across the top, so its right edge is the one that has to disappear before the
-    // track starts. The gradient itself already reaches nothing by two thirds of the height.
-    const right = ctx.createLinearGradient(width * 0.42, 0, width * 0.72, 0);
-    right.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    right.addColorStop(1, 'rgba(0, 0, 0, 1)');
-    ctx.fillStyle = right;
-    ctx.fillRect(width * 0.42, 0, width * 0.58, height);
+    const fadeX = width * 0.08;
+    const leftFade = ctx.createLinearGradient(0, 0, fadeX, 0);
+    leftFade.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    leftFade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = leftFade;
+    ctx.fillRect(0, 0, fadeX, height);
+    const rightFade = ctx.createLinearGradient(width, 0, width - fadeX, 0);
+    rightFade.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    rightFade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = rightFade;
+    ctx.fillRect(width - fadeX, 0, fadeX, height);
   }
   ctx.restore();
 }
@@ -397,45 +399,51 @@ function ellipsize(ctx, value, maxWidth) {
   return text.slice(0, low).trimEnd() + suffix;
 }
 
-/** The route name and date identify a share image without competing with the primary distance figure. */
+/** Portrait/square heading anchored top-right above the typographic spine; landscape draws its heading in the footer. */
 function heading(ctx, title, meta, box, pen) {
   if (!title && !meta) return;
-  const row = box.row;
-  const size = row ? 34 : 30;
-  const align = row ? 'right' : 'left';
-  const x = row ? box.width * 0.95 : box.width * 0.056;
-  const maxWidth = row ? box.width * 0.4 : box.width * 0.88;
-  const top = row ? box.height * 0.062 : box.height * 0.052;
+  if (box.row) return;
+  const isLeft = box.side === 'left';
+  const size = Math.round(28 * box.fit);
+  const metaSize = Math.round(18 * box.fit);
+  const accentW = 6;
+  const accentGap = 14;
+  const edge = box.textX;
+  const textEdge = isLeft ? edge + accentW + accentGap : edge - accentW - accentGap;
+  const maxWidth = Math.max(240, box.width * 0.58);
+  const top = box.height * 0.064;
 
+  ctx.save();
+  if (pen.shadow) {
+    ctx.shadowColor = pen.shadow;
+    ctx.shadowBlur = 10;
+  }
+  if (pen.accent) {
+    ctx.fillStyle = pen.accent;
+    ctx.fillRect(isLeft ? edge : edge - accentW, top - size * 0.78, accentW, size * 0.92);
+  }
   ctx.fillStyle = pen.text;
-  ctx.textAlign = align;
-  ctx.font = `600 ${size}px ${FONT}`;
-  ctx.fillText(ellipsize(ctx, title, maxWidth), x, top);
+  ctx.textAlign = isLeft ? 'left' : 'right';
+  ctx.font = `700 ${size}px ${FONT}`;
+  ctx.fillText(ellipsize(ctx, title, maxWidth), textEdge, top);
   if (meta) {
     ctx.fillStyle = pen.faint;
-    ctx.font = `400 18px ${FONT}`;
-    ctx.fillText(ellipsize(ctx, meta, maxWidth), x, top + size * 1.12);
+    ctx.font = `500 ${metaSize}px ${FONT}`;
+    ctx.fillText(ellipsize(ctx, meta, maxWidth), edge, top + size * 1.05);
   }
-  ctx.textAlign = 'left';
+  ctx.restore();
 }
 
-function badge(ctx, [x, y], fill, text, pen) {
+function badge(ctx, [x, y], fill, _text, pen) {
+  ctx.save();
   ctx.beginPath();
-  ctx.arc(x, y, 16, 0, Math.PI * 2);
+  ctx.arc(x, y, 11, 0, Math.PI * 2);
   ctx.fillStyle = fill;
   ctx.fill();
-  if (pen?.routeStyle === 'swiss') {
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
-  }
-  ctx.fillStyle = pen?.routeStyle === 'swiss' ? '#ffffff' : '#000000';
-  ctx.font = `600 15px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, x, y + 0.5);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = pen?.badgeRing || '#ffffff';
+  ctx.stroke();
+  ctx.restore();
 }
 
 /**
@@ -480,157 +488,193 @@ function separate(a, b, gap) {
 }
 
 /** A number and its unit, right-aligned as one block so the column edge stays straight. */
-function pair(ctx, row, size, unitSize, baseline, textX, pen) {
+function pair(ctx, row, size, unitSize, baseline, textX, pen, weight = 700) {
   const { value, unit } = row;
-  ctx.font = `500 ${size}px ${FONT}`;
+  ctx.font = `${weight} ${size}px ${FONT}`;
   const wide = ctx.measureText(value).width;
-  const gap = unit ? size * 0.14 : 0;
-  ctx.font = `400 ${unitSize}px ${FONT}`;
+  const gap = unit ? size * 0.12 : 0;
+  ctx.font = `600 ${unitSize}px ${FONT}`;
   const narrow = unit ? ctx.measureText(unit).width : 0;
   const left = textX - wide - gap - narrow;
 
   ctx.textAlign = 'left';
-  ctx.font = `500 ${size}px ${FONT}`;
+  ctx.font = `${weight} ${size}px ${FONT}`;
   ctx.fillStyle = pen.text;
   ctx.fillText(value, left, baseline);
   if (unit) {
-    ctx.font = `400 ${unitSize}px ${FONT}`;
+    ctx.font = `600 ${unitSize}px ${FONT}`;
+    ctx.fillStyle = pen.label;
     ctx.fillText(unit, left + wide + gap, baseline);
   }
 }
 
 /** How wide a value and its unit will be at a given size, for fitting a block to the room it has. */
-function widthOf(ctx, row, size, unitSize) {
-  ctx.font = `500 ${size}px ${FONT}`;
+function widthOf(ctx, row, size, unitSize, weight = 700) {
+  ctx.font = `${weight} ${size}px ${FONT}`;
   const wide = ctx.measureText(row.value).width;
   if (!row.unit) return wide;
-  ctx.font = `400 ${unitSize}px ${FONT}`;
-  return wide + size * 0.14 + ctx.measureText(row.unit).width;
+  ctx.font = `600 ${unitSize}px ${FONT}`;
+  return wide + size * 0.12 + ctx.measureText(row.unit).width;
 }
 
-/** A number with its unit, flush left: the same block as `pair`, mirrored, for the landscape page. */
-function leftPair(ctx, row, size, unitSize, baseline, x, pen) {
+/** A number with its unit, flush left: the same block as `pair`, mirrored, for the landscape footer. */
+function leftPair(ctx, row, size, unitSize, baseline, x, pen, weight = 700) {
   const { value, unit } = row;
-  const gap = unit ? size * 0.14 : 0;
+  const gap = unit ? size * 0.12 : 0;
   ctx.textAlign = 'left';
-  ctx.font = `500 ${size}px ${FONT}`;
+  ctx.font = `${weight} ${size}px ${FONT}`;
   ctx.fillStyle = pen.text;
   ctx.fillText(value, x, baseline);
   if (unit) {
     const wide = ctx.measureText(value).width;
-    ctx.font = `400 ${unitSize}px ${FONT}`;
+    ctx.font = `600 ${unitSize}px ${FONT}`;
+    ctx.fillStyle = pen.label;
     ctx.fillText(unit, x + wide + gap, baseline);
   }
 }
 
-/** The same block centred on an axis: measured first, then drawn from the left that puts its middle there. */
-function centredPair(ctx, row, size, unitSize, baseline, cx, pen) {
-  leftPair(ctx, row, size, unitSize, baseline, cx - widthOf(ctx, row, size, unitSize) / 2, pen);
-}
-
 /**
- * The column: label over value, five rows, separated by hairlines.
- *
- * No shadow behind the type. A halo on white-on-dark used to earn its keep; behind black it only greys the
- * strokes, so the ink stays pure and a photo too dark to read it is what the backing wash is for.
+ * Frameless right-aligned typographic spine for portrait and square overlays.
+ * No vertical rule and no horizontal table hairlines -- strong weight/size contrast and generous whitespace
+ * separate the hero distance from the secondary metrics.
  */
 function column(ctx, rows, box, pen) {
+  if (!rows || rows.length === 0) return;
   const { rule, textX, columnTop, columnBottom, fit } = box;
-  const rowHeight = (columnBottom - columnTop) / rows.length;
+  const isLeft = box.side === 'left';
+  const availWidth = Math.max(120, Math.abs(textX - rule));
+  const span = columnBottom - columnTop;
+  const heroWeight = 800;
+  const subWeight = 700;
 
+  ctx.save();
   if (pen.shadow) {
     ctx.shadowColor = pen.shadow;
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = 12;
   }
 
-  ctx.strokeStyle = pen.rule;
-  ctx.lineWidth = pen.accent ? 1.5 : 1;
-  ctx.beginPath();
-  ctx.moveTo(rule, columnTop);
-  ctx.lineTo(rule, columnBottom);
-  ctx.stroke();
-
-  if (pen.accent && rows.length > 0) {
-    ctx.fillStyle = pen.accent;
-    ctx.fillRect(rule - 2, columnTop, 4, rowHeight * 0.72);
-  }
+  const slot = span / Math.max(rows.length, 3);
+  const totalHeight = slot * rows.length;
+  const startY = columnTop + (span - totalHeight) * 0.35;
 
   rows.forEach((row, i) => {
     const big = i === 0;
-    const top = columnTop + rowHeight * i;
-    ctx.font = `400 ${24 * fit}px ${FONT}`;
+    const baseSize = (big ? 80 : 48) * fit;
+    const baseUnit = (big ? 30 : 22) * fit;
+    const weight = big ? heroWeight : subWeight;
+    const measured = widthOf(ctx, row, baseSize, baseUnit, weight);
+    const shrink = measured > availWidth ? availWidth / measured : 1;
+    const size = Math.floor(baseSize * shrink);
+    const unitSize = Math.floor(baseUnit * shrink);
+    const labelSize = Math.round((big ? 22 : 20) * fit);
+
+    const top = startY + slot * i;
+    ctx.font = `500 ${labelSize}px ${FONT}`;
     ctx.fillStyle = pen.label;
-    ctx.textAlign = 'right';
-    ctx.fillText(row.label, textX, top + rowHeight * 0.15);
+    ctx.textAlign = isLeft ? 'left' : 'right';
+    ctx.fillText(row.label, textX, top + labelSize);
 
-    pair(ctx, row, (big ? 56 : 42) * fit, (big ? 26 : 21) * fit, top + rowHeight * 0.55, textX, pen);
-
-    if (i < rows.length - 1) {
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = pen.hair;
-      ctx.beginPath();
-      ctx.moveTo(rule + 20, top + rowHeight);
-      ctx.lineTo(textX, top + rowHeight);
-      ctx.stroke();
-      if (pen.shadow) ctx.shadowBlur = 10;
-    }
+    if (isLeft) leftPair(ctx, row, size, unitSize, top + labelSize + size * 0.96, textX, pen, weight);
+    else pair(ctx, row, size, unitSize, top + labelSize + size * 0.96, textX, pen, weight);
   });
 
-  ctx.shadowBlur = 0;
-  ctx.textAlign = 'left';
+  ctx.restore();
 }
 
 /**
- * The landscape page: one heading, then a 2 x 2 grid centred on its own two columns.
- *
- * The heading is set at the tuned size and measured afterwards -- only a genuinely long ride gets scaled back,
- * so it never runs into the track. It carries no name: the number is large enough to say what it is, and a word
- * beneath would compete with the four names under the grid.
- *
- * Each cell of the grid is centred on its column axis, number and name together, so the pair reads as one item
- * rather than a left-aligned list. Nothing is underlined or boxed: the spacing separates the cells, and a grid
- * of rules would make the block look like a table.
+ * Landscape editorial footer band: accent bar + title/date over a single flush-left row combining the bold
+ * hero distance and inline secondary metrics.
  */
-function figures(ctx, rows, box, pen) {
-  const { pad, gapX, cellWidth, cellHeight, gapY, gridTop, valueSize, cellLabelSize } = box;
+function figures(ctx, rows, box, pen, { title = '', meta = '', reserveRight = 0 } = {}) {
+  if (!rows || rows.length === 0) return;
+  const { pad, footerBottom, titleSize, metaSize, distanceSize, unitSize, valueSize, cellLabelSize } = box;
+  const maxRight = box.width - pad - reserveRight;
+  const availWidth = Math.max(240, maxRight - pad);
 
+  ctx.save();
   if (pen.shadow) {
     ctx.shadowColor = pen.shadow;
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = 12;
   }
 
+  // Bottom baseline of the metric values; labels sit cleanly beneath secondary values.
+  const labelOffset = cellLabelSize * 1.45;
+  const valueBaseline = footerBottom - labelOffset;
+  const titleBaseline = valueBaseline - distanceSize * 0.96;
+
+  // Title + date line with accent bar
+  if (title || meta) {
+    const accentW = 6;
+    const accentGap = 14;
+    let cursorX = pad;
+    if (pen.accent) {
+      ctx.fillStyle = pen.accent;
+      ctx.fillRect(cursorX, titleBaseline - titleSize * 0.78, accentW, titleSize * 0.9);
+      cursorX += accentW + accentGap;
+    }
+    ctx.textAlign = 'left';
+    if (title) {
+      ctx.font = `700 ${titleSize}px ${FONT}`;
+      ctx.fillStyle = pen.text;
+      const maxTitleW = meta ? availWidth * 0.65 : availWidth - (cursorX - pad);
+      const shownTitle = ellipsize(ctx, title, maxTitleW);
+      ctx.fillText(shownTitle, cursorX, titleBaseline);
+      cursorX += ctx.measureText(shownTitle).width + 18;
+    }
+    if (meta && cursorX < maxRight - 40) {
+      ctx.font = `500 ${metaSize}px ${FONT}`;
+      ctx.fillStyle = pen.faint;
+      ctx.fillText(ellipsize(ctx, meta, maxRight - cursorX), cursorX, titleBaseline);
+    }
+  }
+
+  // Hero distance + inline secondary metrics on the same horizontal axis
   const [head, ...rest] = rows;
-  let size = box.distanceSize;
-  ctx.font = `500 ${size}px ${FONT}`;
-  const room = box.columnWidth;
-  const wide = ctx.measureText(head.value).width + (head.unit ? size * 0.14 + box.unitSize : 0);
-  if (wide > room) size = Math.floor(size * (room / wide));
-  if (pen.accent) {
-    ctx.fillStyle = pen.accent;
-    ctx.fillRect(pad - 14, box.distanceTop + size * 0.08, 4, size * 0.74);
+  let headSize = distanceSize;
+  let headUnit = unitSize;
+  const maxHeadW = rest.length > 0 ? availWidth * 0.44 : availWidth;
+  const measuredHead = widthOf(ctx, head, headSize, headUnit, 800);
+  if (measuredHead > maxHeadW) {
+    const s = maxHeadW / measuredHead;
+    headSize = Math.floor(headSize * s);
+    headUnit = Math.floor(headUnit * s);
   }
-  leftPair(ctx, head, size, box.unitSize, box.distanceTop + size * 0.78, pad, pen);
+  leftPair(ctx, head, headSize, headUnit, valueBaseline, pad, pen, 800);
 
-  // One size for the whole grid, set by the widest of the four: a clock is eight characters and would
-  // otherwise run into the cell beside it. They stay equal to each other -- four sizes of number would read
-  // as four kinds of number.
-  const wide4 = Math.max(0, ...rest.map((row) => widthOf(ctx, row, valueSize, valueSize * 0.5)));
-  const gridSize = wide4 > cellWidth ? Math.floor(valueSize * (cellWidth / wide4)) : valueSize;
-  const firstCentre = pad + cellWidth / 2;
+  if (rest.length > 0) {
+    const headActualW = widthOf(ctx, head, headSize, headUnit, 800);
+    const metricsStart = pad + headActualW + Math.round(box.width * 0.038);
+    const metricsRoom = Math.max(120, maxRight - metricsStart);
+    const gap = Math.round(box.width * 0.028);
+    let subSize = valueSize;
+    let subUnit = Math.round(valueSize * 0.52);
+    const rawTotal = rest.reduce((acc, row) => {
+      ctx.font = `500 ${cellLabelSize}px ${FONT}`;
+      const lw = ctx.measureText(row.label).width;
+      const vw = widthOf(ctx, row, subSize, subUnit, 700);
+      return acc + Math.max(lw, vw);
+    }, 0) + gap * (rest.length - 1);
+    if (rawTotal > metricsRoom) {
+      const s = metricsRoom / rawTotal;
+      subSize = Math.max(20, Math.floor(subSize * s));
+      subUnit = Math.max(12, Math.floor(subUnit * s));
+    }
 
-  rest.forEach((row, i) => {
-    const cx = firstCentre + (i % 2) * (cellWidth + gapX);
-    const top = gridTop + Math.floor(i / 2) * (cellHeight + gapY);
-    const baseline = top + gridSize * 0.78;
-    centredPair(ctx, row, gridSize, gridSize * 0.5, baseline, cx, pen);
-    ctx.font = `400 ${cellLabelSize}px ${FONT}`;
-    ctx.fillStyle = pen.faint;
-    ctx.textAlign = 'center';
-    ctx.fillText(row.label, cx, baseline + cellLabelSize * 1.75);
-  });
+    let x = metricsStart;
+    rest.forEach((row) => {
+      const vw = widthOf(ctx, row, subSize, subUnit, 700);
+      ctx.font = `500 ${cellLabelSize}px ${FONT}`;
+      const lw = ctx.measureText(row.label).width;
+      leftPair(ctx, row, subSize, subUnit, valueBaseline, x, pen, 700);
+      ctx.font = `500 ${cellLabelSize}px ${FONT}`;
+      ctx.fillStyle = pen.label;
+      ctx.textAlign = 'left';
+      ctx.fillText(row.label, x, valueBaseline + labelOffset);
+      x += Math.max(vw, lw) + gap;
+    });
+  }
 
-  ctx.shadowBlur = 0;
-  ctx.textAlign = 'left';
+  ctx.restore();
 }
 
 /**
@@ -647,14 +691,22 @@ function bareTrackBox(box) {
 }
 
 /**
- * The strip the elevation silhouette occupies: a band along the foot of the page, the full width of the track
- * column it belongs to. The track box above it gives up the room, so the two never overlap.
+ * The strip the elevation silhouette occupies: full-width along the foot of portrait/square & bare tracks,
+ * or tucked cleanly into the bottom-right corner of the landscape editorial footer.
  */
 function silhouetteBand(box, trackBox, bare) {
-  const bandHeight = box.height * (box.row ? 0.12 : 0.1);
-  const bottom = box.height * (bare ? 0.95 : 0.965);
-  const right = bare ? trackBox.right : box.row ? box.width * 0.95 : box.width * 0.935;
-  return { left: trackBox.left, right, top: bottom - bandHeight, bottom };
+  if (box.row && !bare) {
+    const bandWidth = box.width * 0.23;
+    const bandHeight = box.height * 0.12;
+    const right = box.width - box.pad;
+    const bottom = box.footerBottom;
+    return { left: right - bandWidth, right, top: bottom - bandHeight, bottom };
+  }
+  const bandHeight = box.height * 0.075;
+  const bottom = box.height * (bare ? 0.95 : 0.96);
+  const left = bare ? trackBox.left : Math.min(trackBox.left, box.textX);
+  const right = bare ? trackBox.right : Math.max(trackBox.right, box.textX);
+  return { left, right, top: bottom - bandHeight, bottom };
 }
 
 /** At most `count` samples spread evenly by distance, so a 30,000 point recording is still one cheap path. */
@@ -733,13 +785,10 @@ function paintSilhouette(ctx, samples, band, pen) {
       if (point.ele > peak.ele) peak = point;
     }
     const px = xOf(peak.along);
-    const py = yOf(peak.ele) - 10;
+    const py = yOf(peak.ele);
     ctx.fillStyle = pen.accent;
     ctx.beginPath();
-    ctx.moveTo(px, py - 9);
-    ctx.lineTo(px + 7.5, py + 4);
-    ctx.lineTo(px - 7.5, py + 4);
-    ctx.closePath();
+    ctx.arc(px, py, 6, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -756,12 +805,12 @@ function paintSilhouette(ctx, samples, band, pen) {
  * `elevation` samples ({along, ele}).
  */
 export function drawOverlay({
-  segments, rows, ends, title, meta, size, scrim, ink, content = 'full', profile = 'off', elevation = null,
+  segments, rows, ends, title, meta, size, scrim, ink, content = 'full', profile = 'off', side = 'right', elevation = null,
   preview = false,
 }) {
   const pen = PENS[ink] || PENS[DEFAULT_INK];
   const preset = presetOf(size);
-  const box = layout(preset.width, preset.height);
+  const box = layout(preset.width, preset.height, side);
   const bare = content === 'track';
   // Drawing at preview resolution avoids allocating a full 2K canvas for every tool click.
   const scale = preview
@@ -783,9 +832,14 @@ export function drawOverlay({
 
   const trackBox = { ...(bare ? bareTrackBox(box) : box.track) };
   const withSilhouette = profile === 'ele' && silhouettePoints(elevation).length >= 2;
+  let reserveLandscapeRight = 0;
   if (withSilhouette) {
     const band = silhouetteBand(box, trackBox, bare);
-    trackBox.bottom = Math.min(trackBox.bottom, band.top - box.height * 0.035);
+    if (box.row && !bare) {
+      reserveLandscapeRight = (band.right - band.left) + box.width * 0.03;
+    } else {
+      trackBox.bottom = Math.min(trackBox.bottom, band.top - box.height * 0.03);
+    }
     paintSilhouette(ctx, elevation, band, pen);
   }
 
@@ -811,17 +865,367 @@ export function drawOverlay({
     const firstLine = placed[0].map((p) => p.xy);
     const lastLine = placed[placed.length - 1].map((p) => p.xy);
     if (ends) {
-      const [start, end] = separate(badgeAt(firstLine, false), badgeAt(lastLine, true), 40);
-      const startColor = pen.routeStyle === 'swiss' ? '#249e58' : '#2ecc40';
-      const endColor = pen.routeStyle === 'swiss' ? '#df2b1d' : '#ff2d00';
-      badge(ctx, start, startColor, ends.start, pen);
-      badge(ctx, end, endColor, ends.end, pen);
+      const [start, end] = separate(badgeAt(firstLine, false), badgeAt(lastLine, true), 34);
+      badge(ctx, start, pen.startColor || '#38d39f', ends.start, pen);
+      badge(ctx, end, pen.endColor || '#ff6b3d', ends.end, pen);
     }
   }
 
   if (!bare) {
-    if (box.row) figures(ctx, rows, box, pen);
+    if (box.row) figures(ctx, rows, box, pen, { title, meta, reserveRight: reserveLandscapeRight });
     else column(ctx, rows, box, pen);
   }
   return canvas;
+}
+
+function escXml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function num(v) {
+  return Number.isFinite(v) ? Number(v.toFixed(1)) : 0;
+}
+
+function svgPathData(points, from, to) {
+  let d = `M${num(points[from][0])} ${num(points[from][1])}`;
+  for (let i = from + 1; i <= to; i += 1) {
+    d += `L${num(points[i][0])} ${num(points[i][1])}`;
+  }
+  return d;
+}
+
+function svgText(x, y, text, { size, weight = 400, fill, anchor = 'start', filter = '' }) {
+  const f = filter ? ` filter="${filter}"` : '';
+  return `<text x="${num(x)}" y="${num(y)}" fill="${escXml(fill)}" font-family="${escXml(FONT)}" font-size="${num(size)}" font-weight="${weight}" text-anchor="${anchor}"${f}>${escXml(text)}</text>`;
+}
+
+/**
+ * Generates a standalone, resolution-independent SVG vector overlay mirroring drawOverlay() 1:1.
+ */
+export function buildOverlaySvg({
+  segments, rows, ends, title, meta, size, scrim, ink, content = 'full', profile = 'off', side = 'right', elevation = null,
+}) {
+  const pen = PENS[ink] || PENS[DEFAULT_INK];
+  const preset = presetOf(size);
+  const box = layout(preset.width, preset.height, side);
+  const bare = content === 'track';
+
+  const measureCanvas = document.createElement('canvas');
+  const mctx = measureCanvas.getContext('2d');
+  const defs = [];
+  const body = [];
+  const shadowAttr = pen.shadow ? 'url(#ov-shadow)' : '';
+
+  if (pen.shadow) {
+    defs.push(
+      '<filter id="ov-shadow" x="-20%" y="-20%" width="140%" height="140%">'
+      + `<feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="${escXml(pen.shadow)}" flood-opacity="1"/>`
+      + '</filter>',
+    );
+  }
+
+  // 1. Soft wash backing with feathered corners
+  if (!bare && scrim && scrim !== 'none') {
+    const { width, height } = box;
+    if (box.row) {
+      defs.push(
+        `<linearGradient id="ov-wash" x1="0" y1="${num(height * 0.5)}" x2="0" y2="${num(height)}" gradientUnits="userSpaceOnUse">`
+        + `<stop offset="0%" stop-color="${escXml(pen.wash[0])}"/>`
+        + `<stop offset="45%" stop-color="${escXml(pen.wash[1])}"/>`
+        + `<stop offset="100%" stop-color="${escXml(pen.wash[2])}"/>`
+        + '</linearGradient>',
+        `<linearGradient id="ov-fade-x" x1="0" y1="0" x2="${num(width)}" y2="0" gradientUnits="userSpaceOnUse">`
+        + '<stop offset="0%" stop-color="#000"/>'
+        + '<stop offset="8%" stop-color="#fff"/>'
+        + '<stop offset="92%" stop-color="#fff"/>'
+        + '<stop offset="100%" stop-color="#000"/>'
+        + '</linearGradient>',
+        `<mask id="ov-wash-mask"><rect x="0" y="0" width="${num(width)}" height="${num(height)}" fill="url(#ov-fade-x)"/></mask>`,
+      );
+    } else {
+      const gx1 = box.side === 'left' ? num(width * 0.52) : num(width * 0.48);
+      const gx2 = box.side === 'left' ? 0 : num(width);
+      defs.push(
+        `<linearGradient id="ov-wash" x1="${gx1}" y1="0" x2="${gx2}" y2="0" gradientUnits="userSpaceOnUse">`
+        + `<stop offset="0%" stop-color="${escXml(pen.wash[0])}"/>`
+        + `<stop offset="45%" stop-color="${escXml(pen.wash[1])}"/>`
+        + `<stop offset="100%" stop-color="${escXml(pen.wash[2])}"/>`
+        + '</linearGradient>',
+        `<linearGradient id="ov-fade-y" x1="0" y1="0" x2="0" y2="${num(height)}" gradientUnits="userSpaceOnUse">`
+        + '<stop offset="0%" stop-color="#000"/>'
+        + '<stop offset="14%" stop-color="#fff"/>'
+        + '<stop offset="86%" stop-color="#fff"/>'
+        + '<stop offset="100%" stop-color="#000"/>'
+        + '</linearGradient>',
+        `<mask id="ov-wash-mask"><rect x="0" y="0" width="${num(width)}" height="${num(height)}" fill="url(#ov-fade-y)"/></mask>`,
+      );
+    }
+    body.push(`<rect x="0" y="0" width="${num(width)}" height="${num(height)}" fill="url(#ov-wash)" mask="url(#ov-wash-mask)"/>`);
+  }
+
+  // 2. Portrait / square top heading (right or left aligned)
+  if (!bare && !box.row && (title || meta)) {
+    const isLeft = box.side === 'left';
+    const hSize = Math.round(28 * box.fit);
+    const metaSize = Math.round(18 * box.fit);
+    const accentW = 6;
+    const accentGap = 14;
+    const edge = box.textX;
+    const textEdge = isLeft ? edge + accentW + accentGap : edge - accentW - accentGap;
+    const anchor = isLeft ? 'start' : 'end';
+    const maxWidth = Math.max(240, box.width * 0.58);
+    const top = box.height * 0.064;
+    if (pen.accent) {
+      body.push(`<rect x="${num(isLeft ? edge : edge - accentW)}" y="${num(top - hSize * 0.78)}" width="${accentW}" height="${num(hSize * 0.92)}" rx="2" fill="${escXml(pen.accent)}"/>`);
+    }
+    if (title) {
+      mctx.font = `700 ${hSize}px ${FONT}`;
+      const shownTitle = ellipsize(mctx, title, maxWidth);
+      body.push(svgText(textEdge, top, shownTitle, { size: hSize, weight: 700, fill: pen.text, anchor, filter: shadowAttr }));
+    }
+    if (meta) {
+      mctx.font = `500 ${metaSize}px ${FONT}`;
+      const shownMeta = ellipsize(mctx, meta, maxWidth);
+      body.push(svgText(edge, top + hSize * 1.05, shownMeta, { size: metaSize, weight: 500, fill: pen.faint, anchor, filter: shadowAttr }));
+    }
+  }
+
+  // 3. Elevation silhouette
+  const trackBox = { ...(bare ? bareTrackBox(box) : box.track) };
+  const silPoints = profile === 'ele' ? silhouettePoints(elevation) : [];
+  let reserveLandscapeRight = 0;
+  if (silPoints.length >= 2) {
+    const band = silhouetteBand(box, trackBox, bare);
+    if (box.row && !bare) {
+      reserveLandscapeRight = (band.right - band.left) + box.width * 0.03;
+    } else {
+      trackBox.bottom = Math.min(trackBox.bottom, band.top - box.height * 0.03);
+    }
+    let min = Infinity;
+    let max = -Infinity;
+    let peak = silPoints[0];
+    for (const pt of silPoints) {
+      if (pt.ele < min) min = pt.ele;
+      if (pt.ele > max) { max = pt.ele; peak = pt; }
+    }
+    const total = silPoints[silPoints.length - 1].along || 1;
+    const height = band.bottom - band.top;
+    const rise = Math.max(max - min, 1);
+    const xOf = (along) => band.left + (along / total) * (band.right - band.left);
+    const usable = height * Math.min(1, Math.max(0.25, rise / 300));
+    const yOf = (ele) => band.bottom - ((ele - min) / rise) * usable;
+
+    defs.push(
+      `<linearGradient id="ov-ele-fill" x1="0" y1="${num(band.top)}" x2="0" y2="${num(band.bottom)}" gradientUnits="userSpaceOnUse">`
+      + `<stop offset="0%" stop-color="${escXml(pen.silhouette[0])}"/>`
+      + `<stop offset="100%" stop-color="${escXml(pen.silhouette[1])}"/>`
+      + '</linearGradient>',
+    );
+    const lineCoords = silPoints.map((pt) => [xOf(pt.along), yOf(pt.ele)]);
+    const strokeD = svgPathData(lineCoords, 0, lineCoords.length - 1);
+    const areaD = `M${num(lineCoords[0][0])} ${num(band.bottom)}L${strokeD.slice(1)}L${num(xOf(total))} ${num(band.bottom)}Z`;
+    body.push(
+      '<g id="elevation-silhouette">'
+      + `<path d="${areaD}" fill="url(#ov-ele-fill)"/>`
+      + `<path d="${strokeD}" fill="none" stroke="${escXml(pen.text)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"${shadowAttr ? ` filter="${shadowAttr}"` : ''}/>`
+      + (pen.accent ? `<circle cx="${num(xOf(peak.along))}" cy="${num(yOf(peak.ele))}" r="6" fill="${escXml(pen.accent)}"/>` : '')
+      + '</g>',
+    );
+  }
+
+  // 4. Vector track & endpoints
+  const fullLines = segments.filter((line) => line.length > 0);
+  const lines = fullLines.map(decimate);
+  let minEle = Infinity;
+  let maxEle = -Infinity;
+  for (const line of fullLines) {
+    for (const p of line) {
+      if (p.ele === undefined) continue;
+      if (p.ele < minEle) minEle = p.ele;
+      if (p.ele > maxEle) maxEle = p.ele;
+    }
+  }
+  const flat = !Number.isFinite(minEle) || !Number.isFinite(maxEle);
+
+  if (lines.length > 0) {
+    const to = projector(fullLines, trackBox);
+    const placed = lines
+      .map((line) => simplifyPath(line.map((p) => ({ ...p, xy: to(p) }))))
+      .filter((line) => line.length > 0);
+    const routeParts = [];
+    if (pen.routeStyle === 'swiss') {
+      for (const line of placed) {
+        const pts = line.map((p) => p.xy);
+        if (pts.length <= 1) continue;
+        const d = svgPathData(pts, 0, pts.length - 1);
+        routeParts.push(`<path d="${d}" fill="none" stroke="rgba(255, 255, 255, 0.92)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>`);
+        routeParts.push(`<path d="${d}" fill="none" stroke="#df2b1d" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`);
+      }
+    } else {
+      const span = maxEle - minEle;
+      const bandOf = (p) => (flat || p.ele === undefined || span <= 0 ? 0 : Math.round(((p.ele - minEle) / span) * BANDS));
+      for (const line of placed) {
+        const pts = line.map((p) => p.xy);
+        if (pts.length <= 1) continue;
+        routeParts.push(`<path d="${svgPathData(pts, 0, pts.length - 1)}" fill="none" stroke="${escXml(pen.casing || 'rgba(255, 255, 255, 0.34)')}" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>`);
+        let start = 0;
+        let band = bandOf(line[0]);
+        for (let i = 1; i < line.length; i += 1) {
+          const next = bandOf(line[i]);
+          if (next === band) continue;
+          const color = flat ? (pen.startColor || '#38d39f') : ramp(band / BANDS);
+          routeParts.push(`<path d="${svgPathData(pts, start, i)}" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`);
+          start = i - 1;
+          band = next;
+        }
+        const tailColor = flat ? (pen.startColor || '#38d39f') : ramp(band / BANDS);
+        routeParts.push(`<path d="${svgPathData(pts, start, pts.length - 1)}" fill="none" stroke="${tailColor}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`);
+      }
+    }
+
+    if (ends && placed.length > 0) {
+      const firstLine = placed[0].map((p) => p.xy);
+      const lastLine = placed[placed.length - 1].map((p) => p.xy);
+      const [startPt, endPt] = separate(badgeAt(firstLine, false), badgeAt(lastLine, true), 34);
+      const ring = escXml(pen.badgeRing || '#ffffff');
+      routeParts.push(`<circle cx="${num(startPt[0])}" cy="${num(startPt[1])}" r="11" fill="${escXml(pen.startColor || '#38d39f')}" stroke="${ring}" stroke-width="4"/>`);
+      routeParts.push(`<circle cx="${num(endPt[0])}" cy="${num(endPt[1])}" r="11" fill="${escXml(pen.endColor || '#ff6b3d')}" stroke="${ring}" stroke-width="4"/>`);
+    }
+    body.push(`<g id="track-route">${routeParts.join('')}</g>`);
+  }
+
+  // 5. Typography metrics
+  if (!bare && rows && rows.length > 0) {
+    const textParts = [];
+    const emitRightPair = (row, sizeVal, unitSizeVal, baseline, textX, weight) => {
+      mctx.font = `${weight} ${sizeVal}px ${FONT}`;
+      const wide = mctx.measureText(row.value).width;
+      const gap = row.unit ? sizeVal * 0.12 : 0;
+      mctx.font = `600 ${unitSizeVal}px ${FONT}`;
+      const narrow = row.unit ? mctx.measureText(row.unit).width : 0;
+      const left = textX - wide - gap - narrow;
+      textParts.push(svgText(left, baseline, row.value, { size: sizeVal, weight, fill: pen.text, filter: shadowAttr }));
+      if (row.unit) {
+        textParts.push(svgText(left + wide + gap, baseline, row.unit, { size: unitSizeVal, weight: 600, fill: pen.label, filter: shadowAttr }));
+      }
+    };
+    const emitLeftPair = (row, sizeVal, unitSizeVal, baseline, x, weight) => {
+      mctx.font = `${weight} ${sizeVal}px ${FONT}`;
+      const wide = mctx.measureText(row.value).width;
+      const gap = row.unit ? sizeVal * 0.12 : 0;
+      textParts.push(svgText(x, baseline, row.value, { size: sizeVal, weight, fill: pen.text, filter: shadowAttr }));
+      if (row.unit) {
+        textParts.push(svgText(x + wide + gap, baseline, row.unit, { size: unitSizeVal, weight: 600, fill: pen.label, filter: shadowAttr }));
+      }
+    };
+
+    if (!box.row) {
+      const { rule, textX, columnTop, columnBottom, fit } = box;
+      const isLeft = box.side === 'left';
+      const availWidth = Math.max(120, Math.abs(textX - rule));
+      const span = columnBottom - columnTop;
+      const slot = span / Math.max(rows.length, 3);
+      const startY = columnTop + (span - slot * rows.length) * 0.35;
+      rows.forEach((row, i) => {
+        const big = i === 0;
+        const baseSize = (big ? 80 : 48) * fit;
+        const baseUnit = (big ? 30 : 22) * fit;
+        const weight = big ? 800 : 700;
+        const measured = widthOf(mctx, row, baseSize, baseUnit, weight);
+        const shrink = measured > availWidth ? availWidth / measured : 1;
+        const fSize = Math.floor(baseSize * shrink);
+        const uSize = Math.floor(baseUnit * shrink);
+        const lSize = Math.round((big ? 22 : 20) * fit);
+        const top = startY + slot * i;
+        textParts.push(svgText(textX, top + lSize, row.label, {
+          size: lSize, weight: 500, fill: pen.label, anchor: isLeft ? 'start' : 'end', filter: shadowAttr,
+        }));
+        if (isLeft) emitLeftPair(row, fSize, uSize, top + lSize + fSize * 0.96, textX, weight);
+        else emitRightPair(row, fSize, uSize, top + lSize + fSize * 0.96, textX, weight);
+      });
+    } else {
+      const { pad, footerBottom, titleSize, metaSize, distanceSize, unitSize, valueSize, cellLabelSize } = box;
+      const maxRight = box.width - pad - reserveLandscapeRight;
+      const availWidth = Math.max(240, maxRight - pad);
+      const labelOffset = cellLabelSize * 1.45;
+      const valueBaseline = footerBottom - labelOffset;
+      const titleBaseline = valueBaseline - distanceSize * 0.96;
+
+      if (title || meta) {
+        const accentW = 6;
+        const accentGap = 14;
+        let cursorX = pad;
+        if (pen.accent) {
+          textParts.push(`<rect x="${num(cursorX)}" y="${num(titleBaseline - titleSize * 0.78)}" width="${accentW}" height="${num(titleSize * 0.9)}" rx="2" fill="${escXml(pen.accent)}"/>`);
+          cursorX += accentW + accentGap;
+        }
+        if (title) {
+          mctx.font = `700 ${titleSize}px ${FONT}`;
+          const maxTitleW = meta ? availWidth * 0.65 : availWidth - (cursorX - pad);
+          const shownTitle = ellipsize(mctx, title, maxTitleW);
+          textParts.push(svgText(cursorX, titleBaseline, shownTitle, { size: titleSize, weight: 700, fill: pen.text, filter: shadowAttr }));
+          cursorX += mctx.measureText(shownTitle).width + 18;
+        }
+        if (meta && cursorX < maxRight - 40) {
+          mctx.font = `500 ${metaSize}px ${FONT}`;
+          const shownMeta = ellipsize(mctx, meta, maxRight - cursorX);
+          textParts.push(svgText(cursorX, titleBaseline, shownMeta, { size: metaSize, weight: 500, fill: pen.faint, filter: shadowAttr }));
+        }
+      }
+
+      const [head, ...rest] = rows;
+      let headSize = distanceSize;
+      let headUnit = unitSize;
+      const maxHeadW = rest.length > 0 ? availWidth * 0.44 : availWidth;
+      const measuredHead = widthOf(mctx, head, headSize, headUnit, 800);
+      if (measuredHead > maxHeadW) {
+        const s = maxHeadW / measuredHead;
+        headSize = Math.floor(headSize * s);
+        headUnit = Math.floor(headUnit * s);
+      }
+      emitLeftPair(head, headSize, headUnit, valueBaseline, pad, 800);
+
+      if (rest.length > 0) {
+        const headActualW = widthOf(mctx, head, headSize, headUnit, 800);
+        const metricsStart = pad + headActualW + Math.round(box.width * 0.038);
+        const metricsRoom = Math.max(120, maxRight - metricsStart);
+        const gap = Math.round(box.width * 0.028);
+        let subSize = valueSize;
+        let subUnit = Math.round(valueSize * 0.52);
+        const rawTotal = rest.reduce((acc, row) => {
+          mctx.font = `500 ${cellLabelSize}px ${FONT}`;
+          const lw = mctx.measureText(row.label).width;
+          const vw = widthOf(mctx, row, subSize, subUnit, 700);
+          return acc + Math.max(lw, vw);
+        }, 0) + gap * (rest.length - 1);
+        if (rawTotal > metricsRoom) {
+          const s = metricsRoom / rawTotal;
+          subSize = Math.max(20, Math.floor(subSize * s));
+          subUnit = Math.max(12, Math.floor(subUnit * s));
+        }
+
+        let x = metricsStart;
+        rest.forEach((row) => {
+          const vw = widthOf(mctx, row, subSize, subUnit, 700);
+          mctx.font = `500 ${cellLabelSize}px ${FONT}`;
+          const lw = mctx.measureText(row.label).width;
+          emitLeftPair(row, subSize, subUnit, valueBaseline, x, 700);
+          textParts.push(svgText(x, valueBaseline + labelOffset, row.label, { size: cellLabelSize, weight: 500, fill: pen.label, filter: shadowAttr }));
+          x += Math.max(vw, lw) + gap;
+        });
+      }
+    }
+    body.push(`<g id="overlay-metrics">${textParts.join('')}</g>`);
+  }
+
+  return '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + `<svg xmlns="http://www.w3.org/2000/svg" width="${num(box.width)}" height="${num(box.height)}" viewBox="0 0 ${num(box.width)} ${num(box.height)}">`
+    + (defs.length > 0 ? `<defs>${defs.join('')}</defs>` : '')
+    + body.join('')
+    + '</svg>';
 }

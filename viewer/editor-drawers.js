@@ -796,6 +796,7 @@ export function createEditorDrawers(ctx) {
       null,
       t('editor.wpt.batchTitle'),
       () => {
+        state.setPendingWptCoords(null);
         state.setWptBatchOpen?.(true);
         renderDrawer();
       },
@@ -958,10 +959,12 @@ export function createEditorDrawers(ctx) {
       }));
     } else if (pendingWptCoords) {
       actions.append(makeBtn('editor-btn editor-btn-success', null, t('editor.wpt.add'), () => {
+        const latestPending = state.getPendingWptCoords();
+        if (!latestPending) return;
         const next = addWaypoint(store.getCurrent(), {
-          lat: pendingWptCoords.lat,
-          lon: pendingWptCoords.lon,
-          ele: pendingWptCoords.ele,
+          lat: latestPending.lat,
+          lon: latestPending.lon,
+          ele: latestPending.ele,
           name: nameInput.value.trim() || t('editor.wpt.defaultName', { index: wpts.length + 1 }),
           icon: symSelect.value,
           description: descInput.value.trim(),

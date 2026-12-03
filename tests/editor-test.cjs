@@ -143,7 +143,41 @@ async function run() {
     await page.keyboard.up('Alt');
     const altOffTrackForm = await page.locator('#editor-drawer .editor-btn-success').count();
     check('Alt+Click off-track in waypoint mode opens free-placement add form', altOffTrackForm === 1);
+    const pendingVisible = await page.evaluate(() => ({
+      pins: document.querySelectorAll('.editor-wpt-pin.is-pending').length,
+      reticles: document.querySelectorAll('.pin-pending-reticle').length,
+    }));
+    check('picking waypoint location renders persistent pending pin and reticle on map',
+      pendingVisible.pins === 1 && pendingVisible.reticles === 1, JSON.stringify(pendingVisible));
+    const pendingNameInput = page.locator('#editor-drawer .editor-wpt-row input[type="text"]');
+    await pendingNameInput.fill('草稿营地');
+    const pendingBoxBefore = await page.locator('.editor-wpt-pin.is-pending').boundingBox();
+    await page.keyboard.down('Alt');
+    await page.mouse.click(1140, 160);
+    await page.keyboard.up('Alt');
+    const pendingBoxAfterClick = await page.locator('.editor-wpt-pin.is-pending').boundingBox();
+    check('re-picking pending location moves draft pin while preserving typed name',
+      Boolean(pendingBoxBefore && pendingBoxAfterClick)
+      && Math.hypot(pendingBoxAfterClick.x - pendingBoxBefore.x, pendingBoxAfterClick.y - pendingBoxBefore.y) > 20
+      && (await pendingNameInput.inputValue()) === '草稿营地');
+    const dragStartX = pendingBoxAfterClick.x + pendingBoxAfterClick.width / 2;
+    const dragStartY = pendingBoxAfterClick.y + pendingBoxAfterClick.height / 2;
+    await page.mouse.move(dragStartX, dragStartY);
+    await page.mouse.down();
+    await page.mouse.move(dragStartX - 45, dragStartY + 35, { steps: 6 });
+    await page.mouse.up();
+    const pendingBoxAfterDrag = await page.locator('.editor-wpt-pin.is-pending').boundingBox();
+    check('dragging pending pin updates position without resetting draft form',
+      Boolean(pendingBoxAfterDrag)
+      && Math.hypot(pendingBoxAfterDrag.x - pendingBoxAfterClick.x, pendingBoxAfterDrag.y - pendingBoxAfterClick.y) > 20
+      && (await pendingNameInput.inputValue()) === '草稿营地');
     await page.click('#editor-drawer .editor-drawer-actions .editor-btn:not(.editor-btn-success)');
+    const pendingAfterCancel = await page.evaluate(() => ({
+      pins: document.querySelectorAll('.editor-wpt-pin.is-pending').length,
+      reticles: document.querySelectorAll('.pin-pending-reticle').length,
+    }));
+    check('canceling pending waypoint clears draft pin and reticle',
+      pendingAfterCancel.pins === 0 && pendingAfterCancel.reticles === 0, JSON.stringify(pendingAfterCancel));
 
     const firstPin = page.locator('.editor-wpt-pin').first();
     if (await firstPin.count() > 0) {

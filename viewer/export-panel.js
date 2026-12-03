@@ -1,56 +1,100 @@
 // The toolbox owns the window chrome; this module only builds its export settings page.
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function buildOverlayImageIcon() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('compose-brand-icon');
+  const shapes = [
+    ['rect', { width: '100', height: '100', rx: '18', fill: '#f6f3ec' }],
+    ['rect', { x: '12', y: '31', width: '50', height: '50', rx: '7', fill: '#ff7448' }],
+    ['rect', { x: '38', y: '13', width: '50', height: '50', rx: '7', fill: '#1c5fd4', 'fill-opacity': '0.92' }],
+    ['path', { d: 'M38 31h17a7 7 0 0 1 7 7v25H45a7 7 0 0 1-7-7V31Z', fill: '#17304d' }],
+  ];
+  for (const [tag, attrs] of shapes) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    svg.append(node);
+  }
+  return svg;
+}
+
 export function createExportPanel({
-  el, t, node, settings, onChange, onExport, onPreview, profileAvailable = true,
+  el, t, node, settings, onChange, onExport, onCompose, onPreview, profileAvailable = true,
 }) {
   const pickers = [];
+  const chips = [];
   let previewVersion = 0;
 
-  /** A value that cannot be chosen right now: no elevation for a silhouette, no words to back on a bare track. */
-  function unavailable(field, key) {
-    if (field === 'profile' && key === 'ele') return !profileAvailable;
+  /** A control that cannot be chosen right now: no elevation for a silhouette, no words on a bare track. */
+  function chipUnavailable(field) {
+    if (field === 'profile') return !profileAvailable;
     if (field === 'scrim') return settings.content === 'track';
+    if (field === 'side') return settings.size === '4:3' || settings.content === 'track';
     return false;
   }
 
-  function hintOf(field, value) {
-    if (field === 'profile' && value.key === 'ele' && !profileAvailable) return t('export.profileUnavailable');
-    if (field === 'scrim' && settings.content === 'track') return t('export.scrimBareHint');
-    return value.hint ? t(value.hint) : value.label();
+  function chipHint(spec) {
+    if (spec.field === 'profile' && !profileAvailable) return t('export.profileUnavailable');
+    if (spec.field === 'scrim' && settings.content === 'track') return t('export.scrimBareHint');
+    if (spec.field === 'side' && (settings.size === '4:3' || settings.content === 'track')) {
+      return t('export.sideUnavailable');
+    }
+    return t(spec.hint);
+  }
+
+  function formatGoLabel() {
+    const fmt = (settings.format || 'png').toUpperCase();
+    return t('export.goFormat', { format: fmt });
   }
 
   function paintStates() {
-    for (const { field, buttons, values, row } of pickers) {
-      let anyEnabled = false;
+    for (const { buttons, values } of pickers) {
       buttons.forEach((button, index) => {
-        const disabled = unavailable(field, values[index].key);
-        button.disabled = disabled;
-        button.title = hintOf(field, values[index]);
+        const value = values[index];
+        const active = settings[value.field] === value.key;
+        button.classList.toggle('on', active);
+        button.setAttribute('aria-pressed', String(active));
+        button.title = value.hint ? t(value.hint) : value.label();
         button.setAttribute('aria-label', button.title);
-        if (!disabled) anyEnabled = true;
       });
-      row.classList.toggle('muted', !anyEnabled || (field === 'profile' && !profileAvailable));
     }
+    for (const spec of chips) {
+      const disabled = chipUnavailable(spec.field);
+      const active = !disabled && settings[spec.field] === spec.onValue;
+      spec.button.disabled = disabled;
+      spec.button.classList.toggle('on', active);
+      spec.button.setAttribute('aria-pressed', String(active));
+      spec.button.title = chipHint(spec);
+      spec.button.setAttribute('aria-label', spec.button.title);
+    }
+    go.textContent = formatGoLabel();
   }
 
-  const picker = (field, labelKey, values, current) => {
-    const row = el('div', 'row');
-    row.dataset.field = field;
-    const label = el('span', 'label', t(labelKey));
-    const pick = el('div', 'pick');
+  const picker = (field, labelKey, values, { compact = false } = {}) => {
+    const pick = el('div', compact ? 'pick compact' : 'pick');
+    pick.dataset.field = field;
     pick.setAttribute('role', 'group');
     pick.setAttribute('aria-label', t(labelKey));
-    const buttons = values.map((value) => {
-      const button = el('button', value.key === current ? 'option on' : 'option', value.label());
+    const entries = values.map((v) => ({ ...v, field }));
+    const buttons = entries.map((value) => {
+      const active = settings[field] === value.key;
+      const button = el('button', active ? 'option on' : 'option');
       button.type = 'button';
-      button.setAttribute('aria-pressed', String(value.key === current));
+      button.setAttribute('aria-pressed', String(active));
       button.dataset.value = value.key;
+      if (value.swatch) {
+        const dot = el('span', `ink-dot is-${value.swatch}`);
+        dot.setAttribute('aria-hidden', 'true');
+        button.append(dot);
+      }
+      const textSpan = el('span', 'option-text', value.label());
+      button.append(textSpan);
       button.addEventListener('click', () => {
         if (button.disabled) return;
-        for (const other of pick.children) {
-          const active = other === button;
-          other.classList.toggle('on', active);
-          other.setAttribute('aria-pressed', String(active));
-        }
         onChange(field, value.key);
         paintStates();
         void refreshPreview();
@@ -58,44 +102,89 @@ export function createExportPanel({
       pick.append(button);
       return button;
     });
+    if (compact) {
+      pickers.push({ field, label: null, labelKey, pick, buttons, values: entries });
+      return pick;
+    }
+    const row = el('div', 'row');
+    row.dataset.field = field;
+    const label = el('span', 'label', t(labelKey));
     row.append(label, pick);
-    pickers.push({ field, row, label, labelKey, pick, buttons, values });
+    pickers.push({ field, row, label, labelKey, pick, buttons, values: entries });
     return row;
   };
 
-  const sizeRow = picker('size', 'export.size', [
-    { key: '1:1', label: () => t('export.sizeSquare'), hint: 'export.sizeSquareHint' },
-    { key: '9:16', label: () => t('export.sizePortrait'), hint: 'export.sizePortraitHint' },
-    { key: '4:3', label: () => t('export.sizeLandscape'), hint: 'export.sizeLandscapeHint' },
-  ], settings.size);
-  const inkRow = picker('ink', 'export.ink', [
-    { key: 'black', label: () => t('export.inkBlack'), hint: 'export.inkBlackHint' },
-    { key: 'white', label: () => t('export.inkWhite'), hint: 'export.inkWhiteHint' },
-    { key: 'swiss', label: () => t('export.inkSwiss'), hint: 'export.inkSwissHint' },
-  ], settings.ink);
-  const scrimRow = picker('scrim', 'export.scrim', [
-    { key: 'none', label: () => t('export.scrimNone'), hint: 'export.scrimNoneHint' },
-    { key: 'soft', label: () => t('export.scrimSoft'), hint: 'export.scrimSoftHint' },
-  ], settings.scrim);
-  const contentRow = picker('content', 'export.content', [
-    { key: 'full', label: () => t('export.contentFull'), hint: 'export.contentFullHint' },
-    { key: 'track', label: () => t('export.contentTrack'), hint: 'export.contentTrackHint' },
-  ], settings.content);
-  const profileRow = picker('profile', 'export.profile', [
-    { key: 'off', label: () => t('export.profileOff'), hint: 'export.profileOffHint' },
-    { key: 'ele', label: () => t('export.profileOn'), hint: 'export.profileOnHint' },
-  ], profileAvailable ? settings.profile : 'off');
-
+  // 1. Live preview on top (what you see is what you get)
   const preview = el('div', 'toolbox-export-preview');
   preview.setAttribute('role', 'img');
   preview.setAttribute('aria-label', t('export.preview'));
   const previewCanvas = el('canvas');
   preview.append(previewCanvas);
 
-  const go = el('button', 'go', t('export.go'));
+  // 2. Two core segmented rows: aspect ratio & ink style
+  const sizeRow = picker('size', 'export.size', [
+    { key: '1:1', label: () => t('export.sizeSquare'), hint: 'export.sizeSquareHint' },
+    { key: '9:16', label: () => t('export.sizePortrait'), hint: 'export.sizePortraitHint' },
+    { key: '4:3', label: () => t('export.sizeLandscape'), hint: 'export.sizeLandscapeHint' },
+  ]);
+  const inkRow = picker('ink', 'export.ink', [
+    { key: 'black', swatch: 'black', label: () => t('export.inkBlack'), hint: 'export.inkBlackHint' },
+    { key: 'white', swatch: 'white', label: () => t('export.inkWhite'), hint: 'export.inkWhiteHint' },
+    { key: 'swiss', swatch: 'swiss', label: () => t('export.inkSwiss'), hint: 'export.inkSwissHint' },
+  ]);
+
+  // 3. Compact 2x2 toggle chips for the four boolean refinements
+  const chipGrid = el('div', 'toolbox-export-chips');
+  const chipSpecs = [
+    { field: 'scrim', onValue: 'soft', offValue: 'none', labelKey: 'export.chipScrim', hint: 'export.scrimSoftHint' },
+    { field: 'profile', onValue: 'ele', offValue: 'off', labelKey: 'export.chipProfile', hint: 'export.profileOnHint' },
+    { field: 'side', onValue: 'left', offValue: 'right', labelKey: 'export.chipSideLeft', hint: 'export.sideLeftHint' },
+    { field: 'content', onValue: 'track', offValue: 'full', labelKey: 'export.chipTrackOnly', hint: 'export.contentTrackHint' },
+  ];
+  for (const spec of chipSpecs) {
+    const btn = el('button', 'chip');
+    btn.type = 'button';
+    btn.dataset.field = spec.field;
+    btn.dataset.value = spec.onValue;
+    const textEl = el('span', 'chip-label', t(spec.labelKey));
+    const dotEl = el('span', 'chip-dot');
+    dotEl.setAttribute('aria-hidden', 'true');
+    btn.append(textEl, dotEl);
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      const next = settings[spec.field] === spec.onValue ? spec.offValue : spec.onValue;
+      onChange(spec.field, next);
+      paintStates();
+      void refreshPreview();
+    });
+    chipGrid.append(btn);
+    chips.push({ ...spec, button: btn, textEl });
+  }
+
+  // 4. Unified footer: compact PNG|SVG + primary Export button, plus full-width Compose button with brand icon
+  const footer = el('div', 'toolbox-export-footer');
+  const primaryRow = el('div', 'toolbox-export-primary-row');
+  const formatPick = picker('format', 'export.format', [
+    { key: 'png', label: () => t('export.formatPng'), hint: 'export.formatPngHint' },
+    { key: 'svg', label: () => t('export.formatSvg'), hint: 'export.formatSvgHint' },
+  ], { compact: true });
+  const go = el('button', 'go', formatGoLabel());
   go.type = 'button';
   go.addEventListener('click', () => onExport());
-  node.replaceChildren(sizeRow, inkRow, scrimRow, contentRow, profileRow, preview, go);
+  primaryRow.append(formatPick, go);
+
+  const compose = el('button', 'compose');
+  compose.type = 'button';
+  compose.title = t('export.composeHint');
+  compose.setAttribute('aria-label', compose.title);
+  const composeLabel = el('span', 'compose-label', t('export.compose'));
+  const composeArrow = el('span', 'compose-arrow', '\u2197');
+  composeArrow.setAttribute('aria-hidden', 'true');
+  compose.append(buildOverlayImageIcon(), composeLabel, composeArrow);
+  compose.addEventListener('click', () => onCompose?.());
+
+  footer.append(primaryRow, compose);
+  node.replaceChildren(preview, sizeRow, inkRow, chipGrid, footer);
   paintStates();
 
   async function refreshPreview() {
@@ -105,7 +194,7 @@ export function createExportPanel({
     try {
       const source = await onPreview({ ...settings });
       if (!source || version !== previewVersion) return;
-      const scale = Math.min(236 / source.width, 112 / source.height);
+      const scale = Math.min(236 / source.width, 108 / source.height);
       const width = Math.max(1, Math.round(source.width * scale));
       const height = Math.max(1, Math.round(source.height * scale));
       previewCanvas.width = width;
@@ -117,6 +206,7 @@ export function createExportPanel({
       preview.dataset.ink = settings.ink;
       preview.dataset.scrim = settings.scrim;
       preview.dataset.content = settings.content;
+      preview.dataset.side = settings.side || 'right';
       preview.dataset.profile = profileAvailable ? settings.profile : 'off';
       preview.dataset.state = 'ready';
     } catch {
@@ -128,13 +218,20 @@ export function createExportPanel({
   return {
     focus: () => go.focus({ preventScroll: true }),
     relabel() {
-      go.textContent = t('export.go');
+      go.textContent = formatGoLabel();
+      composeLabel.textContent = t('export.compose');
+      compose.title = t('export.composeHint');
+      compose.setAttribute('aria-label', compose.title);
       for (const { label, labelKey, pick, buttons, values } of pickers) {
-        label.textContent = t(labelKey);
+        if (label) label.textContent = t(labelKey);
         pick.setAttribute('aria-label', t(labelKey));
         buttons.forEach((button, index) => {
-          button.textContent = values[index].label();
+          const textNode = button.querySelector('.option-text');
+          if (textNode) textNode.textContent = values[index].label();
         });
+      }
+      for (const spec of chips) {
+        spec.textEl.textContent = t(spec.labelKey);
       }
       paintStates();
       preview.setAttribute('aria-label', t('export.preview'));

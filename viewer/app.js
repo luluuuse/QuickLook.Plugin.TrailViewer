@@ -136,7 +136,14 @@ function ensurePhotoViewer() {
   if (photoViewerInstance) return Promise.resolve(photoViewerInstance);
   if (!photoViewerPromise) {
     photoViewerPromise = import('./photo-viewer.js').then(({ createPhotoViewer }) => {
-      photoViewerInstance = createPhotoViewer({ el, formatters, formatCoord, t });
+      photoViewerInstance = createPhotoViewer({
+        el,
+        formatters,
+        formatCoord,
+        t,
+        onNavigate: (delta) => waypointController?.stepPhoto?.(delta),
+        getStopPosition: (point) => waypointController?.photoPositionOf?.(point) || { position: 0, total: 0 },
+      });
       return photoViewerInstance;
     }).catch((err) => {
       photoViewerPromise = null;
@@ -444,7 +451,7 @@ async function ensureEditorLoaded() {
             editorStore.apply('split', opsMod.splitTrackAt(current, splitMeters));
           },
           onSplitHover: (meters) => editorShell?.setSplitHover?.(meters),
-          onPickWaypointLocation: (loc) => editorShell?.pickWaypointLocation(loc),
+          onPickWaypointLocation: (loc, opts) => editorShell?.pickWaypointLocation(loc, opts),
           onSelectWaypoint: (idx) => editorShell?.selectWaypoint(idx),
           onMoveWaypoint: (idx, lat, lon) => {
             const current = editorStore.getCurrent();
@@ -734,6 +741,8 @@ function syncPreferences(layerOverride = null) {
     tileCacheDays: String(tileCache.maxAgeDays),
     exportContent: settings.content || 'full',
     exportProfile: settings.profile || 'off',
+    exportFormat: settings.format || 'png',
+    exportSide: settings.side || 'right',
     trackColor: trackColorControl?.mode() || savedTrackColor(params),
   });
   post(`settings\t${values.toString()}`);
@@ -910,8 +919,10 @@ async function main() {
     size: pickExportChoice('exportSize', 'exportSize', ['1:1', '9:16', '4:3'], '4:3'),
     ink: pickExportChoice('exportInk', 'exportInk', ['black', 'white', 'swiss'], 'black'),
     scrim: pickExportChoice('exportScrim', 'exportScrim', ['none', 'soft'], 'none'),
-    content: pickExportChoice('exportContent', 'exportContent', ['full', 'bare'], 'full'),
-    profile: pickExportChoice('exportProfile', 'exportProfile', ['on', 'off'], 'off'),
+    content: pickExportChoice('exportContent', 'exportContent', ['full', 'track'], 'full'),
+    profile: pickExportChoice('exportProfile', 'exportProfile', ['ele', 'off'], 'off'),
+    format: pickExportChoice('exportFormat', 'exportFormat', ['png', 'svg'], 'png'),
+    side: pickExportChoice('exportSide', 'exportSide', ['right', 'left'], 'right'),
   });
   const ensureOverlayExport = () => {
     if (overlayInstance) return Promise.resolve(overlayInstance);

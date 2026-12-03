@@ -62,7 +62,12 @@ export function createWaypointContent({ el, src, photoViewer }) {
    * not the next frame of the same place, which the full-size viewer already does with the arrow keys.
    */
   function photoPreview(photos, point, closePopup, options = {}) {
-    const { onNext = null, position = 0, total = 0 } = options;
+    const {
+      onPrev = null,
+      onNext = null,
+      position = 0,
+      total = 0,
+    } = options;
     const box = el('div', 'photo-preview');
     const frame = el('div', 'photo-frame');
     const open = () => {
@@ -91,6 +96,11 @@ export function createWaypointContent({ el, src, photoViewer }) {
     if (line) facts.append(el('span', 'photo-card-meta', line));
     frame.append(scrim, facts);
 
+    if (total > 1 && position > 0) {
+      const counter = el('span', 'photo-position', `${position}/${total}`);
+      frame.append(counter);
+    }
+
     const close = el('button', 'photo-card-close', '\u2715');
     close.type = 'button';
     close.title = t('photo.closeCard');
@@ -101,19 +111,32 @@ export function createWaypointContent({ el, src, photoViewer }) {
     });
     frame.append(close);
 
+    if (onPrev) {
+      const prevButton = el('button', 'photo-nav photo-prev');
+      prevButton.type = 'button';
+      prevButton.title = t('photo.prevPinTitle', { count: total });
+      prevButton.setAttribute('aria-label', prevButton.title);
+      prevButton.append(iconElement('chevron-left', { size: 14 }));
+      prevButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        closePopup?.();
+        onPrev();
+      });
+      frame.append(prevButton);
+    }
+
     if (onNext) {
-      const nextButton = el('button', 'photo-next');
+      const nextButton = el('button', 'photo-nav photo-next');
       nextButton.type = 'button';
       nextButton.title = t('photo.nextPinTitle', { count: total });
       nextButton.setAttribute('aria-label', nextButton.title);
-      nextButton.append(iconElement('chevron-right', { size: 15 }));
+      nextButton.append(iconElement('chevron-right', { size: 14 }));
       nextButton.addEventListener('click', (event) => {
         event.stopPropagation();
         closePopup?.();
         onNext();
       });
-      const counter = el('span', 'photo-position', `${position}/${total}`);
-      frame.append(counter, nextButton);
+      frame.append(nextButton);
     }
 
     // The photo opens the viewer, but a click on the buttons or the close control must not double as that.

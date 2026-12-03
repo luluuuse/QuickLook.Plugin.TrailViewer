@@ -7,6 +7,7 @@ internal sealed class ViewerMessageActions
     internal Action<string> BeginExport { get; set; } = _ => { };
     internal Action<string> AppendExport { get; set; } = _ => { };
     internal Action<string> FinishExport { get; set; } = _ => { };
+    internal Action<string> FinishExportClipboard { get; set; } = _ => { };
     internal Func<string, System.Threading.Tasks.Task> CopyToClipboard { get; set; } =
         _ => System.Threading.Tasks.Task.CompletedTask;
     internal Action<string> BeginAttachment { get; set; } = _ => { };
@@ -65,6 +66,8 @@ internal sealed class ViewerMessageRouter
             _actions.AppendExport(message.Substring("exportchunk\t".Length));
         else if (message.StartsWith("exportdone\t", StringComparison.Ordinal))
             _actions.FinishExport(message.Substring("exportdone\t".Length));
+        else if (message.StartsWith("exportclipboarddone\t", StringComparison.Ordinal))
+            _actions.FinishExportClipboard(message.Substring("exportclipboarddone\t".Length));
         else if (message.StartsWith("clipboard\t", StringComparison.Ordinal))
             _ = _actions.CopyToClipboard(message.Substring("clipboard\t".Length));
         else if (message.StartsWith("attachmentbegin\t", StringComparison.Ordinal))

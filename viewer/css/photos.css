@@ -73,7 +73,7 @@
   animation: pin-card-enter var(--motion-panel) both;
 }
 
-.photo-popup .photo-frame > * {
+.photo-popup .photo-frame > :not(.photo-nav) {
   animation: panel-content-enter var(--motion-panel) both;
 }
 
@@ -134,25 +134,25 @@
 }
 
 /* The scrim is what makes white text legible over any photo: bright sky, snow, a sunlit slope. It is opaque at
-   the bottom where the text sits and gone by 72%, so the subject of the picture is never dimmed. */
+   the bottom where the text sits and gone by 64%, so the subject of the picture stays clear. */
 .photo-scrim {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     to top,
-    rgba(0, 0, 0, 0.86) 0%,
-    rgba(0, 0, 0, 0.62) 26%,
-    rgba(0, 0, 0, 0.12) 56%,
-    transparent 72%
+    rgba(0, 0, 0, 0.84) 0%,
+    rgba(0, 0, 0, 0.46) 24%,
+    rgba(0, 0, 0, 0.06) 46%,
+    transparent 64%
   );
   pointer-events: none;
 }
 
-/* Right inset clears the round next button; the text never has to fight it for room. */
+/* Full-width bottom facts band: moving navigation to the mid-edges frees the entire lower width for long titles. */
 .photo-facts {
   position: absolute;
-  right: 44px;
-  bottom: 10px;
+  right: 10px;
+  bottom: 9px;
   left: 10px;
   display: grid;
   gap: 2px;
@@ -221,9 +221,20 @@
   cursor: pointer;
 }
 
+.photo-card-close {
+  top: 8px;
+  right: 8px;
+  border-color: rgba(255, 255, 255, 0.24);
+  border-radius: 50%;
+  background: rgba(15, 18, 22, 0.58);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  transition: background var(--motion-fast), border-color var(--motion-fast);
+}
+
 .photo-card-close:hover {
-  border-color: rgba(255, 255, 255, 0.5);
-  background: rgba(18, 18, 18, 0.95);
+  border-color: rgba(255, 255, 255, 0.52);
+  background: rgba(15, 18, 22, 0.9);
 }
 
 .place-card-close {
@@ -238,40 +249,67 @@
   color: var(--text-bright);
 }
 
-/* One round arrow instead of a text button: it costs no horizontal room, so a long placemark name can use the
-   full width, and the counter sits above it in the same 28 px column. */
-.photo-next {
+/* Slim frosted edge tabs on both sides: low-profile at rest so the photo stays unobstructed, revealing
+   clearly on card hover or keyboard focus for effortless previous/next waypoint browsing. */
+.photo-nav {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
-  width: 28px;
-  height: 28px;
+  top: calc(50% - 20px);
+  width: 22px;
+  height: 40px;
   padding: 0;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 50%;
-  background: rgba(18, 18, 18, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 18, 22, 0.44);
   color: #ffffff;
   cursor: pointer;
+  opacity: 0.36;
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
+  transition: opacity var(--motion-fast), background var(--motion-fast),
+    border-color var(--motion-fast), width var(--motion-fast);
 }
 
-.photo-next:hover {
-  border-color: rgba(255, 255, 255, 0.62);
-  background: rgba(18, 18, 18, 0.82);
+.photo-prev {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 9px 9px 0;
+}
+
+.photo-next {
+  right: 0;
+  border-right: 0;
+  border-radius: 9px 0 0 9px;
+}
+
+.photo-frame:hover .photo-nav,
+.photo-nav:focus-visible {
+  opacity: 0.92;
+  background: rgba(15, 18, 22, 0.68);
+}
+
+.photo-nav:hover {
+  opacity: 1;
+  width: 25px;
+  border-color: rgba(255, 255, 255, 0.52);
+  background: rgba(15, 18, 22, 0.88);
 }
 
 .photo-position {
   position: absolute;
-  right: 8px;
-  bottom: 42px;
-  width: 28px;
-  color: rgba(255, 255, 255, 0.78);
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(15, 18, 22, 0.58);
+  color: rgba(255, 255, 255, 0.92);
   font-size: var(--text-xs);
-  text-align: center;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   pointer-events: none;
 }
 
@@ -513,31 +551,56 @@
   color: #ffffff;
 }
 
+/* Option C: immersive edge hot-zones along the middle 60% of each side. Quiet at rest so the photo
+   dominates, lighting up with a soft directional gradient on hover while leaving top/bottom backdrop
+   corners free for click-to-close. */
 .photo-arrow {
   position: absolute;
-  top: 50%;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 50%;
-  background: rgba(18, 22, 28, 0.65);
-  color: #ffffff;
+  top: 20%;
+  bottom: 20%;
+  display: flex;
+  align-items: center;
+  width: clamp(64px, 12vw, 132px);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
   cursor: pointer;
-  transform: translateY(-50%);
-}
-
-.photo-arrow:hover {
-  background: rgba(18, 22, 28, 0.85);
+  opacity: 0.34;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.8));
+  transition: opacity var(--motion-fast), background var(--motion-fast);
 }
 
 .photo-arrow.prev {
-  left: 8px;
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 18px;
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.28), transparent);
 }
 
 .photo-arrow.next {
-  right: 8px;
+  right: 0;
+  justify-content: flex-end;
+  padding-right: 18px;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.28), transparent);
+}
+
+.photo-arrow:hover,
+.photo-arrow:focus-visible {
+  opacity: 1;
+}
+
+.photo-arrow.prev:hover,
+.photo-arrow.prev:focus-visible {
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.62), transparent);
+}
+
+.photo-arrow.next:hover,
+.photo-arrow.next:focus-visible {
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.62), transparent);
 }
 
 .photo-arrow[hidden] {

@@ -1455,17 +1455,43 @@
 .toolbox-export-settings .pick .option {
   flex: 1;
   min-width: 0;
-  padding: 4px 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 4px;
   border: 0;
   border-right: 1px solid var(--border-subtle);
   background: var(--surface-raised);
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+.toolbox-export-settings .ink-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.toolbox-export-settings .ink-dot.is-black {
+  background: #181c22;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.toolbox-export-settings .ink-dot.is-white {
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28);
+}
+
+.toolbox-export-settings .ink-dot.is-swiss {
+  background: #df2b1d;
 }
 
 .toolbox-export-settings .pick .option:last-child {
@@ -1543,10 +1569,89 @@
   background: var(--surface-muted);
 }
 
-.toolbox-export-settings .go {
+.toolbox-export-chips {
   grid-column: 1 / -1;
-  margin-top: 2px;
-  padding: 6px 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.toolbox-export-settings .chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+
+.toolbox-export-settings .chip:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-muted);
+  color: var(--text-bright);
+}
+
+.toolbox-export-settings .chip.on {
+  border-color: var(--icon-active-line);
+  background: var(--icon-active-background);
+  color: var(--icon-active);
+  font-weight: 600;
+}
+
+.toolbox-export-settings .chip.on:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.toolbox-export-settings .chip:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.toolbox-export-settings .chip-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--border-muted);
+  transition: background var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.toolbox-export-settings .chip.on .chip-dot {
+  background: var(--icon-active-line);
+  box-shadow: 0 0 6px var(--icon-active-line);
+}
+
+.toolbox-export-footer {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.toolbox-export-primary-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 6px;
+  align-items: stretch;
+}
+
+.toolbox-export-settings .pick.compact .option {
+  padding: 0 2px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.toolbox-export-settings .go {
+  padding: 6px 8px;
   border: 1px solid var(--btn-primary-border);
   border-radius: var(--radius-sm);
   background: var(--btn-primary-bg);
@@ -1555,11 +1660,46 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition: background var(--motion-fast), border-color var(--motion-fast);
 }
 
 .toolbox-export-settings .go:hover:not(:disabled) {
   border-color: var(--btn-primary-hover);
   background: var(--btn-primary-hover);
+}
+
+.toolbox-export-settings .compose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-control);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+
+.toolbox-export-settings .compose:hover:not(:disabled) {
+  border-color: var(--border-muted);
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+.toolbox-export-settings .compose-brand-icon {
+  flex-shrink: 0;
+  border-radius: 3px;
+}
+
+.toolbox-export-settings .compose-arrow {
+  opacity: 0.65;
+  font-size: 10.5px;
 }
 
 .toolbox-coordinate-type {
@@ -2201,7 +2341,9 @@
   border-radius: 8px;
 }
 
-:root[data-theme="ios"] .toolbox-export-settings .pick .option {
+:root[data-theme="ios"] .toolbox-export-settings .pick .option,
+:root[data-theme="ios"] .toolbox-export-settings .chip,
+:root[data-theme="ios"] .toolbox-export-settings .compose {
   background: var(--surface-control);
 }
 
@@ -2221,7 +2363,9 @@
 :root[data-theme="ios"] .toolbox-help:hover:not(:disabled),
 :root[data-theme="ios"] .toolbox-weather-tab:hover:not(:disabled),
 :root[data-theme="ios"] .toolbox-weather-mode:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-export-settings .pick .option:hover:not(:disabled) {
+:root[data-theme="ios"] .toolbox-export-settings .pick .option:hover:not(:disabled),
+:root[data-theme="ios"] .toolbox-export-settings .chip:hover:not(:disabled),
+:root[data-theme="ios"] .toolbox-export-settings .compose:hover:not(:disabled) {
   background: var(--glass-hover-bg);
   color: var(--text-bright);
 }
@@ -2229,7 +2373,8 @@
 :root[data-theme="ios"] .toolbox-help.active,
 :root[data-theme="ios"] .toolbox-weather-tab[aria-pressed="true"],
 :root[data-theme="ios"] .toolbox-weather-mode[aria-pressed="true"],
-:root[data-theme="ios"] .toolbox-export-settings .pick .option.on {
+:root[data-theme="ios"] .toolbox-export-settings .pick .option.on,
+:root[data-theme="ios"] .toolbox-export-settings .chip.on {
   background: var(--glass-selected-bg);
   color: var(--glass-selected-fg);
   font-weight: 600;

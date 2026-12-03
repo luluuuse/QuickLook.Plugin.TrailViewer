@@ -200,8 +200,13 @@ export function createEditorOverlay({
   let trackGroup = null;
   let boxPreviewGroup = null;
   let waypointGroup = null;
+  let pendingWptGroup = null;
   let vertexGroup = null;
   let drawGroup = null;
+  let pendingWpt = null;
+  let pendingWptMarker = null;
+  let pendingWptReticle = null;
+  let altKeyDown = false;
   let drawPoints = [];
   let drawRubberLine = null;
   let drawSnapReticle = null;
@@ -958,6 +963,82 @@ export function createEditorOverlay({
     });
   }
 
+  function clearPendingWaypoint() {
+    pendingWpt = null;
+    pendingWptMarker = null;
+    pendingWptReticle = null;
+    if (pendingWptGroup) pendingWptGroup.clearLayers();
+  }
+
+  function renderPendingWaypoint({ animate = false } = {}) {
+    if (!pendingWptGroup) return;
+    pendingWptGroup.clearLayers();
+    pendingWptMarker = null;
+    pendingWptReticle = null;
+    if (!pendingWpt || activeTool !== 'waypoint') return;
+    if (!Number.isFinite(pendingWpt.lat) || !Number.isFinite(pendingWpt.lon)) return;
+
+    pendingWptReticle = createSnapReticleMarker(L, { lat: pendingWpt.lat, lon: pendingWpt.lon }, {
+      kind: 'track',
+      className: 'pin-pending-reticle',
+      animate: true,
+      zIndexOffset: 440,
+    })?.addTo(pendingWptGroup) || null;
+
+    const icon = L.divIcon({
+      className: `editor-wpt-pin is-pending${animate ? ' is-dropping' : ''}`,
+      html: '<span class="pin-symbol-wrap">'
+        + symbolMarkup('waypoint', { width: 24, height: 27, className: 'data-symbol pin-symbol' })
+        + '</span>',
+      iconSize: [24, 27],
+      iconAnchor: [12, 28],
+    });
+    const marker = L.marker([pendingWpt.lat, pendingWpt.lon], {
+      icon,
+      draggable: true,
+      interactive: true,
+      zIndexOffset: 460,
+    }).addTo(pendingWptGroup);
+    pendingWptMarker = marker;
+
+    marker.on('click', (event) => {
+      L.DomEvent.stopPropagation(event);
+    });
+    marker.on('dragstart', () => {
+      const elNode = marker.getElement();
+      if (elNode) elNode.classList.add('is-dragging');
+    });
+    marker.on('drag', () => {
+      const pos = marker.getLatLng();
+      if (pendingWptReticle) pendingWptReticle.setLatLng(pos);
+      if (!altKeyDown) {
+        const hit = nearestOnTrack(map, getScreenSegments(), pos);
+        if (hit && hit.distPx <= 18) {
+          paintSplitPreview(hit.lat, hit.lon, null, '#22c55e');
+        } else {
+          clearSplitPreview();
+        }
+      } else {
+        clearSplitPreview();
+      }
+    });
+    marker.on('dragend', (event) => {
+      const elNode = marker.getElement();
+      if (elNode) elNode.classList.remove('is-dragging');
+      clearSplitPreview();
+      const pos = marker.getLatLng();
+      const unsnap = Boolean(altKeyDown || event?.originalEvent?.altKey);
+      const hit = unsnap ? null : nearestOnTrack(map, getScreenSegments(), pos);
+      const nextLoc = (hit && hit.distPx <= 18)
+        ? { lat: hit.lat, lon: hit.lon, ele: hit.ele, snapped: true }
+        : { lat: pos.lat, lon: pos.lng, ele: undefined, snapped: false };
+      pendingWpt = nextLoc;
+      marker.setLatLng([nextLoc.lat, nextLoc.lon]);
+      if (pendingWptReticle) pendingWptReticle.setLatLng([nextLoc.lat, nextLoc.lon]);
+      handlePickWaypointLocation(nextLoc, { fromDrag: true });
+    });
+  }
+
   function acquireVertexMarker(lat, lon, meta) {
     let marker = vertexMarkerPool.pop();
     if (!marker) {
@@ -1351,6 +1432,7 @@ export function createEditorOverlay({
     trackGroup = L.layerGroup().addTo(group);
     boxPreviewGroup = L.layerGroup().addTo(group);
     waypointGroup = L.layerGroup().addTo(group);
+    pendingWptGroup = L.layerGroup().addTo(group);
     vertexGroup = L.layerGroup().addTo(group);
     drawGroup = L.layerGroup().addTo(group);
     currentParsed = parsed;
@@ -1362,7 +1444,14 @@ export function createEditorOverlay({
     cropRange = [0, cachedTotalMeters];
 
     const container = map.getContainer();
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Alt') altKeyDown = true;
+    }, { signal: lifecycle.signal });
+    window.addEventListener('keyup', (event) => {
+      if (event.key === 'Alt') altKeyDown = false;
+    }, { signal: lifecycle.signal });
     window.addEventListener('blur', () => {
+      altKeyDown = false;
       clearPan();
       clearBox();
     }, { signal: lifecycle.signal });
@@ -1493,9 +1582,12 @@ export function createEditorOverlay({
       group = null;
     }
     clearDrawDraft({ notify: false });
+    clearPendingWaypoint();
+    altKeyDown = false;
     trackGroup = null;
     boxPreviewGroup = null;
     waypointGroup = null;
+    pendingWptGroup = null;
     vertexGroup = null;
     drawGroup = null;
     drawEndpointIndex = null;
@@ -1536,6 +1628,7 @@ export function createEditorOverlay({
       activeTool = tool;
       activeSubMode = subMode;
       if (activeTool !== 'crop' || activeSubMode !== 'split') highlightedSegIndex = -1;
+      if (activeTool !== 'waypoint') clearPendingWaypoint();
       render();
     },
     setSegmentColorResolver(fn) {
@@ -1589,6 +1682,19 @@ export function createEditorOverlay({
       } else {
         selectedWptIndex = index;
       }
+    },
+    setPendingWaypoint(loc, { animate = true } = {}) {
+      if (!loc || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lon)) {
+        clearPendingWaypoint();
+        return;
+      }
+      pendingWpt = {
+        lat: loc.lat,
+        lon: loc.lon,
+        ele: loc.ele,
+        snapped: Boolean(loc.snapped),
+      };
+      renderPendingWaypoint({ animate });
     },
     setWaypointsVisible(visible) {
       waypointsVisible = Boolean(visible);

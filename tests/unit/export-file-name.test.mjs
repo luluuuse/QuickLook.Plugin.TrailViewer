@@ -3,7 +3,7 @@ import test from 'node:test';
 
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: undefined });
 
-import { overlayFileName } from '../../viewer/overlay-export.js';
+import { overlayComposerUrl, overlayFileName } from '../../viewer/overlay-export.js';
 
 test('overlay file names keep every visual option distinct', () => {
   assert.equal(
@@ -34,4 +34,18 @@ test('overlay file names keep every visual option distinct', () => {
     overlayFileName('track.gpx', '9:16', 'swiss', 'soft', 'track', { content: 'full', profile: 'ele' }),
     'track-track-9x16-swiss-soft-ele.png',
   );
+  assert.equal(
+    overlayFileName('track.gpx', '4:3', 'white', 'soft', 'track', { content: 'full', profile: 'ele', format: 'svg' }),
+    'track-track-4x3-white-soft-ele.svg',
+  );
+  assert.equal(
+    overlayFileName('track.gpx', '9:16', 'black', 'none', 'track', { side: 'left' }),
+    'track-track-9x16-black-none-left.png',
+  );
+  assert.equal(
+    overlayFileName('track.gpx', '4:3', 'black', 'none', 'track', { side: 'left' }),
+    'track-track-4x3-black-none.png',
+  );
+  assert.equal(overlayComposerUrl(true), 'https://overlayimage.app/zh');
+  assert.equal(overlayComposerUrl(false), 'https://overlayimage.app/');
 });

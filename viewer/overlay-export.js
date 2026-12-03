@@ -1,17 +1,27 @@
 import { createExportPanel } from './export-panel.js';
 import { clock, formatDistance, splitUnit } from './format.js';
+import { isChinese } from './i18n.js';
 import { readStored, writeStored } from './storage.js';
+import { openExternal } from './weather.js';
 
 const SIZE_KEY = 'exportSize';
 const INK_KEY = 'exportInk';
 const SCRIM_KEY = 'exportScrim';
 const CONTENT_KEY = 'exportContent';
 const PROFILE_KEY = 'exportProfile';
+const FORMAT_KEY = 'exportFormat';
+const SIDE_KEY = 'exportSide';
 const SIZES = ['1:1', '9:16', '4:3'];
 const INKS = ['black', 'white', 'swiss'];
 const SCRIMS = ['none', 'soft'];
 const CONTENTS = ['full', 'track'];
 const PROFILES = ['off', 'ele'];
+const FORMATS = ['png', 'svg'];
+const SIDES = ['right', 'left'];
+
+export function overlayComposerUrl(zh = isChinese()) {
+  return zh ? 'https://overlayimage.app/zh' : 'https://overlayimage.app/';
+}
 
 function remembered(params, key, allowed, fallback) {
   const fromHost = params.get(key);
@@ -28,10 +38,14 @@ function remember(key, value) {
  * The file name carries every setting that changes the picture, so two styles never overwrite each other.
  * The bare-track and silhouette marks are appended only when used: the classic names stay exactly as before.
  */
-export function overlayFileName(base, size, ink, scrim, suffix, { content = 'full', profile = 'off' } = {}) {
+export function overlayFileName(base, size, ink, scrim, suffix, {
+  content = 'full', profile = 'off', format = 'png', side = 'right',
+} = {}) {
   const stem = String(base || 'track').replace(/\.[^.]+$/, '');
-  const extras = `${content === 'track' ? '-bare' : ''}${profile === 'ele' ? '-ele' : ''}`;
-  return `${stem}-${suffix}-${size.replace(':', 'x')}-${ink}-${scrim}${extras}.png`;
+  const sideMark = side === 'left' && size !== '4:3' && content !== 'track' ? '-left' : '';
+  const extras = `${sideMark}${content === 'track' ? '-bare' : ''}${profile === 'ele' ? '-ele' : ''}`;
+  const ext = format === 'svg' ? 'svg' : 'png';
+  return `${stem}-${suffix}-${size.replace(':', 'x')}-${ink}-${scrim}${extras}.${ext}`;
 }
 
 function base64Of(bytes) {
@@ -62,6 +76,8 @@ export function createOverlayExport({
     scrim: remembered(params, SCRIM_KEY, SCRIMS, 'none'),
     content: remembered(params, CONTENT_KEY, CONTENTS, 'full'),
     profile: remembered(params, PROFILE_KEY, PROFILES, 'off'),
+    format: remembered(params, FORMAT_KEY, FORMATS, 'png'),
+    side: remembered(params, SIDE_KEY, SIDES, 'right'),
   };
   let currentGpx = gpx;
   let currentSummary = summary;
@@ -91,33 +107,20 @@ export function createOverlayExport({
       ];
     }
     const rows = [{ label: t('info.distance'), ...splitUnit(formatDistance(currentSummary.distanceMeters)) }];
-    if (currentSummary.durationSeconds !== null && currentSummary.durationSeconds !== undefined) {
-      rows.push({ label: t('info.totalTime'), value: clock(currentSummary.durationSeconds), unit: '' });
-    }
     if (currentElevations) {
       rows.push({
         label: t('info.ascent'),
-        value: Math.round(currentElevations.ascent).toLocaleString(),
+        value: `+${Math.round(currentElevations.ascent).toLocaleString()}`,
         unit: t('unit.m'),
       });
-    }
-    if (currentElevations) {
       rows.push({
         label: t('export.maxEle'),
         value: Math.round(currentElevations.max).toLocaleString(),
         unit: t('unit.m'),
       });
     }
-    const speedSeconds = currentSummary.movingDurationSeconds || currentSummary.durationSeconds;
-    const speedDistance = currentSummary.movingDurationSeconds && currentSummary.movingDistanceMeters > 0
-      ? currentSummary.movingDistanceMeters
-      : currentSummary.distanceMeters;
-    if (speedSeconds > 0 && speedDistance > 0) {
-      rows.push({
-        label: t(currentSummary.movingDurationSeconds ? 'info.movingSpeed' : 'info.speed'),
-        value: ((speedDistance / speedSeconds) * 3.6).toFixed(1),
-        unit: t('unit.kmh'),
-      });
+    if (currentSummary.durationSeconds !== null && currentSummary.durationSeconds !== undefined) {
+      rows.push({ label: t('info.totalTime'), value: clock(currentSummary.durationSeconds), unit: '' });
     }
     return rows;
   }
@@ -155,12 +158,84 @@ export function createOverlayExport({
       scrim: options?.scrim ?? settings.scrim,
       content: options?.content ?? settings.content,
       profile: profileAvailable ? (options?.profile ?? settings.profile) : 'off',
+      side: options?.side ?? settings.side,
       elevation: elevationSamples,
       preview: options?.preview === true,
     });
   }
 
+  async function buildSvg(options) {
+    const segs = segments();
+    if (segs.length === 0) return null;
+    const { buildOverlaySvg } = await import('./export.js');
+    return buildOverlaySvg({
+      segments: segs,
+      rows: exportRows(),
+      title: title(),
+      meta: summary.network ? t('export.network') : dateLabel(),
+      ends: summary.network ? null : { start: t('export.start'), end: t('export.end') },
+      size: options?.size ?? settings.size,
+      ink: options?.ink ?? settings.ink,
+      scrim: options?.scrim ?? settings.scrim,
+      content: options?.content ?? settings.content,
+      profile: profileAvailable ? (options?.profile ?? settings.profile) : 'off',
+      side: options?.side ?? settings.side,
+      elevation: elevationSamples,
+    });
+  }
+
+  function postChunked(bytes, name, doneCommand) {
+    const data = base64Of(bytes);
+    const chunk = 1 << 18;
+    const chunks = Math.ceil(data.length / chunk);
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    post(`export\t${id}\t${chunks}\t${encodeURIComponent(name)}`);
+    for (let index = 0, offset = 0; offset < data.length; index += 1, offset += chunk) {
+      post(`exportchunk\t${id}\t${index}\t${chunks}\t${data.slice(offset, offset + chunk)}`);
+    }
+    post(`${doneCommand}\t${id}\t${chunks}`);
+  }
+
   async function save() {
+    if (exporting) return;
+    exporting = true;
+    try {
+      const snapshot = { ...settings };
+      const format = snapshot.format === 'svg' ? 'svg' : 'png';
+      let bytes;
+      if (format === 'svg') {
+        const svgText = await buildSvg(snapshot);
+        if (!svgText) {
+          showToast(t('export.empty'), 3000);
+          return;
+        }
+        bytes = new TextEncoder().encode(svgText);
+      } else {
+        const canvas = await build(snapshot);
+        if (!canvas) {
+          showToast(t('export.empty'), 3000);
+          return;
+        }
+        const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+        if (!blob) throw new Error('the canvas produced no image');
+        bytes = new Uint8Array(await blob.arrayBuffer());
+      }
+      const base = (fileName || 'track').replace(/\.[^.]+$/, '');
+      const name = overlayFileName(base, snapshot.size, snapshot.ink, snapshot.scrim, t('export.suffix'), {
+        content: snapshot.content,
+        profile: profileAvailable ? snapshot.profile : 'off',
+        format,
+        side: snapshot.side,
+      });
+      postChunked(bytes, name, 'exportdone');
+    } catch (error) {
+      showToast(t('export.failed', { detail: error.message }), 4000);
+    } finally {
+      exporting = false;
+    }
+  }
+
+  async function composeOnline() {
     if (exporting) return;
     exporting = true;
     try {
@@ -172,20 +247,18 @@ export function createOverlayExport({
       }
       const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'));
       if (!blob) throw new Error('the canvas produced no image');
-      const data = base64Of(new Uint8Array(await blob.arrayBuffer()));
-      const chunk = 1 << 18;
-      const base = (fileName || 'track').replace(/\.[^.]+$/, '');
-      const name = overlayFileName(base, snapshot.size, snapshot.ink, snapshot.scrim, t('export.suffix'), {
-        content: snapshot.content,
-        profile: profileAvailable ? snapshot.profile : 'off',
-      });
-      const chunks = Math.ceil(data.length / chunk);
-      const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-      post(`export\t${id}\t${chunks}\t${encodeURIComponent(name)}`);
-      for (let index = 0, offset = 0; offset < data.length; index += 1, offset += chunk) {
-        post(`exportchunk\t${id}\t${index}\t${chunks}\t${data.slice(offset, offset + chunk)}`);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (window.chrome?.webview) {
+        postChunked(bytes, 'overlay-clipboard.png', 'exportclipboarddone');
+      } else if (navigator.clipboard?.write && typeof ClipboardItem === 'function') {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        } catch {
+          // Best-effort clipboard write in standalone browser contexts.
+        }
       }
-      post(`exportdone\t${id}\t${chunks}`);
+      openExternal(overlayComposerUrl(isChinese()));
+      showToast(t('export.composeToast'), 4000);
     } catch (error) {
       showToast(t('export.failed', { detail: error.message }), 4000);
     } finally {
@@ -196,7 +269,13 @@ export function createOverlayExport({
   function mount(node) {
     if (panel || segments().length === 0) return panel;
     const keys = {
-      size: SIZE_KEY, ink: INK_KEY, scrim: SCRIM_KEY, content: CONTENT_KEY, profile: PROFILE_KEY,
+      size: SIZE_KEY,
+      ink: INK_KEY,
+      scrim: SCRIM_KEY,
+      content: CONTENT_KEY,
+      profile: PROFILE_KEY,
+      format: FORMAT_KEY,
+      side: SIDE_KEY,
     };
     panel = createExportPanel({
       el,
@@ -211,6 +290,7 @@ export function createOverlayExport({
       },
       onPreview: (snapshot) => build({ ...snapshot, preview: true }),
       onExport: () => void save(),
+      onCompose: () => void composeOnline(),
     });
     return panel;
   }
@@ -220,6 +300,7 @@ export function createOverlayExport({
     settings: () => ({ ...settings }),
     save,
     build,
+    buildSvg,
     mount,
     focus: () => panel?.focus(),
     relabel: () => panel?.relabel(),

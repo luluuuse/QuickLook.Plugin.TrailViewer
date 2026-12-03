@@ -151,6 +151,12 @@ async function main() {
         disabled: button.disabled,
         title: button.title,
       })),
+      prev: document.querySelector('.photo-popup .photo-prev')
+        ? {
+          width: Math.round(document.querySelector('.photo-popup .photo-prev').getBoundingClientRect().width),
+          title: document.querySelector('.photo-popup .photo-prev').title,
+        }
+        : null,
       next: document.querySelector('.photo-popup .photo-next')
         ? {
           width: Math.round(document.querySelector('.photo-popup .photo-next').getBoundingClientRect().width),
@@ -190,9 +196,11 @@ async function main() {
   // This fixture's pin carries no timestamp, so the line holds only the elevation. The card must not invent one.
   check('the meta line carries what the pin actually has',
     card.metas.length === 1 && /25 m/.test(card.metas[0]), JSON.stringify(card.metas));
-  check('next is a round arrow with a position counter',
-    card.next !== null && card.next.width === 28 && /^1\/3$/.test(card.position || ''),
-    JSON.stringify({ next: card.next, position: card.position }));
+  check('prev and next are slim side edge tabs with a top-left position counter',
+    card.prev !== null && card.prev.width === 22
+      && card.next !== null && card.next.width === 22
+      && /^1\/3$/.test(card.position || ''),
+    JSON.stringify({ prev: card.prev, next: card.next, position: card.position }));
   check('no full-size image before the second click', card.bigLoaded === false);
   // A viewport-relative max-height used to clamp this card and cut its facts and next arrow off the bottom.
   check('the card is not clamped by a viewport height limit',
@@ -216,7 +224,9 @@ async function main() {
   // The card is the photo now, so a long placemark description is left to the full-size viewer's meta line.
   check('the description stays out of the photo-only card',
     !card.text.includes('Standing on the bridge'), card.text);
-  check('single photo hides the counter', state.counterHidden === true);
+  check('single photo in a multi-pin route shows global stop counter and side hot-zones',
+    state.counterHidden === false && state.counter === '1 / 3' && state.arrows === 2,
+    JSON.stringify({ counterHidden: state.counterHidden, counter: state.counter, arrows: state.arrows }));
   const initialPercent = Number.parseInt(state.zoom, 10);
   const initialDisplayedPercent = Math.round(state.displayWidth / state.naturalWidth * 100);
   check('the fitted viewer reports its true source-pixel percentage',
@@ -262,10 +272,16 @@ async function main() {
       && photoBackground.surfaces.slice(1).every((item) => item.backdropFilter === 'none' && item.filter === 'none'),
     JSON.stringify(photoBackground));
   await page.keyboard.press('Tab');
-  check('Tab reaches the percentage reset control',
+  check('Tab moves from close to the previous navigation hot-zone',
+    await page.evaluate(() => document.activeElement?.classList.contains('prev')) === true);
+  await page.keyboard.press('Tab');
+  check('Tab moves to the next navigation hot-zone',
+    await page.evaluate(() => document.activeElement?.classList.contains('next')) === true);
+  await page.keyboard.press('Tab');
+  check('Tab wraps back to the percentage reset control',
     await page.evaluate(() => document.activeElement?.classList.contains('photo-zoom')) === true);
   await page.keyboard.press('Tab');
-  check('a single-photo dialog traps Tab between zoom and close',
+  check('Tab returns to the close control inside the dialog trap',
     await page.evaluate(() => document.activeElement?.classList.contains('photo-close')) === true);
 
   await page.setViewportSize({ width: 1200, height: 1400 });
@@ -355,7 +371,8 @@ async function main() {
   await openFromCard();
   state = await viewer();
   check('the hero opens the first photo', /photo\.png$/.test(state.src), state.src);
-  check('counter starts at the first photo', state.counter === '1 / 2', state.counter);
+  check('counter starts at the first photo with global stop position',
+    state.counter === '2 / 3 · 1/2', state.counter);
   check('two arrows appear', state.arrows === 2, `${state.arrows}`);
   await wheelPhoto(-100, '125%');
   state = await viewer();
@@ -395,7 +412,7 @@ async function main() {
   });
   state = await viewer();
   check('next advances to the second photo', /photo2\.png$/.test(state.src), state.src);
-  check('counter follows', state.counter === '2 / 2', state.counter);
+  check('counter follows', state.counter === '2 / 3 · 2/2', state.counter);
   check('changing photos resets zoom to 100%', state.zoom === '100%' && state.transform === '',
     `${state.zoom} ${state.transform}`);
 
@@ -403,14 +420,29 @@ async function main() {
   await page.locator('.photo-image').click();
   state = await viewer();
   check('clicking the original keeps the viewer open', state.open === true);
-  check('clicking the original does not step', state.counter === '2 / 2', state.counter);
+  check('clicking the original does not step', state.counter === '2 / 3 · 2/2', state.counter);
+
+  // Clicking next at the last photo of an album seamlessly crosses to the next photo waypoint,
+  // and clicking prev walks back to the album's last photo.
+  await page.locator('.photo-arrow.next').click();
+  await page.waitForFunction(() => document.querySelector('.photo-titles strong')?.textContent === 'Inline');
+  state = await viewer();
+  check('next edge hot-zone crosses to the next photo pin',
+    state.caption === 'Inline' && state.counter === '3 / 3' && state.arrows === 2,
+    JSON.stringify({ caption: state.caption, counter: state.counter, arrows: state.arrows }));
+  await page.locator('.photo-arrow.prev').click();
+  await page.waitForFunction(() => document.querySelector('.photo-titles strong')?.textContent === 'Album');
+  state = await viewer();
+  check('prev edge hot-zone walks back to the previous photo pin',
+    state.caption === 'Album' && state.counter === '2 / 3 · 2/2',
+    JSON.stringify({ caption: state.caption, counter: state.counter }));
 
   // 10. Clicking the backdrop closes.
   const mapBeforeBackdropClose = await page.evaluate(() => {
     const center = window.trailViewer.map.getCenter();
     return { lat: center.lat, lng: center.lng, zoom: window.trailViewer.map.getZoom() };
   });
-  await page.mouse.click(20, 200);
+  await page.mouse.click(200, 120);
   check('backdrop click closes', (await page.evaluate(() => window.trailViewer.photos.isOpen())) === false);
   check('closing restores focus to the map',
     await page.evaluate(() => document.activeElement?.id) === 'map');
@@ -467,6 +499,22 @@ async function main() {
   check('the card now names the other placemark', afterNext.title === afterNext.selected,
     `${afterNext.title} vs ${afterNext.selected}`);
   check('the position counter advanced with it', /^2\/3$/.test(afterNext.position), afterNext.position);
+
+  await page.locator('.photo-popup .photo-prev').click();
+  await settlePopup(page, '.photo-popup', 1);
+  await waitForMapIdle(page);
+  const afterPrev = await page.evaluate(() => ({
+    selected: document.querySelector('.gpx-pin.selected')?.getAttribute('title'),
+    title: document.querySelector('.photo-popup .photo-card-title')?.textContent,
+    position: document.querySelector('.photo-popup .photo-position')?.textContent || '',
+    viewer: window.trailViewer.photos.isOpen(),
+  }));
+  check('prev walks back to the previous photo pin without opening the full viewer',
+    afterPrev.selected === beforeNext
+      && afterPrev.title === beforeNext
+      && /^1\/3$/.test(afterPrev.position)
+      && afterPrev.viewer === false,
+    JSON.stringify({ beforeNext, afterPrev }));
 
   // 14. The selected pin uses the standardized diamond snap reticle centred on its tip.
   const selection = await page.evaluate(() => {

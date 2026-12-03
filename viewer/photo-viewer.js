@@ -12,7 +12,14 @@ const SCALE_EPSILON = 0.0005;
  * Full-window photo viewer. Dependencies are passed in so this module owns its DOM and focus lifecycle
  * without importing the whole map application.
  */
-export function createPhotoViewer({ el, formatters, formatCoord, t }) {
+export function createPhotoViewer({
+  el,
+  formatters,
+  formatCoord,
+  t,
+  onNavigate = null,
+  getStopPosition = null,
+}) {
   let root = null;
   let stage = null;
   let img = null;
@@ -452,10 +459,26 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
     cancelActiveAnimation();
     const url = list[index];
     const mine = ++token;
-    const many = list.length > 1;
-    counter.textContent = many ? `${index + 1} / ${list.length}` : '';
-    counter.hidden = !many;
-    for (const button of stepButtons) button.hidden = !many;
+    const stopPos = typeof getStopPosition === 'function' ? getStopPosition(shownPoint) : null;
+    const stopTotal = stopPos?.total || 0;
+    const stopIndex = stopPos?.position || 0;
+    const manyInPin = list.length > 1;
+    const manyStops = stopTotal > 1 && stopIndex > 0;
+    const canStep = manyInPin || (stopTotal > 1 && typeof onNavigate === 'function');
+    if (manyStops && manyInPin) {
+      counter.textContent = `${stopIndex} / ${stopTotal} \u00b7 ${index + 1}/${list.length}`;
+      counter.hidden = false;
+    } else if (manyStops) {
+      counter.textContent = `${stopIndex} / ${stopTotal}`;
+      counter.hidden = false;
+    } else if (manyInPin) {
+      counter.textContent = `${index + 1} / ${list.length}`;
+      counter.hidden = false;
+    } else {
+      counter.textContent = '';
+      counter.hidden = true;
+    }
+    for (const button of stepButtons) button.hidden = !canStep;
     syncStripActive();
     img.hidden = true;
     resetZoom();
@@ -487,6 +510,13 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
   }
 
   function step(delta) {
+    if (typeof onNavigate === 'function') {
+      const stopTotal = typeof getStopPosition === 'function' ? (getStopPosition(shownPoint)?.total || 0) : 0;
+      if (stopTotal > 1 || list.length > 1) {
+        onNavigate(delta);
+        return;
+      }
+    }
     if (list.length < 2) return;
     index = (index + delta + list.length) % list.length;
     load();
@@ -519,7 +549,8 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
     } else {
       pendingOpenFlip = false;
       root.classList.remove('is-opening-flip');
-      if (!options.sourceEl) sourceEl = null;
+      sourceEl = options.sourceEl || null;
+      sourceStartIndex = index;
     }
     caption.textContent = title || t('label.photo');
     paintMeta(point);
@@ -568,23 +599,27 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
     const canReverseFlip = !prefersReducedMotion()
       && !img.hidden
       && img.naturalWidth > 0
-      && index === sourceStartIndex
       && fitMode
       && Math.abs(panX) < 1
       && Math.abs(panY) < 1
       && typeof img.animate === 'function';
     if (canReverseFlip) {
-      const toRect = measureVisibleRect(sourceEl);
+      const targetEl = (sourceEl && sourceEl.isConnected)
+        ? sourceEl
+        : document.querySelector('.photo-popup .photo-frame');
+      const toRect = measureVisibleRect(targetEl);
       const fromRect = img.getBoundingClientRect();
       if (toRect && fromRect.width > 0) {
         closing = true;
+        trap.deactivate(false);
         root.classList.remove('is-opening-flip');
         root.classList.add('is-closing');
-        const endFrame = computeFlipKeyframe(toRect, fromRect, thumbCornerRadius(sourceEl));
+        const endFrame = computeFlipKeyframe(toRect, fromRect, thumbCornerRadius(targetEl));
+        const endOpacity = index === 0 ? 1 : 0.15;
         const anim = img.animate(
           [
             { transform: 'translate(0px, 0px) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 4px)', opacity: 1 },
-            { ...endFrame, opacity: 1 },
+            { ...endFrame, opacity: endOpacity },
           ],
           { duration: 180, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' },
         );
@@ -595,6 +630,25 @@ export function createPhotoViewer({ el, formatters, formatCoord, t }) {
         }, { once: true });
         return;
       }
+    }
+    if (!prefersReducedMotion() && !img.hidden && typeof img.animate === 'function') {
+      closing = true;
+      trap.deactivate(false);
+      root.classList.remove('is-opening-flip');
+      root.classList.add('is-closing');
+      const anim = img.animate(
+        [
+          { opacity: 1, transform: img.style.transform || 'scale(1)' },
+          { opacity: 0, transform: `${img.style.transform || ''} scale(0.95)`.trim() },
+        ],
+        { duration: 140, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' },
+      );
+      activeAnim = anim;
+      anim.addEventListener('finish', () => {
+        if (activeAnim !== anim) return;
+        finalizeHide(true);
+      }, { once: true });
+      return;
     }
     finalizeHide(false);
   }

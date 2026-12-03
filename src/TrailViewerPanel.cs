@@ -121,6 +121,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             BeginExport = BeginExport,
             AppendExport = AppendExport,
             FinishExport = body => _ = FinishExportAsync(body),
+            FinishExportClipboard = body => _ = FinishExportClipboardAsync(body),
             CopyToClipboard = CopyToClipboardAsync,
             BeginAttachment = BeginAttachment,
             CopyLocalAttachment = CopyLocalAttachmentAsync,
