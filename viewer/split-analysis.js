@@ -178,8 +178,9 @@ function timeAt(intervals, distance, total, side = 'start') {
     : latestStart || latestEnd;
 }
 
-export function splitCount(distance) {
-  return distance > EPSILON ? Math.max(1, Math.ceil((distance - EPSILON) / 1000)) : 0;
+export function splitCount(distance, stepMeters = 1000) {
+  const step = Number.isFinite(stepMeters) && stepMeters > 0 ? stepMeters : 1000;
+  return distance > EPSILON ? Math.max(1, Math.ceil((distance - EPSILON) / step)) : 0;
 }
 
 function splitMetrics(intervals, from, to, state) {
@@ -244,7 +245,8 @@ function heartRateAverageIn(samples, from, to, includeEnd) {
  * @param {TrackSummary | null} [summary]
  * @returns {SplitData}
  */
-export function analyseSplits(gpx, summary = null, routeModel = null) {
+export function analyseSplits(gpx, summary = null, routeModel = null, stepMeters = 1000) {
+  const step = Number.isFinite(stepMeters) && stepMeters > 0 ? stepMeters : 1000;
   const model = routeModel || createRouteModel(gpx);
   const { intervals, heartSamples, total } = traversal(model);
   if (!(total > 0) || intervals.length === 0) {
@@ -261,10 +263,10 @@ export function analyseSplits(gpx, summary = null, routeModel = null) {
   markMoving(intervals);
   const recordedStart = timeAt(intervals, 0, total, 'start');
   const splits = [];
-  const count = splitCount(total);
+  const count = splitCount(total, step);
   const metricsState = { index: 0 };
-  for (let from = 0, index = 1; index <= count; from += 1000, index += 1) {
-    const to = Math.min(total, from + 1000);
+  for (let from = 0, index = 1; index <= count; from += step, index += 1) {
+    const to = Math.min(total, from + step);
     const distance = to - from;
     const startTime = timeAt(intervals, from, total, 'start');
     const endTime = timeAt(intervals, to, total, 'end');

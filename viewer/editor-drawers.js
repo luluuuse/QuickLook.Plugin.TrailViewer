@@ -1,4 +1,5 @@
 import { formatDuration } from './format.js';
+import { fillTrackElevationFromDem } from './dem-elevation.js';
 import { iconElement } from './icons.js';
 import { parseGpx } from './gpx.js';
 import { parseKml } from './kml.js';
@@ -111,6 +112,36 @@ export function createEditorDrawers(ctx) {
       cachedWptOrder = sortWaypointsByRoute(current);
     }
     return cachedWptOrder;
+  }
+
+  let demBusy = false;
+  let demOnlyMissing = null;
+  let demProgressText = '';
+
+  function countElevationCoverage(parsed) {
+    let total = 0;
+    let missing = 0;
+    for (const trk of parsed?.tracks || []) {
+      for (const seg of trk?.segments || []) {
+        for (const pt of seg || []) {
+          if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
+          total += 1;
+          if (pt.ele === null || pt.ele === undefined || !Number.isFinite(Number(pt.ele)) || Number(pt.ele) === 0) {
+            missing += 1;
+          }
+        }
+      }
+    }
+    for (const route of parsed?.routes || []) {
+      for (const pt of route?.points || []) {
+        if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
+        total += 1;
+        if (pt.ele === null || pt.ele === undefined || !Number.isFinite(Number(pt.ele)) || Number(pt.ele) === 0) {
+          missing += 1;
+        }
+      }
+    }
+    return { total, missing };
   }
 
   function renderCropDrawer() {
@@ -369,7 +400,7 @@ export function createEditorDrawers(ctx) {
       overlay.setTool('clean', 'clean');
       renderDrawer();
     });
-    const smoothBtn = makeBtn(`editor-segmented-tab${isSmooth ? ' is-active' : ''}`, null, t('editor.clean.smoothTitle'), () => {
+    const smoothBtn = makeBtn(`editor-segmented-tab${isSmooth ? ' is-active' : ''}`, null, t('editor.clean.elevationTab'), () => {
       state.setSubMode('smooth-ele');
       overlay.setTool('clean', 'smooth-ele');
       renderDrawer();
@@ -412,6 +443,84 @@ export function createEditorDrawers(ctx) {
     }
 
     if (isSmooth) {
+      const { total, missing } = countElevationCoverage(current);
+      if (demOnlyMissing === null) {
+        demOnlyMissing = missing > 0 && missing < total;
+      }
+      const demBox = el('div', 'editor-stat-box');
+      const demModeRow = el('div', 'editor-segmented-tabs');
+      const missingBtn = makeBtn(
+        `editor-segmented-tab${demOnlyMissing ? ' is-active' : ''}`,
+        null,
+        t('editor.clean.demMissing'),
+        () => {
+          if (demBusy) return;
+          demOnlyMissing = true;
+          renderDrawer();
+        },
+      );
+      const overwriteBtn = makeBtn(
+        `editor-segmented-tab${!demOnlyMissing ? ' is-active' : ''}`,
+        null,
+        t('editor.clean.demOverwrite'),
+        () => {
+          if (demBusy) return;
+          demOnlyMissing = false;
+          renderDrawer();
+        },
+      );
+      missingBtn.disabled = demBusy;
+      overwriteBtn.disabled = demBusy;
+      demModeRow.append(missingBtn, overwriteBtn);
+      attachSegmentedIndicator(demModeRow, 'dem-mode', demOnlyMissing ? 0 : 1);
+
+      const demHintText = demBusy
+        ? (demProgressText || t('editor.clean.demLoading', { done: 0, total: 1 }))
+        : (missing > 0
+          ? t('editor.clean.demStatsMissing', { missing, total })
+          : t('editor.clean.demStatsComplete', { total }));
+      const demBtn = makeBtn(
+        'editor-btn editor-btn-primary',
+        null,
+        demBusy ? t('editor.clean.demBusy') : t('editor.clean.demApply'),
+        async () => {
+          if (demBusy) return;
+          demBusy = true;
+          demProgressText = t('editor.clean.demLoading', { done: 0, total: 1 });
+          renderDrawer();
+          try {
+            const res = await fillTrackElevationFromDem(store.getCurrent(), {
+              onlyMissing: Boolean(demOnlyMissing),
+              onProgress: ({ completed, total: tileTotal }) => {
+                demProgressText = t('editor.clean.demLoading', { done: completed, total: Math.max(1, tileTotal) });
+                if (state.getSubMode() === 'smooth-ele') renderDrawer();
+              },
+            });
+            if (res.filledCount > 0) {
+              store.apply('dem-ele', res.parsed);
+              notifyToast(t('editor.clean.demDone', { count: res.filledCount, zoom: res.zoom }));
+            } else if (res.totalPoints === 0) {
+              notifyToast(t('editor.clean.demNoneMissing'));
+            } else {
+              notifyToast(t('editor.clean.demFailed'));
+            }
+          } catch {
+            notifyToast(t('editor.clean.demFailed'));
+          } finally {
+            demBusy = false;
+            demProgressText = '';
+            renderDrawer();
+          }
+        },
+      );
+      demBtn.disabled = demBusy || total === 0 || (demOnlyMissing && missing === 0);
+      demBox.append(
+        el('strong', 'editor-section-title', t('editor.clean.demTitle')),
+        demModeRow,
+        el('span', 'editor-drawer-hint', demHintText),
+        demBtn,
+      );
+
       const smoothBox = el('div', 'editor-stat-box');
       const windowSize = state.getSmoothWindow?.() || 5;
       const preview = smoothTrackElevation(current, { windowSize });
@@ -447,11 +556,12 @@ export function createEditorDrawers(ctx) {
       });
       smoothApplyBtn.disabled = preview.adjustedCount === 0;
       smoothBox.append(
+        el('strong', 'editor-section-title', t('editor.clean.smoothTitle')),
         levelRow,
         el('span', 'editor-drawer-hint', previewText),
         smoothApplyBtn,
       );
-      drawerBody.append(smoothBox);
+      drawerBody.append(demBox, el('div', 'editor-tab-divider'), smoothBox);
       return;
     }
 

@@ -1031,6 +1031,27 @@ internal sealed partial class TrailViewerPanel
             _ = PostToViewerMessageAsync(ViewerMessages.TrackImportList(id, json));
     }
 
+    private static string EscapeJsonString(string value)
+    {
+        var sb = new System.Text.StringBuilder(value.Length + 8);
+        foreach (var ch in value)
+        {
+            switch (ch)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case '"': sb.Append("\\\""); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\t': sb.Append("\\t"); break;
+                default:
+                    if (ch < 0x20) sb.Append("\\u").Append(((int)ch).ToString("x4"));
+                    else sb.Append(ch);
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
+
     private async Task ImportExternalTrackAsync(string body)
     {
         var parts = body.Split(new[] { '\t' }, 3);
@@ -1041,6 +1062,129 @@ internal sealed partial class TrailViewerPanel
         var mode = parts[1];
         if (string.IsNullOrWhiteSpace(id) || id.Length > 80)
             return;
+
+        var isCompare = string.Equals(mode, "compare", StringComparison.Ordinal);
+        if (isCompare)
+        {
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Normal);
+            if (_disposed)
+                return;
+
+            var initialDir = !string.IsNullOrEmpty(_sourcePath)
+                ? Path.GetDirectoryName(_sourcePath)
+                : null;
+            var owner = Window.GetWindow(this);
+            var english = !ViewerPreferences.IsChinese();
+            var prevTextInput = _textInput;
+            _textInput = true;
+            System.Collections.Generic.List<string> pickedList;
+            try
+            {
+                var titleOverride = english
+                    ? "TrailViewer · Select reference tracks"
+                    : "选择要叠入对比的参考轨迹（可多选）";
+                pickedList = TrackPickerDialog.ShowMultiple(owner, initialDir, _sourcePath, english, allowAllFormats: true, titleOverride: titleOverride);
+            }
+            finally
+            {
+                _textInput = prevTextInput;
+            }
+            if (pickedList.Count == 0)
+            {
+                if (!_disposed)
+                    _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 2, "", "cancelled"));
+                return;
+            }
+
+            try
+            {
+                var payloadBytes = await Task.Run(() =>
+                {
+                    var sb = new System.Text.StringBuilder();
+                    sb.Append('[');
+                    var count = 0;
+                    foreach (var filePath in pickedList)
+                    {
+                        var extItem = Path.GetExtension(filePath);
+                        if (!string.Equals(extItem, ".gpx", StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(extItem, ".kml", StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(extItem, ".kmz", StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(extItem, ".fit", StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(extItem, ".tcx", StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(extItem, ".geojson", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var info = new FileInfo(filePath);
+                        if (!info.Exists || info.Length > MaxImportTrackBytes)
+                            continue;
+                        byte[] rawBytes;
+                        if (string.Equals(extItem, ".kmz", StringComparison.OrdinalIgnoreCase))
+                        {
+                            using var archive = System.IO.Compression.ZipFile.OpenRead(filePath);
+                            System.IO.Compression.ZipArchiveEntry? kmlEntry = null;
+                            foreach (var entry in archive.Entries)
+                            {
+                                if (entry.FullName.EndsWith(".kml", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    kmlEntry = entry;
+                                    if (string.Equals(entry.FullName, "doc.kml", StringComparison.OrdinalIgnoreCase))
+                                        break;
+                                }
+                            }
+                            if (kmlEntry == null)
+                                continue;
+                            using var entryStream = kmlEntry.Open();
+                            using var ms = new MemoryStream();
+                            entryStream.CopyTo(ms);
+                            rawBytes = ms.ToArray();
+                        }
+                        else
+                        {
+                            rawBytes = File.ReadAllBytes(filePath);
+                        }
+                        if (count > 0) sb.Append(',');
+                        sb.Append("{\"name\":\"")
+                          .Append(EscapeJsonString(Path.GetFileName(filePath)))
+                          .Append("\",\"base64\":\"")
+                          .Append(Convert.ToBase64String(rawBytes))
+                          .Append("\"}");
+                        count += 1;
+                    }
+                    sb.Append(']');
+                    if (count == 0)
+                        throw new InvalidDataException("no supported track files selected");
+                    return System.Text.Encoding.UTF8.GetBytes(sb.ToString());
+                }, _lifecycle.Token).ConfigureAwait(false);
+
+                if (_disposed)
+                    return;
+
+                var base64Bundle = Convert.ToBase64String(payloadBytes);
+                const int compareChunkSize = 512 * 1024;
+                var totalCompareChunks = Math.Max(1, (base64Bundle.Length + compareChunkSize - 1) / compareChunkSize);
+                for (var i = 0; i < totalCompareChunks; i++)
+                {
+                    if (_disposed)
+                        return;
+                    var start = i * compareChunkSize;
+                    var len = Math.Min(compareChunkSize, base64Bundle.Length - start);
+                    var slice = len > 0 ? base64Bundle.Substring(start, len) : string.Empty;
+                    await PostToViewerMessageAsync(ViewerMessages.TrackImportChunk(id, i, totalCompareChunks, slice))
+                        .ConfigureAwait(false);
+                }
+                if (!_disposed)
+                    _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 0, "__multi__", ""));
+            }
+            catch (OperationCanceledException) when (_disposed || _lifecycle.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                if (!_disposed)
+                    _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 1, "", ex.Message));
+            }
+            return;
+        }
 
         string? targetPath = null;
         if (string.Equals(mode, "dialog", StringComparison.Ordinal))
@@ -1053,10 +1197,7 @@ internal sealed partial class TrailViewerPanel
                 ? Path.GetDirectoryName(_sourcePath)
                 : null;
             var owner = Window.GetWindow(this);
-            var english = !string.Equals(
-                System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName,
-                "zh",
-                StringComparison.OrdinalIgnoreCase);
+            var english = !ViewerPreferences.IsChinese();
             var prevTextInput = _textInput;
             _textInput = true;
             string? picked;
@@ -1130,8 +1271,14 @@ internal sealed partial class TrailViewerPanel
         }
 
         var ext = Path.GetExtension(targetPath);
-        if (!string.Equals(ext, ".gpx", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(ext, ".kml", StringComparison.OrdinalIgnoreCase))
+        var supported = string.Equals(ext, ".gpx", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ext, ".kml", StringComparison.OrdinalIgnoreCase)
+            || (isCompare && (
+                string.Equals(ext, ".kmz", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ext, ".fit", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ext, ".tcx", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ext, ".geojson", StringComparison.OrdinalIgnoreCase)));
+        if (!supported)
         {
             if (!_disposed)
                 _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 1, "", "unsupported format"));
@@ -1149,6 +1296,26 @@ internal sealed partial class TrailViewerPanel
                     throw new FileNotFoundException("file not found");
                 if (info.Length > MaxImportTrackBytes)
                     throw new InvalidDataException("file exceeds 16 MB limit");
+                if (string.Equals(ext, ".kmz", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var archive = System.IO.Compression.ZipFile.OpenRead(resolved);
+                    System.IO.Compression.ZipArchiveEntry? kmlEntry = null;
+                    foreach (var entry in archive.Entries)
+                    {
+                        if (entry.FullName.EndsWith(".kml", StringComparison.OrdinalIgnoreCase))
+                        {
+                            kmlEntry = entry;
+                            if (string.Equals(entry.FullName, "doc.kml", StringComparison.OrdinalIgnoreCase))
+                                break;
+                        }
+                    }
+                    if (kmlEntry == null)
+                        throw new InvalidDataException("kmz contains no kml document");
+                    using var entryStream = kmlEntry.Open();
+                    using var ms = new MemoryStream();
+                    entryStream.CopyTo(ms);
+                    return ms.ToArray();
+                }
                 return File.ReadAllBytes(resolved);
             }, _lifecycle.Token).ConfigureAwait(false);
 

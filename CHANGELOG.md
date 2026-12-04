@@ -11,7 +11,25 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+#### 新增
+
+- **点位坐标 `WGS-84 / GCJ-02` 切换、导航外链与实时 DEM 查海拔**：取坐标顶部新增国内火星坐标切换胶囊（宿主持久化，境外自动不偏移），一键复制保持纯「纬度, 经度」；结果卡新增**高德地图**与**Google 地图**跳转；凡缺少海拔的点位（地图任意点、中心点、无高程轨迹点）自动异步查询 AWS Terrarium DEM 并就地刷新数值与 `(DEM)` 来源标注。
+- **纯本地日出 / 日落与天黑（民用暮光）时间**：基于 NOAA 天文算法零网络计算轨迹起点当地的日出、日落与民用暮光天黑时间（含极昼/极夜兜底）；点击气象与山景卡片左侧图标即可点亮暖光外框并平滑展开/收起，卡片常态零增高。
+- **`.tcx` 与 `.geojson` 预览解析**：补齐两种格式的轻量文件头嗅探与按需懒加载解析，完整还原轨迹、海拔、心率、航点与多边形区域，与 6 格式导出对称闭环。
+- **编辑器 DEM 一键补全海拔**：清洗优化抽屉原「海拔平滑」升级为**「高程处理」**，上方新增 AWS Terrarium **DEM 补全海拔**（「仅补缺失」与「全部覆盖」双模式、瓦片进度提示、超 32 张自动降级控流、支持 `Ctrl+Z` 撤销），下方保留海拔平滑。
+- **预览态多参考轨迹只读对比**：工具箱新增**「叠入参考轨迹」**（与 6 格快捷工具统一高度及珊瑚红双轨光效），轨迹选择器支持多选与全 6 种轨迹格式及专属矢量轨迹图标；2D 与 3D 同步渲染多色半透明虚线，画布顶部挂极简悬浮对比条展示里程差、爬升差，支持展开逐条移除或一键全清，进入编辑自动卸载。
+- **公制 / 英制单位切换（`km/m` ↔ `mi/ft`）**：工具箱顶栏语言按钮左侧新增单位切换并宿主持久化，就地重绘摘要、海拔剖面、航点、测距、对比条、2D/3D 比例尺与叠加图导出，切至英制时分段同步重算为**每英里（1.609 km）**。
+
 ### English
+
+#### Added
+
+- **Coordinate `WGS-84 / GCJ-02` Toggle, Map Handoff & Live DEM Elevation**: Added a persisted `WGS-84 / GCJ-02` toggle (mainland China offset only, overseas unchanged) while keeping clipboard copy as pure `lat, lon`, added **Amap** and **Google Maps** links, and automatically query AWS Terrarium DEM elevation with `(DEM)` tagging for any point missing elevation.
+- **Offline Sunrise, Sunset & Civil Dusk Times**: Added a zero-network NOAA solar calculator with polar day/night handling; click the left icon of the Weather & Terrain card to glow its warm frame and smoothly expand/collapse solar times without increasing default card height.
+- **`.tcx` and `.geojson` Preview Support**: Added fast header sniffing and lazy-loaded parsers restoring tracks, elevation, heart rate, waypoints, and polygon areas to close the loop with 6-format export.
+- **One-Click DEM Elevation Backfill in Editor**: Upgraded the Clean drawer's elevation tab to **Elevation**, adding AWS Terrarium **DEM elevation fill** (Missing only / Overwrite all, progress indicator, >32-tile zoom fallback, `Ctrl+Z` undo) above elevation smoothing.
+- **Read-Only Multi-Track Reference Comparison**: Added **Overlay reference track** to the unified 2×3 toolbox grid with multi-select all-format picker and vector trail icons; renders color-coded dashed reference tracks in both 2D and 3D with a floating delta banner (distance/ascent diff, expandable per-track removal, auto-cleared on edit).
+- **Metric / Imperial Unit Switching (`km/m` ↔ `mi/ft`)**: Added a persisted unit toggle beside the toolbox header language switch that repaints summary, elevation profile, waypoints, measurement, comparison banner, 2D/3D scales, overlay export, and recalculates splits per mile (`1.609 km`).
 
 ## 1.39.3 — 2026-12-03
 

@@ -92,6 +92,8 @@ internal static class ViewerPreferences
         ["tileCache"] = new[] { "0", "1" },
         ["tileCacheMaxMb"] = new[] { "0", "256", "512", "2048" },
         ["tileCacheDays"] = new[] { "0", "7", "30", "90" },
+        ["coordSystem"] = new[] { "wgs84", "gcj02" },
+        ["unitSystem"] = new[] { "metric", "imperial" },
     };
 
     private static readonly string FilePath = Path.Combine(

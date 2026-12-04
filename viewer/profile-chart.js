@@ -8,12 +8,17 @@ import {
 } from './profile.js';
 import { createPointIndex } from './spatial.js';
 import { iconElement } from './icons.js';
+import {
+  formatElevation,
+  isImperial,
+  METERS_PER_MILE,
+} from './format.js';
 
 function formatKmMark(meters) {
-  const km = meters / 1000;
-  const rounded = Math.round(km);
-  if (Math.abs(km - rounded) < 0.005) return String(rounded);
-  return km.toFixed(2).replace(/\.?0+$/, '');
+  const unitValue = isImperial() ? meters / METERS_PER_MILE : meters / 1000;
+  const rounded = Math.round(unitValue);
+  if (Math.abs(unitValue - rounded) < 0.005) return String(rounded);
+  return unitValue.toFixed(2).replace(/\.?0+$/, '');
 }
 
 /**
@@ -34,9 +39,7 @@ export function createProfileChart({
     const row = el('div', 'legend');
     const item = el('span', 'item');
     if (steep.metres >= 20) {
-      const distance = () => (steep.metres >= 1000
-        ? `${(steep.metres / 1000).toFixed(1)} ${t('unit.km')}`
-        : `${Math.round(steep.metres / 10) * 10} ${t('unit.m')}`);
+      const distance = () => formatDistance(steep.metres);
       item.append(
         localized(el('span', 'key'), () => t('grade.steep')),
         localized(el('span', 'value'), distance),
@@ -273,8 +276,8 @@ export function createProfileChart({
 
     const gutter = el('div', 'gutter');
     gutter.append(
-      localized(el('span', 'axis top'), () => `${Math.round(max)} ${t('unit.m')}`),
-      localized(el('span', 'axis bottom'), () => `${Math.round(min)} ${t('unit.m')}`),
+      localized(el('span', 'axis top'), () => formatElevation(max)),
+      localized(el('span', 'axis bottom'), () => formatElevation(min)),
     );
     const plot = el('div', 'plot');
     plot.append(gutter, chart);
@@ -308,7 +311,7 @@ export function createProfileChart({
     for (const [sample, kind] of extrema) {
       const tag = localized(el('span', `extremum ${kind}`),
         () => t(kind === 'high' ? 'profile.high' : 'profile.low'), 'title');
-      tag.append(localized(el('b'), () => `${Math.round(sample.ele)} ${t('unit.m')}`));
+      tag.append(localized(el('b'), () => formatElevation(sample.ele)));
       const across = sample.along / Math.max(total, 1);
       const down = yOf(sample.ele) / height;
       tag.style.left = `${(across * 100).toFixed(2)}%`;
@@ -418,9 +421,7 @@ export function createProfileChart({
     }
 
     const formatQuarterDistance = (meters) => {
-      if (meters < 1000) return `${Math.round(meters)} ${t('unit.m')}`;
-      const km = meters / 1000;
-      return `${km >= 100 ? Math.round(km) : km.toFixed(1)} ${t('unit.km')}`;
+      return formatDistance(meters);
     };
     const distanceAxis = el('div', 'distance-axis');
     distanceAxis.setAttribute('aria-hidden', 'true');

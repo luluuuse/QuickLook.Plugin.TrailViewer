@@ -251,6 +251,8 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       let distancePaths = [];
       const networkEntries = [];
       const referenceLayer = L.layerGroup().addTo(map);
+      const comparisonLayer = L.layerGroup().addTo(map);
+      let comparisonRenderer = null;
       const referenceEntries = [];
       const baseLayer = L.layerGroup().addTo(map);
       const distanceLayer = L.layerGroup().addTo(map);
@@ -924,10 +926,57 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             gapMarkerLayer.remove();
           }
         },
+        setComparisonTracks(items) {
+          comparisonLayer.clearLayers();
+          if (comparisonRenderer) {
+            comparisonRenderer.remove();
+            comparisonRenderer = null;
+          }
+          if (!Array.isArray(items) || items.length === 0) return;
+          comparisonRenderer = L.canvas({ padding: canvasPadding });
+          const fallbackPalette = ['#f59e0b', '#14b8a6', '#ec4899', '#a855f7', '#eab308', '#38bdf8'];
+          items.forEach((rawItem, idx) => {
+            const parsedItem = rawItem?.parsed || rawItem;
+            const cmpColor = rawItem?.color || fallbackPalette[idx % fallbackPalette.length];
+            const drawLine = (pts) => {
+              if (!pts || pts.length < 2) return;
+              const latlngs = pts.map((pt) => [pt.lat, pt.lon]);
+              // Subtle dark halo keeps dashed comparison tracks readable over both satellite and light topo maps.
+              L.polyline(latlngs, {
+                color: '#0b1220',
+                weight: 5,
+                opacity: 0.34,
+                lineCap: 'round',
+                lineJoin: 'round',
+                interactive: false,
+                renderer: comparisonRenderer,
+                className: 'gpx-track-comparison-casing',
+              }).addTo(comparisonLayer);
+              L.polyline(latlngs, {
+                color: cmpColor,
+                weight: 3,
+                opacity: 0.86,
+                dashArray: '8 6',
+                lineCap: 'round',
+                lineJoin: 'round',
+                interactive: false,
+                renderer: comparisonRenderer,
+                className: 'gpx-track-comparison',
+              }).addTo(comparisonLayer);
+            };
+            for (const trk of parsedItem?.tracks || []) {
+              for (const seg of trk?.segments || []) drawLine(seg);
+            }
+            for (const route of parsedItem?.routes || []) {
+              drawLine(route?.points);
+            }
+          });
+        },
         setBaseVisible(visible) {
           baseVisible = Boolean(visible);
           if (baseVisible) {
             referenceLayer.addTo(map);
+            comparisonLayer.addTo(map);
             baseLayer.addTo(map);
             if (network || colorMode === 'single') {
               singleLineLayer.addTo(map);
@@ -940,6 +989,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             gapLineLayer.addTo(map);
           } else {
             referenceLayer.remove();
+            comparisonLayer.remove();
             baseLayer.remove();
             singleLineLayer.remove();
             colorOverlayGroup.remove();
@@ -1000,6 +1050,8 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           map.off('resize', onMapViewportChange);
           map.off('vectorbufferrefresh', syncLongTrackViewportCulling);
           referenceLayer.remove();
+          comparisonLayer.remove();
+          comparisonRenderer?.remove();
           baseLayer.remove();
           singleLineLayer.remove();
           networkLayer?.destroy?.();

@@ -598,6 +598,181 @@
   background: var(--surface-card);
 }
 
+.toolbox-weather-sun-trigger {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  margin-left: 9px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--border-control) 80%, transparent);
+  border-radius: var(--control-radius);
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, color 180ms ease, transform 150ms ease;
+}
+
+.toolbox-weather-sun-trigger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, #f6b756 60%, var(--border-muted));
+  box-shadow: 0 0 0 2px color-mix(in srgb, #f6b756 18%, transparent);
+  transform: scale(1.03);
+}
+
+.toolbox-weather-sun-trigger.is-active {
+  border-color: color-mix(in srgb, #f6b756 78%, var(--accent-muted));
+  box-shadow: 0 0 10px color-mix(in srgb, #f6b756 34%, transparent);
+}
+
+.toolbox-weather-sun-trigger:disabled {
+  cursor: default;
+}
+
+.toolbox-weather-provider-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.toolbox-weather-sun-dot {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  box-sizing: border-box;
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--border-muted);
+  background: var(--surface-panel);
+  color: var(--muted);
+  font-style: normal;
+  line-height: 0;
+  pointer-events: none;
+  transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.toolbox-action-icon .toolbox-weather-sun-dot svg {
+  display: block;
+  width: 9px;
+  height: 9px;
+  flex: none;
+}
+
+.toolbox-weather-sun-trigger:hover:not(:disabled) .toolbox-weather-sun-dot,
+.toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot {
+  border-color: color-mix(in srgb, #fbbf24 80%, var(--accent-muted));
+  background: color-mix(in srgb, #f59e0b 20%, var(--surface-panel));
+  color: #fbbf24;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.42);
+}
+
+.toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot {
+  transform: scale(1.08);
+}
+
+:root[data-theme="swiss"] .toolbox-weather-sun-trigger:hover:not(:disabled) .toolbox-weather-sun-dot,
+:root[data-theme="nordic"] .toolbox-weather-sun-trigger:hover:not(:disabled) .toolbox-weather-sun-dot,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-sun-trigger:hover:not(:disabled) .toolbox-weather-sun-dot,
+:root[data-theme="swiss"] .toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot,
+:root[data-theme="nordic"] .toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot {
+  border-color: rgba(180, 83, 9, 0.65);
+  background: #fef3c7;
+  color: #b45309;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.28);
+}
+
+.toolbox-weather-sun-dot[hidden] {
+  display: none;
+}
+
+:root[data-theme="swiss"] .toolbox-weather-sun-trigger.is-active,
+:root[data-theme="nordic"] .toolbox-weather-sun-trigger.is-active,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-sun-trigger.is-active {
+  border-color: rgba(180, 83, 9, 0.52);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.26);
+}
+
+.toolbox-sun-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+
+.toolbox-sun-drawer.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.toolbox-sun-drawer[hidden] {
+  display: none;
+}
+
+.toolbox-sun-bar {
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  border-top: 0 solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  transition: padding 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease;
+}
+
+.toolbox-sun-drawer.is-open .toolbox-sun-bar {
+  padding: 5px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+}
+
+.toolbox-sun-items {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.toolbox-sun-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.toolbox-sun-icon {
+  flex: none;
+}
+
+.toolbox-sun-icon.is-sunrise {
+  color: #f6b756;
+}
+
+.toolbox-sun-icon.is-sunset {
+  color: #ef8256;
+}
+
+.toolbox-sun-icon.is-dusk {
+  color: #8ea9e6;
+}
+
+.toolbox-sun-date {
+  flex: none;
+  color: var(--muted);
+  font-size: 10.5px;
+  opacity: 0.85;
+}
+
 .toolbox-weather-card .toolbox-action {
   border: 0;
   border-radius: 0;
@@ -606,17 +781,36 @@
 
 .toolbox-weather-card .toolbox-action:hover:not(:disabled) {
   border-color: transparent;
-  background: rgba(255, 255, 255, 0.035);
+  background: transparent;
 }
 
 :root[data-theme="swiss"] .toolbox-weather-card .toolbox-action:hover:not(:disabled) {
-  background: rgba(24, 34, 46, 0.03);
+  background: transparent;
 }
 
 .toolbox-weather-head {
   position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
   overflow: hidden;
   isolation: isolate;
+  transition: background-color 180ms ease;
+}
+
+.toolbox-weather-head:has(.toolbox-weather-link:hover:not(:disabled)) {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+:root[data-theme="swiss"] .toolbox-weather-head:has(.toolbox-weather-link:hover:not(:disabled)),
+:root[data-theme="nordic"] .toolbox-weather-head:has(.toolbox-weather-link:hover:not(:disabled)),
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-head:has(.toolbox-weather-link:hover:not(:disabled)) {
+  background: rgba(24, 34, 46, 0.035);
+}
+
+.toolbox-weather-head .toolbox-weather-link {
+  display: block;
+  padding: 8px 9px;
 }
 
 .toolbox-weather-head::before,
@@ -647,6 +841,9 @@
 }
 
 .toolbox-weather-head .toolbox-action strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding-right: 92px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -654,21 +851,23 @@
 }
 
 .toolbox-weather-head .toolbox-action small {
-  padding-right: 16px;
+  padding-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .toolbox-weather-ext {
-  position: absolute;
-  right: 9px;
-  bottom: 8px;
-  color: var(--muted);
-  font-size: 12px;
+  display: inline-block;
+  flex: none;
+  color: var(--icon-active);
+  font-size: 11px;
   line-height: 1;
   opacity: 0.72;
   transition: transform 160ms ease, color 160ms ease, opacity 160ms ease;
 }
 
-.toolbox-weather-head:hover .toolbox-weather-ext {
+.toolbox-weather-head:has(.toolbox-weather-link:hover:not(:disabled)) .toolbox-weather-ext {
   color: var(--icon-active);
   opacity: 1;
   transform: translate(1.5px, -1.5px);
@@ -1702,15 +1901,57 @@
   font-size: 10.5px;
 }
 
-.toolbox-coordinate-type {
-  align-self: flex-start;
-  padding: 3px 7px;
-  border: 1px solid var(--accent-muted);
-  border-radius: var(--radius-pill);
-  background: var(--accent-tint);
-  color: var(--icon-active);
+.toolbox-coordinate-crs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.toolbox-coordinate-crs-label {
+  color: var(--muted);
   font-size: 11px;
   font-weight: 600;
+}
+
+.toolbox-coordinate-crs {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+}
+
+.toolbox-coordinate-crs-btn {
+  min-width: 58px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.toolbox-coordinate-crs-btn:hover:not([aria-pressed="true"]) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.toolbox-coordinate-crs-btn[aria-pressed="true"] {
+  border-color: var(--accent-muted);
+  background: var(--accent-tint);
+  color: var(--icon-active);
+}
+
+.toolbox-coordinate-crs-btn[aria-pressed="true"]:hover {
+  border-color: var(--accent);
+  background: var(--accent-tint);
 }
 
 .toolbox-coordinate-grid {
@@ -1809,8 +2050,38 @@
   background: var(--btn-primary-hover);
 }
 
-.toolbox-coordinate-weather[hidden] {
+.toolbox-coordinate-weather[hidden],
+.toolbox-coordinate-maps[hidden] {
   display: none;
+}
+
+.toolbox-coordinate-maps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.toolbox-coordinate-map-link {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.toolbox-coordinate-map-link:hover {
+  border-color: var(--border-muted);
+  background: var(--surface-hover);
 }
 
 .toolbox-coordinate-result[hidden],
@@ -2416,4 +2687,93 @@
   border-color: var(--danger-border);
   background: var(--danger-tint);
   color: var(--danger-text);
+}
+
+/* Edit track: cobalt blueprint diagonal glow */
+.toolbox-quick-action[data-tool="edit"] .toolbox-action-icon {
+  color: #60a5fa;
+  background: rgba(59, 130, 246, 0.16);
+}
+
+.toolbox-quick-action[data-tool="edit"]::before {
+  background: radial-gradient(125% 115% at 90% 82%, rgba(59, 130, 246, 0.22), transparent 72%);
+}
+
+.toolbox-quick-action[data-tool="edit"]::after {
+  background: repeating-linear-gradient(
+    -35deg,
+    rgba(96, 165, 250, 0.14) 0 1px,
+    transparent 1px 10px
+  );
+  -webkit-mask-image: linear-gradient(110deg, transparent 36%, #000 100%);
+  mask-image: linear-gradient(110deg, transparent 36%, #000 100%);
+}
+
+:root[data-theme="swiss"] .toolbox-quick-action[data-tool="edit"] .toolbox-action-icon,
+:root[data-theme="nordic"] .toolbox-quick-action[data-tool="edit"] .toolbox-action-icon,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-quick-action[data-tool="edit"] .toolbox-action-icon {
+  color: #1d4ed8;
+  background: rgba(37, 99, 235, 0.11);
+}
+
+/* Compare reference tracks: coral-rose dual trail glow (distinct from measure emerald) */
+.toolbox-quick-action[data-tool="compare"] .toolbox-action-icon {
+  position: relative;
+  overflow: visible;
+  color: #fb7185;
+  background: rgba(251, 113, 133, 0.16);
+}
+
+.toolbox-quick-action[data-tool="compare"]::before {
+  background: radial-gradient(125% 115% at 90% 24%, rgba(251, 113, 133, 0.22), transparent 72%);
+}
+
+.toolbox-quick-action[data-tool="compare"]::after {
+  background:
+    repeating-linear-gradient(90deg, rgba(251, 113, 133, 0.38) 0 5px, transparent 5px 10px) left 72% / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, rgba(253, 186, 116, 0.30) 0 4px, transparent 4px 9px) left 86% / 100% 1.5px no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent 30%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 30%, #000 100%);
+}
+
+:root[data-theme="swiss"] .toolbox-quick-action[data-tool="compare"] .toolbox-action-icon,
+:root[data-theme="nordic"] .toolbox-quick-action[data-tool="compare"] .toolbox-action-icon,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-quick-action[data-tool="compare"] .toolbox-action-icon {
+  color: #be123c;
+  background: rgba(225, 29, 72, 0.11);
+}
+
+.toolbox-compare-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: var(--radius-pill);
+  background: #e11d48;
+  border: 1.5px solid var(--surface-panel);
+  color: #ffffff;
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.toolbox-compare-badge[hidden] {
+  display: none;
+}
+
+.toolbox-unit-toggle {
+  min-width: 30px;
+  padding-inline: 7px;
+  font-variant-numeric: tabular-nums;
 }

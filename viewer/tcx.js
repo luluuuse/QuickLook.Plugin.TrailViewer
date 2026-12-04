@@ -1,0 +1,175 @@
+import { parseXml } from './gpx.js';
+import { isValidHeartRate } from './track-analysis.js';
+
+export class TcxError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'TcxError';
+  }
+}
+
+function childElements(node, localName) {
+  const result = [];
+  for (const child of node?.childNodes || []) {
+    if (child.nodeType === 1 && child.localName === localName) {
+      result.push(child);
+    }
+  }
+  return result;
+}
+
+function firstChild(node, localName) {
+  for (const child of node?.childNodes || []) {
+    if (child.nodeType === 1 && child.localName === localName) {
+      return child;
+    }
+  }
+  return null;
+}
+
+function childText(node, localName) {
+  const el = firstChild(node, localName);
+  const value = el?.textContent?.trim();
+  return value || null;
+}
+
+function parseFinite(text) {
+  if (text === null || text === undefined || text === '') return null;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : null;
+}
+
+function parseDate(text) {
+  if (!text) return null;
+  const parsed = new Date(text);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
+function normalizeSport(raw) {
+  const norm = String(raw || '').trim().toLowerCase();
+  if (norm === 'running') return 'running';
+  if (norm === 'biking' || norm === 'cycling') return 'cycling';
+  return norm || null;
+}
+
+function parsePosition(node) {
+  const pos = firstChild(node, 'Position');
+  if (!pos) return null;
+  const lat = parseFinite(childText(pos, 'LatitudeDegrees'));
+  const lon = parseFinite(childText(pos, 'LongitudeDegrees'));
+  if (lat === null || lon === null || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    return null;
+  }
+  return { lat, lon };
+}
+
+function parseTrackElement(trackEl) {
+  const segment = [];
+  for (const tp of childElements(trackEl, 'Trackpoint')) {
+    const pos = parsePosition(tp);
+    if (!pos) continue;
+    const ele = parseFinite(childText(tp, 'AltitudeMeters'));
+    const time = parseDate(childText(tp, 'Time'));
+    const hrNode = firstChild(tp, 'HeartRateBpm');
+    const hrRaw = hrNode ? parseFinite(childText(hrNode, 'Value')) : null;
+    const heartRate = hrRaw !== null && isValidHeartRate(hrRaw) ? Math.round(hrRaw) : null;
+    const pt = {
+      lat: pos.lat,
+      lon: pos.lon,
+      ele,
+      time,
+    };
+    if (heartRate !== null) pt.heartRate = heartRate;
+    segment.push(pt);
+  }
+  return segment;
+}
+
+/**
+ * Parses an already-parsed Garmin TCX XML Document into a standard ParsedTrack.
+ * Supports both `<Activities>/<Activity>` and `<Courses>/<Course>` (including `<CoursePoint>`).
+ */
+export function parseTcxDocument(doc) {
+  const root = doc?.documentElement;
+  if (!root || root.localName !== 'TrainingCenterDatabase') {
+    throw new TcxError('Not a TCX TrainingCenterDatabase document.');
+  }
+
+  const tracks = [];
+  const waypoints = [];
+  let docName = null;
+  let activityType = null;
+
+  const activitiesWrap = firstChild(root, 'Activities');
+  for (const activity of childElements(activitiesWrap, 'Activity')) {
+    const sport = normalizeSport(activity.getAttribute?.('Sport'));
+    if (!activityType && sport) activityType = sport;
+    const notes = childText(activity, 'Notes');
+    const id = childText(activity, 'Id');
+    const activityName = notes || id || null;
+    if (!docName && activityName) docName = activityName;
+
+    const segments = [];
+    for (const lap of childElements(activity, 'Lap')) {
+      for (const trkEl of childElements(lap, 'Track')) {
+        const seg = parseTrackElement(trkEl);
+        if (seg.length > 0) segments.push(seg);
+      }
+    }
+    if (segments.length > 0) {
+      tracks.push({ name: activityName, segments });
+    }
+  }
+
+  const coursesWrap = firstChild(root, 'Courses');
+  for (const course of childElements(coursesWrap, 'Course')) {
+    const courseName = childText(course, 'Name') || null;
+    if (!docName && courseName) docName = courseName;
+
+    const segments = [];
+    for (const trkEl of childElements(course, 'Track')) {
+      const seg = parseTrackElement(trkEl);
+      if (seg.length > 0) segments.push(seg);
+    }
+    if (segments.length > 0) {
+      tracks.push({ name: courseName, segments });
+    }
+
+    for (const cp of childElements(course, 'CoursePoint')) {
+      const pos = parsePosition(cp);
+      if (!pos) continue;
+      const name = childText(cp, 'Name') || childText(cp, 'PointType') || null;
+      const description = childText(cp, 'Notes') || null;
+      const time = parseDate(childText(cp, 'Time'));
+      const ele = parseFinite(childText(cp, 'AltitudeMeters'));
+      waypoints.push({
+        lat: pos.lat,
+        lon: pos.lon,
+        ele,
+        time,
+        name,
+        description,
+      });
+    }
+  }
+
+  if (tracks.length === 0 && waypoints.length === 0) {
+    throw new TcxError('This TCX file contains no GPS trackpoints or course points.');
+  }
+
+  return {
+    format: 'tcx',
+    name: docName,
+    description: null,
+    activityType,
+    network: false,
+    tracks,
+    routes: [],
+    waypoints,
+    areas: [],
+  };
+}
+
+export function parseTcx(xmlText) {
+  return parseTcxDocument(parseXml(xmlText));
+}

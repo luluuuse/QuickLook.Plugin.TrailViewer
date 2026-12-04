@@ -34,3 +34,23 @@ test('split timers use stopwatch notation', () => {
 test('missing elevation is a dash rather than zero', () => {
   assert.equal(format.formatElevation(null), '\u2014');
 });
+
+
+test('imperial unit system converts distance, elevation, speed, and resets cleanly to metric', () => {
+  i18n.setLang('en');
+  format.setUnitSystem('imperial');
+  try {
+    assert.equal(format.isImperial(), true);
+    assert.equal(format.formatDistance(100), '328 ft');
+    assert.equal(format.formatDistance(1609.344), '1.00 mi');
+    assert.equal(format.formatElevation(1000), '3,281 ft');
+    assert.equal(format.formatSpeed(10), '22.4 mph');
+    assert.ok(Math.abs(format.distanceStepMeters() - 1609.344) < 0.001);
+  } finally {
+    format.setUnitSystem('metric');
+  }
+  assert.equal(format.isImperial(), false);
+  assert.equal(format.formatDistance(1000), '1.00 km');
+  assert.equal(format.formatElevation(1000), '1,000 m');
+  assert.equal(format.distanceStepMeters(), 1000);
+});

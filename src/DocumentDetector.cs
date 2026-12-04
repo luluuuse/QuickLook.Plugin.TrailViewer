@@ -15,10 +15,10 @@ internal static class DocumentDetector
 {
     private const int HeadBytes = 64 * 1024;
 
-    private static readonly string[] Extensions = { ".gpx", ".kml", ".fit" };
+    private static readonly string[] Extensions = { ".gpx", ".kml", ".fit", ".tcx", ".geojson" };
 
     // Matched against the local name, so the kml: prefix and the missing namespace of older files both work.
-    private static readonly string[] Roots = { "gpx", "kml" };
+    private static readonly string[] Roots = { "gpx", "kml", "TrainingCenterDatabase" };
 
     public static bool CanPreview(string path)
     {
@@ -36,6 +36,8 @@ internal static class DocumentDetector
                 return false;
             if (path.EndsWith(".fit", StringComparison.OrdinalIgnoreCase))
                 return IsFit(head, new FileInfo(path).Length);
+            if (path.EndsWith(".geojson", StringComparison.OrdinalIgnoreCase))
+                return IsGeoJson(head);
 
             var settings = new XmlReaderSettings
             {
@@ -76,6 +78,40 @@ internal static class DocumentDetector
         if (dataSize < 0)
             dataSize += 1L << 32;
         return headerSize + dataSize + 2 == fileLength;
+    }
+
+    private static bool IsGeoJson(byte[] head)
+    {
+        var start = 0;
+        if (head.Length >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF)
+            start = 3;
+        while (start < head.Length && (head[start] == ' ' || head[start] == '\t' || head[start] == '\r' || head[start] == '\n'))
+            start++;
+        if (start >= head.Length || head[start] != (byte)'{')
+            return false;
+
+        var text = System.Text.Encoding.UTF8.GetString(head, start, head.Length - start);
+        if (text.IndexOf("\"type\"", StringComparison.Ordinal) < 0)
+            return false;
+
+        string[] geoTypes =
+        {
+            "\"FeatureCollection\"",
+            "\"Feature\"",
+            "\"LineString\"",
+            "\"MultiLineString\"",
+            "\"Point\"",
+            "\"MultiPoint\"",
+            "\"Polygon\"",
+            "\"MultiPolygon\"",
+            "\"GeometryCollection\"",
+        };
+        foreach (var token in geoTypes)
+        {
+            if (text.IndexOf(token, StringComparison.Ordinal) >= 0)
+                return true;
+        }
+        return false;
     }
 
     private static bool HasTrackExtension(string path)

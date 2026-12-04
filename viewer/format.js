@@ -1,6 +1,43 @@
 import { getLang, t } from './i18n.js';
+import { readStored, writeStored } from './storage.js';
 
 const LOCALES = { en: 'en-US', zh: 'zh-CN' };
+export const FEET_PER_METER = 3.280839895013123;
+export const METERS_PER_MILE = 1609.344;
+export const MPH_PER_MPS = 2.2369362920544;
+
+/** @type {'metric' | 'imperial'} */
+let currentUnitSystem = 'metric';
+
+export function normalizeUnitSystem(value) {
+  return value === 'imperial' ? 'imperial' : 'metric';
+}
+
+export function getUnitSystem() {
+  return currentUnitSystem;
+}
+
+export function isImperial() {
+  return currentUnitSystem === 'imperial';
+}
+
+export function initUnitSystem(params = null) {
+  const fromParam = params?.get?.('unitSystem');
+  const raw = fromParam || readStored('unitSystem');
+  currentUnitSystem = normalizeUnitSystem(raw);
+  return currentUnitSystem;
+}
+
+export function setUnitSystem(next) {
+  const normalized = normalizeUnitSystem(next);
+  currentUnitSystem = normalized;
+  writeStored('unitSystem', normalized);
+  return normalized;
+}
+
+export function distanceStepMeters() {
+  return isImperial() ? METERS_PER_MILE : 1000;
+}
 
 export const formatters = (() => {
   const cache = new Map();
@@ -39,17 +76,38 @@ export function formatRange(start, end) {
 }
 
 export function formatDistance(meters) {
+  if (isImperial()) {
+    const miles = meters / METERS_PER_MILE;
+    if (miles < 0.2) {
+      return `${Math.round(meters * FEET_PER_METER)} ${t('unit.ft')}`;
+    }
+    return `${miles.toFixed(miles < 100 ? 2 : 1)} ${t('unit.mi')}`;
+  }
   if (meters < 1000) return `${Math.round(meters)} ${t('unit.m')}`;
   return `${(meters / 1000).toFixed(meters < 100000 ? 2 : 1)} ${t('unit.km')}`;
 }
 
 export function formatSpeed(metersPerSecond) {
+  if (isImperial()) {
+    return `${(metersPerSecond * MPH_PER_MPS).toFixed(1)} ${t('unit.mph')}`;
+  }
   return `${(metersPerSecond * 3.6).toFixed(1)} ${t('unit.kmh')}`;
 }
 
 export function formatElevation(meters) {
   if (meters === null || meters === undefined) return '\u2014';
+  if (isImperial()) {
+    return `${Math.round(meters * FEET_PER_METER).toLocaleString()} ${t('unit.ft')}`;
+  }
   return `${Math.round(meters).toLocaleString()} ${t('unit.m')}`;
+}
+
+export function formatVerticalSpeed(metersPerSecond) {
+  if (!Number.isFinite(metersPerSecond)) return '\u2014';
+  if (isImperial()) {
+    return `${Math.round(metersPerSecond * 3600 * FEET_PER_METER)} ${t('unit.ftPerHour')}`;
+  }
+  return `${Math.round(metersPerSecond * 3600)} ${t('unit.mPerHour')}`;
 }
 
 export function formatDuration(seconds) {

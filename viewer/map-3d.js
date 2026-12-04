@@ -1,5 +1,6 @@
 import { distanceMeters } from './geo.js';
 import { formatScaleDenominator, roundScaleDenominator } from './swiss-scale.js';
+import { isImperial, FEET_PER_METER, METERS_PER_MILE } from './format.js';
 import { computeColorSegments, normalizeTrackColorMode } from './track-color.js';
 import { resolveTrackEndpoints, trackColorForIndex } from './track-layer.js';
 
@@ -262,13 +263,14 @@ export function buildTrackGeoJson(gpx, {
 
   for (const refEntry of referenceTracks || []) {
     const refTrack = refEntry?.track || refEntry;
+    const refColor = typeof refEntry?.color === 'string' && refEntry.color ? refEntry.color : null;
     const segments = Array.isArray(refTrack?.segments) ? refTrack.segments : [];
     for (const segment of segments) {
       const coords = toCoordinates(segmentPoints(segment));
       if (coords.length < 2) continue;
       referenceFeatures.push({
         type: 'Feature',
-        properties: {},
+        properties: refColor ? { color: refColor, opacity: 0.85 } : {},
         geometry: { type: 'LineString', coordinates: coords },
       });
     }
@@ -400,11 +402,31 @@ export function computeScaleMetrics(metersPerPixel, maxWidthPx = 100) {
     return { widthPx: 0, label: '', ratioText: '' };
   }
   const maxMeters = metersPerPixel * Math.max(40, maxWidthPx);
-  const pow10 = 10 ** Math.floor(Math.log10(maxMeters));
-  const d = maxMeters / pow10;
-  const rounded = d >= 5 ? 5 * pow10 : d >= 2 ? 2 * pow10 : pow10;
-  const widthPx = Math.max(24, Math.round(rounded / metersPerPixel));
-  const label = rounded >= 1000 ? `${rounded / 1000} km` : `${rounded} m`;
+  let widthPx;
+  let label;
+  if (isImperial()) {
+    const maxFeet = maxMeters * FEET_PER_METER;
+    if (maxFeet >= 5280) {
+      const maxMiles = maxMeters / METERS_PER_MILE;
+      const pow10 = 10 ** Math.floor(Math.log10(maxMiles));
+      const d = maxMiles / pow10;
+      const roundedMi = d >= 5 ? 5 * pow10 : d >= 2 ? 2 * pow10 : pow10;
+      widthPx = Math.max(24, Math.round((roundedMi * METERS_PER_MILE) / metersPerPixel));
+      label = `${roundedMi} mi`;
+    } else {
+      const pow10 = 10 ** Math.floor(Math.log10(Math.max(1, maxFeet)));
+      const d = maxFeet / pow10;
+      const roundedFt = d >= 5 ? 5 * pow10 : d >= 2 ? 2 * pow10 : pow10;
+      widthPx = Math.max(24, Math.round((roundedFt / FEET_PER_METER) / metersPerPixel));
+      label = `${roundedFt} ft`;
+    }
+  } else {
+    const pow10 = 10 ** Math.floor(Math.log10(maxMeters));
+    const d = maxMeters / pow10;
+    const rounded = d >= 5 ? 5 * pow10 : d >= 2 ? 2 * pow10 : pow10;
+    widthPx = Math.max(24, Math.round(rounded / metersPerPixel));
+    label = rounded >= 1000 ? `${rounded / 1000} km` : `${rounded} m`;
+  }
   const ratioText = formatScaleDenominator(roundScaleDenominator(metersPerPixel / CSS_METERS_PER_PIXEL));
   return { widthPx, label, ratioText };
 }
@@ -627,9 +649,9 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
       source: 'tv-ref-tracks',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': '#94a3b8',
-        'line-width': 2.5,
-        'line-opacity': 0.55,
+        'line-color': ['coalesce', ['get', 'color'], '#94a3b8'],
+        'line-width': 2.8,
+        'line-opacity': ['coalesce', ['get', 'opacity'], 0.55],
       },
     },
     {

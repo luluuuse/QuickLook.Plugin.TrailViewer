@@ -22,11 +22,17 @@ import {
   savedTileCache,
 } from './map-controls.js';
 import {
+  distanceStepMeters,
   formatCoord,
   formatDistance,
+  formatElevation,
   formatSpeed,
   formatTimer,
   formatters,
+  getUnitSystem,
+  initUnitSystem,
+  isImperial,
+  setUnitSystem,
 } from './format.js';
 import { createWaypointContent, renderPointPopup } from './waypoint-content.js';
 import { createSummaryView, trackSummaryText } from './summary-view.js';
@@ -60,7 +66,8 @@ import {
 } from './weather.js';
 import { installLeafletIcons } from './icons.js';
 import { gradeAwareHikeSeconds } from './track-analysis.js';
-import { readStored } from './storage.js';
+import { readStored, writeStored } from './storage.js';
+import { computeSunTimes } from './sun-times.js';
 import { coordinateTargets } from './coordinates.js';
 import { createHostBridge } from './host-bridge.js';
 import { createTestApi } from './test-api.js';
@@ -368,6 +375,291 @@ let openingEditor = false;
 let editorContext = null;
 let currentEditedGpx = null;
 let savedColorModeBeforeEdit = null;
+let currentCoordSystem = (params.get('coordSystem') || readStored('coordSystem')) === 'gcj02' ? 'gcj02' : 'wgs84';
+const COMPARISON_PALETTE = Object.freeze([
+  '#f59e0b',
+  '#14b8a6',
+  '#ec4899',
+  '#a855f7',
+  '#eab308',
+  '#38bdf8',
+]);
+/** @type {Array<{ id: string, name: string, color: string, parsed: any, summary: any }>} */
+let comparisonTracks = [];
+let compareBannerExpanded = false;
+let compareBanner = null;
+let currentLiveState = null;
+let compareSequence = 0;
+
+function decodeBase64Bytes(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function nextComparisonColor() {
+  const used = new Set(comparisonTracks.map((item) => item.color));
+  for (const color of COMPARISON_PALETTE) {
+    if (!used.has(color)) return color;
+  }
+  return COMPARISON_PALETTE[comparisonTracks.length % COMPARISON_PALETTE.length];
+}
+
+function comparisonRefEntries() {
+  if (comparisonTracks.length === 0) return [];
+  const entries = [];
+  for (const item of comparisonTracks) {
+    for (const trk of item.parsed?.tracks || []) {
+      if (trk?.segments?.length) entries.push({ track: trk, color: item.color });
+    }
+    for (const route of item.parsed?.routes || []) {
+      if (route?.points?.length >= 2) {
+        entries.push({ track: { name: route.name, segments: [route.points] }, color: item.color });
+      }
+    }
+  }
+  return entries;
+}
+
+function formatSignedDistanceDelta(deltaMeters) {
+  const sign = deltaMeters >= 0 ? '+' : '-';
+  return `${sign}${formatDistance(Math.abs(deltaMeters))}`;
+}
+
+function formatSignedElevationDelta(deltaMeters) {
+  const sign = deltaMeters >= 0 ? '+' : '-';
+  return `${sign}${formatElevation(Math.abs(deltaMeters))}`;
+}
+
+function comparisonMetricsText(item) {
+  const mainDist = Number(currentLiveState?.summary?.distanceMeters) || 0;
+  const refDist = Number(item.summary?.distanceMeters) || 0;
+  const parts = [
+    t('compare.distanceDelta', { delta: formatSignedDistanceDelta(mainDist - refDist) }),
+  ];
+  const mainAsc = currentLiveState?.summary?.elevation?.ascent;
+  const refAsc = item.summary?.elevation?.ascent;
+  if (Number.isFinite(mainAsc) && Number.isFinite(refAsc)) {
+    parts.push(t('compare.ascentDelta', { delta: formatSignedElevationDelta(mainAsc - refAsc) }));
+  }
+  return parts.join(' · ');
+}
+
+const COMPARE_CLOSE_ICON = '<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+
+function renderCompareBanner() {
+  if (!compareBanner) {
+    compareBanner = el('div', 'compare-banner');
+    compareBanner.hidden = true;
+    document.body.append(compareBanner);
+  }
+  if (comparisonTracks.length === 0) {
+    compareBanner.hidden = true;
+    compareBanner.replaceChildren();
+    compareBannerExpanded = false;
+    return;
+  }
+
+  if (comparisonTracks.length === 1) {
+    const item = comparisonTracks[0];
+    const head = el('div', 'compare-banner-head');
+    const swatch = el('span', 'compare-banner-swatch');
+    swatch.style.setProperty('--compare-color', item.color);
+    swatch.setAttribute('aria-hidden', 'true');
+    const nameEl = el('span', 'compare-banner-name', t('compare.label', { name: item.name }));
+    nameEl.title = item.name;
+    const metricsEl = el('span', 'compare-banner-metrics', comparisonMetricsText(item));
+    const clearBtn = el('button', 'compare-banner-clear');
+    clearBtn.type = 'button';
+    clearBtn.innerHTML = COMPARE_CLOSE_ICON;
+    clearBtn.title = t('compare.clear');
+    clearBtn.setAttribute('aria-label', t('compare.clear'));
+    clearBtn.addEventListener('click', () => clearComparisonTrack());
+    head.append(swatch, nameEl, metricsEl, clearBtn);
+    compareBanner.replaceChildren(head);
+    compareBanner.hidden = false;
+    return;
+  }
+
+  const head = el('div', 'compare-banner-head');
+  const swatches = el('span', 'compare-banner-swatches');
+  swatches.setAttribute('aria-hidden', 'true');
+  for (const item of comparisonTracks.slice(0, 5)) {
+    const dot = el('span', 'compare-banner-dot');
+    dot.style.setProperty('--compare-color', item.color);
+    swatches.append(dot);
+  }
+  const titleEl = el('span', 'compare-banner-name', t('compare.multiLabel', { count: comparisonTracks.length }));
+  const sep = el('span', 'compare-banner-sep');
+  sep.setAttribute('aria-hidden', 'true');
+  const toggleBtn = el('button', 'compare-banner-toggle');
+  toggleBtn.type = 'button';
+  toggleBtn.setAttribute('aria-expanded', String(compareBannerExpanded));
+  toggleBtn.innerHTML = `<span>${t(compareBannerExpanded ? 'compare.collapse' : 'compare.expand')}</span>`
+    + `<span class="compare-banner-caret" aria-hidden="true">${compareBannerExpanded ? '▴' : '▾'}</span>`;
+  toggleBtn.addEventListener('click', () => {
+    compareBannerExpanded = !compareBannerExpanded;
+    renderCompareBanner();
+  });
+  const clearAllBtn = el('button', 'compare-banner-clear');
+  clearAllBtn.type = 'button';
+  clearAllBtn.innerHTML = COMPARE_CLOSE_ICON;
+  clearAllBtn.title = t('compare.clearAll');
+  clearAllBtn.setAttribute('aria-label', t('compare.clearAll'));
+  clearAllBtn.addEventListener('click', () => clearComparisonTrack());
+  head.append(swatches, titleEl, sep, toggleBtn, clearAllBtn);
+
+  const listEl = el('div', 'compare-banner-list');
+  listEl.hidden = !compareBannerExpanded;
+  for (const item of comparisonTracks) {
+    const row = el('div', 'compare-banner-row');
+    const swatch = el('span', 'compare-banner-swatch');
+    swatch.style.setProperty('--compare-color', item.color);
+    swatch.setAttribute('aria-hidden', 'true');
+    const nameEl = el('span', 'compare-banner-name', item.name);
+    nameEl.title = item.name;
+    const metricsEl = el('span', 'compare-banner-metrics', comparisonMetricsText(item));
+    const removeBtn = el('button', 'compare-banner-clear');
+    removeBtn.type = 'button';
+    removeBtn.innerHTML = COMPARE_CLOSE_ICON;
+    removeBtn.title = t('compare.removeOne', { name: item.name });
+    removeBtn.setAttribute('aria-label', removeBtn.title);
+    removeBtn.addEventListener('click', () => removeComparisonTrack(item.id));
+    row.append(swatch, nameEl, metricsEl, removeBtn);
+    listEl.append(row);
+  }
+
+  compareBanner.replaceChildren(head, listEl);
+  compareBanner.hidden = false;
+}
+
+function syncComparisonLayer() {
+  activeTrackLayer?.setComparisonTracks?.(comparisonTracks);
+  renderCompareBanner();
+  toolboxController?.render?.();
+  if (map3dActive && map3dController && currentLiveState?.gpx) {
+    const drawOptions = trackViewController?.activeDrawOptions?.() || {};
+    map3dController.updateTrack?.(currentLiveState.gpx, {
+      theme: getTheme(),
+      colorMode: trackColorControl?.activeMode?.() || 'single',
+      trackColorStartIndex: drawOptions.trackColorStartIndex || 0,
+      referenceTracks: [...(drawOptions.referenceTracks || []), ...comparisonRefEntries()],
+    });
+  }
+}
+
+function clearComparisonTrack() {
+  if (comparisonTracks.length === 0) return;
+  comparisonTracks = [];
+  compareBannerExpanded = false;
+  syncComparisonLayer();
+}
+
+function removeComparisonTrack(id) {
+  const next = comparisonTracks.filter((item) => item.id !== id);
+  if (next.length === comparisonTracks.length) return;
+  comparisonTracks = next;
+  if (comparisonTracks.length <= 1) compareBannerExpanded = false;
+  syncComparisonLayer();
+}
+
+async function addComparisonItems(entries) {
+  let added = 0;
+  let lastName = '';
+  for (const entry of entries) {
+    const parsed = await parseTrackBytes(entry.bytes);
+    const model = createRouteModel(parsed);
+    const refSummary = summarize(parsed, model);
+    const displayName = (entry.name || parsed.name || 'Reference').replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+    const existingIdx = comparisonTracks.findIndex((item) => item.name === displayName);
+    if (existingIdx >= 0) {
+      comparisonTracks[existingIdx] = {
+        ...comparisonTracks[existingIdx],
+        parsed,
+        summary: refSummary,
+      };
+    } else {
+      comparisonTracks.push({
+        id: `cmp-${++compareSequence}`,
+        name: displayName,
+        color: nextComparisonColor(),
+        parsed,
+        summary: refSummary,
+      });
+    }
+    added += 1;
+    lastName = displayName;
+  }
+  if (added === 0) return;
+  if (comparisonTracks.length > 1) compareBannerExpanded = true;
+  syncComparisonLayer();
+  showToast(
+    added > 1
+      ? t('compare.loadedMulti', { count: added })
+      : t('compare.loaded', { name: lastName }),
+    3000,
+  );
+}
+
+async function pickComparisonTrack() {
+  try {
+    if (hostBridge.hasHost) {
+      const res = await hostBridge.importExternalTrack({ mode: 'compare' });
+      if (!res || res.cancelled) return;
+      if (!res.ok) {
+        showToast(t('compare.failed', { detail: res.detail || res.error || 'unknown error' }), 4000);
+        return;
+      }
+      if (res.name === '__multi__' && res.text) {
+        const list = JSON.parse(res.text);
+        const entries = (Array.isArray(list) ? list : [])
+          .filter((item) => item && typeof item.base64 === 'string' && item.base64.length > 0)
+          .map((item) => ({ name: item.name || 'Reference', bytes: decodeBase64Bytes(item.base64) }));
+        if (entries.length === 0) {
+          showToast(t('compare.failed', { detail: 'no valid track files' }), 4000);
+          return;
+        }
+        await addComparisonItems(entries);
+        return;
+      }
+      const bytes = res.bytes instanceof Uint8Array && res.bytes.length > 0
+        ? res.bytes
+        : (res.base64
+          ? decodeBase64Bytes(res.base64)
+          : (res.text ? new TextEncoder().encode(res.text) : null));
+      if (!bytes || bytes.length === 0) {
+        showToast(t('compare.failed', { detail: res.detail || res.error || 'unknown error' }), 4000);
+        return;
+      }
+      await addComparisonItems([{ name: res.name || 'Reference', bytes }]);
+      return;
+    }
+    // Browser / dev harness fallback (supports multi-file selection)
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = '.gpx,.kml,.fit,.tcx,.geojson';
+    input.addEventListener('change', async () => {
+      const files = Array.from(input.files || []);
+      if (files.length === 0) return;
+      try {
+        const entries = await Promise.all(files.map(async (file) => ({
+          name: file.name,
+          bytes: new Uint8Array(await file.arrayBuffer()),
+        })));
+        await addComparisonItems(entries);
+      } catch (err) {
+        showToast(t('compare.failed', { detail: err?.message || String(err) }), 4000);
+      }
+    });
+    input.click();
+  } catch (err) {
+    showToast(t('compare.failed', { detail: err?.message || String(err) }), 4000);
+  }
+}
 let map3dController = null;
 let map3dModulePromise = null;
 let map3dActive = false;
@@ -652,6 +944,7 @@ async function ensureEditorLoaded() {
 }
 
 async function openTrackEditor({ initialTool = 'crop', cropRange = null } = {}) {
+  clearComparisonTrack();
   const source = currentEditedGpx;
   if (!source || source.network || openingEditor || editorStore?.isActive()) return;
   openingEditor = true;
@@ -744,6 +1037,8 @@ function syncPreferences(layerOverride = null) {
     exportFormat: settings.format || 'png',
     exportSide: settings.side || 'right',
     trackColor: trackColorControl?.mode() || savedTrackColor(params),
+    coordSystem: currentCoordSystem,
+    unitSystem: getUnitSystem(),
   });
   post(`settings\t${values.toString()}`);
 }
@@ -759,9 +1054,31 @@ function distanceLog(meters) {
   return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(2)} km`;
 }
 
+async function parseTrackBytes(bytes) {
+  if (isFit(bytes)) {
+    return parseFit(bytes);
+  }
+  const text = new TextDecoder().decode(bytes);
+  const trimmed = text.replace(/^\uFEFF/, '').trimStart();
+  if (trimmed.startsWith('{')) {
+    const { parseGeoJson } = await import('./geojson.js');
+    return parseGeoJson(text);
+  }
+  const doc = parseXml(text);
+  const rootName = doc.documentElement?.localName;
+  if (rootName === 'kml') return parseKmlDocument(doc);
+  if (rootName === 'gpx') return parseGpxDocument(doc);
+  if (rootName === 'TrainingCenterDatabase') {
+    const { parseTcxDocument } = await import('./tcx.js');
+    return parseTcxDocument(doc);
+  }
+  throw new KmlError(t('error.notTrack'));
+}
+
 async function main() {
   const started = performance.now();
   initTheme(params);
+  initUnitSystem(params);
   applyPageLanguage();
   if (!src) {
     showError(t('error.noFile'));
@@ -782,18 +1099,7 @@ async function main() {
   let routeModel;
   let summary;
   try {
-    if (isFit(bytes)) {
-      gpx = parseFit(bytes);
-    } else {
-      // One XML parse for both text formats; the root element decides which reader runs. Keyhole markup uses
-      // <kml> at the root, GPX uses <gpx>, so neither can be mistaken for the other.
-      const doc = parseXml(new TextDecoder().decode(bytes));
-      const rootName = doc.documentElement?.localName;
-      if (rootName !== 'kml' && rootName !== 'gpx') {
-        throw new KmlError(t('error.notTrack'));
-      }
-      gpx = rootName === 'kml' ? parseKmlDocument(doc) : parseGpxDocument(doc);
-    }
+    gpx = await parseTrackBytes(bytes);
     routeModel = createRouteModel(gpx);
     summary = summarize(gpx, routeModel);
     const hasWaypointPhotos = (gpx.waypoints || []).some((wpt) => photosOf(wpt).length > 0);
@@ -841,7 +1147,8 @@ async function main() {
       showError(t(key));
       return;
     }
-    const known = e instanceof GpxError || e instanceof KmlError;
+    const known = e instanceof GpxError || e instanceof KmlError
+      || e?.name === 'TcxError' || e?.name === 'GeoJsonError';
     showError(known ? e.message : t('error.unexpected', { detail: e.message }));
     return;
   }
@@ -867,10 +1174,11 @@ async function main() {
     hikeEstimate,
     splitPreview,
   };
+  currentLiveState = liveState;
   loadSplitsData = () => {
     if (!splitData) {
       const splitStarted = performance.now();
-      splitData = analyseSplits(liveState.gpx, liveState.summary, liveState.routeModel);
+      splitData = analyseSplits(liveState.gpx, liveState.summary, liveState.routeModel, distanceStepMeters());
       timing.splitFirstOpenMs = performance.now() - splitStarted;
     }
     return splitData;
@@ -894,9 +1202,53 @@ async function main() {
   map.getContainer().tabIndex = -1;
   installLeafletIcons(map, { closeLabel: () => t('tool.close') });
   map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank">Leaflet</a>');
-  const scaleControl = L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+  let scaleControl = L.control.scale({
+    metric: !isImperial(),
+    imperial: isImperial(),
+    position: 'bottomleft',
+  }).addTo(map);
   mapViewController = createMapView({ map, isChromeHidden: uiFeedback.isHidden });
-  const swissScaleRatio = attachSwissScaleRatio(map, scaleControl);
+  let swissScaleRatio = attachSwissScaleRatio(map, scaleControl);
+  function rebuildScaleControl() {
+    swissScaleRatio?.destroy?.();
+    scaleControl?.remove?.();
+    scaleControl = L.control.scale({
+      metric: !isImperial(),
+      imperial: isImperial(),
+      position: 'bottomleft',
+    }).addTo(map);
+    swissScaleRatio = attachSwissScaleRatio(map, scaleControl);
+  }
+  function applyUnitSystemChange() {
+    syncPreferences();
+    splitData = null;
+    if (liveState.splitPreview && liveState.summary) {
+      liveState.splitPreview = {
+        ...liveState.splitPreview,
+        count: splitCount(liveState.summary.distanceMeters, distanceStepMeters()),
+      };
+    }
+    rebuildScaleControl();
+    renderInfo(liveState.gpx, liveState.summary, liveState.elevations, liveState.hikeEstimate);
+    splitController.render(liveState.summary, { reset: false, ...liveState.splitPreview });
+    syncHostTitleMeta(liveState.summary, liveState.elevations);
+    measurement.relabel();
+    toolboxController.relabel();
+    waypointController.relabel();
+    repaintLocalized();
+    renderCompareBanner();
+    activeProfile?.refreshSplitFocus();
+    activeTrackLayer?.refreshDistanceMarks();
+    if (activeScrub?.point()) activeScrub.refresh();
+    const open = waypointController.openStop();
+    if (open) {
+      open.marker.closePopup();
+      open.marker.openPopup();
+    }
+    overlayExport?.relabel();
+    if (map3dActive) map3dHudLeft?.updateScale?.();
+    requestAnimationFrame(() => mapViewController.refreshControls());
+  }
   const tracks = trackLayer.draw(map, gpx, routeModel);
   activeTrackLayer = tracks;
   const waypointBounds = waypointController.draw(
@@ -1111,6 +1463,13 @@ async function main() {
       openExternal(url);
       showToast(t('weather.opened', { provider: t(`weather.provider.${provider}`) }), 3500);
     },
+    coordSystem: () => currentCoordSystem,
+    setCoordSystem: (next) => {
+      currentCoordSystem = next === 'gcj02' ? 'gcj02' : 'wgs84';
+      writeStored('coordSystem', currentCoordSystem);
+      syncPreferences();
+    },
+    openExternal,
     attachmentItems: photoAttachments,
     onExportAttachments: (includeExternal, onProgress) =>
       attachmentExporter.exportAll(photoAttachments, includeExternal, onProgress),
@@ -1129,13 +1488,35 @@ async function main() {
     weatherProvider: savedActiveWeatherProvider,
     setWeatherProvider: saveProviderForCategory,
     weatherHasElevation: () => availableTargets(liveState.gpx).includes('highest'),
+    sunTimes: () => {
+      const targets = coordinateTargets(liveState.gpx);
+      const anchor = targets.start || targets.center;
+      if (!anchor) return null;
+      const trackStart = liveState.summary?.start;
+      const hasTrackDate = trackStart instanceof Date && Number.isFinite(trackStart.getTime());
+      const refDate = hasTrackDate ? trackStart : new Date();
+      const times = computeSunTimes(anchor.lat, anchor.lon, refDate);
+      const dateLabel = `${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}-${String(refDate.getDate()).padStart(2, '0')}`;
+      return { times, dateLabel, isToday: !hasTrackDate };
+    },
     lang: getLang,
     setLang,
     theme: getTheme,
     setTheme,
     themeModes: [...THEMES],
+    unitSystem: getUnitSystem,
+    onToggleUnitSystem: () => {
+      const next = isImperial() ? 'metric' : 'imperial';
+      setUnitSystem(next);
+      applyUnitSystemChange();
+      showToast(t('units.switched', { mode: t(`units.${next}`) }), 2500);
+    },
     editAvailable: () => Boolean(liveState.gpx && !liveState.gpx.network),
     onEdit: () => openTrackEditor({ initialTool: 'crop' }),
+    compareAvailable: () => Boolean(liveState.gpx && !editorStore?.isActive()),
+    compareCount: () => comparisonTracks.length,
+    compareLabel: () => comparisonTracks[0]?.name || '',
+    onCompareTrack: () => { void pickComparisonTrack(); },
     currentVersion: appVersion,
     hasHost: hostBridge.hasHost,
     onCheckUpdate: (force) => hostBridge.checkUpdate(force),
@@ -1328,7 +1709,7 @@ async function main() {
       theme: getTheme(),
       colorMode: trackColorControl?.activeMode?.() || 'single',
       trackColorStartIndex: drawOptions.trackColorStartIndex || 0,
-      referenceTracks: drawOptions.referenceTracks || [],
+      referenceTracks: [...(drawOptions.referenceTracks || []), ...comparisonRefEntries()],
     });
   };
 
@@ -1542,7 +1923,7 @@ async function main() {
         theme: getTheme(),
         colorMode: trackColorControl?.activeMode?.() || 'single',
         trackColorStartIndex: drawOptions.trackColorStartIndex || 0,
-        referenceTracks: drawOptions.referenceTracks || [],
+        referenceTracks: [...(drawOptions.referenceTracks || []), ...comparisonRefEntries()],
         exaggeration: map3dExaggeration,
         waypointsVisible: waypointController.visible(),
         onWaypointClick: (hit) => {
@@ -1702,6 +2083,7 @@ async function main() {
     trackColorControl?.relabel();
     waypointController.relabel();
     repaintLocalized();
+    renderCompareBanner();
     activeProfile?.refreshSplitFocus();
     activeTrackLayer?.refreshDistanceMarks();
     if (activeScrub?.point()) activeScrub.refresh();

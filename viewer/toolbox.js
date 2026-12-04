@@ -21,6 +21,9 @@ export function createToolbox({
   coordinatePoints = () => ({}),
   focusCoordinate = (point) => point,
   onCoordinateWeather,
+  coordSystem = () => 'wgs84',
+  setCoordSystem = /** @type {(next: string) => void} */ (() => {}),
+  openExternal,
   attachmentItems = [],
   onExportAttachments,
   exportAvailable,
@@ -36,8 +39,13 @@ export function createToolbox({
   weatherProvider = () => 'windy',
   setWeatherProvider = /** @type {(category: string, next: string) => void} */ (() => {}),
   weatherHasElevation = () => true,
+  sunTimes = () => null,
   editAvailable = () => true,
   onEdit,
+  compareAvailable = () => true,
+  compareCount = () => 0,
+  compareLabel = () => '',
+  onCompareTrack,
   currentVersion = '',
   hasHost = false,
   onCheckUpdate,
@@ -49,6 +57,8 @@ export function createToolbox({
   theme = () => 'classic',
   setTheme = /** @type {(next: string) => boolean} */ (() => false),
   themeModes = [],
+  unitSystem = () => 'metric',
+  onToggleUnitSystem,
   onOpen,
   onLayoutChange,
   onExit3d,
@@ -79,6 +89,8 @@ export function createToolbox({
   let panel = null;
   let closeButton = null;
   let helpButton = null;
+  let unitButton = null;
+  let unitText = null;
   let langButton = null;
   let langText = null;
   let shortcutsView = null;
@@ -133,6 +145,9 @@ export function createToolbox({
     panel: () => panel,
     onBack: () => showView('main'),
     weatherProvider: readWeatherProvider,
+    coordSystem,
+    setCoordSystem,
+    openExternal,
     onWeather: (point) => {
       closePanel();
       onCoordinateWeather?.(point);
@@ -179,8 +194,13 @@ export function createToolbox({
     t,
     exportAvailable,
     editAvailable,
+    compareAvailable,
+    compareCount,
+    compareLabel,
+    onCompareTrack,
     weatherAvailable,
     weatherHasElevation,
+    sunTimes,
     weatherModes,
     weatherCategories,
     weatherProvidersByCategory,
@@ -275,7 +295,19 @@ export function createToolbox({
     }
     helpButton.classList.toggle('active', view === 'shortcuts');
     helpButton.setAttribute('aria-pressed', String(view === 'shortcuts'));
+    renderUnitToggle();
     renderLanguage();
+  }
+
+  function renderUnitToggle() {
+    if (!unitButton || !unitText) return;
+    const current = unitSystem?.() === 'imperial' ? 'imperial' : 'metric';
+    const modeLabel = t(`units.${current}`);
+    unitText.textContent = t(current === 'imperial' ? 'units.imperialShort' : 'units.metricShort');
+    unitButton.dataset.unitSystem = current;
+    const title = t('units.switchTitle', { mode: modeLabel });
+    unitButton.title = title;
+    unitButton.setAttribute('aria-label', title);
   }
 
   /**
@@ -368,6 +400,15 @@ export function createToolbox({
       const header = el('div', 'toolbox-header');
       const heading = el('strong', 'toolbox-heading', t('toolbox.title'));
       heading.id = 'toolbox-heading';
+      unitButton = el('button', 'toolbox-lang toolbox-unit-toggle');
+      unitButton.type = 'button';
+      unitButton.dataset.tool = 'units';
+      unitText = el('span', 'toolbox-lang-text', '');
+      unitButton.append(unitText);
+      unitButton.addEventListener('click', () => {
+        onToggleUnitSystem?.();
+        renderUnitToggle();
+      });
       // One control, one click: the button names the language in use and the arrow says it flips.
       langButton = el('button', 'toolbox-lang');
       langButton.type = 'button';
@@ -391,7 +432,7 @@ export function createToolbox({
       closeButton.type = 'button';
       setIcon(closeButton, 'close');
       closeButton.addEventListener('click', () => closePanel({ restoreFocus: true }));
-      header.append(heading, langButton, helpButton, closeButton);
+      header.append(heading, unitButton, langButton, helpButton, closeButton);
 
       shortcutsView = el('section', 'toolbox-subview toolbox-shortcut-page');
       shortcutsView.hidden = true;

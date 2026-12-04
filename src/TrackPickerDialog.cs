@@ -58,18 +58,47 @@ internal static class TrackPickerDialog
         }
     }
 
+    private static readonly string[] AppendExtensions = { ".gpx", ".kml" };
+    private static readonly string[] AllTrackExtensions = { ".gpx", ".kml", ".kmz", ".fit", ".tcx", ".geojson" };
+
     internal static string? Show(
         Window? owner,
         string? initialDirectory,
         string? excludeFilePath,
-        bool english)
+        bool english,
+        bool allowAllFormats = false,
+        string? titleOverride = null)
+    {
+        var list = ShowCore(owner, initialDirectory, excludeFilePath, english, allowAllFormats, multiSelect: false, titleOverride);
+        return list.Count > 0 ? list[0] : null;
+    }
+
+    internal static List<string> ShowMultiple(
+        Window? owner,
+        string? initialDirectory,
+        string? excludeFilePath,
+        bool english,
+        bool allowAllFormats = true,
+        string? titleOverride = null)
+    {
+        return ShowCore(owner, initialDirectory, excludeFilePath, english, allowAllFormats, multiSelect: true, titleOverride);
+    }
+
+    private static List<string> ShowCore(
+        Window? owner,
+        string? initialDirectory,
+        string? excludeFilePath,
+        bool english,
+        bool allowAllFormats,
+        bool multiSelect,
+        string? titleOverride)
     {
         var startDir = ResolveInitialDirectory(initialDirectory);
         var excludeFull = !string.IsNullOrEmpty(excludeFilePath)
             ? SafeFullPath(excludeFilePath!)
             : string.Empty;
 
-        string? selectedFilePath = null;
+        var selectedFilePaths = new List<string>();
         var currentDir = startDir;
         var allEntries = new List<PickerEntry>();
         var syncingRoots = false;
@@ -77,7 +106,9 @@ internal static class TrackPickerDialog
         var dialog = new Window
         {
             Owner = owner,
-            Title = english ? "TrailViewer · Select track to append" : "选择要拼接的轨迹文件",
+            Title = !string.IsNullOrWhiteSpace(titleOverride)
+                ? titleOverride
+                : (english ? "TrailViewer · Select track to append" : "选择要拼接的轨迹文件"),
             Width = 640,
             Height = 440,
             MinWidth = 520,
@@ -183,13 +214,15 @@ internal static class TrackPickerDialog
             BorderThickness = new Thickness(0),
             Foreground = TextBrush,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            SelectionMode = SelectionMode.Single,
+            SelectionMode = multiSelect ? SelectionMode.Extended : SelectionMode.Single,
         };
         ScrollViewer.SetHorizontalScrollBarVisibility(listBox, ScrollBarVisibility.Disabled);
 
         var emptyLabel = new TextBlock
         {
-            Text = english ? "No GPX or KML files in this folder" : "当前目录无 GPX / KML 文件",
+            Text = allowAllFormats
+                ? (english ? "No track files in this folder" : "当前目录无支持的轨迹文件")
+                : (english ? "No GPX or KML files in this folder" : "当前目录无 GPX / KML 文件"),
             Foreground = MutedBrush,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -222,7 +255,11 @@ internal static class TrackPickerDialog
             HorizontalAlignment = HorizontalAlignment.Right,
         };
         var cancelBtn = CreateButton(english ? "Cancel" : "取消", primary: false);
-        var confirmBtn = CreateButton(english ? "Append selected" : "选择拼接", primary: true);
+        var confirmBtn = CreateButton(
+            multiSelect
+                ? (english ? "Overlay selected" : "叠入已选")
+                : (english ? "Append selected" : "选择拼接"),
+            primary: true);
         confirmBtn.Margin = new Thickness(8, 0, 0, 0);
         confirmBtn.IsEnabled = false;
         buttonPanel.Children.Add(cancelBtn);
@@ -245,22 +282,55 @@ internal static class TrackPickerDialog
             rootGrid.BeginAnimation(UIElement.OpacityProperty, fade);
         };
 
+        List<PickerEntry> SelectedFileEntries()
+        {
+            var result = new List<PickerEntry>();
+            foreach (var obj in listBox.SelectedItems)
+            {
+                if (obj is ListBoxItem item && item.Tag is PickerEntry entry && !entry.IsDirectory)
+                    result.Add(entry);
+            }
+            return result;
+        }
+
         void UpdateSelectionState()
         {
-            var entry = (listBox.SelectedItem as ListBoxItem)?.Tag as PickerEntry;
-            if (entry != null && !entry.IsDirectory)
+            var pickedFiles = SelectedFileEntries();
+            if (pickedFiles.Count > 0)
             {
                 confirmBtn.IsEnabled = true;
-                statusLabel.Text = (english ? "Selected: " : "已选：") + entry.Name;
+                if (multiSelect)
+                {
+                    confirmBtn.Content = english
+                        ? $"Overlay ({pickedFiles.Count})"
+                        : $"叠入已选 ({pickedFiles.Count})";
+                    statusLabel.Text = pickedFiles.Count == 1
+                        ? (english ? "Selected: " : "已选：") + pickedFiles[0].Name
+                        : (english
+                            ? $"Selected {pickedFiles.Count} tracks (Ctrl/Shift for multi-select)"
+                            : $"已选 {pickedFiles.Count} 条轨迹（按住 Ctrl / Shift 多选）");
+                }
+                else
+                {
+                    statusLabel.Text = (english ? "Selected: " : "已选：") + pickedFiles[0].Name;
+                }
                 statusLabel.Foreground = TextBrush;
             }
             else
             {
                 confirmBtn.IsEnabled = false;
+                if (multiSelect)
+                {
+                    confirmBtn.Content = english ? "Overlay selected" : "叠入已选";
+                }
                 var fileCount = allEntries.Count(e => !e.IsDirectory);
-                statusLabel.Text = english
-                    ? $"{fileCount} track file(s) in folder"
-                    : $"当前目录共 {fileCount} 个可拼接轨迹文件";
+                statusLabel.Text = multiSelect
+                    ? (english
+                        ? $"{fileCount} track file(s) · Ctrl/Shift to select multiple"
+                        : $"共 {fileCount} 个轨迹文件 · 按住 Ctrl / Shift 可多选")
+                    : (english
+                        ? $"{fileCount} track file(s) in folder"
+                        : $"当前目录共 {fileCount} 个可拼接轨迹文件");
                 statusLabel.Foreground = MutedBrush;
             }
         }
@@ -329,23 +399,27 @@ internal static class TrackPickerDialog
                 syncingRoots = false;
             }
 
-            allEntries = ReadDirectoryEntries(currentDir, excludeFull, english);
+            allEntries = ReadDirectoryEntries(currentDir, excludeFull, english, allowAllFormats);
             RenderFilteredList();
         }
 
         void CommitSelection()
         {
-            var entry = (listBox.SelectedItem as ListBoxItem)?.Tag as PickerEntry;
-            if (entry == null)
+            var pickedFiles = SelectedFileEntries();
+            if (pickedFiles.Count > 0)
+            {
+                selectedFilePaths.Clear();
+                foreach (var f in pickedFiles)
+                    selectedFilePaths.Add(f.FullPath);
+                dialog.DialogResult = true;
                 return;
-            if (entry.IsDirectory)
+            }
+            var entry = (listBox.SelectedItem as ListBoxItem)?.Tag as PickerEntry;
+            if (entry != null && entry.IsDirectory)
             {
                 filterBox.Text = string.Empty;
                 LoadDirectory(entry.FullPath);
-                return;
             }
-            selectedFilePath = entry.FullPath;
-            dialog.DialogResult = true;
         }
 
         upBtn.Click += (_, _) =>
@@ -387,23 +461,108 @@ internal static class TrackPickerDialog
         confirmBtn.Click += (_, _) => CommitSelection();
 
         LoadDirectory(startDir);
-        return dialog.ShowDialog() == true ? selectedFilePath : null;
+        return dialog.ShowDialog() == true ? selectedFilePaths : new List<string>();
+    }
+
+    private static bool IsTrackExtension(string? fileName)
+    {
+        if (string.IsNullOrEmpty(fileName)) return false;
+        var ext = Path.GetExtension(fileName);
+        foreach (var allowed in AllTrackExtensions)
+        {
+            if (string.Equals(ext, allowed, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static UIElement CreateEntryIcon(PickerEntry entry)
+    {
+        if (entry.IsDirectory)
+        {
+            return new TextBlock
+            {
+                Text = "📁",
+                Foreground = FolderTintBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                FontSize = 12.5,
+            };
+        }
+
+        var canvas = new Canvas
+        {
+            Width = 16,
+            Height = 16,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+
+        if (IsTrackExtension(entry.Name))
+        {
+            // Dedicated vector trail icon: curved path with start and end waypoints.
+            var routePath = new System.Windows.Shapes.Path
+            {
+                Stroke = AccentBrush,
+                StrokeThickness = 1.65,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                Data = Geometry.Parse("M 3,12.5 C 4.5,6.5 7.5,11 9.5,7.2 C 10.8,4.6 12.2,4.2 13.5,3.5"),
+            };
+            var startDot = new System.Windows.Shapes.Ellipse
+            {
+                Width = 3.6,
+                Height = 3.6,
+                Fill = Freeze(Color.FromRgb(0x34, 0xD3, 0x99)),
+            };
+            Canvas.SetLeft(startDot, 1.2);
+            Canvas.SetTop(startDot, 10.7);
+
+            var endDot = new System.Windows.Shapes.Ellipse
+            {
+                Width = 3.6,
+                Height = 3.6,
+                Fill = Freeze(Color.FromRgb(0xFB, 0x71, 0x85)),
+            };
+            Canvas.SetLeft(endDot, 11.7);
+            Canvas.SetTop(endDot, 1.7);
+
+            canvas.Children.Add(routePath);
+            canvas.Children.Add(startDot);
+            canvas.Children.Add(endDot);
+        }
+        else
+        {
+            // Windows-style blank folded-corner document icon for non-track files.
+            var docBody = new System.Windows.Shapes.Path
+            {
+                Stroke = MutedBrush,
+                StrokeThickness = 1.2,
+                Fill = ControlBgBrush,
+                Data = Geometry.Parse("M 3,1.5 L 10,1.5 L 13,4.5 L 13,14.5 L 3,14.5 Z"),
+            };
+            var docFold = new System.Windows.Shapes.Path
+            {
+                Stroke = MutedBrush,
+                StrokeThickness = 1.1,
+                Data = Geometry.Parse("M 10,1.5 L 10,4.5 L 13,4.5"),
+            };
+            canvas.Children.Add(docBody);
+            canvas.Children.Add(docFold);
+        }
+
+        return canvas;
     }
 
     private static ListBoxItem BuildListItem(PickerEntry entry)
     {
-        var row = new Grid { Margin = new Thickness(6, 5, 6, 5) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+        var row = new Grid { Margin = new Thickness(6, 5, 14, 5) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var glyph = new TextBlock
-        {
-            Text = entry.IsDirectory ? "📁" : "▸",
-            Foreground = entry.IsDirectory ? FolderTintBrush : AccentBrush,
-            VerticalAlignment = VerticalAlignment.Center,
-            FontSize = 12,
-        };
+        var glyph = CreateEntryIcon(entry);
         Grid.SetColumn(glyph, 0);
 
         var nameText = new TextBlock
@@ -445,7 +604,8 @@ internal static class TrackPickerDialog
     private static List<PickerEntry> ReadDirectoryEntries(
         string directory,
         string excludeFullPath,
-        bool english)
+        bool english,
+        bool allowAllFormats)
     {
         var folders = new List<PickerEntry>();
         var files = new List<PickerEntry>();
@@ -470,11 +630,20 @@ internal static class TrackPickerDialog
                 }
             }
 
+            var allowedExtensions = allowAllFormats ? AllTrackExtensions : AppendExtensions;
             foreach (var file in Directory.EnumerateFiles(directory))
             {
                 var ext = Path.GetExtension(file);
-                if (!string.Equals(ext, ".gpx", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(ext, ".kml", StringComparison.OrdinalIgnoreCase))
+                var matched = false;
+                foreach (var allowed in allowedExtensions)
+                {
+                    if (string.Equals(ext, allowed, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched)
                     continue;
                 var full = SafeFullPath(file);
                 if (!string.IsNullOrEmpty(excludeFullPath)

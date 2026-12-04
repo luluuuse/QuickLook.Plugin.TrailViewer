@@ -1,6 +1,13 @@
 // A separate, collapsed-by-default split panel below the route summary. Only the entry is in the DOM until
 // the user asks for the per-kilometre data; the full SplitData model is prepared for the detailed phase.
 import { iconElement } from './icons.js';
+import {
+  distanceStepMeters,
+  formatElevation,
+  formatVerticalSpeed,
+  isImperial,
+  METERS_PER_MILE,
+} from './format.js';
 
 const BASIC_COLUMNS = Object.freeze(['index', 'time', 'ascent', 'movingSpeed']);
 
@@ -122,19 +129,22 @@ function speedText(speed, formatSpeed) {
 }
 
 function splitDistanceText(meters, t) {
+  if (isImperial()) {
+    return `${(meters / METERS_PER_MILE).toFixed(2)} ${t('unit.mi')}`;
+  }
   return `${(meters / 1000).toFixed(2)} ${t('unit.km')}`;
 }
 
-function elevationText(meters, t) {
-  return Number.isFinite(meters) ? `${Math.round(meters)} ${t('unit.m')}` : '\u2014';
+function elevationText(meters, _t) {
+  return Number.isFinite(meters) ? formatElevation(meters) : '\u2014';
 }
 
 function heartRateText(rate) {
   return Number.isFinite(rate) ? `${Math.round(rate)} bpm` : '\u2014';
 }
 
-function verticalSpeedText(speed, t) {
-  return Number.isFinite(speed) ? `${Math.round(speed * 3600)} ${t('unit.mPerHour')}` : '\u2014';
+function verticalSpeedText(speed, _t) {
+  return formatVerticalSpeed(speed);
 }
 
 /**
@@ -205,7 +215,7 @@ export function createSplitsView({
     const head = el('thead');
     const headRow = el('tr');
     const labels = {
-      index: t('splits.index'),
+      index: t(isImperial() ? 'splits.indexImperial' : 'splits.index'),
       distance: t('splits.distance'),
       time: t('splits.time'),
       cumulativeTime: t('splits.cumulativeTime'),
@@ -277,7 +287,7 @@ export function createSplitsView({
     }
 
     const isPartialSplit = (split) =>
-      split.index === data.splits.length && split.distanceMeters < 995;
+      split.index === data.splits.length && split.distanceMeters < distanceStepMeters() - 5;
 
     const orderedSplits = sortColumn
       ? [...data.splits].sort((a, b) => {
@@ -432,7 +442,10 @@ export function createSplitsView({
 
     const label = el('span', 'split-toggle-label');
     label.id = 'splits-title';
-    label.append(iconElement('route', { className: 'split-icon' }), el('span', null, t('splits.title')));
+    label.append(
+      iconElement('route', { className: 'split-icon' }),
+      el('span', null, t(isImperial() ? 'splits.titleImperial' : 'splits.title')),
+    );
     const splitCountValue = loaded?.splits.length || expectedCount;
     const count = el('span', 'split-toggle-count', t('splits.count', {
       count: splitCountValue,

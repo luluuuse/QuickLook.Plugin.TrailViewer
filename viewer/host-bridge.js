@@ -244,14 +244,14 @@ export function createHostBridge() {
     });
   }
 
-  function decodeBase64Utf8(base64) {
-    if (!base64) return '';
+  function decodeBase64Bytes(base64) {
+    if (!base64) return new Uint8Array(0);
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i += 1) {
       bytes[i] = binary.charCodeAt(i);
     }
-    return new TextDecoder('utf-8').decode(bytes);
+    return bytes;
   }
 
   function trackImportChunk(id, index, total, chunk = '') {
@@ -271,14 +271,17 @@ export function createHostBridge() {
     if (statusCode === 0) {
       try {
         const joined = (pending.chunks || []).join('');
-        const text = decodeBase64Utf8(joined);
-        pending.resolve({
+        const bytes = decodeBase64Bytes(joined);
+        const text = bytes.length > 0 ? new TextDecoder('utf-8').decode(bytes) : '';
+        const payload = {
           ok: true,
           cancelled: false,
           name: decodeMessage(encodedName),
           text,
           detail: '',
-        });
+        };
+        if (pending.mode === 'compare') payload.bytes = bytes;
+        pending.resolve(payload);
       } catch {
         pending.resolve({
           ok: false,
@@ -304,13 +307,13 @@ export function createHostBridge() {
   function importExternalTrack({ mode = 'dialog', name = '' } = {}) {
     if (!hasHost) return Promise.resolve(null);
     const id = `${Date.now().toString(36)}-${(importSequence += 1).toString(36)}`;
-    const timeoutMs = mode === 'dialog' ? 300000 : 15000;
+    const timeoutMs = (mode === 'dialog' || mode === 'compare') ? 300000 : 15000;
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         pendingTrackImports.delete(id);
         resolve({ ok: false, cancelled: false, name: '', text: '', detail: 'import timed out' });
       }, timeoutMs);
-      pendingTrackImports.set(id, { resolve, timer });
+      pendingTrackImports.set(id, { resolve, timer, mode });
       post(`track-import-read\t${id}\t${mode}\t${encodeURIComponent(name || '')}`);
     });
   }

@@ -1,11 +1,36 @@
 import { formatCoord, formatElevation } from './format.js';
+import { wgs84ToGcj02 } from './geo.js';
+import { sampleElevationAt } from './dem-elevation.js';
 import { iconElement, weatherMarkElement } from './icons.js';
 import { createSnapIndicator, createSnapReticleMarker } from './snap-indicator.js';
 
-/** Coordinate subview: point targets, free-map picking, snapping and clipboard feedback. */
+export const COORD_SYSTEMS = Object.freeze(['wgs84', 'gcj02']);
+
+export function normalizeCoordSystem(value) {
+  return value === 'gcj02' ? 'gcj02' : 'wgs84';
+}
+
+export function amapMarkerUrl(point, label = '') {
+  const gcj = wgs84ToGcj02(point.lat, point.lon);
+  const pos = `${gcj.lon.toFixed(6)},${gcj.lat.toFixed(6)}`;
+  const name = label ? `&name=${encodeURIComponent(label)}` : '';
+  return `https://uri.amap.com/marker?position=${pos}${name}`;
+}
+
+export function googleMapsUrl(point) {
+  const lat = Number(point.lat).toFixed(6);
+  const lon = Number(point.lon).toFixed(6);
+  return `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
+}
+
+/** Coordinate subview: point targets, free-map picking, CRS toggle, map links, live DEM elevation and clipboard feedback. */
 export function createCoordinateTool({
   L, map, el, t, copyText, showToast, coordinatePoints, focusCoordinate, snapMarker,
   panel, onBack, weatherProvider = () => 'windy', onWeather, renderToolbox,
+  coordSystem = () => 'wgs84',
+  setCoordSystem = /** @type {(next: string) => void} */ (() => {}),
+  openExternal = (url) => window.open(url, '_blank', 'noopener'),
+  lookupElevation = sampleElevationAt,
 }) {
   const lifecycle = new AbortController();
   const { signal } = lifecycle;
@@ -16,11 +41,34 @@ export function createCoordinateTool({
     labelClassName: 'snap-label coordinate-snap-label',
   });
   let active = false;
+  /** @type {{ lat: number, lon: number, ele?: number | null, eleSource?: 'track' | 'dem' | 'loading' | null } | null} */
   let copiedPoint = null;
+  let copiedTargetKey = 'picked';
+  let copiedSnapKind = null;
   let highlight = null;
+  let highlightEleNode = null;
   let highlightTimer = 0;
   let copyTimer = 0;
   let moveFrame = 0;
+  let demRequestId = 0;
+
+  function activeCrs() {
+    return normalizeCoordSystem(coordSystem());
+  }
+
+  function displayPoint(point) {
+    if (!point) return null;
+    if (activeCrs() === 'gcj02') {
+      const converted = wgs84ToGcj02(point.lat, point.lon);
+      return { ...point, lat: converted.lat, lon: converted.lon, shifted: converted.shifted };
+    }
+    return { ...point, shifted: false };
+  }
+
+  function formatDisplayCoord(point) {
+    const shown = displayPoint(point);
+    return shown ? formatCoord(shown) : '';
+  }
 
   const view = el('section', 'toolbox-subview toolbox-coordinate');
   view.hidden = true;
@@ -30,8 +78,40 @@ export function createCoordinateTool({
   back.addEventListener('click', onBack, { signal });
   const title = el('h2', 'toolbox-subtitle', t('coordinates.title'));
   const instruction = el('p', 'toolbox-subhint', t('coordinates.instruction'));
-  const type = el('div', 'toolbox-coordinate-type', t('coordinates.type'));
-  view.append(back, title, instruction, type);
+
+  const crsRow = el('div', 'toolbox-coordinate-crs-row');
+  const crsLabel = el('span', 'toolbox-coordinate-crs-label', t('coordinates.crsLabel'));
+  const crsSwitch = el('div', 'toolbox-coordinate-crs');
+  crsSwitch.setAttribute('role', 'group');
+  crsSwitch.setAttribute('aria-label', t('coordinates.crsLabel'));
+  const crsButtons = {};
+  for (const crs of COORD_SYSTEMS) {
+    const btn = el('button', 'toolbox-coordinate-crs-btn');
+    btn.type = 'button';
+    btn.dataset.crs = crs;
+    btn.textContent = crs === 'gcj02' ? 'GCJ-02' : 'WGS-84';
+    btn.title = t(`coordinates.crs.${crs}Hint`);
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', String(activeCrs() === crs));
+    btn.addEventListener('click', () => {
+      if (activeCrs() === crs) return;
+      setCoordSystem(crs);
+      syncCrsState();
+      if (copiedPoint) {
+        const nextCoord = formatDisplayCoord(copiedPoint);
+        paint(copiedTargetKey, nextCoord, elevationText(copiedPoint));
+        if (highlight) {
+          showPoint(copiedPoint, copiedTargetKey, nextCoord, copiedSnapKind, false);
+        }
+        scheduleCopy(nextCoord);
+      }
+      render();
+    }, { signal });
+    crsButtons[crs] = btn;
+    crsSwitch.append(btn);
+  }
+  crsRow.append(crsLabel, crsSwitch);
+  view.append(back, title, instruction, crsRow);
 
   const grid = el('div', 'toolbox-coordinate-grid');
   const choices = [
@@ -72,7 +152,33 @@ export function createCoordinateTool({
     if (!copiedPoint) return;
     onWeather(copiedPoint);
   }, { signal });
-  result.append(el('span', null, t('coordinates.result')), output, elevation, weather);
+
+  const mapLinks = el('div', 'toolbox-coordinate-maps');
+  mapLinks.hidden = true;
+  const amapBtn = el('button', 'toolbox-coordinate-map-link');
+  amapBtn.type = 'button';
+  amapBtn.dataset.mapLink = 'amap';
+  amapBtn.textContent = t('coordinates.openAmap');
+  amapBtn.title = t('coordinates.openAmapHint');
+  amapBtn.setAttribute('aria-label', amapBtn.title);
+  amapBtn.addEventListener('click', () => {
+    if (!copiedPoint) return;
+    openExternal(amapMarkerUrl(copiedPoint, t(`coordinates.${copiedTargetKey}`)));
+  }, { signal });
+
+  const googleBtn = el('button', 'toolbox-coordinate-map-link');
+  googleBtn.type = 'button';
+  googleBtn.dataset.mapLink = 'google';
+  googleBtn.textContent = t('coordinates.openGoogle');
+  googleBtn.title = t('coordinates.openGoogleHint');
+  googleBtn.setAttribute('aria-label', googleBtn.title);
+  googleBtn.addEventListener('click', () => {
+    if (!copiedPoint) return;
+    openExternal(googleMapsUrl(copiedPoint));
+  }, { signal });
+
+  mapLinks.append(amapBtn, googleBtn);
+  result.append(el('span', null, t('coordinates.result')), output, elevation, weather, mapLinks);
   view.append(result);
 
   const hint = el('div', 'coordinate-pick-hint');
@@ -98,11 +204,23 @@ export function createCoordinateTool({
   renderHint();
   map.getContainer().append(hint);
 
+  function syncCrsState() {
+    const current = activeCrs();
+    for (const crs of COORD_SYSTEMS) {
+      crsButtons[crs].setAttribute('aria-pressed', String(crs === current));
+    }
+  }
+
   function elevationText(point) {
-    const value = Number(point?.ele);
-    return Number.isFinite(value)
-      ? t('coordinates.elevation', { elevation: formatElevation(value) })
-      : t('coordinates.elevationUnavailable');
+    if (!point) return t('coordinates.elevationUnavailable');
+    if (point.eleSource === 'loading') return t('coordinates.elevationLoading');
+    const value = Number(point.ele);
+    if (!Number.isFinite(value)) return t('coordinates.elevationUnavailable');
+    const formatted = formatElevation(value);
+    if (point.eleSource === 'dem') {
+      return t('coordinates.elevationDem', { elevation: formatted });
+    }
+    return t('coordinates.elevation', { elevation: formatted });
   }
 
   function paint(target, coordinate, elevationTextValue) {
@@ -110,6 +228,7 @@ export function createCoordinateTool({
     output.textContent = coordinate;
     elevation.textContent = elevationTextValue;
     weather.hidden = !coordinate;
+    mapLinks.hidden = !coordinate;
     if (target) result.dataset.target = target;
   }
 
@@ -124,6 +243,7 @@ export function createCoordinateTool({
   function stop() {
     if (!active) return;
     active = false;
+    demRequestId += 1;
     hideSnap();
     clearTimeout(highlightTimer);
     panel()?.classList.remove('is-picking');
@@ -131,6 +251,7 @@ export function createCoordinateTool({
     hint.hidden = true;
     if (highlight) map.removeLayer(highlight);
     highlight = null;
+    highlightEleNode = null;
     instruction.textContent = t('coordinates.instruction');
   }
 
@@ -146,6 +267,7 @@ export function createCoordinateTool({
   function showPoint(point, targetKey, coordinate, snapKind, ephemeral) {
     clearTimeout(highlightTimer);
     if (highlight) map.removeLayer(highlight);
+    highlightEleNode = null;
     const snapped = Boolean(snapKind);
     const snapTextKey = snapKind === 'track' ? 'coordinates.snapTrack' : 'coordinates.snapMarker';
     const halo = L.circleMarker([point.lat, point.lon], {
@@ -169,11 +291,12 @@ export function createCoordinateTool({
       pane: 'markerPane',
     });
     const label = el('div', snapped ? 'coordinate-focus-label is-snapped' : 'coordinate-focus-label');
+    const eleEl = el('small', 'coordinate-focus-elevation', elevationText(point));
     label.append(
       el('strong', null, t(`coordinates.${targetKey}`)),
       el('small', 'coordinate-focus-details',
         snapped ? `${t(snapTextKey)} \u00b7 ${coordinate}` : coordinate),
-      el('small', 'coordinate-focus-elevation', elevationText(point)),
+      eleEl,
     );
     const tag = L.marker([point.lat, point.lon], {
       interactive: false,
@@ -181,10 +304,11 @@ export function createCoordinateTool({
       zIndexOffset: 2400,
       icon: L.divIcon({
         className: 'coordinate-focus-tag',
-        html: label.outerHTML,
+        html: label,
         iconAnchor: [-14, 25],
       }),
     });
+    highlightEleNode = eleEl;
     const layers = [halo, dot, tag];
     if (snapKind) {
       const reticle = createSnapReticleMarker(L, point, {
@@ -199,17 +323,12 @@ export function createCoordinateTool({
       highlightTimer = setTimeout(() => {
         if (highlight) map.removeLayer(highlight);
         highlight = null;
+        highlightEleNode = null;
       }, 1800);
     }
   }
 
-  function copy(point, targetKey, { focus = false, snapKind = null, ephemeral = false } = {}) {
-    if (!point) return;
-    const coordinate = formatCoord(point);
-    copiedPoint = { lat: Number(point.lat), lon: Number(point.lon), ele: point.ele };
-    paint(targetKey, coordinate, elevationText(point));
-    showPoint(point, targetKey, coordinate, snapKind, ephemeral);
-    if (focus) focusCoordinate(point);
+  function scheduleCopy(coordinate) {
     clearTimeout(copyTimer);
     copyTimer = setTimeout(async () => {
       copyTimer = 0;
@@ -221,17 +340,70 @@ export function createCoordinateTool({
     }, 150);
   }
 
+  function queryDemElevation(point, reqId) {
+    Promise.resolve()
+      .then(() => lookupElevation(point.lat, point.lon))
+      .then((demEle) => {
+        if (reqId !== demRequestId || !copiedPoint) return;
+        if (demEle !== null && Number.isFinite(demEle)) {
+          copiedPoint.ele = demEle;
+          copiedPoint.eleSource = 'dem';
+        } else {
+          copiedPoint.ele = null;
+          copiedPoint.eleSource = null;
+        }
+        const text = elevationText(copiedPoint);
+        elevation.textContent = text;
+        if (highlightEleNode) highlightEleNode.textContent = text;
+      })
+      .catch(() => {
+        if (reqId !== demRequestId || !copiedPoint) return;
+        copiedPoint.ele = null;
+        copiedPoint.eleSource = null;
+        const text = elevationText(copiedPoint);
+        elevation.textContent = text;
+        if (highlightEleNode) highlightEleNode.textContent = text;
+      });
+  }
+
+  function copy(point, targetKey, { focus = false, snapKind = null, ephemeral = false } = {}) {
+    if (!point) return;
+    const coordinate = formatDisplayCoord(point);
+    const hasEle = point.ele !== null && point.ele !== undefined && Number.isFinite(Number(point.ele));
+    copiedTargetKey = targetKey;
+    copiedSnapKind = snapKind;
+    copiedPoint = {
+      lat: Number(point.lat),
+      lon: Number(point.lon),
+      ele: hasEle ? Number(point.ele) : null,
+      eleSource: hasEle ? 'track' : 'loading',
+    };
+    demRequestId += 1;
+    const reqId = demRequestId;
+    paint(targetKey, coordinate, elevationText(copiedPoint));
+    showPoint(copiedPoint, targetKey, coordinate, snapKind, ephemeral);
+    if (focus) focusCoordinate(point);
+    scheduleCopy(coordinate);
+    if (!hasEle) {
+      queryDemElevation(copiedPoint, reqId);
+    }
+  }
+
   function render() {
+    syncCrsState();
     const targets = coordinatePoints();
     for (const option of view.querySelectorAll('[data-coordinate]')) {
       const mode = option.dataset.coordinate;
       option.disabled = !targets[mode];
       option.title = targets[mode]
-        ? `${t(`coordinates.${mode}`)}: ${formatCoord(targets[mode])}`
+        ? `${t(`coordinates.${mode}`)}: ${formatDisplayCoord(targets[mode])}`
         : t('coordinates.unavailable');
       option.setAttribute('aria-label', option.title);
     }
     instruction.textContent = t(active ? 'coordinates.pick' : 'coordinates.instruction');
+    if (copiedPoint) {
+      elevation.textContent = elevationText(copiedPoint);
+    }
     syncWeatherHint();
   }
 
@@ -239,12 +411,23 @@ export function createCoordinateTool({
     back.querySelector('span').textContent = t('toolbox.back');
     title.textContent = t('coordinates.title');
     instruction.textContent = t(active ? 'coordinates.pick' : 'coordinates.instruction');
-    type.textContent = t('coordinates.type');
+    crsLabel.textContent = t('coordinates.crsLabel');
+    crsSwitch.setAttribute('aria-label', t('coordinates.crsLabel'));
+    for (const crs of COORD_SYSTEMS) {
+      crsButtons[crs].title = t(`coordinates.crs.${crs}Hint`);
+      crsButtons[crs].setAttribute('aria-label', crsButtons[crs].title);
+    }
     for (const option of view.querySelectorAll('[data-coordinate]')) {
       option.querySelector('span').textContent = t(`coordinates.${option.dataset.coordinate}`);
     }
     result.querySelector('span').textContent = t('coordinates.result');
     elevation.textContent = elevationText(copiedPoint);
+    amapBtn.textContent = t('coordinates.openAmap');
+    amapBtn.title = t('coordinates.openAmapHint');
+    amapBtn.setAttribute('aria-label', amapBtn.title);
+    googleBtn.textContent = t('coordinates.openGoogle');
+    googleBtn.title = t('coordinates.openGoogleHint');
+    googleBtn.setAttribute('aria-label', googleBtn.title);
     syncWeatherHint();
     renderHint();
     snapIndicator.relabel();
@@ -284,6 +467,7 @@ export function createCoordinateTool({
 
   function destroy() {
     lifecycle.abort();
+    demRequestId += 1;
     hideSnap();
     map.off('mousemove', onMouseMove);
     map.off('mouseout', hideSnap);
@@ -292,6 +476,7 @@ export function createCoordinateTool({
     clearTimeout(highlightTimer);
     clearTimeout(copyTimer);
     if (highlight) map.removeLayer(highlight);
+    highlightEleNode = null;
     hint.remove();
   }
 
