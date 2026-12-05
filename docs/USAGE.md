@@ -8,8 +8,8 @@
 
 ### 1. 打开文件与兼容边界
 
-- 在资源管理器中选中 `.gpx`、`.kml`、`.kmz` 或 `.fit` 文件，按 <kbd>Space</kbd> 即可预览。
-- **格式范围**：支持 GPX 1.0/1.1、KML 2.2（含 `gx:Track`、`MultiGeometry`、`LinearRing` 多边形及 `gx:SimpleArrayData` 心率）、压缩 `.kmz` 及 FIT 活动/路线。
+- 在资源管理器中选中 `.gpx`、`.kml`、`.kmz`、`.fit`、`.tcx` 或 `.geojson` 文件，按 <kbd>Space</kbd> 即可预览。
+- **格式范围**：支持 GPX 1.0/1.1、KML 2.2（含 `gx:Track`、`MultiGeometry`、`LinearRing` 多边形及 `gx:SimpleArrayData` 心率）、压缩 `.kmz`、FIT 活动/路线，以及按需懒加载的 TCX 与 GeoJSON。
 - **FIT 简要模式**：读取 GPS、时间、海拔、心率、会话用时与 `course_point` 路线点；步频、功率、温度、训练步骤等设备指标暂不展示。
 - **体积与渲染上限**：GPX / KML / FIT 单文件上限 `64 MB`；`.kmz` 总上限 `1088 MB`（内含 `.kml` 文档上限 `64 MB`，照片上限 `1000 张 / 1 GB`）。超限时直接提示错误，长轨迹按视口抽样航点以保持拖动流畅。
 
@@ -54,7 +54,9 @@
 
 #### 海拔剖面与 ClimbPro
 
-- **坡度与游标**：曲线按坡度着色并标注最高/最低点，底部带 25% / 50% / 75% 里程刻度；悬停查看海拔、里程与时间，全览路线时不拖动地图，放大看细节时在安全区正中 55% 舒适区内保持静止、滑出舒适区后单次连续平滑回中（停留约 120 ms 或横向扫动触发，避免划向任务栏误触跳动），点击可立即定位并固定游标。
+- **坡度与游标**：单行紧凑标题栏展示陡坡里程、最陡坡度与垂直夸大倍率（悬停显示完整说明）；曲线按坡度着色并标注最高/最低点，底部带 25% / 50% / 75% 里程刻度；悬停查看海拔、里程、时间与当前日照阶段，全览路线时不拖动地图，放大看细节时在安全区正中 55% 舒适区内保持静止、滑出舒适区后单次连续平滑回中（停留约 120 ms 或横向扫动触发，避免划向任务栏误触跳动），点击可立即定位并固定游标。
+- **昼夜日照色带**：带时间戳的轨迹在剖面底轴无缝集成昼夜/黎明/黄昏色带（零额外高度），夜间区域叠加渐变夜空底色与日出日落微光圆点；算法直接基于 UTC 与经纬度计算太阳高度角，不受电脑本地时区影响，悬停显示所处时段及距天黑/天亮倒计时。
+- **重装多日行程识别（`D1 / D2 / ...`）**：含过夜扎营停顿的带时间戳长线，或含营地航点的无时间规划路书（`>= 12 km`），自动拆分并在剖面顶部悬浮紧凑 `Dx` 胶囊与虚线分日标线（单日带时间戳轨迹路过沿途客栈不会误拆）；悬停 `Dx` 查看日期、里程、爬升/下降、运动耗时与营地名，点击纯净高亮 2D/3D 地图与剖面，再次点击取消。
 - **异常清洗与断点隔离**：段内短距孤立毛刺及首尾气压计冷启动归零毛刺自动修复；跨段高差或段内垂直阶跃断点在剖面图上断开留白并以细虚线连接（断点后子段保持独立全宽分辨率），不计入累计爬升、最陡坡度与 ClimbPro 主坡段，悬停摘要卡“爬升/下降”可查看按方向剔除的断点数与高度。
 - **区间刷选分析**：在剖面绘图区水平拖拽框选任意区间，实时统计里程、爬升/下降、平均坡度、用时、有效运动均速与平均心率，并同步高亮地图轨迹（点击关闭按钮或画布空白处清除）。
 - **ClimbPro 主坡段**：自动识别主要爬坡段并在标题栏展示横滑列表，点击任一坡段同步聚焦地图与剖面。
@@ -90,7 +92,7 @@
 - **顶部控制条**：显示文件名、修改标记、里程增减徽标、撤销/重做（<kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>）、一键复原、图层与航点快捷开关及 **保存**（<kbd>Ctrl</kbd>+<kbd>S</kbd>）。
 - **六大工具模块**：
   - **剪辑拼接**：剖面双柄区间裁剪（起终点优先吸附，多段轨迹同步内置分段定位、删段与合并）、地图或剖面点击拆分删段、多段一键合并、导入本地或同目录 GPX / KML 拼接。
-  - **清洗优化**：异常漂移点逐条勾选定位与清洗、轻度/标准/强力三档海拔平滑（实时预览爬升变化）、容差抽稀（自动保护显著山顶/垭口高程极值点）。
+  - **清洗优化**：异常漂移点逐条勾选定位与清洗、高程处理（AWS Terrarium DEM 一键补全海拔支持「仅补缺失 / 全部覆盖」双模式与撤销，以及轻度/标准/强力三档海拔平滑实时预览爬升变化）、容差抽稀（自动保护显著山顶/垭口高程极值点）。
   - **路线方向**：反转方向、往返倍增、闭合环线、环线点击重设起点。
   - **绘制修点**：手绘补线（自动识别区段替换/闭合/续画/追加）、放大至 15 级以上顶点精修（拖拽/中点插点/右键删除）、框选擦除（实时统计待删点数与航点数）。
   - **时间轴**：整体时间平移、按坡度（先平滑高程并按 Naismith / Langmuir 与陡上坡修正规则）或匀速生成虚拟时间轴。
@@ -109,8 +111,12 @@
 
 #### 点位坐标
 
-- 打开即进入连续地图拾取（左键拖动与滚轮缩放不变，底部常驻轻提示胶囊），面板固定提供 **起点 / 顶点 / 终点 / 轨迹中心** 一键复制。
-- 所有结果按 6 位小数 `纬度, 经度`（WGS-84，不转换 GCJ-02）复制；拾取靠近航点或轨迹点均会自动吸附（同距离航点优先），并在地图标签与面板备注源点海拔（不写入剪贴板）。结果下方提供直达当前所选气象/山景平台的快捷按钮。
+- 打开即进入连续地图拾取（左键拖动与滚轮缩放不变，底部常驻轻提示胶囊），顶部支持 `WGS-84 / GCJ-02` 坐标系切换（宿主持久化，境外自动不偏移），面板固定提供 **起点 / 顶点 / 终点 / 轨迹中心** 一键复制。
+- 所有结果按 6 位小数 `纬度, 经度` 复制；拾取靠近航点或轨迹点均会自动吸附（同距离航点优先），缺少海拔的点位自动异步查询 AWS Terrarium DEM 并就地刷新 `(DEM)` 海拔备注（不写入剪贴板）。结果下方提供直达 **高德地图**、**Google 地图** 与当前所选气象/山景平台的快捷按钮。
+
+#### 叠入参考轨迹
+
+- 在工具箱快捷网格中点击 **叠入参考轨迹**，可多选叠入全 6 种格式的参考轨迹进行只读对比；2D 与 3D 视图同步以多色半透明虚线渲染参考路线，顶部极简悬浮对比条实时展示里程差与爬升差，支持展开逐条移除或一键全清（进入轨迹编辑时自动卸载）。
 
 #### 叠加图导出
 
@@ -124,13 +130,14 @@
 
 #### 气象与山景
 
-- 支持在 **天气** 与 **山景** 两类视图间切换（各分类自动本地记住上次所选平台，点位坐标页底部快捷按钮同步生效），在系统默认浏览器中打开所选 **起点 / 顶点 / 终点**；无坐标或无有效高差（< 1 米）时自动禁用对应选项：
+- 支持在 **天气** 与 **山景** 两类视图间切换（各分类自动本地记住上次所选平台，点位坐标页底部快捷按钮同步生效），在系统默认浏览器中打开所选 **起点 / 顶点 / 终点**；点击卡片左侧图标可展开零网络计算的轨迹起点当地日出、日落与民用暮光天黑时间（含极昼/极夜兜底）；无坐标或无有效高差（< 1 米）时自动禁用对应选项：
   - **天气**：**[Windy](https://www.windy.com/)**（14 级云层与逐小时点位预报）、**[Ventusky](https://www.ventusky.com/)**（直达点位实时与 14 天预报卡片）、**[Zoom Earth](https://zoom.earth/)**（9 级近实时卫星云图与逐小时卡片）。
   - **山景**：**[PeakFinder](https://www.peakfinder.com/)**（360° 真实山脊线认山与日出日落轨迹，有海拔时自动带入高度）、**[ShadeMap](https://shademap.app/)**（13 级真实地形山谷阴影与日照时长）。
 
 ### 7. 语言、快捷键、更新与隐私
 
-- **界面主题**：点击工具箱底栏的四枚微缩色卡可在 **瑞士纸境**、**冷岩墨**、**经典深灰**（默认）与 **液态玻璃** 之间手动切换并持久保存；其中 **液态玻璃** 支持随卫星/路网/地形底图明暗自动反转深透与亮透晶璃，并联动 QuickLook 顶部标题栏深/浅明暗。
+- **界面主题**：点击工具箱底栏「外观主题」入口可在 **经典深灰**（默认）、**液态玻璃**、**极昼冰白**、**林海松绿**、**冷岩墨**、**荒漠琥珀** 与 **瑞士纸境** 共 7 套手工主题间实时预览切换并持久保存；其中 **液态玻璃** 支持随卫星/路网/地形底图明暗自动反转深透与亮透晶璃，并联动 QuickLook 顶部标题栏深/浅明暗。
+- **公制 / 英制单位切换**：点击工具箱标题栏语言按钮左侧的单位切换（`km/m` ↔ `mi/ft`）就地重绘摘要、海拔剖面、航点、测距、对比条、2D/3D 比例尺与叠加图导出，切至英制时分段同步按每英里（`1.609 km`）重算并持久记忆。
 - **QuickLook 顶栏快捷能力**：窗口标题栏自动追加当前路线里程与累计爬升（`▲`），编辑未保存时显示 `* ` 标记；点击标题栏右侧 `···` 可直接触发 **复制轨迹摘要**、**导出透明叠加图** 与 **导出轨迹附件**。
 - **界面语言**：点击工具箱标题栏的地球按钮（`中` / `EN`）就地切换中英文，不重载预览并自动记住选择（未手动选择时跟随系统语言）。
 - **快捷键速查**：点击工具箱标题栏右侧 **?** 查看两列快捷键表（`W / S / A D / Q E / C / M / T / P / L / X`），文本框获焦时自动暂停全局快捷键。
@@ -143,8 +150,8 @@
 
 ### 1. Opening files & limits
 
-- Select a `.gpx`, `.kml`, `.kmz` or `.fit` file in Explorer and press <kbd>Space</kbd> to preview.
-- **Supported formats:** GPX 1.0/1.1, KML 2.2 (including `gx:Track`, `MultiGeometry`, closed `LinearRing` polygons and `gx:SimpleArrayData` heart-rate arrays), zipped `.kmz` archives, and FIT activities/courses.
+- Select a `.gpx`, `.kml`, `.kmz`, `.fit`, `.tcx` or `.geojson` file in Explorer and press <kbd>Space</kbd> to preview.
+- **Supported formats:** GPX 1.0/1.1, KML 2.2 (including `gx:Track`, `MultiGeometry`, closed `LinearRing` polygons and `gx:SimpleArrayData` heart-rate arrays), zipped `.kmz` archives, FIT activities/courses, plus lazy-loaded TCX and GeoJSON.
 - **FIT brief mode:** reads GPS records, timestamps, elevation, heart rate, session totals and `course_point` markers; laps, cadence, power, temperature and workout steps are not shown.
 - **Size & rendering limits:** single GPX, KML and FIT files are limited to `64 MB`; `.kmz` archives allow up to `1088 MB` total (`64 MB` inner `.kml`, `1000 images / 1 GB` embedded media). Oversized files report an error before WebView starts, and long tracks sample waypoints by viewport to stay responsive.
 
@@ -186,7 +193,9 @@ Click the gear icon in the layer panel header to open **Map settings**:
 
 #### Elevation profile & ClimbPro
 
-- **Gradient & scrub:** gradient-colored terrain with high/low labels and 25% / 50% / 75% distance ticks; hover for live readout (overview stays stationary; when zoomed in, moving inside the central 55% comfort zone keeps the map still and exiting it smoothly recenters in a single continuous pan after a ~120 ms dwell or horizontal scrub to prevent accidental jumps toward the taskbar) or click to pin and pan immediately.
+- **Gradient & scrub:** compact single-row header showing steep-grade summary and vertical exaggeration (`×N` with explanatory tooltip); gradient-colored terrain with high/low labels and 25% / 50% / 75% distance ticks; hover for live elevation, distance, time and solar phase (overview stays stationary; when zoomed in, moving inside the central 55% comfort zone keeps the map still and exiting it smoothly recenters in a single continuous pan after a ~120 ms dwell or horizontal scrub to prevent accidental jumps toward the taskbar) or click to pin and pan immediately.
+- **Solar daylight/twilight/night band:** timed routes display a zero-extra-height daylight/twilight/night band integrated into the bottom distance axis with a soft night-sky gradient backdrop and sunrise/sunset glow dots; computed from UTC timestamps and coordinates independent of host timezone, with hover phase and countdown to dusk/dawn.
+- **Multi-day backpacking detection (`D1 / D2 / ...`):** automatically splits multi-day routes via overnight camp pauses on timed tracks (never mis-splitting single-day timed hikes passing roadside inns) or camp waypoints on untimed long routes (`>= 12 km`); floating `Dx` pills and dashed day dividers show date, distance, ascent/descent, moving duration and camp name on hover, and cleanly highlight the day on 2D/3D map and profile on click.
 - **Spike cleaning & break isolation:** isolated in-segment spikes and start/end barometer cold-start zero spikes are repaired automatically, while cross-segment or vertical step jumps break cleanly with dashed connectors (preserving full per-segment bucket resolution) and are excluded from ascent, steepest grade, and ClimbPro climbs (hover Ascent/Descent in the summary card to inspect per-direction excluded breaks).
 - **Range brush analysis:** drag horizontally across the chart to inspect distance, ascent/descent, average grade, duration, moving average speed and average heart rate while highlighting the matching map segment (clear via the close button or clicking outside the chart).
 - **ClimbPro major climbs:** automatically detects major climbs in a scrollable header strip; click any climb chip to focus both map and profile.
@@ -222,7 +231,7 @@ Click **Edit track** at the top of the Toolbox to open the offline editor:
 - **Top bar:** displays track name, modified indicator, distance delta pill, Undo/Redo (<kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>), Reset, Layers/Pins toggles and **Save** (<kbd>Ctrl</kbd>+<kbd>S</kbd>).
 - **Six tool modules:**
   - **Clip & Merge:** dual-handle profile crop (endpoint-priority snapping with inline multi-segment focus, delete and merge), click-to-split on map or profile with segment deletion, segment merge, and local/sibling GPX & KML append.
-  - **Clean & Optimize:** checkable GPS drift list with map focus, three-level elevation smoothing (live ascent preview), and simplification (protecting prominent elevation summits and passes).
+  - **Clean & Optimize:** checkable GPS drift list with map focus, Elevation tools (one-click AWS Terrarium DEM elevation fill in Missing-only or Overwrite-all mode with undo, plus three-level elevation smoothing with live ascent preview), and simplification (protecting prominent elevation summits and passes).
   - **Route Direction:** reverse, out-and-back, close loop, and click-to-rotate loop start.
   - **Draw & Refine:** hand-drawn path splicing (replace span, close loop, extend or append), zoom `>= 15` vertex editing (drag, midpoint insert, right-click delete), and live-count box erase.
   - **Timeline:** timestamp shifting and grade-adjusted (smoothed Naismith / Langmuir + steep-uphill penalty) or constant-pace virtual timeline generation.
@@ -241,8 +250,12 @@ Listed in Toolbox menu order:
 
 #### Point coordinates
 
-- Enters continuous map picking immediately (pan and zoom stay active, with a bottom key-hint capsule matching the editor style), with one-click copy buttons for **Start**, **Peak**, **End** and **Track centre**.
-- Copies six-decimal `latitude, longitude` (WGS-84, never silently converted to GCJ-02), snaps to nearby waypoints and track points (waypoints win ties), and displays elevation notes (display-only, excluded from clipboard) plus a shortcut to open the picked point in the active Weather & sun service.
+- Enters continuous map picking immediately (pan and zoom stay active, with a bottom key-hint capsule matching the editor style), includes a persisted `WGS-84 / GCJ-02` toggle (offset applied inside mainland China only), and provides one-click copy buttons for **Start**, **Peak**, **End** and **Track centre**.
+- Copies six-decimal `latitude, longitude`, snaps to nearby waypoints and track points (waypoints win ties), asynchronously queries AWS Terrarium DEM elevation with `(DEM)` tagging for any point missing elevation (display-only, excluded from clipboard), and links directly to **Amap**, **Google Maps**, and the active Weather & sun service.
+
+#### Overlay reference track
+
+- Click **Overlay reference track** in the Toolbox grid to overlay one or more read-only reference tracks (all 6 formats supported) as color-coded dashed lines in both 2D and 3D; a compact top delta banner compares distance and ascent differences with expandable per-track removal and auto-clears upon entering the editor.
 
 #### Export overlay
 
@@ -256,13 +269,14 @@ Listed in Toolbox menu order:
 
 #### Weather & sun
 
-- Switch between **Weather** and **Sun** categories (each category remembers its last chosen service locally and shares it with the shortcut in Point coordinates) to open **Start**, **Peak**, or **End** in your default browser; disabled when coordinates or reliable elevation relief (`>= 1 m`) are unavailable:
+- Switch between **Weather** and **Sun** categories (each category remembers its last chosen service locally and shares it with the shortcut in Point coordinates) to open **Start**, **Peak**, or **End** in your default browser; click the left icon on the card to expand zero-network NOAA sunrise, sunset and civil dusk times for the route start (with polar day/night handling); disabled when coordinates or reliable elevation relief (`>= 1 m`) are unavailable:
   - **Weather:** **[Windy](https://www.windy.com/)** (cloud layer at zoom 14 with hourly point forecast), **[Ventusky](https://www.ventusky.com/)** (point route with current & 14-day forecast card), and **[Zoom Earth](https://zoom.earth/)** (near-real-time satellite at zoom 9 with hourly card).
   - **Sun:** **[PeakFinder](https://www.peakfinder.com/)** (360° mountain horizon & sun/moon path, including elevation when available) and **[ShadeMap](https://shademap.app/)** (real terrain shadow and sunlight map at zoom 13).
 
 ### 7. Language, shortcuts, updates & privacy
 
-- **Interface themes:** click the four miniature theme cards in the Toolbox footer to switch between **Swiss Paper**, **Slate Dark**, **Classic Dark** (default), and **Liquid Glass** (stored persistently); **Liquid Glass** automatically adapts between dark crystal glass (satellite/no-map) and light crystal glass (road/terrain) while syncing QuickLook's native titlebar tone.
+- **Interface themes:** open **Appearance** in the Toolbox footer to preview and switch persistently between all 7 manual themes (**Classic Dark** default, **Liquid Glass**, **Nordic Ice**, **Alpine Forest**, **Slate Dark**, **Desert Amber**, and **Swiss Paper**); **Liquid Glass** automatically adapts between dark crystal glass (satellite/no-map) and light crystal glass (road/terrain) while syncing QuickLook's native titlebar tone.
+- **Metric / Imperial units:** click the unit toggle (`km/m` ↔ `mi/ft`) beside the Toolbox header language button to repaint summary, elevation profile, waypoints, measurement, comparison banner, 2D/3D scales and overlay export in place (recalculating splits per mile at `1.609 km`) with persistent preference.
 - **QuickLook titlebar shortcuts:** the native titlebar appends live route distance and ascent (`▲`) with a `* ` dirty marker while editing; click `···` in the titlebar to run **Copy track summary**, **Export overlay PNG**, or **Export attachments** directly.
 - **Interface language:** click the globe button (`中` / `EN`) in the Toolbox header to switch in place without reloading; saved automatically (defaults to system language).
 - **Keyboard reference:** click **?** in the Toolbox header to open the two-column shortcut table (`W / S / A D / Q E / C / M / T / P / L / X`); global shortcuts pause automatically while typing in text inputs.

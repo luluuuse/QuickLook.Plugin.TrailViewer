@@ -19,6 +19,17 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **编辑器 DEM 一键补全海拔**：清洗优化抽屉原「海拔平滑」升级为**「高程处理」**，上方新增 AWS Terrarium **DEM 补全海拔**（「仅补缺失」与「全部覆盖」双模式、瓦片进度提示、超 32 张自动降级控流、支持 `Ctrl+Z` 撤销），下方保留海拔平滑。
 - **预览态多参考轨迹只读对比**：工具箱新增**「叠入参考轨迹」**（与 6 格快捷工具统一高度及珊瑚红双轨光效），轨迹选择器支持多选与全 6 种轨迹格式及专属矢量轨迹图标；2D 与 3D 同步渲染多色半透明虚线，画布顶部挂极简悬浮对比条展示里程差、爬升差，支持展开逐条移除或一键全清，进入编辑自动卸载。
 - **公制 / 英制单位切换（`km/m` ↔ `mi/ft`）**：工具箱顶栏语言按钮左侧新增单位切换并宿主持久化，就地重绘摘要、海拔剖面、航点、测距、对比条、2D/3D 比例尺与叠加图导出，切至英制时分段同步重算为**每英里（1.609 km）**。
+- **海拔剖面昼夜日照色带（跨时区精确计算）**：在剖面底轴无缝集成昼夜/黎明/黄昏色带（零额外高度），叠加夜空渐变底色、日出日落微光圆点与悬停时段/距天黑天亮倒计时；直接按 UTC 与经纬度计算太阳高度角，彻底消除跨时区海外轨迹误判。
+- **重装多日行程智能识别（`D1 / D2 / ...`）**：按“带时间戳过夜扎营停顿优先、无时间长线按营地航点兜底”智能拆分多日行程（单日带时间戳轨迹路过沿途客栈不误拆）；顶部悬浮紧凑 `Dx` 胶囊与虚线分日标线，悬停查看日期、里程、爬升/下降、运动耗时与营地名，点击纯净高亮 2D/3D 地图与剖面（无遮挡浮窗）。
+
+#### 变更
+
+- **紧凑单行海拔剖面标题栏**：将原三行顶部信息整合为单行紧凑布局（释放约 42 px 垂直空间），坡度摘要精简为 `↗ 里程 · 最陡%`，垂直夸大精简为 `×N` 并补充悬停详细说明。
+- **高频空间检索优化与 P0 属性测试**：航点去重（提速约 52 倍）、多轨迹悬停命中（提速约 16 倍）与编辑器屏幕吸附全面升级为 2D 数值网格索引；引入 `fast-check` P0 属性测试覆盖剖面/分段与编辑器撤销重做回环，并精简约 345 行冗余样式与死代码。
+
+#### 修复
+
+- **液态玻璃悬停态与定制图源操作栏修复**：修复液态玻璃主题下气象卡片链接悬停半阴影异常，并移除全部 7 套主题下定制图源表单底部操作栏的不透明底色条。
 
 ### English
 
@@ -30,6 +41,17 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **One-Click DEM Elevation Backfill in Editor**: Upgraded the Clean drawer's elevation tab to **Elevation**, adding AWS Terrarium **DEM elevation fill** (Missing only / Overwrite all, progress indicator, >32-tile zoom fallback, `Ctrl+Z` undo) above elevation smoothing.
 - **Read-Only Multi-Track Reference Comparison**: Added **Overlay reference track** to the unified 2×3 toolbox grid with multi-select all-format picker and vector trail icons; renders color-coded dashed reference tracks in both 2D and 3D with a floating delta banner (distance/ascent diff, expandable per-track removal, auto-cleared on edit).
 - **Metric / Imperial Unit Switching (`km/m` ↔ `mi/ft`)**: Added a persisted unit toggle beside the toolbox header language switch that repaints summary, elevation profile, waypoints, measurement, comparison banner, 2D/3D scales, overlay export, and recalculates splits per mile (`1.609 km`).
+- **Elevation Profile Solar Daylight/Twilight/Night Band**: Integrated a zero-extra-height daylight/twilight/night band into the profile distance axis with a vertical-fade night-sky backdrop, sunrise/sunset glow dots, hover solar phase and countdown to dusk/dawn, and timezone-independent UTC solar altitude math that fixes overseas Western Hemisphere tracks.
+- **Intelligent Multi-Day Backpacking Detection (`D1 / D2 / ...`)**: Automatically detects multi-day stages using overnight camp-stop pauses on timed tracks (never falsely splitting single-day timed hikes passing roadside inns) and camp-waypoint fallback on untimed long routes (`>= 12 km`); renders floating `Dx` pills and dashed day dividers with hover summaries and clean click-to-focus on 2D/3D map and profile without obstructing popovers.
+
+#### Changed
+
+- **Compact Single-Row Elevation Profile Header**: Consolidated the profile header into a single compact row (~42 px vertical space reclaimed), condensing grade summary to `↗ distance · max%` and vertical exaggeration to `×N` with detailed hover tooltips.
+- **Spatial Grid Index Speedups & P0 Property-Based Tests**: Upgraded waypoint deduplication (~52× faster), track hit-testing (~16× faster), and editor screen snapping to numeric-key 2D spatial grids; added `fast-check` P0 property-based test suites for profile/splits and editor round-trips, and trimmed ~345 lines of redundant CSS and dead code.
+
+#### Fixed
+
+- **Liquid Glass Hover & Custom Source Action Bar**: Fixed half-shaded weather link hover in Liquid Glass and made the custom source form action bar transparent across all 7 themes.
 
 ## 1.39.3 — 2026-12-03
 

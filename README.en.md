@@ -7,7 +7,7 @@
 
 </div>
 
-Preview GPX, KML, KMZ and FIT tracks directly in QuickLook on Windows. Press <kbd>Space</kbd> on a track file
+Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Windows. Press <kbd>Space</kbd> on a track file
 in Explorer to see the route, waypoints, photos and elevation profile without opening a map application.
 
 <table>
@@ -50,7 +50,7 @@ in Explorer to see the route, waypoints, photos and elevation profile without op
 1. Install **QuickLook** first (skip if already installed) via the [Microsoft Store](https://apps.microsoft.com/detail/9nv4bs3l1h4s), [QuickLook GitHub Releases](https://github.com/QL-Win/QuickLook/releases), or `winget install QL-Win.QuickLook`.
 2. Download the latest `.qlplugin` (Windows x64 / x86) from [GitHub Releases](https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest).
 3. Press <kbd>Space</kbd> on (or open) the `.qlplugin` package to install it, then click **Restart now...** in the panel to restart QuickLook.
-4. Select a `.gpx`, `.kml`, `.kmz` or `.fit` file in Explorer and press <kbd>Space</kbd>.
+4. Select a `.gpx`, `.kml`, `.kmz`, `.fit`, `.tcx` or `.geojson` file in Explorer and press <kbd>Space</kbd>.
 
 ### Common controls
 
@@ -78,21 +78,21 @@ in Explorer to see the route, waypoints, photos and elevation profile without op
 
 - **Track coloring, multi-track switching & route networks:** Per-segment coloring with adaptive direction arrows and distance labels, plus **Single / Elevation / Speed / Heart rate** coloring; multi-track files (such as 50/70/100 km race packs) provide a collapsible **Tracks** switcher to isolate any track's viewport, matching waypoints, stats, profile, and exports while dimming other tracks as reference lines; merged multi-route networks are detected automatically for fast loading.
 - **Route intelligence & per-km splits:** Moving time, recording gaps, GPS jump detection, and Naismith / Langmuir / steep-uphill time estimates; sortable per-kilometre splits with outlier-resistant proportion bars, synchronized profile spotlighting, and a unified compact left-column stack at `≤ 720 px` width or `≤ 520 px` height.
-- **Elevation profile & ClimbPro:** Gradient-colored terrain, quartile distance ticks, horizontal range brush stats, automatic ClimbPro major climb chips, optional heart-rate overlay with whole-route average line, and <kbd>P</kbd> collapse.
+- **Elevation profile, ClimbPro, solar band & multi-day detection:** Compact single-row header, gradient-colored terrain, quartile distance ticks, horizontal range brush stats, automatic ClimbPro major climb chips, optional heart-rate overlay with whole-route average line, a timezone-independent daylight/twilight/night solar band on the bottom axis, intelligent multi-day backpacking (`D1 / D2 / ...`) detection with hover stats and click-to-focus, and <kbd>P</kbd> collapse.
 - **Waypoints and photo albums:** Route-ordered navigation, portrait 4:3 photo cards, full-screen lightbox (deepened blurred backdrop, bottom thumbnail strip for multi-photo waypoints, true source-pixel percentages, wheel zoom up to 800%, drag-to-pan, next-photo preloading, and open-in-browser), scrollable plain cards, and local danger/water/camp/exit insight labels.
 
 ### Editing and export
 
-- **Non-destructive track editor:** Enter from the Toolbox hero card for **Track Info** (click the topbar title to edit name, activity type, and description), **Clip & Merge** (profile crop, click split, segment merge, external GPX/KML append), **Clean & Optimize** (drift cleanup, elevation smoothing, simplify), **Route Direction** (reverse, out-and-back, close loop, loop start), **Draw & Refine** (hand-drawn path, vertex editing, box erase), **Timeline** (timestamp shift, grade-adjusted virtual timeline), and **Waypoint Batch Tools** (sort, dedupe, milestone generation), all backed by multi-step undo/redo.
+- **Non-destructive track editor:** Enter from the Toolbox hero card for **Track Info** (click the topbar title to edit name, activity type, and description), **Clip & Merge** (profile crop, click split, segment merge, external GPX/KML append), **Clean & Optimize** (drift cleanup, Elevation tools with one-click AWS Terrarium DEM elevation fill and smoothing, simplify), **Route Direction** (reverse, out-and-back, close loop, loop start), **Draw & Refine** (hand-drawn path, vertex editing, box erase), **Timeline** (timestamp shift, grade-adjusted virtual timeline), and **Waypoint Batch Tools** (sort, dedupe, milestone generation), all backed by multi-step undo/redo.
 - **Multi-format export & offline KMZ:** Export to GPX, KML, KMZ (with optional offline remote photo packing and full time/heart-rate preservation), GeoJSON, TCX, or CSV, with same-format overwrite + `.bak` backup for GPX / KML / KMZ.
 - **Overlay & attachment export:** Export transparent square, portrait and landscape PNG route overlays (with live preview, black/white/Swiss ink & backing choices, Track-only mode, and bottom elevation silhouette), plus concurrent resumable export of embedded, Data URI and HTTPS-linked photos.
 
 ### Utilities and experience
 
 - **Seven manual themes & QuickLook native integration:** Switch in place between **Classic Dark** (default), **Liquid Glass** (adaptive to basemap tone), **Nordic Ice**, **Alpine Forest**, **Slate Dark**, **Desert Amber**, and **Swiss Paper** from the Toolbox **Appearance** preview panel (persisted across sessions), with Swiss Paper and Slate Dark adding a four-segment scale bar, live `1 : N` scale ratio, white-cased vermilion routes, and a dual-scale no-map survey grid, while Liquid Glass automatically adapts between dark and light crystal glass across basemaps; QuickLook's titlebar syncs Light/Dark tone, appends live distance & ascent (`▲`), and exposes quick actions in the `···` menu.
-- **Manual measurement & coordinates:** Multi-section left-click distance measurement (right-drag to pan) with waypoint/point/track snapping and live totals; one-click copy of shareable route summaries and WGS-84 coordinates (with waypoint/track snapping, elevation notes and a shortcut to the active Weather & sun service) for start, peak, end, track centre, or any picked point.
-- **Weather & sun:** Switch between **Weather** (Windy / Ventusky / Zoom Earth) and **Sun** (PeakFinder / ShadeMap) with per-category local persistence, zero network requests, and zero API keys, opening forecasts, live satellite imagery, 360° peak horizons (with point elevation), or real terrain shadows in your browser.
-- **Dual-source updater & bilingual UI:** Quiet 24-hour background checks racing **GitHub Releases + GitCode mirror** with automatic failover (subtle cyan glow dot on the Toolbox toggle and emerald pill in the footer), bilingual release notes, version muting, **SHA256 package verification**, and native QuickLook installer handoff; switch in place between English and Chinese with persistent preferences.
+- **Manual measurement, coordinates & reference track comparison:** Multi-section left-click distance measurement (right-drag to pan) with waypoint/point/track snapping and live totals; Point coordinates supports `WGS-84 / GCJ-02` toggle, Amap / Google Maps handoff, and live AWS Terrarium DEM elevation queries for points missing elevation; overlay read-only reference tracks across 2D and 3D with a floating distance/ascent delta banner.
+- **Weather, sun & offline solar times:** Switch between **Weather** (Windy / Ventusky / Zoom Earth) and **Sun** (PeakFinder / ShadeMap) with per-category local persistence, and click the left icon of the card to expand zero-network NOAA sunrise, sunset, and civil dusk times.
+- **Dual-source updater, bilingual UI & unit switch:** Quiet 24-hour background checks racing **GitHub Releases + GitCode mirror** with automatic failover (subtle cyan glow dot on the Toolbox toggle and emerald pill in the footer), bilingual release notes, version muting, **SHA256 package verification**, and native QuickLook installer handoff; switch in place between English/Chinese and Metric/Imperial (`km/m` ↔ `mi/ft`) with persistent preferences.
 
 Detailed behaviour, advanced controls and export examples are in [docs/USAGE.md](docs/USAGE.md).
 
@@ -104,6 +104,7 @@ Detailed behaviour, advanced controls and export examples are in [docs/USAGE.md]
 - **KML 2.2:** `LineString`, `gx:Track`, `MultiGeometry`, closed `LinearRing` polygons, and `gx:SimpleArrayData` heart-rate arrays
 - **KMZ:** zipped archives with embedded and remote photos, up to `1088 MB` total archive size (`1000 images / 1 GB` media cap, `64 MB` inner `.kml` limit)
 - **FIT:** activities and courses with GPS records, compressed timestamps, elevation, heart rate, and course points (brief mode focuses on route data; laps, cadence, power, temperature and workout steps are not shown)
+- **TCX / GeoJSON:** lazy-loaded preview of Training Center XML (tracks, elevation, heart rate, waypoints) and GeoJSON (lines, points, and polygon areas)
 
 **Supported editor exports:**
 
