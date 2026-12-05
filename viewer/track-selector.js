@@ -73,9 +73,103 @@ function trackBounds(track) {
   return { minLat, maxLat, minLon, maxLon };
 }
 
+const INDEX_CELL_METERS = 400;
+const MAX_CELLS_PER_EDGE = 64;
+const trackIndexCache = new WeakMap();
+
+function getTrackSpatialIndex(track) {
+  const cached = trackIndexCache.get(track);
+  const segCount = track.segments?.length || 0;
+  const firstLen = segCount > 0 ? track.segments[0].length : 0;
+  if (cached && cached.segmentsRef === track.segments && cached.segCount === segCount && cached.firstLen === firstLen) {
+    return cached;
+  }
+
+  const bounds = trackBounds(track);
+  if (!Number.isFinite(bounds.minLat)) {
+    const empty = {
+      segmentsRef: track.segments,
+      segCount,
+      firstLen,
+      bounds,
+      latStep: 1,
+      lonStep: 1,
+      grid: new Map(),
+      oversized: [],
+      singles: [],
+    };
+    trackIndexCache.set(track, empty);
+    return empty;
+  }
+
+  const maxAbsLat = Math.max(Math.abs(bounds.minLat), Math.abs(bounds.maxLat));
+  const latStep = INDEX_CELL_METERS / 110540;
+  const cosLat = Math.max(0.05, Math.cos((Math.min(89.5, maxAbsLat) * Math.PI) / 180));
+  const lonStep = INDEX_CELL_METERS / (111320 * cosLat);
+
+  /** @type {Map<number, Array<[any, any]>>} */
+  const grid = new Map();
+  /** @type {Array<[any, any]>} */
+  const oversized = [];
+  /** @type {any[]} */
+  const singles = [];
+
+  for (const segment of track.segments || []) {
+    if (segment.length === 1) {
+      singles.push(segment[0]);
+      continue;
+    }
+    for (let i = 1; i < segment.length; i += 1) {
+      const a = segment[i - 1];
+      const b = segment[i];
+      const minLat = a.lat < b.lat ? a.lat : b.lat;
+      const maxLat = a.lat > b.lat ? a.lat : b.lat;
+      const minLon = a.lon < b.lon ? a.lon : b.lon;
+      const maxLon = a.lon > b.lon ? a.lon : b.lon;
+      const x0 = Math.floor(minLat / latStep);
+      const x1 = Math.floor(maxLat / latStep);
+      const y0 = Math.floor(minLon / lonStep);
+      const y1 = Math.floor(maxLon / lonStep);
+      /** @type {[any, any]} */
+      const edge = [a, b];
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > MAX_CELLS_PER_EDGE) {
+        oversized.push(edge);
+        continue;
+      }
+      for (let gx = x0; gx <= x1; gx += 1) {
+        const rowBase = (gx + 1048576) * 2097152;
+        for (let gy = y0; gy <= y1; gy += 1) {
+          const key = rowBase + (gy + 1048576);
+          let bucket = grid.get(key);
+          if (!bucket) {
+            bucket = [];
+            grid.set(key, bucket);
+          }
+          bucket.push(edge);
+        }
+      }
+    }
+  }
+
+  const index = {
+    segmentsRef: track.segments,
+    segCount,
+    firstLen,
+    bounds,
+    latStep,
+    lonStep,
+    grid,
+    oversized,
+    singles,
+  };
+  trackIndexCache.set(track, index);
+  return index;
+}
+
 export function waypointDistanceToTrack(waypoint, track, maxMeters = WAYPOINT_MATCH_METERS, bounds = null) {
   if (!waypoint || !track?.segments?.length) return Infinity;
-  const box = bounds || trackBounds(track);
+  const index = getTrackSpatialIndex(track);
+  const box = bounds || index.bounds;
   if (!Number.isFinite(box.minLat)) return Infinity;
   const latPad = maxMeters / 110540;
   const cosLat = Math.max(0.1, Math.cos((waypoint.lat * Math.PI) / 180));
@@ -84,16 +178,47 @@ export function waypointDistanceToTrack(waypoint, track, maxMeters = WAYPOINT_MA
     || waypoint.lon < box.minLon - lonPad || waypoint.lon > box.maxLon + lonPad) {
     return Infinity;
   }
+
   let best = Infinity;
-  for (const segment of track.segments) {
-    if (segment.length === 1) {
-      const d = distanceMeters(waypoint, segment[0]);
-      if (d < best) best = d;
-      continue;
+  for (let i = 0; i < index.singles.length; i += 1) {
+    const d = distanceMeters(waypoint, index.singles[i]);
+    if (d < best) best = d;
+  }
+
+  if (maxMeters <= INDEX_CELL_METERS) {
+    const gx = Math.floor(waypoint.lat / index.latStep);
+    const gy = Math.floor(waypoint.lon / index.lonStep);
+    for (let dx = -1; dx <= 1; dx += 1) {
+      const rowBase = (gx + dx + 1048576) * 2097152;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const bucket = index.grid.get(rowBase + (gy + dy + 1048576));
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i += 1) {
+          const [a, b] = bucket[i];
+          const segMinLat = a.lat < b.lat ? a.lat : b.lat;
+          const segMaxLat = a.lat > b.lat ? a.lat : b.lat;
+          if (waypoint.lat < segMinLat - latPad || waypoint.lat > segMaxLat + latPad) continue;
+          const segMinLon = a.lon < b.lon ? a.lon : b.lon;
+          const segMaxLon = a.lon > b.lon ? a.lon : b.lon;
+          if (waypoint.lon < segMinLon - lonPad || waypoint.lon > segMaxLon + lonPad) continue;
+          const d = pointToSegmentMeters(waypoint, a, b);
+          if (d < best) best = d;
+        }
+      }
     }
-    for (let index = 1; index < segment.length; index += 1) {
-      const a = segment[index - 1];
-      const b = segment[index];
+    for (let i = 0; i < index.oversized.length; i += 1) {
+      const [a, b] = index.oversized[i];
+      const d = pointToSegmentMeters(waypoint, a, b);
+      if (d < best) best = d;
+    }
+    return best <= maxMeters ? best : Infinity;
+  }
+
+  for (const segment of track.segments) {
+    if (segment.length === 1) continue;
+    for (let i = 1; i < segment.length; i += 1) {
+      const a = segment[i - 1];
+      const b = segment[i];
       const segMinLat = a.lat < b.lat ? a.lat : b.lat;
       const segMaxLat = a.lat > b.lat ? a.lat : b.lat;
       if (waypoint.lat < segMinLat - latPad || waypoint.lat > segMaxLat + latPad) continue;

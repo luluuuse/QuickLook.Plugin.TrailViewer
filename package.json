@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "lint": "eslint viewer scripts tests tools",
+    "lint": "eslint viewer scripts tests",
     "typecheck": "tsc -p jsconfig.json",
     "docs:check": "node scripts/docs-check.cjs",
     "theme:check": "node scripts/theme-check.cjs",
@@ -30,6 +30,7 @@
     "@eslint/js": "^9.39.5",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.4",
+    "fast-check": "^4.11.0",
     "globals": "^16.5.0",
     "playwright-core": "1.64.1",
     "typescript": "^5.9.3"

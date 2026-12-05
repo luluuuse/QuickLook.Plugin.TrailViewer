@@ -8,6 +8,7 @@ function buildOverlayImageIcon() {
   svg.setAttribute('height', '14');
   svg.setAttribute('aria-hidden', 'true');
   svg.classList.add('compose-brand-icon');
+  /** @type {Array<[string, Record<string, string>]>} */
   const shapes = [
     ['rect', { width: '100', height: '100', rx: '18', fill: '#f6f3ec' }],
     ['rect', { x: '12', y: '31', width: '50', height: '50', rx: '7', fill: '#ff7448' }],

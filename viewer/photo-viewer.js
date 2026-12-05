@@ -50,7 +50,6 @@ export function createPhotoViewer({
   let resizeObserver = null;
   let preloader = null;
   let sourceEl = null;
-  let sourceStartIndex = 0;
   let pendingOpenFlip = false;
   let closing = false;
   let activeAnim = null;
@@ -543,14 +542,12 @@ export function createPhotoViewer({
     index = startIndex > 0 && startIndex < urls.length ? startIndex : 0;
     if (opening) {
       sourceEl = options.sourceEl || null;
-      sourceStartIndex = index;
       pendingOpenFlip = Boolean(sourceEl) && !prefersReducedMotion();
       root.classList.toggle('is-opening-flip', pendingOpenFlip);
     } else {
       pendingOpenFlip = false;
       root.classList.remove('is-opening-flip');
       sourceEl = options.sourceEl || null;
-      sourceStartIndex = index;
     }
     caption.textContent = title || t('label.photo');
     paintMeta(point);

@@ -59,8 +59,15 @@ function pointAtDistance(paths, targetMeters) {
   return null;
 }
 
+const SCREEN_GRID_PX = 48;
+const MAX_SCREEN_CELLS_PER_SEG = 32;
+
 function buildScreenCache(map, pathEntries) {
   const segments = [];
+  /** @type {Map<number, number[]>} */
+  const grid = new Map();
+  /** @type {number[]} */
+  const oversized = [];
   let along = 0;
   for (const entry of pathEntries) {
     const pts = entry.points;
@@ -71,6 +78,7 @@ function buildScreenCache(map, pathEntries) {
       const px = map.latLngToContainerPoint([pt.lat, pt.lon]);
       if (prevPt && prevPx) {
         const step = distanceMeters(prevPt, pt);
+        const segIdx = segments.length;
         segments.push({
           flatSegIndex: entry.flatSegIndex,
           segPtIndex: i - 1,
@@ -81,51 +89,108 @@ function buildScreenCache(map, pathEntries) {
           along,
           step,
         });
+        const minX = prevPx.x < px.x ? prevPx.x : px.x;
+        const maxX = prevPx.x > px.x ? prevPx.x : px.x;
+        const minY = prevPx.y < px.y ? prevPx.y : px.y;
+        const maxY = prevPx.y > px.y ? prevPx.y : px.y;
+        const gx0 = Math.floor(minX / SCREEN_GRID_PX);
+        const gx1 = Math.floor(maxX / SCREEN_GRID_PX);
+        const gy0 = Math.floor(minY / SCREEN_GRID_PX);
+        const gy1 = Math.floor(maxY / SCREEN_GRID_PX);
+        if ((gx1 - gx0 + 1) * (gy1 - gy0 + 1) > MAX_SCREEN_CELLS_PER_SEG) {
+          oversized.push(segIdx);
+        } else {
+          for (let gx = gx0; gx <= gx1; gx += 1) {
+            const rowBase = (gx + 1048576) * 2097152;
+            for (let gy = gy0; gy <= gy1; gy += 1) {
+              const key = rowBase + (gy + 1048576);
+              let bucket = grid.get(key);
+              if (!bucket) {
+                bucket = [];
+                grid.set(key, bucket);
+              }
+              bucket.push(segIdx);
+            }
+          }
+        }
         along += step;
       }
       prevPt = pt;
       prevPx = px;
     }
   }
-  return segments;
+  return { segments, grid, oversized };
 }
 
-function nearestOnTrack(map, cachedSegments, latlng) {
-  if (!cachedSegments || cachedSegments.length === 0) return null;
+function nearestOnTrack(map, cache, latlng) {
+  const segments = Array.isArray(cache) ? cache : cache?.segments;
+  if (!segments || segments.length === 0) return null;
   const targetPx = map.latLngToContainerPoint(latlng);
-  let best = null;
+  let bestDistSq = Infinity;
+  /** @type {any} */
+  let bestSeg = null;
+  let bestT = 0;
 
-  for (let i = 0; i < cachedSegments.length; i += 1) {
-    const seg = cachedSegments[i];
-    const { flatSegIndex, segPtIndex, a, b, pa, pb, along, step } = seg;
-    const dx = pb.x - pa.x;
-    const dy = pb.y - pa.y;
+  const checkSeg = (seg) => {
+    const dx = seg.pb.x - seg.pa.x;
+    const dy = seg.pb.y - seg.pa.y;
     const lenSq = dx * dx + dy * dy;
     const t = lenSq > 0
-      ? Math.max(0, Math.min(1, ((targetPx.x - pa.x) * dx + (targetPx.y - pa.y) * dy) / lenSq))
+      ? Math.max(0, Math.min(1, ((targetPx.x - seg.pa.x) * dx + (targetPx.y - seg.pa.y) * dy) / lenSq))
       : 0;
-    const px = pa.x + dx * t;
-    const py = pa.y + dy * t;
-    const distPx = Math.hypot(targetPx.x - px, targetPx.y - py);
-    if (!best || distPx < best.distPx) {
-      const lat = a.lat + (b.lat - a.lat) * t;
-      const lon = a.lon + (b.lon - a.lon) * t;
-      const ele = Number.isFinite(a.ele) && Number.isFinite(b.ele)
-        ? a.ele + (b.ele - a.ele) * t
-        : (Number.isFinite(a.ele) ? a.ele : undefined);
-      best = {
-        distPx,
-        lat,
-        lon,
-        ele,
-        alongMeters: along + step * t,
-        flatSegIndex,
-        segPtIndex,
-        segT: t,
-      };
+    const ex = targetPx.x - (seg.pa.x + dx * t);
+    const ey = targetPx.y - (seg.pa.y + dy * t);
+    const distSq = ex * ex + ey * ey;
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestSeg = seg;
+      bestT = t;
+    }
+  };
+
+  if (!Array.isArray(cache) && cache.grid) {
+    const gx = Math.floor(targetPx.x / SCREEN_GRID_PX);
+    const gy = Math.floor(targetPx.y / SCREEN_GRID_PX);
+    for (let dx = -1; dx <= 1; dx += 1) {
+      const rowBase = (gx + dx + 1048576) * 2097152;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const bucket = cache.grid.get(rowBase + (gy + dy + 1048576));
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i += 1) {
+          checkSeg(segments[bucket[i]]);
+        }
+      }
+    }
+    for (let i = 0; i < cache.oversized.length; i += 1) {
+      checkSeg(segments[cache.oversized[i]]);
     }
   }
-  return best;
+
+  // Only fall back to full scan if no segment was found within the 1-cell neighborhood radius.
+  if (!bestSeg || bestDistSq > SCREEN_GRID_PX * SCREEN_GRID_PX) {
+    for (let i = 0; i < segments.length; i += 1) {
+      checkSeg(segments[i]);
+    }
+  }
+
+  if (!bestSeg) return null;
+  const { a, b, along, step, flatSegIndex, segPtIndex } = bestSeg;
+  const t = bestT;
+  const lat = a.lat + (b.lat - a.lat) * t;
+  const lon = a.lon + (b.lon - a.lon) * t;
+  const ele = Number.isFinite(a.ele) && Number.isFinite(b.ele)
+    ? a.ele + (b.ele - a.ele) * t
+    : (Number.isFinite(a.ele) ? a.ele : undefined);
+  return {
+    distPx: Math.sqrt(bestDistSq),
+    lat,
+    lon,
+    ele,
+    alongMeters: along + step * t,
+    flatSegIndex,
+    segPtIndex,
+    segT: t,
+  };
 }
 
 /**
@@ -176,7 +241,7 @@ export function createEditorOverlay({
   const handleSplitAt = onSplitAt;
   /** @type {(meters: number | null) => void} */
   const handleSplitHover = onSplitHover;
-  /** @type {(loc: { lat: number, lon: number, ele?: number, snapped: boolean }) => void} */
+  /** @type {(loc: { lat: number, lon: number, ele?: number, snapped: boolean }, options?: { fromDrag?: boolean }) => void} */
   const handlePickWaypointLocation = onPickWaypointLocation;
   /** @type {(index: number) => void} */
   const handleSelectWaypoint = onSelectWaypoint;
@@ -204,7 +269,6 @@ export function createEditorOverlay({
   let vertexGroup = null;
   let drawGroup = null;
   let pendingWpt = null;
-  let pendingWptMarker = null;
   let pendingWptReticle = null;
   let altKeyDown = false;
   let drawPoints = [];
@@ -965,7 +1029,6 @@ export function createEditorOverlay({
 
   function clearPendingWaypoint() {
     pendingWpt = null;
-    pendingWptMarker = null;
     pendingWptReticle = null;
     if (pendingWptGroup) pendingWptGroup.clearLayers();
   }
@@ -973,7 +1036,6 @@ export function createEditorOverlay({
   function renderPendingWaypoint({ animate = false } = {}) {
     if (!pendingWptGroup) return;
     pendingWptGroup.clearLayers();
-    pendingWptMarker = null;
     pendingWptReticle = null;
     if (!pendingWpt || activeTool !== 'waypoint') return;
     if (!Number.isFinite(pendingWpt.lat) || !Number.isFinite(pendingWpt.lon)) return;
@@ -999,7 +1061,6 @@ export function createEditorOverlay({
       interactive: true,
       zIndexOffset: 460,
     }).addTo(pendingWptGroup);
-    pendingWptMarker = marker;
 
     marker.on('click', (event) => {
       L.DomEvent.stopPropagation(event);

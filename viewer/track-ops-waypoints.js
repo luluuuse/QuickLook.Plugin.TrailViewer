@@ -243,17 +243,71 @@ export function dedupeWaypoints(parsed, { radiusMeters = 20 } = {}) {
   if (wpts.length < 2) return { track: next, removedCount: 0 };
 
   const radius = Math.max(1, Number(radiusMeters) || 20);
+  let maxAbsLat = 0;
+  for (let i = 0; i < wpts.length; i += 1) {
+    const absLat = Math.abs(wpts[i].lat);
+    if (absLat > maxAbsLat) maxAbsLat = absLat;
+  }
+  const latStep = radius / 110540;
+  const cosLat = Math.max(0.05, Math.cos((Math.min(89.5, maxAbsLat) * Math.PI) / 180));
+  const lonStep = radius / (111320 * cosLat);
+
+  /** @type {Map<number, number[]>} */
+  const grid = new Map();
+  /** @type {number[]} */
+  const keptCellKeys = [];
   const kept = [];
   let removedCount = 0;
 
+  const cellKey = (gx, gy) => (gx + 33554432) * 67108864 + (gy + 33554432);
+  const addToCell = (key, idx) => {
+    let bucket = grid.get(key);
+    if (!bucket) {
+      bucket = [];
+      grid.set(key, bucket);
+    }
+    bucket.push(idx);
+  };
+
   for (const wpt of wpts) {
-    const matchIdx = kept.findIndex((existing) => distanceMeters(existing, wpt) <= radius);
+    const gx = Math.floor(wpt.lat / latStep);
+    const gy = Math.floor(wpt.lon / lonStep);
+    let matchIdx = -1;
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const bucket = grid.get(cellKey(gx + dx, gy + dy));
+        if (!bucket) continue;
+        for (let bi = 0; bi < bucket.length; bi += 1) {
+          const idx = bucket[bi];
+          if (matchIdx >= 0 && idx >= matchIdx) continue;
+          if (distanceMeters(kept[idx], wpt) <= radius) {
+            matchIdx = idx;
+          }
+        }
+      }
+    }
+
     if (matchIdx < 0) {
+      const idx = kept.length;
+      const key = cellKey(gx, gy);
       kept.push(wpt);
+      keptCellKeys.push(key);
+      addToCell(key, idx);
     } else {
       removedCount += 1;
       if (waypointRichnessScore(wpt) > waypointRichnessScore(kept[matchIdx])) {
         kept[matchIdx] = wpt;
+        const nextKey = cellKey(gx, gy);
+        const prevKey = keptCellKeys[matchIdx];
+        if (nextKey !== prevKey) {
+          const oldBucket = grid.get(prevKey);
+          if (oldBucket) {
+            const pos = oldBucket.indexOf(matchIdx);
+            if (pos >= 0) oldBucket.splice(pos, 1);
+          }
+          keptCellKeys[matchIdx] = nextKey;
+          addToCell(nextKey, matchIdx);
+        }
       }
     }
   }
