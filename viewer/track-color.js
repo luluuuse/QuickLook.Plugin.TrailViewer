@@ -24,22 +24,12 @@ const COLOR_STOPS = Object.freeze({
   ],
 });
 
-const GRADIENTS = Object.freeze({
-  elevation: 'linear-gradient(90deg, #2ecc71 0%, #f1c40f 35%, #e67e22 70%, #ff4757 100%)',
-  speed: 'linear-gradient(90deg, #9b59b6 0%, #3498db 50%, #00e5ff 100%)',
-  heartRate: 'linear-gradient(90deg, #f8a5c2 0%, #ff6b81 40%, #ff2e4c 75%, #b31237 100%)',
-});
-
 const BUCKET_COUNT = 24;
 const MIN_MOVING_SPEED_MPS = 0.15;
 const MAX_PLAUSIBLE_SPEED_MPS = 35;
 
 export function normalizeTrackColorMode(value) {
   return TRACK_COLOR_MODES.includes(value) ? value : 'single';
-}
-
-export function trackColorGradient(mode) {
-  return GRADIENTS[mode] || '';
 }
 
 function segmentPoints(segment) {

@@ -212,6 +212,23 @@ function attachScrub({
     const valueText = point.ele !== undefined ? `${Math.round(point.ele)} ${t('unit.m')}` : '';
     const parts = [formatDistance(point.along)];
     if (point.time) parts.push(formatters().time.format(point.time));
+    const solarInfo = state.solar?.describePoint?.(point) || null;
+    if (solarInfo) {
+      const fmtLeft = (mins) => (mins >= 60
+        ? `${Math.floor(mins / 60)}h${mins % 60 ? `${mins % 60}m` : ''}`
+        : `${mins}m`);
+      const phaseKey = solarInfo.phase === 'night'
+        ? 'sun.phaseNight'
+        : (solarInfo.phase === 'dawn'
+          ? 'sun.phaseDawn'
+          : (solarInfo.phase === 'dusk' ? 'sun.phaseDusk' : 'sun.phaseDay'));
+      parts.push(t(phaseKey));
+      if (solarInfo.untilDuskMin !== null && solarInfo.untilDuskMin <= 180) {
+        parts.push(t('sun.untilDusk', { left: fmtLeft(solarInfo.untilDuskMin) }));
+      } else if (solarInfo.untilDawnMin !== null && solarInfo.untilDawnMin <= 180) {
+        parts.push(t('sun.untilDawn', { left: fmtLeft(solarInfo.untilDawnMin) }));
+      }
+    }
     const metaText = parts.join(' \u00b7 ');
     const heartText = heart?.enabled() && Number.isFinite(point.heartRate)
       ? `${Math.round(point.heartRate)} bpm`
@@ -321,6 +338,17 @@ function attachScrub({
     activeRange = { fromMeters: climb.fromMeters, toMeters: climb.toMeters, source: 'climb', index: climb.index };
     state.setClimbFocus?.(climb, formatRangeStats(stats), clearRange);
     onRangeSelect?.({ ...climb, source: 'climb', focusMap: true });
+  });
+
+  state.setDayHandler?.((day) => {
+    if (isEditingSuspended()) return;
+    if (!day) {
+      clearRange();
+      return;
+    }
+    activeRange = { fromMeters: day.fromMeters, toMeters: day.toMeters, source: 'day', index: day.index };
+    state.setDayFocus?.(day, '', clearRange);
+    onRangeSelect?.({ fromMeters: day.fromMeters, toMeters: day.toMeters, source: 'day', index: day.index, focusMap: true });
   });
 
   let drag = null;

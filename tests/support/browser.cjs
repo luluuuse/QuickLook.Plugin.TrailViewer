@@ -95,8 +95,8 @@ async function switchLanguage(page, code) {
   }));
   if (!before.toolbox) await page.locator('.toolbox-switch > button').click();
   // One button that flips: click it only when the page is not already in the wanted language.
-  const shown = (await page.locator('.toolbox-lang-text').textContent() || '').trim();
-  if (shown !== (code === 'zh' ? '中' : 'EN')) await page.locator('.toolbox-lang').click();
+  const shown = (await page.locator('.toolbox-lang[data-lang="switch"] .toolbox-lang-text').textContent() || '').trim();
+  if (shown !== (code === 'zh' ? '中' : 'EN')) await page.locator('.toolbox-lang[data-lang="switch"]').click();
   await page.waitForFunction(
     (want) => document.documentElement.lang === (want === 'zh' ? 'zh-CN' : 'en'),
     code,

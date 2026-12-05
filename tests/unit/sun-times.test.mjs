@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSunTimes, formatSunClock } from '../../viewer/sun-times.js';
+import { analyseSolarProfile, computeSunTimes, formatSunClock } from '../../viewer/sun-times.js';
 
 function utcMinutesOfDay(date) {
   return date.getUTCHours() * 60 + date.getUTCMinutes() + date.getUTCSeconds() / 60;
@@ -64,4 +64,90 @@ test('computeSunTimes handles polar day and polar night safely without NaN', () 
   assert.equal(polarNight.civilDusk, null);
 
   assert.equal(formatSunClock(null), '—');
+});
+
+test('analyseSolarProfile returns null without timestamps and stays quiet on daytime-only routes', () => {
+  const noTime = [
+    { lat: 39.9, lon: 116.4, along: 0 },
+    { lat: 39.91, lon: 116.4, along: 1000 },
+  ];
+  assert.equal(analyseSolarProfile(noTime, 1000), null);
+
+  // Beijing spring noon: 10:00 -> 14:00 UTC+8 (02:00 -> 06:00 UTC)
+  const daytime = [
+    { lat: 39.9, lon: 116.4, along: 0, time: new Date('2026-03-20T02:00:00Z') },
+    { lat: 39.95, lon: 116.4, along: 5000, time: new Date('2026-03-20T04:00:00Z') },
+    { lat: 40.0, lon: 116.4, along: 10000, time: new Date('2026-03-20T06:00:00Z') },
+  ];
+  const dayResult = analyseSolarProfile(daytime, 10000);
+  assert.ok(dayResult);
+  assert.equal(dayResult.hasNonDay, false);
+  assert.equal(dayResult.events.length, 0);
+  assert.equal(dayResult.spans.length, 1);
+  assert.equal(dayResult.spans[0].phase, 'day');
+});
+
+test('analyseSolarProfile detects dawn, sunrise, sunset, and dusk transitions across a full-day route', () => {
+  // Beijing equinox: 04:30 -> 20:00 UTC+8 (2026-03-19T20:30Z -> 2026-03-20T12:00Z)
+  const startMs = Date.parse('2026-03-19T20:30:00Z');
+  const totalDist = 20000;
+  const pts = Array.from({ length: 32 }, (_, i) => ({
+    lat: 39.9 + i * 0.004,
+    lon: 116.4,
+    along: (totalDist * i) / 31,
+    time: new Date(startMs + i * 30 * 60000),
+  }));
+
+  const solar = analyseSolarProfile(pts, totalDist);
+  assert.ok(solar);
+  assert.equal(solar.hasNonDay, true);
+  assert.deepEqual(solar.events.map((e) => e.kind), ['dawn', 'sunrise', 'sunset', 'dusk']);
+  assert.deepEqual(solar.spans.map((s) => s.phase), ['night', 'dawn', 'day', 'dusk', 'night']);
+  assert.ok(solar.events[0].ratio < solar.events[1].ratio);
+  assert.ok(solar.events[1].ratio < solar.events[2].ratio);
+  assert.ok(solar.events[2].ratio < solar.events[3].ratio);
+
+  const preDawn = solar.describePoint(pts[0]);
+  assert.equal(preDawn.phase, 'night');
+  assert.ok(preDawn.untilDawnMin > 0);
+
+  const afternoon = solar.describePoint(pts[24]);
+  assert.equal(afternoon.phase, 'day');
+  assert.ok(afternoon.untilDuskMin > 0);
+});
+
+test('analyseSolarProfile stays accurate for Western Hemisphere routes regardless of host timezone', () => {
+  // Glacier National Park, Montana (48.75, -113.72, MDT = UTC-6):
+  // Local 08:23 -> 15:58 on 2025-08-09 = 2025-08-09T14:23Z -> 2025-08-09T21:58Z
+  // (Which is 22:23 -> 05:58 next day in Beijing UTC+8, crossing host midnight!)
+  const startMs = Date.parse('2025-08-09T14:23:00Z');
+  const totalDist = 22470;
+  const glacierDay = Array.from({ length: 16 }, (_, i) => ({
+    lat: 48.75 + i * 0.005,
+    lon: -113.72 - i * 0.005,
+    along: (totalDist * i) / 15,
+    time: new Date(startMs + i * 30 * 60000),
+  }));
+
+  const daySolar = analyseSolarProfile(glacierDay, totalDist);
+  assert.ok(daySolar);
+  assert.equal(daySolar.hasNonDay, false, 'daytime Montana hike must never be misclassified as night');
+  assert.equal(daySolar.events.length, 0);
+  assert.equal(daySolar.spans.length, 1);
+  assert.equal(daySolar.spans[0].phase, 'day');
+  assert.equal(daySolar.describePoint(glacierDay[4]).phase, 'day');
+
+  // Same location hiking across local sunset & civil dusk (19:30 -> 22:30 MDT = 01:30 -> 04:30 UTC next day)
+  const duskStartMs = Date.parse('2025-08-10T01:30:00Z');
+  const glacierDusk = Array.from({ length: 13 }, (_, i) => ({
+    lat: 48.75 + i * 0.004,
+    lon: -113.72,
+    along: (12000 * i) / 12,
+    time: new Date(duskStartMs + i * 15 * 60000),
+  }));
+  const duskSolar = analyseSolarProfile(glacierDusk, 12000);
+  assert.ok(duskSolar);
+  assert.equal(duskSolar.hasNonDay, true);
+  assert.deepEqual(duskSolar.events.map((e) => e.kind), ['sunset', 'dusk']);
+  assert.deepEqual(duskSolar.spans.map((s) => s.phase), ['day', 'dusk', 'night']);
 });

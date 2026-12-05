@@ -8,8 +8,11 @@ import {
 } from './profile.js';
 import { createPointIndex } from './spatial.js';
 import { iconElement } from './icons.js';
+import { analyseSolarProfile, formatSunClock } from './sun-times.js';
+import { detectJourneyDays } from './day-analysis.js';
 import {
   formatElevation,
+  formatTimer,
   isImperial,
   METERS_PER_MILE,
 } from './format.js';
@@ -36,33 +39,30 @@ export function createProfileChart({
   onLayoutChange,
 }) {
   function gradeLegend(steep) {
-    const row = el('div', 'legend');
-    const item = el('span', 'item');
+    const item = el('span', 'profile-grade-item');
+    item.append(el('span', 'key', '\u2197'));
     if (steep.metres >= 20) {
-      const distance = () => formatDistance(steep.metres);
       item.append(
-        localized(el('span', 'key'), () => t('grade.steep')),
-        localized(el('span', 'value'), distance),
+        localized(el('span', 'value'), () => formatDistance(steep.metres)),
+        el('span', 'sep', '\u00b7'),
       );
-    } else {
-      item.append(localized(el('span', 'key'), () => t('grade.noSteep')));
     }
-    item.append(el('span', 'sep', '\u00b7'));
-    item.append(
-      localized(el('span', 'key'), () => t('grade.steepest')),
-      el('span', 'value', `${Math.round(steep.maxSlope * 100)}%`),
-    );
-    localized(item, () => t('grade.steepHint'), 'title');
-    row.append(item);
+    item.append(el('span', 'value', `${Math.round(steep.maxSlope * 100)}%`));
+    localized(item, () => {
+      const steepPart = steep.metres >= 20
+        ? `${t('grade.steep')} ${formatDistance(steep.metres)}`
+        : t('grade.noSteep');
+      const maxPart = `${t('grade.steepest')} ${Math.round(steep.maxSlope * 100)}%`;
+      return `${steepPart} · ${maxPart} — ${t('grade.steepHint')}`;
+    }, 'title');
 
-    const strip = el('span', 'scale');
+    const strip = el('span', 'profile-grade-scale');
     const bar = el('span', 'scale-bar');
     bar.style.background = `linear-gradient(to right, ${slopeScale()
       .map(([offset, colour]) => `${colour} ${(offset * 100).toFixed(1)}%`).join(', ')})`;
     strip.append(el('span', 'scale-end', '0'), bar, el('span', 'scale-end', '25%'));
     localized(strip, () => t('profile.scaleHint'), 'title');
-    row.append(strip);
-    return row;
+    return { item, strip };
   }
 
   /** @param {import('./types.js').ParsedTrack} gpx @param {import('./types.js').ProfileData} data */
@@ -71,6 +71,10 @@ export function createProfileChart({
     const segments = Array.isArray(data.segments) && data.segments.length ? data.segments : [samples];
     const breaks = Array.isArray(data.breaks) ? data.breaks : [];
     const climbs = data.climbs || [];
+    const solar = analyseSolarProfile(points, total);
+    const showSolar = Boolean(solar?.hasNonDay);
+    const journey = detectJourneyDays(points, samples, total, gpx?.waypoints || [], { segments });
+    const days = journey?.days || [];
     const width = 600;
     const height = 100;
     const curves = [];
@@ -147,6 +151,49 @@ export function createProfileChart({
     area.setAttribute('class', 'area');
     area.setAttribute('fill', 'url(#slope-fill)');
     area.setAttribute('d', areaParts.join(' '));
+    if (showSolar) {
+      const addVerticalGrad = (id, stops) => {
+        const grad = document.createElementNS(ns, 'linearGradient');
+        grad.setAttribute('id', id);
+        grad.setAttribute('x1', '0');
+        grad.setAttribute('y1', '0');
+        grad.setAttribute('x2', '0');
+        grad.setAttribute('y2', '1');
+        for (const [offset, cls] of stops) {
+          const st = document.createElementNS(ns, 'stop');
+          st.setAttribute('offset', offset);
+          st.setAttribute('class', cls);
+          grad.append(st);
+        }
+        defs.append(grad);
+      };
+      addVerticalGrad('profile-night-sky', [
+        ['0%', 'solar-stop-night-top'],
+        ['72%', 'solar-stop-night-mid'],
+        ['100%', 'solar-stop-night-bot'],
+      ]);
+      addVerticalGrad('profile-twilight-sky', [
+        ['0%', 'solar-stop-twilight-top'],
+        ['100%', 'solar-stop-twilight-bot'],
+      ]);
+      const backdropGroup = document.createElementNS(ns, 'g');
+      backdropGroup.setAttribute('class', 'profile-solar-backdrop');
+      for (const spanItem of solar.spans) {
+        if (spanItem.phase === 'day') continue;
+        const x1 = spanItem.fromRatio * width;
+        const x2 = spanItem.toRatio * width;
+        if (x2 - x1 < 0.5) continue;
+        const rect = document.createElementNS(ns, 'rect');
+        rect.setAttribute('class', `profile-solar-shade is-${spanItem.phase}`);
+        rect.setAttribute('x', x1.toFixed(1));
+        rect.setAttribute('y', '0');
+        rect.setAttribute('width', (x2 - x1).toFixed(1));
+        rect.setAttribute('height', String(height));
+        rect.setAttribute('fill', spanItem.phase === 'night' ? 'url(#profile-night-sky)' : 'url(#profile-twilight-sky)');
+        backdropGroup.append(rect);
+      }
+      svg.append(backdropGroup);
+    }
     svg.append(area);
 
     const gridGroup = document.createElementNS(ns, 'g');
@@ -162,10 +209,48 @@ export function createProfileChart({
     }
     svg.append(gridGroup);
 
+    if (showSolar && solar.events.length > 0) {
+      const solarLines = document.createElementNS(ns, 'g');
+      solarLines.setAttribute('class', 'profile-solar-lines');
+      let lastRatio = -1;
+      for (const ev of solar.events) {
+        if (ev.kind === 'dawn') continue;
+        if (ev.ratio - lastRatio < 0.02) continue;
+        lastRatio = ev.ratio;
+        const x = (ev.ratio * width).toFixed(1);
+        const evLine = document.createElementNS(ns, 'line');
+        evLine.setAttribute('class', `profile-solar-line is-${ev.kind}`);
+        evLine.setAttribute('x1', x);
+        evLine.setAttribute('x2', x);
+        evLine.setAttribute('y1', '4');
+        evLine.setAttribute('y2', String(height));
+        solarLines.append(evLine);
+      }
+      svg.append(solarLines);
+    }
+
     const line = document.createElementNS(ns, 'path');
     line.setAttribute('class', 'line');
     line.setAttribute('d', lineParts.join(' '));
     svg.append(line);
+
+    let dayDividersGroup = null;
+    if (days.length >= 2) {
+      dayDividersGroup = document.createElementNS(ns, 'g');
+      dayDividersGroup.setAttribute('class', 'profile-day-dividers');
+      for (const day of days) {
+        if (day.boundaryRatio === null) continue;
+        const x = (day.boundaryRatio * width).toFixed(1);
+        const divLine = document.createElementNS(ns, 'line');
+        divLine.setAttribute('class', 'profile-day-divider');
+        divLine.setAttribute('x1', x);
+        divLine.setAttribute('x2', x);
+        divLine.setAttribute('y1', '0');
+        divLine.setAttribute('y2', String(height));
+        dayDividersGroup.append(divLine);
+      }
+      svg.append(dayDividersGroup);
+    }
 
     if (breaks.length > 0) {
       const breakGroup = document.createElementNS(ns, 'g');
@@ -334,7 +419,8 @@ export function createProfileChart({
     chart.append(readout);
 
     const label = el('div', 'label');
-    label.append(localized(el('span', 'range'), () => t('profile.title')));
+    const { item: gradeItem, strip: gradeScale } = gradeLegend(steep);
+    label.append(localized(el('span', 'range'), () => t('profile.title')), gradeItem);
     let heartEnabled = false;
     let heartToggle = null;
     if (heartRate) {
@@ -357,6 +443,7 @@ export function createProfileChart({
       if (splitFocusData.kind === 'climb') {
         return t('profile.climbLabel', { index: splitFocusData.index, range });
       }
+      if (splitFocusData.kind === 'day') return '';
       if (splitFocusData.kind === 'brush') return range;
       return t('profile.splitFocus', { index: splitFocusData.index, range });
     }
@@ -370,6 +457,12 @@ export function createProfileChart({
     let climbToggle = null;
     let climbDrawer = null;
     const climbChips = new Map();
+    let daysVisible = true;
+    let activeDayIndex = null;
+    let daySelectHandler = null;
+    let daysToggle = null;
+    let dayStrip = null;
+    const dayPills = new Map();
     if (climbs.length > 0) {
       climbToggle = el('button', 'profile-climbs-toggle');
       climbToggle.type = 'button';
@@ -384,11 +477,73 @@ export function createProfileChart({
       label.append(climbToggle);
     }
 
+    if (days.length >= 2) {
+      daysToggle = el('button', 'profile-climbs-toggle profile-days-toggle active');
+      daysToggle.type = 'button';
+      daysToggle.dataset.profileDays = 'toggle';
+      daysToggle.setAttribute('aria-expanded', 'true');
+      const daysTitle = () => t(daysVisible ? 'profile.daysHide' : 'profile.daysShow', { count: days.length });
+      localized(daysToggle, daysTitle, 'title');
+      localized(daysToggle, daysTitle, 'aria-label');
+      daysToggle.append(
+        iconElement('layers', { size: 12 }),
+        localized(el('span'), () => t('profile.days', { count: days.length })),
+      );
+      label.append(daysToggle);
+
+      dayStrip = el('div', 'profile-day-strip');
+      for (const day of days) {
+        const pill = el('button', 'profile-day-pill');
+        pill.type = 'button';
+        pill.dataset.dayIndex = String(day.index);
+        pill.setAttribute('aria-pressed', 'false');
+        const midPct = ((day.fromRatio + day.toRatio) * 50).toFixed(2);
+        const spanRatio = day.toRatio - day.fromRatio;
+        pill.style.left = `${midPct}%`;
+        const compact = spanRatio < 0.14 || days.length > 6;
+        localized(pill, () => (compact
+          ? `D${day.index}`
+          : `D${day.index} · ${formatDistance(day.distanceMeters)}`));
+        const buildDayTip = () => {
+          const parts = [
+            t('profile.dayLabel', { index: day.index }) + (day.dateLabel ? ` (${day.dateLabel})` : ''),
+            formatDistance(day.distanceMeters),
+            `▲ ${formatElevation(day.ascentMeters)}`,
+            `▼ ${formatElevation(day.descentMeters)}`,
+          ];
+          if (day.durationSeconds) parts.push(formatTimer(day.durationSeconds));
+          if (day.endCampName) parts.push(t('profile.dayCamp', { name: day.endCampName }));
+          return parts.join(' · ');
+        };
+        localized(pill, buildDayTip, 'title');
+        localized(pill, buildDayTip, 'aria-label');
+        pill.addEventListener('click', () => {
+          const next = activeDayIndex === day.index ? null : day;
+          daySelectHandler?.(next);
+        });
+        dayPills.set(day.index, pill);
+        dayStrip.append(pill);
+      }
+
+      daysToggle.addEventListener('click', () => {
+        daysVisible = !daysVisible;
+        dayStrip.hidden = !daysVisible;
+        if (dayDividersGroup) dayDividersGroup.style.display = daysVisible ? '' : 'none';
+        daysToggle.classList.toggle('active', daysVisible);
+        daysToggle.setAttribute('aria-expanded', String(daysVisible));
+        const nextTitle = daysTitle();
+        daysToggle.title = nextTitle;
+        daysToggle.setAttribute('aria-label', nextTitle);
+        document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
+        onLayoutChange?.();
+      });
+    }
+
     let noteOff = false;
     let noteVe = 3;
-    const scaleNote = localized(el('span', 'scale'), () => (noteOff
-      ? t('profile.scale', { n: noteVe >= 10 ? String(Math.round(noteVe)) : noteVe.toFixed(1) })
-      : ''));
+    const veString = () => (noteVe >= 10 ? String(Math.round(noteVe)) : noteVe.toFixed(1));
+    const scaleNote = localized(el('span', 'scale'), () => (noteOff ? `×${veString()}` : ''));
+    localized(scaleNote, () => (noteOff ? t('profile.scale', { n: veString() }) : ''), 'title');
     scaleNote.hidden = true;
     let collapsed = false;
     const collapseButton = el('button', 'profile-collapse-toggle');
@@ -399,7 +554,9 @@ export function createProfileChart({
     localized(collapseButton, collapseTitle, 'title');
     localized(collapseButton, collapseTitle, 'aria-label');
     collapseButton.append(iconElement('chevron-down', { size: 12, className: 'profile-collapse-icon' }));
-    label.append(scaleNote, collapseButton);
+    const headRight = el('span', 'profile-head-right');
+    headRight.append(gradeScale, scaleNote, collapseButton);
+    label.append(headRight);
 
     function setHeartEnabled(enabled) {
       if (!heartRate || !heartGroup || !heartAxis || !heartToggle) return;
@@ -425,6 +582,43 @@ export function createProfileChart({
     };
     const distanceAxis = el('div', 'distance-axis');
     distanceAxis.setAttribute('aria-hidden', 'true');
+    if (showSolar) {
+      distanceAxis.classList.add('has-solar-band');
+      const phaseColor = {
+        night: 'var(--solar-night)',
+        dawn: 'var(--solar-twilight)',
+        day: 'var(--solar-day)',
+        dusk: 'var(--solar-dusk)',
+      };
+      const stops = [];
+      const feather = 0.65;
+      for (let i = 0; i < solar.spans.length; i += 1) {
+        const spanItem = solar.spans[i];
+        const c = phaseColor[spanItem.phase] || phaseColor.day;
+        const rawFrom = spanItem.fromRatio * 100;
+        const rawTo = spanItem.toRatio * 100;
+        const widthPct = rawTo - rawFrom;
+        const inset = Math.min(feather, widthPct * 0.28);
+        const startPct = i === 0 ? rawFrom : rawFrom + inset;
+        const endPct = i === solar.spans.length - 1 ? rawTo : rawTo - inset;
+        stops.push(`${c} ${startPct.toFixed(2)}%`, `${c} ${Math.max(startPct, endPct).toFixed(2)}%`);
+      }
+      const solarBand = el('div', 'solar-band');
+      if (stops.length > 0) {
+        solarBand.style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
+      }
+      let lastDotRatio = -1;
+      for (const ev of solar.events) {
+        if (ev.kind === 'dawn') continue;
+        if (ev.ratio - lastDotRatio < 0.02) continue;
+        lastDotRatio = ev.ratio;
+        const dotEl = el('span', `solar-band-dot is-${ev.kind}`);
+        dotEl.style.left = `${(ev.ratio * 100).toFixed(2)}%`;
+        localized(dotEl, () => `${t(`sun.${ev.kind}`, { time: formatSunClock(ev.time) })} · ${formatDistance(ev.along)}`, 'title');
+        solarBand.append(dotEl);
+      }
+      distanceAxis.append(solarBand);
+    }
     for (const fraction of [0.25, 0.5, 0.75]) {
       const tick = localized(el('span', 'distance-tick'), () => formatQuarterDistance(total * fraction));
       tick.style.left = `${fraction * 100}%`;
@@ -518,9 +712,11 @@ export function createProfileChart({
         document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
         onLayoutChange?.();
       });
-      box.append(label, climbDrawer, gradeLegend(steep), plot, distanceAxis);
+      if (dayStrip) chart.append(dayStrip);
+      box.append(label, climbDrawer, plot, distanceAxis);
     } else {
-      box.append(label, gradeLegend(steep), plot, distanceAxis);
+      if (dayStrip) chart.append(dayStrip);
+      box.append(label, plot, distanceAxis);
     }
     box.append(brushStats);
     box.classList.remove('collapsed');
@@ -648,6 +844,15 @@ export function createProfileChart({
       }
     }
 
+    function setActiveDay(index) {
+      activeDayIndex = index ?? null;
+      for (const [candidate, pill] of dayPills.entries()) {
+        const active = candidate === activeDayIndex;
+        pill.classList.toggle('active', active);
+        pill.setAttribute('aria-pressed', String(active));
+      }
+    }
+
     function positionSplitFocus() {
       if (!splitFocusData) return;
       const { from, to } = splitFocusData;
@@ -699,6 +904,7 @@ export function createProfileChart({
       splitFocusLine.removeAttribute('d');
       clearBrushStats();
       setActiveClimb(null);
+      setActiveDay(null);
     }
 
     function applyRangeFocus({ fromMeters, toMeters, kind = 'split', index = 0, statsText = '', onClear = null }) {
@@ -721,8 +927,9 @@ export function createProfileChart({
       splitFocusLine.setAttribute('d', d);
       splitFocusCasing.style.display = '';
       splitFocusLine.style.display = '';
-      splitBadge.textContent = focusBadgeText();
-      splitBadge.hidden = false;
+      const badgeText = focusBadgeText();
+      splitBadge.textContent = badgeText;
+      splitBadge.hidden = !badgeText;
       splitFocus.hidden = false;
       if (statsText) {
         brushStatsText.textContent = statsText;
@@ -769,12 +976,30 @@ export function createProfileChart({
         clearSplitFocus();
         return;
       }
+      setActiveDay(null);
       setActiveClimb(climb.index);
       applyRangeFocus({
         fromMeters: climb.fromMeters,
         toMeters: climb.toMeters,
         kind: 'climb',
         index: climb.index,
+        statsText,
+        onClear,
+      });
+    }
+
+    function setDayFocus(day, statsText, onClear) {
+      if (!day) {
+        clearSplitFocus();
+        return;
+      }
+      setActiveClimb(null);
+      setActiveDay(day.index);
+      applyRangeFocus({
+        fromMeters: day.fromMeters,
+        toMeters: day.toMeters,
+        kind: 'day',
+        index: day.index,
         statsText,
         onClear,
       });
@@ -792,9 +1017,8 @@ export function createProfileChart({
       noteVe = ve;
       noteOff = ve < 2 || ve > 4;
       scaleNote.hidden = !noteOff;
-      scaleNote.textContent = noteOff
-        ? t('profile.scale', { n: ve >= 10 ? String(Math.round(ve)) : ve.toFixed(1) })
-        : '';
+      scaleNote.textContent = noteOff ? `\u00d7${veString()}` : '';
+      scaleNote.title = noteOff ? t('profile.scale', { n: veString() }) : '';
       document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
       positionSplitFocus();
     }
@@ -834,13 +1058,17 @@ export function createProfileChart({
       } : null,
       box,
       climbs,
+      days,
       pins,
+      solar: showSolar ? solar : null,
       refit: fit,
       setSplitFocus,
       clearSplitFocus,
       setBrushFocus,
       setClimbFocus,
+      setDayFocus,
       setClimbHandler: (handler) => { climbSelectHandler = handler; },
+      setDayHandler: (handler) => { daySelectHandler = handler; },
       setBrushCropHandler: (handler) => { brushCropHandler = handler; },
       hasActiveRange: () => Boolean(splitFocusData && splitFocusData.kind !== 'split'),
       isCollapsed: () => collapsed,

@@ -106,13 +106,15 @@ async function main() {
       weatherTop: weather.top,
     };
   });
-  check('the toolbox uses a compact 2 by 2 quick-tool grid',
+  check('the toolbox uses a compact 2 by 3 quick-tool grid',
     menu.aria === 'Quick tools'
       && menu.groupHeadings === 0
-      && menu.cards.map((item) => item.tool).join('|') === 'measure|coordinates|export|attachments'
+      && menu.cards.map((item) => item.tool).join('|') === 'measure|coordinates|export|attachments|edit|compare'
       && menu.cards[0].top === menu.cards[1].top
       && menu.cards[2].top === menu.cards[3].top
+      && menu.cards[4].top === menu.cards[5].top
       && menu.cards[0].top < menu.cards[2].top
+      && menu.cards[2].top < menu.cards[4].top
       && menu.cards.every((item) => item.left >= menu.gridLeft && item.right <= menu.gridRight),
     JSON.stringify(menu));
   check('the weather card remains a full-width action below the grid',
@@ -151,7 +153,7 @@ async function main() {
   // One language button in the toolbox header — not a two-option pill in the map corner, and not a pair of
   // segmented choices: a globe marks it as a language switch, the glyph names the language in use, click flips.
   const langSwitch = await page.evaluate(() => {
-    const button = document.querySelector('.toolbox-lang');
+    const button = document.querySelector('.toolbox-lang[data-lang="switch"]');
     const header = document.querySelector('.toolbox-header');
     return {
       inHeader: Boolean(button) && header.contains(button),
@@ -263,7 +265,7 @@ async function main() {
       && await page.locator('#map').evaluate((node) => node.classList.contains('is-coordinate-picking'))
       && await page.locator('.toolbox-coordinate-button[data-coordinate="any"]').count() === 0);
   check('the coordinate panel declares WGS-84 without an Esc-cancel instruction',
-    await page.locator('.toolbox-coordinate-type').textContent() === 'Coordinate type: WGS-84'
+    await page.locator('.toolbox-coordinate-crs-btn[aria-pressed="true"]').textContent() === 'WGS-84'
       && !/Esc/i.test(await page.locator('.coordinate-pick-hint').textContent())
       && await page.locator('.coordinate-pick-hint kbd.control-key').count() >= 1);
   await page.mouse.move(albumAt.x + 10, albumAt.y);
@@ -331,9 +333,9 @@ async function main() {
   await page.waitForFunction((previous) => window.__clipboardText !== previous, snappedCoordinate);
   check('a click away from markers remains a free arbitrary point',
     !/Snapped to marker/.test(await page.locator('.coordinate-focus-details').textContent()));
-  check('a free map point explains that elevation is unavailable',
-    await page.locator('.coordinate-focus-elevation').textContent() === 'Elevation: unavailable'
-      && await page.locator('.toolbox-coordinate-elevation').textContent() === 'Elevation: unavailable');
+  check('a free map point reports live DEM elevation status or unavailable fallback',
+    /^Elevation:\s*(querying|unavailable|-?\d+)/i.test(await page.locator('.coordinate-focus-elevation').textContent() || '')
+      && /^Elevation:\s*(querying|unavailable|-?\d+)/i.test(await page.locator('.toolbox-coordinate-elevation').textContent() || ''));
   await page.waitForTimeout(200);
   const clipboardMessagesBeforeRapidPicks = await page.evaluate(() =>
     window.__hostMessages.filter((message) => message.startsWith('clipboard\t')).length);
@@ -432,8 +434,8 @@ async function main() {
   await switchLanguage(page, 'zh');
   check('summary and coordinate controls follow the interface language',
     await page.locator('.info-copy').getAttribute('title') === '复制轨迹摘要'
-      && await page.locator('.toolbox-lang-text').textContent() === '中'
-      && await page.locator('.toolbox-lang').getAttribute('title') === 'English'
+      && await page.locator('.toolbox-lang[data-lang="switch"] .toolbox-lang-text').textContent() === '中'
+      && await page.locator('.toolbox-lang[data-lang="switch"]').getAttribute('title') === 'English'
       && await page.locator('.toolbox-quick-grid').getAttribute('aria-label') === '快捷工具');
   await page.click('.toolbox-attachments .toolbox-back');
   await page.click('.toolbox-action[data-tool="coordinates"]');
@@ -442,7 +444,7 @@ async function main() {
       && /^中心：\d+\.\d{6},\s+\d+\.\d{6}$|^中心:\s+\d+\.\d{6},\s+\d+\.\d{6}$/.test(
         await page.locator('[data-coordinate="center"]').getAttribute('title') || '',
       )
-      && await page.locator('.toolbox-coordinate-type').textContent() === '坐标类型：WGS-84'
+      && await page.locator('.toolbox-coordinate-crs-btn[aria-pressed="true"]').textContent() === 'WGS-84'
       && await page.locator('.toolbox-coordinate-weather span').textContent() === '用 Windy 查看');
   await page.click('.toolbox-coordinate-button[data-coordinate="start"]');
   await page.waitForFunction(() => window.__clipboardText === '30.580000, 114.300000');

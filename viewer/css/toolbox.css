@@ -211,101 +211,6 @@
   cursor: default;
 }
 
-.toolbox-hero-action {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  padding: 9px 11px;
-  border-color: var(--accent-muted);
-  background: linear-gradient(135deg, var(--accent-tint), var(--surface-card));
-  transition: border-color 180ms ease, background 180ms ease;
-}
-
-.toolbox-hero-action > * {
-  position: relative;
-  z-index: 1;
-}
-
-.toolbox-hero-action::before,
-.toolbox-hero-action::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  transition: opacity 220ms ease;
-}
-
-.toolbox-hero-action::before {
-  opacity: 0.42;
-  background-image: repeating-linear-gradient(
-    -24deg,
-    transparent 0 12px,
-    rgba(255, 255, 255, 0.05) 12px 13px,
-    transparent 13px 24px
-  );
-}
-
-:root[data-theme="swiss"] .toolbox-hero-action::before {
-  background-image: repeating-linear-gradient(
-    -24deg,
-    transparent 0 12px,
-    rgba(223, 43, 29, 0.06) 12px 13px,
-    transparent 13px 24px
-  );
-}
-
-.toolbox-hero-action::after {
-  opacity: 0;
-  background: linear-gradient(
-    112deg,
-    transparent 26%,
-    rgba(255, 255, 255, 0.11) 50%,
-    transparent 74%
-  );
-  background-size: 220% 100%;
-}
-
-:root[data-theme="swiss"] .toolbox-hero-action::after {
-  background: linear-gradient(
-    112deg,
-    transparent 26%,
-    rgba(223, 43, 29, 0.09) 50%,
-    transparent 74%
-  );
-  background-size: 220% 100%;
-}
-
-.toolbox-hero-action:hover:not(:disabled)::before {
-  opacity: 0.78;
-}
-
-.toolbox-hero-action:hover:not(:disabled)::after {
-  opacity: 1;
-  animation: toolbox-hero-sheen 2.1s ease-in-out infinite;
-}
-
-.toolbox-hero-action .toolbox-action-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--control-radius);
-  background: var(--accent-tint);
-  color: var(--accent);
-}
-
-.toolbox-hero-chevron {
-  color: var(--muted);
-  font-size: 16px;
-  line-height: 1;
-  transition: transform 160ms ease, color 160ms ease;
-}
-
-.toolbox-hero-action:hover:not(:disabled) .toolbox-hero-chevron {
-  color: var(--accent);
-  transform: translateX(2px);
-}
-
 .toolbox-quick-action {
   position: relative;
   overflow: hidden;
@@ -515,17 +420,6 @@
     linear-gradient(rgba(109, 40, 217, 0.32), rgba(109, 40, 217, 0.32)) calc(100% - 7px) 6px / 1.5px 7px no-repeat,
     linear-gradient(rgba(109, 40, 217, 0.32), rgba(109, 40, 217, 0.32)) calc(100% - 7px) calc(100% - 6px) / 7px 1.5px no-repeat,
     linear-gradient(rgba(109, 40, 217, 0.32), rgba(109, 40, 217, 0.32)) calc(100% - 7px) calc(100% - 6px) / 1.5px 7px no-repeat;
-}
-
-@keyframes toolbox-hero-sheen {
-  0%, 100% { background-position: 100% 0; }
-  50% { background-position: 0% 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toolbox-hero-action:hover:not(:disabled)::after {
-    animation: none;
-  }
 }
 
 .toolbox-quick-action strong {
@@ -1144,7 +1038,8 @@
   white-space: nowrap;
 }
 
-.toolbox-weather-tab:hover {
+.toolbox-weather-tab:hover,
+.toolbox-weather-mode:hover {
   background: var(--surface-hover);
   color: var(--text-bright);
 }
@@ -1155,7 +1050,8 @@
   font-weight: 600;
 }
 
-.toolbox-weather-tab[aria-pressed="true"]:hover:not(:disabled) {
+.toolbox-weather-tab[aria-pressed="true"]:hover:not(:disabled),
+.toolbox-weather-mode[aria-pressed="true"]:hover:not(:disabled) {
   background: var(--icon-active-background);
   color: var(--icon-active);
   filter: brightness(1.06);
@@ -1203,22 +1099,11 @@
   text-overflow: ellipsis;
 }
 
-.toolbox-weather-mode:hover {
-  background: var(--surface-hover);
-  color: var(--text-bright);
-}
-
 .toolbox-weather-mode[aria-pressed="true"] {
   background: var(--icon-active-background);
   color: var(--icon-active);
   font-weight: 600;
   box-shadow: inset 0 -2px var(--icon-active-line);
-}
-
-.toolbox-weather-mode[aria-pressed="true"]:hover:not(:disabled) {
-  background: var(--icon-active-background);
-  color: var(--icon-active);
-  filter: brightness(1.06);
 }
 
 .toolbox-weather-mode:disabled {
@@ -2289,47 +2174,6 @@
   color: var(--ink-muted);
 }
 
-.toolbox-version-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.toolbox-brand-icon {
-  display: block;
-  width: 24px;
-  height: 24px;
-  flex: none;
-  object-fit: contain;
-  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.22));
-}
-
-.toolbox-brand-copy {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 1px;
-}
-
-.toolbox-brand-name {
-  color: var(--text-bright);
-  font-size: var(--text-base);
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-.toolbox-version-text {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-muted);
-  white-space: nowrap;
-}
-
 .toolbox-version-btn {
   display: inline-flex;
   align-items: center;
@@ -2581,103 +2425,78 @@
 }
 
 /* Unified Liquid Glass 5-state button system across all Toolbox views & subviews. */
-:root[data-theme="ios"] .toolbox-action,
-:root[data-theme="ios"] .toolbox-lang,
-:root[data-theme="ios"] .toolbox-back,
-:root[data-theme="ios"] .toolbox-close,
-:root[data-theme="ios"] .toolbox-help,
-:root[data-theme="ios"] .toolbox-version-btn,
-:root[data-theme="ios"] .toolbox-weather-tab,
-:root[data-theme="ios"] .toolbox-weather-mode,
-:root[data-theme="ios"] .toolbox-export-settings .pick .option,
-:root[data-theme="ios"] .toolbox-export-settings .go,
-:root[data-theme="ios"] .toolbox-coordinate-button,
-:root[data-theme="ios"] .toolbox-coordinate-weather,
-:root[data-theme="ios"] .toolbox-attachment-export,
-:root[data-theme="ios"] .toolbox-measure-actions button,
-:root[data-theme="ios"] .toolbox-update-btn {
+:root[data-theme="ios"] :is(
+  .toolbox-action, .toolbox-lang, .toolbox-back, .toolbox-close, .toolbox-help, .toolbox-version-btn,
+  .toolbox-weather-tab, .toolbox-weather-mode, .toolbox-export-settings .pick .option,
+  .toolbox-export-settings .go, .toolbox-coordinate-button, .toolbox-coordinate-weather,
+  .toolbox-attachment-export, .toolbox-measure-actions button, .toolbox-update-btn
+) {
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
-:root[data-theme="ios"] .toolbox-export-settings .pick,
-:root[data-theme="ios"] .toolbox-export-settings .go,
-:root[data-theme="ios"] .toolbox-coordinate-button,
-:root[data-theme="ios"] .toolbox-coordinate-weather,
-:root[data-theme="ios"] .toolbox-attachment-export,
-:root[data-theme="ios"] .toolbox-measure-actions button,
-:root[data-theme="ios"] .toolbox-update-btn,
-:root[data-theme="ios"] .toolbox-back,
-:root[data-theme="ios"] .toolbox-close,
-:root[data-theme="ios"] .toolbox-help {
+:root[data-theme="ios"] :is(
+  .toolbox-export-settings .pick, .toolbox-export-settings .go, .toolbox-coordinate-button,
+  .toolbox-coordinate-weather, .toolbox-attachment-export, .toolbox-measure-actions button,
+  .toolbox-update-btn, .toolbox-back, .toolbox-close, .toolbox-help
+) {
   border-radius: 8px;
 }
 
-:root[data-theme="ios"] .toolbox-export-settings .pick .option,
-:root[data-theme="ios"] .toolbox-export-settings .chip,
-:root[data-theme="ios"] .toolbox-export-settings .compose {
+:root[data-theme="ios"] .toolbox-export-settings :is(.pick .option, .chip, .compose) {
   background: var(--surface-control);
 }
 
-:root[data-theme="ios"] .toolbox-action:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-lang:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-version-btn:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-coordinate-button:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-attachment-export.local:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-measure-actions button:not(.primary):not(.danger):hover:not(:disabled) {
+:root[data-theme="ios"] :is(
+  .toolbox-action:not(.toolbox-weather-link), .toolbox-lang, .toolbox-version-btn, .toolbox-coordinate-button,
+  .toolbox-attachment-export.local, .toolbox-measure-actions button:not(.primary):not(.danger)
+):hover:not(:disabled) {
   border-color: var(--glass-hover-border);
   background: var(--glass-hover-bg);
   color: var(--text-bright);
 }
 
-:root[data-theme="ios"] .toolbox-back:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-close:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-help:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-weather-tab:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-weather-mode:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-export-settings .pick .option:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-export-settings .chip:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-export-settings .compose:hover:not(:disabled) {
+:root[data-theme="ios"] :is(
+  .toolbox-back, .toolbox-close, .toolbox-help, .toolbox-weather-tab, .toolbox-weather-mode,
+  .toolbox-export-settings .pick .option, .toolbox-export-settings .chip, .toolbox-export-settings .compose
+):hover:not(:disabled) {
   background: var(--glass-hover-bg);
   color: var(--text-bright);
 }
 
-:root[data-theme="ios"] .toolbox-help.active,
-:root[data-theme="ios"] .toolbox-weather-tab[aria-pressed="true"],
-:root[data-theme="ios"] .toolbox-weather-mode[aria-pressed="true"],
-:root[data-theme="ios"] .toolbox-export-settings .pick .option.on,
-:root[data-theme="ios"] .toolbox-export-settings .chip.on {
+:root[data-theme="ios"] :is(
+  .toolbox-help.active, .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
+  .toolbox-export-settings .pick .option.on, .toolbox-export-settings .chip.on
+) {
   background: var(--glass-selected-bg);
   color: var(--glass-selected-fg);
   font-weight: 600;
 }
 
-:root[data-theme="ios"] .toolbox-weather-mode[aria-pressed="true"],
-:root[data-theme="ios"] .toolbox-export-settings .pick .option.on {
+:root[data-theme="ios"] :is(.toolbox-weather-mode[aria-pressed="true"], .toolbox-export-settings .pick .option.on) {
   box-shadow: inset 0 -2px var(--glass-selected-border);
 }
 
-:root[data-theme="ios"] .toolbox-weather-tab[aria-pressed="true"]:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-weather-mode[aria-pressed="true"]:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-export-settings .pick .option.on:hover:not(:disabled) {
+:root[data-theme="ios"] :is(
+  .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
+  .toolbox-export-settings .pick .option.on
+):hover:not(:disabled) {
   background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
   color: var(--glass-selected-fg);
 }
 
-:root[data-theme="ios"] .toolbox-export-settings .go,
-:root[data-theme="ios"] .toolbox-coordinate-weather,
-:root[data-theme="ios"] .toolbox-attachment-export.all,
-:root[data-theme="ios"] .toolbox-measure-actions .primary,
-:root[data-theme="ios"] .toolbox-update-btn {
+:root[data-theme="ios"] :is(
+  .toolbox-export-settings .go, .toolbox-coordinate-weather, .toolbox-attachment-export.all,
+  .toolbox-measure-actions .primary, .toolbox-update-btn
+) {
   border: 1px solid var(--btn-primary-border);
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
 }
 
-:root[data-theme="ios"] .toolbox-export-settings .go:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-coordinate-weather:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-attachment-export.all:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-measure-actions .primary:hover:not(:disabled),
-:root[data-theme="ios"] .toolbox-update-btn:hover:not(:disabled) {
+:root[data-theme="ios"] :is(
+  .toolbox-export-settings .go, .toolbox-coordinate-weather, .toolbox-attachment-export.all,
+  .toolbox-measure-actions .primary, .toolbox-update-btn
+):hover:not(:disabled) {
   border-color: var(--btn-primary-hover);
   background: var(--btn-primary-hover);
   color: var(--btn-primary-text);

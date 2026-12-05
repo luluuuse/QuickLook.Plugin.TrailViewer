@@ -11,7 +11,6 @@ body.is-editing .map3d-switch,
 body.is-editing .layer-switch .layer-menu-toggle,
 body.is-editing .toolbox-panel,
 body.is-editing .waypoint-overview,
-body.is-editing .layer-panel,
 body.is-editing .gpx-pin {
   display: none !important;
 }
@@ -299,7 +298,8 @@ body.is-editing #map.editor-cursor-grabbing {
   color: var(--text-bright);
 }
 
-.editor-meta-preset.is-active {
+.editor-meta-preset.is-active,
+.editor-topbar-icon-btn.is-active {
   background: var(--editor-active-bg);
   border-color: var(--editor-active-border);
   color: var(--editor-active-fg);
@@ -361,12 +361,6 @@ body.is-editing #map.editor-cursor-grabbing {
   padding: 0 7px;
   min-width: 28px;
   justify-content: center;
-}
-
-.editor-topbar-icon-btn.is-active {
-  background: var(--editor-active-bg);
-  border-color: var(--editor-active-border);
-  color: var(--editor-active-fg);
 }
 
 .editor-btn {
@@ -1673,28 +1667,12 @@ body.is-editing #profile {
   }
 }
 
-@keyframes editor-content-rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .editor-topbar {
   animation: editor-pop-down 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .editor-rail {
   animation: editor-slide-right 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.editor-drawer-body > * {
-  animation: editor-content-rise 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .editor-exit-guard {
@@ -1821,7 +1799,6 @@ body:not(.with-profile) .editor-mode-hint {
   .editor-topbar,
   .editor-rail,
   .editor-drawer,
-  .editor-drawer-body > *,
   .editor-save-popover,
   .editor-exit-guard,
   .editor-context-menu,

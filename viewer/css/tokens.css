@@ -220,12 +220,6 @@
   --panel-solid: #192029;
   --hud-shadow: 0 0 0 1px rgba(218, 230, 244, 0.18), inset 0 0 0 3px rgba(218, 230, 244, 0.045), 0 6px 22px rgba(0, 0, 0, 0.48);
   --hud-shadow-swiss-top: 0 0 0 1px rgba(218, 230, 244, 0.20), inset 0 2px 0 #f04234, inset 0 0 0 3px rgba(218, 230, 244, 0.045), 0 6px 22px rgba(0, 0, 0, 0.50);
-  --panel-radius: 3px;
-  --control-radius: 3px;
-  --toolbar-radius: 3px;
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: 4px;
   --swiss-corner-ticks:
     linear-gradient(90deg, rgba(218, 230, 244, 0.20), rgba(218, 230, 244, 0.20)) 5px 6px / 5px 1px no-repeat,
     linear-gradient(0deg, rgba(218, 230, 244, 0.20), rgba(218, 230, 244, 0.20)) 5px 6px / 1px 5px no-repeat,
@@ -246,7 +240,6 @@
   --text: #e6edf5;
   --text-bright: #ffffff;
   --muted: #93a3b5;
-  --on-accent: #ffffff;
   --accent: #d43124;
   --accent-hover: #c0281c;
   --accent-text: #ff6659;
@@ -301,14 +294,12 @@
   --editor-active-border: rgba(240, 66, 52, 0.52);
   --editor-active-fg: #ff9187;
   --editor-keep: #f97316;
-  --editor-cut: #64748b;
   --editor-danger: #ef4444;
   --editor-danger-text: #fca5a5;
   --wpt-tag-photo: #6ee7b7;
   --wpt-tag-note: #fbbf24;
   --wpt-tag-custom: #7dd3fc;
   --status-warn-text: #f3d078;
-  --profile-hr-text: #ff9aa4;
   --editor-save-bg: #297bb8;
   --editor-save-hover: #3590d4;
   --editor-crop-dim: rgba(15, 23, 42, 0.56);
@@ -318,7 +309,6 @@
   --scale-bg: rgba(25, 32, 41, 0.84);
   --scale-border: #b8c6d6;
   --attrib-bg: rgba(25, 32, 41, 0.80);
-  --pin-fill: #ffffff;
   --pin-stroke: #151d26;
   --pin-core: #f0a429;
   --profile-area-opacity: 0.72;
@@ -336,7 +326,6 @@
   --profile-split-dim: rgba(10, 15, 22, 0.46);
   --profile-split-band: rgba(88, 174, 237, 0.16);
   --profile-split-edge: #58aeed;
-  --profile-pin-bg: #ffffff;
   --profile-pin-border: #151d26;
   --profile-pin-photo-ring: #f04234;
   --toast-bg: rgba(19, 26, 34, 0.94);
@@ -345,7 +334,6 @@
   --btn-primary-bg: #297bb8;
   --btn-primary-hover: #3590d4;
   --btn-primary-border: #3d92cf;
-  --btn-primary-text: #ffffff;
   --highlight-fg: #7dd3fc;
   --highlight-tint: rgba(88, 174, 237, 0.16);
   --highlight-border: rgba(88, 174, 237, 0.52);
@@ -356,8 +344,6 @@
   --brush-crop-bg: rgba(88, 174, 237, 0.16);
   --brush-crop-border: rgba(88, 174, 237, 0.48);
   --brush-crop-fg: #7dd3fc;
-  --brush-crop-hover-bg: #297bb8;
-  --brush-crop-hover-fg: #ffffff;
   --brush-close-fg: #93a3b5;
   --brush-close-hover-bg: rgba(255, 255, 255, 0.12);
   --brush-close-hover-fg: #ffffff;
@@ -380,7 +366,6 @@
   --success-border: rgba(74, 222, 128, 0.48);
   --scrollbar-thumb: #4b5d73;
   --scrollbar-thumb-hover: #647b96;
-  --ink-muted: var(--muted);
 }
 
 :root[data-theme="classic"] {
@@ -404,7 +389,6 @@
   --text: #e6e6e6;
   --text-bright: #ffffff;
   --muted: #aeb8c4;
-  --on-accent: #ffffff;
   --accent: #166ec7;
   --accent-hover: #125da8;
   --accent-text: #5cb3ff;
@@ -459,7 +443,6 @@
   --editor-active-border: rgba(143, 217, 255, 0.45);
   --editor-active-fg: #8fd9ff;
   --editor-keep: #f97316;
-  --editor-cut: #64748b;
   --editor-danger: #ef4444;
   --editor-danger-text: #fca5a5;
   --wpt-tag-photo: #6ee7b7;
@@ -503,7 +486,6 @@
   --btn-primary-bg: #234f79;
   --btn-primary-hover: #2a5f90;
   --btn-primary-border: #356d9d;
-  --btn-primary-text: #ffffff;
   --highlight-fg: #72e7ff;
   --highlight-tint: rgba(114, 231, 255, 0.14);
   --highlight-border: rgba(114, 231, 255, 0.62);
@@ -515,7 +497,6 @@
   --brush-crop-border: rgba(88, 174, 237, 0.45);
   --brush-crop-fg: #8fd4ff;
   --brush-crop-hover-bg: rgba(88, 174, 237, 0.32);
-  --brush-crop-hover-fg: #ffffff;
   --brush-close-fg: #cfcfcf;
   --brush-close-hover-bg: rgba(255, 255, 255, 0.16);
   --brush-close-hover-fg: #ffffff;
@@ -538,7 +519,6 @@
   --success-border: rgba(74, 222, 128, 0.45);
   --scrollbar-thumb: #555555;
   --scrollbar-thumb-hover: #777777;
-  --ink-muted: var(--muted);
 }
 
 :root[data-theme="ios"] {
@@ -562,7 +542,6 @@
   --text: rgba(255, 255, 255, 0.94);
   --text-bright: #ffffff;
   --muted: rgba(235, 240, 248, 0.72);
-  --on-accent: #ffffff;
   --accent: #64d2ff;
   --accent-hover: #8be0ff;
   --accent-text: #64d2ff;
@@ -601,7 +580,6 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
-  --radius-pill: 999px;
   --motion-panel: 160ms cubic-bezier(0.22, 1, 0.36, 1);
   --icon-color: rgba(255, 255, 255, 0.94);
   --icon-hover: #ffffff;
@@ -614,7 +592,6 @@
   --kbd-border: rgba(255, 255, 255, 0.22);
   --kbd-text: rgba(255, 255, 255, 0.86);
   --snap-accent: #64d2ff;
-  --snap-text: #ffffff;
   --snap-casing: #0d141c;
   --snap-border: rgba(100, 210, 255, 0.65);
   --snap-label-background: rgba(18, 22, 28, 0.72);
@@ -643,7 +620,6 @@
   --wpt-tag-note: #ffd60a;
   --wpt-tag-custom: #64d2ff;
   --status-warn-text: #ffd60a;
-  --profile-hr-text: #ff9aa4;
   --editor-save-bg: #007aff;
   --editor-save-hover: #0a84ff;
   --editor-crop-dim: rgba(10, 14, 20, 0.42);
@@ -653,7 +629,6 @@
   --scale-bg: rgba(18, 22, 28, 0.36);
   --scale-border: rgba(255, 255, 255, 0.36);
   --attrib-bg: rgba(18, 22, 28, 0.38);
-  --pin-fill: #ffffff;
   --pin-stroke: #121720;
   --pin-core: #64d2ff;
   --profile-area-opacity: 0.62;
@@ -663,7 +638,6 @@
   --profile-dot-bg: #64d2ff;
   --profile-dot-ring: #ffffff;
   --profile-readout-bg: rgba(18, 22, 28, 0.72);
-  --profile-readout-text: #ffffff;
   --profile-readout-meta: rgba(235, 240, 248, 0.84);
   --profile-extremum-bg: rgba(18, 22, 28, 0.52);
   --profile-extremum-high: #ffd60a;
@@ -671,16 +645,13 @@
   --profile-split-dim: rgba(10, 14, 20, 0.34);
   --profile-split-band: rgba(100, 210, 255, 0.20);
   --profile-split-edge: #64d2ff;
-  --profile-pin-bg: #ffffff;
   --profile-pin-border: #121720;
   --profile-pin-photo-ring: #64d2ff;
   --toast-bg: rgba(18, 22, 28, 0.68);
   --coord-label-bg: rgba(18, 22, 28, 0.56);
-  --toast-text: #ffffff;
   --btn-primary-bg: #0066d6;
   --btn-primary-hover: #0073ec;
   --btn-primary-border: rgba(255, 255, 255, 0.30);
-  --btn-primary-text: #ffffff;
   --highlight-fg: #64d2ff;
   --highlight-tint: rgba(100, 210, 255, 0.18);
   --highlight-border: rgba(100, 210, 255, 0.55);
@@ -694,7 +665,6 @@
   --brush-crop-border: rgba(255, 255, 255, 0.28);
   --brush-crop-fg: #ffffff;
   --brush-crop-hover-bg: rgba(255, 255, 255, 0.28);
-  --brush-crop-hover-fg: #ffffff;
   --brush-close-fg: rgba(235, 240, 248, 0.78);
   --brush-close-hover-bg: rgba(255, 255, 255, 0.18);
   --brush-close-hover-fg: #ffffff;
@@ -716,7 +686,6 @@
   --success-border: rgba(48, 209, 88, 0.48);
   --scrollbar-thumb: rgba(255, 255, 255, 0.28);
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.48);
-  --ink-muted: var(--muted);
 }
 
 :root[data-theme="ios"][data-map-tone="light"] {
@@ -731,7 +700,6 @@
     inset 0 0 14px rgba(255, 255, 255, 0.22),
     0 0 0 0.5px rgba(15, 23, 42, 0.14),
     0 8px 28px rgba(15, 23, 42, 0.14);
-  --hud-shadow-swiss-top: var(--hud-shadow);
   --graticule-line: rgba(15, 23, 42, 0.12);
   --track-casing: rgba(255, 255, 255, 0.94);
   --text: #111827;
@@ -822,7 +790,6 @@
   --profile-grid: rgba(15, 23, 42, 0.10);
   --profile-guide: rgba(0, 122, 255, 0.84);
   --profile-dot-bg: #007aff;
-  --profile-dot-ring: #ffffff;
   --profile-extremum-bg: rgba(255, 255, 255, 0.76);
   --profile-extremum-high: #c81e14;
   --profile-extremum-low: #005fcc;
@@ -830,7 +797,6 @@
   --profile-split-band: rgba(0, 122, 255, 0.14);
   --profile-split-edge: #007aff;
   --profile-pin-photo-ring: #007aff;
-  --btn-primary-bg: #0066d6;
   --btn-primary-hover: #0055b3;
   --btn-primary-border: #0055b3;
   --highlight-fg: #005fcc;
@@ -846,7 +812,6 @@
   --brush-crop-border: rgba(0, 122, 255, 0.36);
   --brush-crop-fg: #005fcc;
   --brush-crop-hover-bg: #0066d6;
-  --brush-crop-hover-fg: #ffffff;
   --brush-close-fg: #3f4a59;
   --brush-close-hover-bg: rgba(15, 23, 42, 0.08);
   --brush-close-hover-fg: #000000;
@@ -885,7 +850,6 @@
   --text: #e6f0ea;
   --text-bright: #ffffff;
   --muted: #93aba0;
-  --on-accent: #ffffff;
   --accent: #1f7a4a;
   --accent-hover: #19643c;
   --accent-text: #5cd693;
@@ -939,7 +903,6 @@
   --toolbar-surface: rgba(18, 28, 23, 0.88);
   --toolbar-hover-tint: rgba(255, 255, 255, 0.09);
   --toolbar-surface-hover: rgba(40, 60, 51, 0.92);
-  --toolbar-blur: blur(12px);
   --toolbar-border: rgba(178, 218, 196, 0.20);
   --toolbar-shadow: inset 0 1px 0 rgba(214, 244, 226, 0.09), 0 3px 12px rgba(0, 0, 0, 0.42);
   --editor-surface: rgba(18, 28, 23, 0.92);
@@ -954,7 +917,6 @@
   --wpt-tag-note: #f3c46b;
   --wpt-tag-custom: #7dd3fc;
   --status-warn-text: #f3d078;
-  --profile-hr-text: #ff9aa4;
   --editor-save-bg: #1f7a4a;
   --editor-save-hover: #19643c;
   --editor-crop-dim: rgba(10, 18, 14, 0.56);
@@ -964,7 +926,6 @@
   --scale-bg: rgba(18, 28, 23, 0.84);
   --scale-border: #a6c4b4;
   --attrib-bg: rgba(18, 28, 23, 0.80);
-  --pin-fill: #ffffff;
   --pin-stroke: #111a16;
   --pin-core: #e5a93c;
   --profile-area-opacity: 0.72;
@@ -982,7 +943,6 @@
   --profile-split-dim: rgba(8, 16, 12, 0.46);
   --profile-split-band: rgba(92, 214, 147, 0.16);
   --profile-split-edge: #5cd693;
-  --profile-pin-bg: #ffffff;
   --profile-pin-border: #111a16;
   --profile-pin-photo-ring: #e5a93c;
   --toast-bg: rgba(14, 24, 19, 0.94);
@@ -991,7 +951,6 @@
   --btn-primary-bg: #1f7a4a;
   --btn-primary-hover: #19643c;
   --btn-primary-border: #2a915b;
-  --btn-primary-text: #ffffff;
   --highlight-fg: #7ee8ad;
   --highlight-tint: rgba(92, 214, 147, 0.16);
   --highlight-border: rgba(92, 214, 147, 0.50);
@@ -1003,7 +962,6 @@
   --brush-crop-border: rgba(92, 214, 147, 0.48);
   --brush-crop-fg: #7ee8ad;
   --brush-crop-hover-bg: #1f7a4a;
-  --brush-crop-hover-fg: #ffffff;
   --brush-close-fg: #93aba0;
   --brush-close-hover-bg: rgba(255, 255, 255, 0.12);
   --brush-close-hover-fg: #ffffff;
@@ -1025,7 +983,6 @@
   --success-border: rgba(74, 222, 128, 0.48);
   --scrollbar-thumb: #3b5749;
   --scrollbar-thumb-hover: #517563;
-  --ink-muted: var(--muted);
 }
 
 :root[data-theme="nordic"] {
@@ -1043,7 +1000,6 @@
   --text: #141c24;
   --text-bright: #000000;
   --muted: #4e5d6c;
-  --on-accent: #ffffff;
   --accent: #1b65c4;
   --accent-hover: #1551a0;
   --accent-text: #1654a8;
@@ -1058,11 +1014,9 @@
   --shadow-lg: 0 8px 22px rgba(15, 23, 42, 0.13);
   --tool-panel-background: rgba(255, 255, 255, 0.95);
   --tool-panel-filter: blur(10px);
-  --surface-raised: #ffffff;
   --surface-card: #f7f9fc;
   --surface-control: #f2f5f9;
   --surface-muted: #edf1f6;
-  --surface-input: #ffffff;
   --surface-row: #f6f8fb;
   --surface-hover: #e7edf5;
   --surface-inset: rgba(15, 23, 42, 0.04);
@@ -1089,14 +1043,11 @@
   --kbd-border: rgba(15, 23, 42, 0.18);
   --kbd-text: #475569;
   --snap-accent: #1b65c4;
-  --snap-text: #ffffff;
-  --snap-casing: #ffffff;
   --snap-border: rgba(27, 101, 196, 0.55);
   --snap-label-background: rgba(20, 28, 36, 0.90);
   --snap-label-shadow: 0 2px 6px rgba(15, 23, 42, 0.20);
   --toolbar-surface: rgba(255, 255, 255, 0.94);
   --toolbar-hover-tint: rgba(15, 23, 42, 0.06);
-  --toolbar-surface-hover: #ffffff;
   --toolbar-blur: blur(10px);
   --toolbar-border: rgba(15, 23, 42, 0.16);
   --toolbar-shadow: 0 2px 8px rgba(15, 23, 42, 0.10);
@@ -1105,14 +1056,7 @@
   --editor-active-border: rgba(27, 101, 196, 0.42);
   --editor-active-fg: #1654a8;
   --editor-keep: #1b65c4;
-  --editor-cut: #64748b;
-  --editor-danger: #d92d20;
-  --editor-danger-text: #b42318;
-  --wpt-tag-photo: #0f766e;
-  --wpt-tag-note: #b45309;
   --wpt-tag-custom: #1654a8;
-  --status-warn-text: #a16207;
-  --profile-hr-text: #ff9aa4;
   --editor-save-bg: #1b65c4;
   --editor-save-hover: #1551a0;
   --editor-crop-dim: rgba(15, 23, 42, 0.22);
@@ -1122,7 +1066,6 @@
   --scale-bg: rgba(255, 255, 255, 0.92);
   --scale-border: #334155;
   --attrib-bg: rgba(255, 255, 255, 0.88);
-  --pin-fill: #ffffff;
   --pin-stroke: #141c24;
   --pin-core: #1b65c4;
   --profile-area-opacity: 0.50;
@@ -1132,24 +1075,18 @@
   --profile-dot-bg: #1b65c4;
   --profile-dot-ring: #ffffff;
   --profile-readout-bg: rgba(20, 28, 36, 0.86);
-  --profile-readout-text: #ffffff;
-  --profile-readout-meta: #dce6f0;
   --profile-extremum-bg: rgba(255, 255, 255, 0.94);
-  --profile-extremum-high: #b8321a;
   --profile-extremum-low: #1654a8;
   --profile-split-dim: rgba(15, 23, 42, 0.08);
   --profile-split-band: rgba(27, 101, 196, 0.14);
   --profile-split-edge: #1b65c4;
-  --profile-pin-bg: #ffffff;
   --profile-pin-border: #141c24;
   --profile-pin-photo-ring: #1b65c4;
   --toast-bg: rgba(20, 28, 36, 0.92);
   --coord-label-bg: rgba(20, 28, 36, 0.72);
-  --toast-text: #ffffff;
   --btn-primary-bg: #1b65c4;
   --btn-primary-hover: #1551a0;
   --btn-primary-border: #1551a0;
-  --btn-primary-text: #ffffff;
   --highlight-fg: #1654a8;
   --highlight-tint: rgba(27, 101, 196, 0.11);
   --highlight-border: rgba(27, 101, 196, 0.44);
@@ -1161,7 +1098,6 @@
   --brush-crop-border: rgba(27, 101, 196, 0.42);
   --brush-crop-fg: #1654a8;
   --brush-crop-hover-bg: #1b65c4;
-  --brush-crop-hover-fg: #ffffff;
   --brush-close-fg: #4e5d6c;
   --brush-close-hover-bg: rgba(15, 23, 42, 0.07);
   --brush-close-hover-fg: #000000;
@@ -1171,19 +1107,12 @@
   --toolbox-footer-btn-bg: #ffffff;
   --toolbox-tool-icon: #1654a8;
   --toolbox-tool-icon-bg: rgba(27, 101, 196, 0.10);
-  --heart-fg: #c92a42;
   --heart-tint: rgba(201, 42, 66, 0.10);
   --heart-border: rgba(201, 42, 66, 0.48);
-  --fastest-fg: #c92a2a;
-  --danger-text: #b42318;
-  --danger-tint: rgba(217, 45, 32, 0.10);
   --danger-border: rgba(217, 45, 32, 0.40);
-  --success-text: #15803d;
-  --success-tint: rgba(21, 128, 61, 0.10);
   --success-border: rgba(21, 128, 61, 0.40);
   --scrollbar-thumb: rgba(15, 23, 42, 0.24);
   --scrollbar-thumb-hover: rgba(15, 23, 42, 0.42);
-  --ink-muted: var(--muted);
 }
 
 :root[data-theme="desert"] {
@@ -1201,7 +1130,6 @@
   --text: #f0e8df;
   --text-bright: #fffaf5;
   --muted: #b09f90;
-  --on-accent: #ffffff;
   --accent: #b85614;
   --accent-hover: #9e470e;
   --accent-text: #f5a25d;
@@ -1255,7 +1183,6 @@
   --toolbar-surface: rgba(31, 25, 21, 0.88);
   --toolbar-hover-tint: rgba(255, 236, 214, 0.09);
   --toolbar-surface-hover: rgba(58, 47, 40, 0.92);
-  --toolbar-blur: blur(12px);
   --toolbar-border: rgba(240, 216, 192, 0.20);
   --toolbar-shadow: inset 0 1px 0 rgba(255, 236, 214, 0.09), 0 3px 12px rgba(0, 0, 0, 0.44);
   --editor-surface: rgba(31, 25, 21, 0.92);
@@ -1270,7 +1197,6 @@
   --wpt-tag-note: #f2cf78;
   --wpt-tag-custom: #7dd3fc;
   --status-warn-text: #f3d078;
-  --profile-hr-text: #ff9aa4;
   --editor-save-bg: #b85614;
   --editor-save-hover: #9e470e;
   --editor-crop-dim: rgba(18, 13, 10, 0.56);
@@ -1280,7 +1206,6 @@
   --scale-bg: rgba(31, 25, 21, 0.84);
   --scale-border: #c4b09d;
   --attrib-bg: rgba(31, 25, 21, 0.80);
-  --pin-fill: #ffffff;
   --pin-stroke: #1a1512;
   --pin-core: #e58336;
   --profile-area-opacity: 0.72;
@@ -1298,7 +1223,6 @@
   --profile-split-dim: rgba(14, 10, 8, 0.46);
   --profile-split-band: rgba(245, 162, 93, 0.16);
   --profile-split-edge: #f5a25d;
-  --profile-pin-bg: #ffffff;
   --profile-pin-border: #1a1512;
   --profile-pin-photo-ring: #f5a25d;
   --toast-bg: rgba(22, 17, 14, 0.94);
@@ -1307,7 +1231,6 @@
   --btn-primary-bg: #b85614;
   --btn-primary-hover: #9e470e;
   --btn-primary-border: #cc651e;
-  --btn-primary-text: #ffffff;
   --highlight-fg: #f7b377;
   --highlight-tint: rgba(245, 162, 93, 0.16);
   --highlight-border: rgba(245, 162, 93, 0.50);
@@ -1319,7 +1242,6 @@
   --brush-crop-border: rgba(245, 162, 93, 0.48);
   --brush-crop-fg: #f7b377;
   --brush-crop-hover-bg: #b85614;
-  --brush-crop-hover-fg: #ffffff;
   --brush-close-fg: #b09f90;
   --brush-close-hover-bg: rgba(255, 255, 255, 0.12);
   --brush-close-hover-fg: #fffaf5;
@@ -1341,7 +1263,6 @@
   --success-border: rgba(74, 222, 128, 0.48);
   --scrollbar-thumb: #5c4c40;
   --scrollbar-thumb-hover: #786455;
-  --ink-muted: var(--muted);
 }
 
 html, body {
@@ -1409,30 +1330,18 @@ textarea:focus-visible,
   outline-offset: 2px;
 }
 
-.toolbox-item:focus-visible,
-.toolbox-theme-chip:focus-visible,
-.layer-source-item:focus-visible,
 .editor-list-row:focus-visible,
-.editor-save-option:focus-visible,
-.editor-tool-btn:focus-visible,
 .waypoint-overview-item:focus-visible,
 .splits-table tbody tr:focus-visible {
   outline-offset: -2px;
 }
 
-html[lang^="zh"] .toolbox-section-title,
-html[lang^="zh"] .layer-menu-heading,
-html[lang^="zh"] .layer-custom-heading,
-html[lang^="zh"] .editor-drawer-title,
-html[lang^="zh"] .editor-section-label,
-html[lang^="zh"] .info-label {
+html[lang^="zh"] .editor-drawer-title {
   letter-spacing: 0;
 }
 
 html[lang^="zh"] .toolbox-update-notes,
-html[lang^="zh"] .editor-help-text,
 html[lang^="zh"] .editor-drawer-hint,
-html[lang^="zh"] .place-desc,
 html[lang^="zh"] .waypoint-desc {
   line-height: 1.55;
 }
@@ -1569,8 +1478,6 @@ html[lang^="zh"] .waypoint-desc {
 .toolbox-back:active:not(:disabled),
 .toolbox-lang:active:not(:disabled),
 .toolbox-version-btn:active:not(:disabled),
-.layer-item:active:not(:disabled),
-.layer-source-item:active:not(:disabled),
 .editor-btn:active:not(:disabled),
 .editor-rail-btn:active:not(:disabled),
 .editor-mode-btn:active:not(:disabled),
@@ -1792,8 +1699,6 @@ html.is-window-resizing *::after {
   .toolbox-back:active:not(:disabled),
   .toolbox-lang:active:not(:disabled),
   .toolbox-version-btn:active:not(:disabled),
-  .layer-item:active:not(:disabled),
-  .layer-source-item:active:not(:disabled),
   .editor-btn:active:not(:disabled),
   .editor-rail-btn:active:not(:disabled),
   .editor-mode-btn:active:not(:disabled),

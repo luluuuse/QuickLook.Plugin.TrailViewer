@@ -1624,16 +1624,13 @@
 }
 
 .layer-custom-form-actions {
-  position: sticky;
-  bottom: -8px;
   display: grid;
-  z-index: 1;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
   gap: 8px;
-  margin: 2px -10px -10px;
-  padding: 10px;
+  margin: 2px 0 0;
+  padding: 10px 0 2px;
   border-top: 1px solid var(--border-subtle);
-  background: var(--panel-solid);
+  background: transparent;
 }
 
 .layer-custom-basics {
@@ -1956,7 +1953,8 @@
   border-radius: var(--toolbar-radius);
 }
 
-.pins-switch button {
+.pins-switch button,
+.waypoint-overview-switch button {
   gap: 6px;
   border: 0;
   font: inherit;
@@ -1975,7 +1973,9 @@
 }
 
 .pins-switch > button.active,
-.pins-switch > button.active:hover {
+.pins-switch > button.active:hover,
+.waypoint-overview-switch > button[aria-expanded="true"],
+.waypoint-overview-switch > button[aria-expanded="true"]:hover {
   background: var(--icon-active-background);
   color: var(--icon-active);
   box-shadow: inset 0 -2px var(--icon-active-line);
@@ -1991,23 +1991,9 @@
 
 /* A waypoint list lets the whole route be scanned before opening any one pin. It occupies the right side on a
    desktop preview and the strip above the profile on a narrow window. */
-.waypoint-overview-switch button {
-  gap: 6px;
-  border: 0;
-  font: inherit;
-  cursor: pointer;
-}
-
 .waypoint-overview-switch.joined-right {
   border-left: 1px solid var(--border-subtle) !important;
   border-radius: 0 var(--toolbar-radius) var(--toolbar-radius) 0;
-}
-
-.waypoint-overview-switch > button[aria-expanded="true"],
-.waypoint-overview-switch > button[aria-expanded="true"]:hover {
-  background: var(--icon-active-background);
-  color: var(--icon-active);
-  box-shadow: inset 0 -2px var(--icon-active-line);
 }
 
 .waypoint-overview-switch svg {
@@ -2484,73 +2470,49 @@
   opacity: 0.78;
 }
 
-.waypoint-insight-badge.insight-danger { color: #b91c1c; }
-.waypoint-insight-badge.insight-water { color: #1d6ca8; }
-.waypoint-insight-badge.insight-camp { color: #157a49; }
-.waypoint-insight-badge.insight-rescue { color: #a8206f; }
-.waypoint-insight-badge.insight-exit { color: #b85312; }
-.waypoint-insight-badge.insight-supply { color: #547a1c; }
-.waypoint-insight-badge.insight-crossing { color: #15778c; }
-.waypoint-insight-badge.insight-junction { color: #9c6f0b; }
-.waypoint-insight-badge.insight-summit { color: #6d3fb5; }
-.waypoint-insight-badge.insight-access { color: #476085; }
-.waypoint-insight-badge.insight-viewpoint { color: #267569; }
+:root {
+  --insight-danger: #b91c1c;
+  --insight-water: #1d6ca8;
+  --insight-camp: #157a49;
+  --insight-rescue: #a8206f;
+  --insight-exit: #b85312;
+  --insight-supply: #547a1c;
+  --insight-crossing: #15778c;
+  --insight-junction: #9c6f0b;
+  --insight-summit: #6d3fb5;
+  --insight-access: #476085;
+  --insight-viewpoint: #267569;
+}
 
-:root[data-theme="slate"] .waypoint-insight-badge.insight-danger,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-danger,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-danger,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-danger,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-danger { color: #ff8c8c; }
-:root[data-theme="slate"] .waypoint-insight-badge.insight-water,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-water,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-water,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-water,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-water { color: #75b5ff; }
-:root[data-theme="slate"] .waypoint-insight-badge.insight-camp,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-camp,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-camp,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-camp,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-camp { color: #6fd49a; }
-:root[data-theme="slate"] .waypoint-insight-badge.insight-rescue,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-rescue,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-rescue,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-rescue,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-rescue { color: #f18bc4; }
-:root[data-theme="slate"] .waypoint-insight-badge.insight-exit,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-exit,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-exit,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-exit,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-exit { color: #f5a36b; }
-:root[data-theme="slate"] .waypoint-insight-badge.insight-supply,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-supply,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-supply,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-supply,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-supply { color: #b3d879; }
-:root[data-theme="slate"] .waypoint-insight-badge.insight-crossing,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-crossing,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-crossing,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-crossing,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-crossing { color: #73d0e3; }
-:root[data-theme="slate"] .waypoint-insight-badge.insight-junction,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-junction,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-junction,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-junction,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-junction { color: #e5bd5b; }
-:root[data-theme="slate"] .waypoint-insight-badge.insight-summit,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-summit,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-summit,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-summit,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-summit { color: #c49aef; }
-:root[data-theme="slate"] .waypoint-insight-badge.insight-access,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-access,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-access,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-access,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-access { color: #a9bddc; }
-:root[data-theme="slate"] .waypoint-insight-badge.insight-viewpoint,
-:root[data-theme="classic"] .waypoint-insight-badge.insight-viewpoint,
-:root[data-theme="forest"] .waypoint-insight-badge.insight-viewpoint,
-:root[data-theme="desert"] .waypoint-insight-badge.insight-viewpoint,
-:root[data-theme="ios"]:not([data-map-tone="light"]) .waypoint-insight-badge.insight-viewpoint { color: #81cabe; }
+:root[data-theme="slate"],
+:root[data-theme="classic"],
+:root[data-theme="forest"],
+:root[data-theme="desert"],
+:root[data-theme="ios"]:not([data-map-tone="light"]) {
+  --insight-danger: #ff8c8c;
+  --insight-water: #75b5ff;
+  --insight-camp: #6fd49a;
+  --insight-rescue: #f18bc4;
+  --insight-exit: #f5a36b;
+  --insight-supply: #b3d879;
+  --insight-crossing: #73d0e3;
+  --insight-junction: #e5bd5b;
+  --insight-summit: #c49aef;
+  --insight-access: #a9bddc;
+  --insight-viewpoint: #81cabe;
+}
+
+.waypoint-insight-badge.insight-danger { color: var(--insight-danger); }
+.waypoint-insight-badge.insight-water { color: var(--insight-water); }
+.waypoint-insight-badge.insight-camp { color: var(--insight-camp); }
+.waypoint-insight-badge.insight-rescue { color: var(--insight-rescue); }
+.waypoint-insight-badge.insight-exit { color: var(--insight-exit); }
+.waypoint-insight-badge.insight-supply { color: var(--insight-supply); }
+.waypoint-insight-badge.insight-crossing { color: var(--insight-crossing); }
+.waypoint-insight-badge.insight-junction { color: var(--insight-junction); }
+.waypoint-insight-badge.insight-summit { color: var(--insight-summit); }
+.waypoint-insight-badge.insight-access { color: var(--insight-access); }
+.waypoint-insight-badge.insight-viewpoint { color: var(--insight-viewpoint); }
 
 .waypoint-overview-empty {
   margin: 0;
@@ -2577,11 +2539,11 @@
 }
 
 /* Unified Liquid Glass 5-state button system across layer settings, nodes, cache, and waypoint popovers. */
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-cache-choice,
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-cache-clear,
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-node-choice,
-:root[data-theme="ios"] .insight-filter,
-:root[data-theme="ios"] .waypoint-correct-option {
+:root[data-theme="ios"] :is(
+  .layer-switch .layer-source-menu :is(.layer-cache-choice, .layer-cache-clear, .layer-node-choice),
+  .insight-filter,
+  .waypoint-correct-option
+) {
   border-radius: 8px;
   border-color: var(--border-control);
   background: var(--surface-control);
@@ -2592,25 +2554,21 @@
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-cache-choice:hover:not(:disabled),
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-cache-clear:hover:not(:disabled),
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-cache-toggle:hover:not(:disabled),
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-node-choice:hover:not(:disabled),
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-settings-tab:hover:not(.active):not(:disabled),
-:root[data-theme="ios"] .insight-filter:hover:not(:disabled),
-:root[data-theme="ios"] .waypoint-correct-option:hover:not(:disabled) {
+:root[data-theme="ios"] :is(
+  .layer-switch .layer-source-menu :is(.layer-cache-choice, .layer-cache-clear, .layer-cache-toggle, .layer-node-choice, .layer-settings-tab:not(.active)),
+  .insight-filter,
+  .waypoint-correct-option
+):hover:not(:disabled) {
   border-color: var(--glass-hover-border);
   background: var(--glass-hover-bg);
   color: var(--text-bright);
 }
 
-:root[data-theme="ios"] .layer-switch .layer-source-menu button.selected,
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-cache-choice.selected,
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-cache-toggle.active,
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-node-choice.active,
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-settings-tab.active,
-:root[data-theme="ios"] .insight-filter.active,
-:root[data-theme="ios"] .waypoint-correct-option.selected {
+:root[data-theme="ios"] :is(
+  .layer-switch .layer-source-menu :is(button.selected, .layer-cache-choice.selected, .layer-cache-toggle.active, .layer-node-choice.active, .layer-settings-tab.active),
+  .insight-filter.active,
+  .waypoint-correct-option.selected
+) {
   border-color: var(--glass-selected-border);
   background: var(--glass-selected-bg);
   color: var(--glass-selected-fg);
@@ -2618,13 +2576,11 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
-:root[data-theme="ios"] .layer-switch .layer-source-menu button.selected:hover:not(:disabled),
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-cache-choice.selected:hover:not(:disabled),
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-cache-toggle.active:hover:not(:disabled),
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-node-choice.active:hover:not(:disabled),
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-settings-tab.active:hover:not(:disabled),
-:root[data-theme="ios"] .insight-filter.active:hover:not(:disabled),
-:root[data-theme="ios"] .waypoint-correct-option.selected:hover:not(:disabled) {
+:root[data-theme="ios"] :is(
+  .layer-switch .layer-source-menu :is(button.selected, .layer-cache-choice.selected, .layer-cache-toggle.active, .layer-node-choice.active, .layer-settings-tab.active),
+  .insight-filter.active,
+  .waypoint-correct-option.selected
+):hover:not(:disabled) {
   border-color: var(--glass-selected-border);
   background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
   color: var(--glass-selected-fg);
@@ -2641,6 +2597,17 @@
   border-color: transparent;
   background: transparent;
   box-shadow: none;
+}
+
+:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-custom-cancel {
+  border-color: var(--border-control);
+  background: var(--surface-control);
+}
+
+:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-custom-cancel:hover:not(:disabled) {
+  border-color: var(--glass-hover-border);
+  background: var(--glass-hover-bg);
+  color: var(--text-bright);
 }
 
 :root[data-theme="ios"] .layer-switch .layer-source-menu .layer-custom-save {
