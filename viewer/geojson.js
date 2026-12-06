@@ -29,9 +29,10 @@ function parseCoord(coord, extra = {}) {
   const rawEle = coord.length >= 3 && coord[2] !== null && coord[2] !== undefined
     ? Number(coord[2])
     : (extra.ele !== null && extra.ele !== undefined ? Number(extra.ele) : null);
-  const ele = rawEle !== null && Number.isFinite(rawEle) ? rawEle : null;
+  const ele = rawEle !== null && Number.isFinite(rawEle) ? rawEle : undefined;
   const time = extra.time ? parseDate(extra.time) : null;
-  const pt = { lat, lon, ele, time };
+  const pt = { lat, lon, time };
+  if (ele !== undefined) pt.ele = ele;
   if (extra.heartRate !== undefined && extra.heartRate !== null) {
     const hr = Number(extra.heartRate);
     if (isValidHeartRate(hr)) pt.heartRate = Math.round(hr);

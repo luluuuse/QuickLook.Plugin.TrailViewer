@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -107,13 +108,13 @@ internal static class CustomSourceStore
                 continue;
 
             var url = Text(source, "url", MaxUrlLength);
-            if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                || !url.Contains("{x}") || !url.Contains("{y}") || !url.Contains("{z}")
-                || url.Any(char.IsWhiteSpace))
+            if (!IsValidTemplateUrl(url))
                 continue;
 
             var id = Text(source, "id", 40);
-            if (string.IsNullOrEmpty(id) || !ids.Add(id))
+            if (string.IsNullOrEmpty(id)
+                || !id.StartsWith("custom.", StringComparison.Ordinal)
+                || !ids.Add(id))
                 continue;
 
             var name = Text(source, "name", MaxNameLength);
@@ -141,6 +142,39 @@ internal static class CustomSourceStore
             });
         }
         return Serializer.Serialize(entries);
+    }
+
+    private static bool IsValidTemplateUrl(string url)
+    {
+        if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || !url.Contains("{x}") || !url.Contains("{y}") || !url.Contains("{z}")
+            || url.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        var candidate = url
+            .Replace("{z}", "1")
+            .Replace("{x}", "1")
+            .Replace("{y}", "1")
+            .Replace("{s}", "0")
+            .Replace("{S}", "0");
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var parsed)
+            || !string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrEmpty(parsed.DnsSafeHost)
+            || parsed.DnsSafeHost.IndexOf('.') < 0
+            || parsed.IsLoopback)
+        {
+            return false;
+        }
+
+        if (IPAddress.TryParse(parsed.DnsSafeHost, out var literalIp)
+            && AttachmentExport.IsBlocked(literalIp))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     private static string Text(IDictionary<string, object> source, string key, int maximum)

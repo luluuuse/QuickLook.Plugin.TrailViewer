@@ -668,7 +668,7 @@ internal static class KmzArchive
 
         var keys = new List<string>(lookup.Keys);
         keys.Sort((a, b) => b.Length.CompareTo(a.Length));
-        var pattern = "(?:" + string.Join("|", keys.ConvertAll(Regex.Escape)) + @")(?=$|[\s""'<>])";
+        var pattern = @"(?<=^|[\s""'<>])(?:" + string.Join("|", keys.ConvertAll(Regex.Escape)) + @")(?=$|[\s""'<>])";
         return Regex.Replace(kmlText, pattern, match =>
             lookup.TryGetValue(match.Value, out var value) ? value : match.Value);
     }

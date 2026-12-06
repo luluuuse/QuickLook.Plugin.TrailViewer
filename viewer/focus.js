@@ -56,7 +56,10 @@ export function createFocusTrap(root, fallback) {
       active = true;
       previous = document.activeElement;
       document.addEventListener('keydown', onKeyDown, { capture: true });
-      requestAnimationFrame(() => (preferred || focusableWithin(root)[0])?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => {
+        if (!active) return;
+        (preferred || focusableWithin(root)[0])?.focus({ preventScroll: true });
+      });
     },
     deactivate(forceFallback = false) {
       if (!active) return;

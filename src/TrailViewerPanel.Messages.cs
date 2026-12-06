@@ -166,6 +166,14 @@ internal sealed partial class TrailViewerPanel
     {
         var attachments = _attachments;
         if (attachments == null) return;
+        var batch = attachments.CurrentBatch;
+        var index = attachments.CurrentIndex;
+        var parts = body.Split(new[] { '\t' }, 4);
+        if (parts.Length >= 2 && !string.IsNullOrEmpty(parts[0]) && int.TryParse(parts[1], out var parsedIndex))
+        {
+            batch = parts[0];
+            index = parsedIndex;
+        }
         AttachmentResult result;
         try
         {
@@ -178,7 +186,7 @@ internal sealed partial class TrailViewerPanel
         catch (Exception ex) when (ex is InvalidDataException or FormatException or IOException
             or UnauthorizedAccessException or NotSupportedException)
         {
-            SendAttachmentFailure(attachments.CurrentBatch, attachments.CurrentIndex, ex.Message);
+            SendAttachmentFailure(batch, index, ex.Message);
             return;
         }
         _ = SendAttachmentResultAsync(result);
@@ -1103,6 +1111,8 @@ internal sealed partial class TrailViewerPanel
                     var sb = new System.Text.StringBuilder();
                     sb.Append('[');
                     var count = 0;
+                    long totalRawBytes = 0;
+                    const long MaxCompareTotalBytes = 32 * 1024 * 1024;
                     foreach (var filePath in pickedList)
                     {
                         var extItem = Path.GetExtension(filePath);
@@ -1123,24 +1133,28 @@ internal sealed partial class TrailViewerPanel
                             System.IO.Compression.ZipArchiveEntry? kmlEntry = null;
                             foreach (var entry in archive.Entries)
                             {
-                                if (entry.FullName.EndsWith(".kml", StringComparison.OrdinalIgnoreCase))
+                                if (!entry.FullName.EndsWith(".kml", StringComparison.OrdinalIgnoreCase))
+                                    continue;
+                                if (kmlEntry == null)
+                                    kmlEntry = entry;
+                                if (string.Equals(Path.GetFileName(entry.FullName), "doc.kml", StringComparison.OrdinalIgnoreCase))
                                 {
                                     kmlEntry = entry;
-                                    if (string.Equals(entry.FullName, "doc.kml", StringComparison.OrdinalIgnoreCase))
-                                        break;
+                                    break;
                                 }
                             }
                             if (kmlEntry == null)
                                 continue;
                             using var entryStream = kmlEntry.Open();
-                            using var ms = new MemoryStream();
-                            entryStream.CopyTo(ms);
-                            rawBytes = ms.ToArray();
+                            rawBytes = ReadStreamBounded(entryStream, MaxImportTrackBytes);
                         }
                         else
                         {
                             rawBytes = File.ReadAllBytes(filePath);
                         }
+                        if (totalRawBytes + rawBytes.Length > MaxCompareTotalBytes)
+                            throw new InvalidDataException("selected compare tracks exceed size limit");
+                        totalRawBytes += rawBytes.Length;
                         if (count > 0) sb.Append(',');
                         sb.Append("{\"name\":\"")
                           .Append(EscapeJsonString(Path.GetFileName(filePath)))
@@ -1467,5 +1481,19 @@ internal sealed partial class TrailViewerPanel
         {
             // Ignore shell launch failures.
         }
+    }
+
+    private static byte[] ReadStreamBounded(Stream source, long maxBytes)
+    {
+        using var ms = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        int read;
+        while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (ms.Length + read > maxBytes)
+                throw new InvalidDataException("track file exceeds size limit");
+            ms.Write(buffer, 0, read);
+        }
+        return ms.ToArray();
     }
 }

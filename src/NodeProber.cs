@@ -63,7 +63,7 @@ internal static class NodeProber
         {
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
             UseProxy = true,
-            AllowAutoRedirect = true,
+            AllowAutoRedirect = false,
         })
     {
         Timeout = Timeout.InfiniteTimeSpan,
@@ -79,6 +79,7 @@ internal static class NodeProber
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri)
             || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             || uri.IsLoopback
+            || (IPAddress.TryParse(uri.DnsSafeHost, out var literalIp) && AttachmentExport.IsBlocked(literalIp))
             || !TileCache.TryBuildKey(uri, customMatchers, out _))
         {
             return new NodeProbeResult(false, 0, "invalid");

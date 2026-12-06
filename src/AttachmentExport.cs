@@ -574,7 +574,7 @@ internal sealed class AttachmentExport : IDisposable
         }
     }
 
-    private static bool IsBlocked(IPAddress address)
+    internal static bool IsBlocked(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
         if (address.Equals(IPAddress.IPv6None)) return true;

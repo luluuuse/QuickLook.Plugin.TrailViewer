@@ -44,7 +44,12 @@ function longitudeRanges(west, east) {
  * }}
  */
 export function createPointIndex(points) {
-  const root = build(points.map((_, index) => index), points, 0);
+  const validIndices = [];
+  for (let i = 0; i < points.length; i += 1) {
+    const pt = points[i];
+    if (pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lon)) validIndices.push(i);
+  }
+  const root = build(validIndices, points, 0);
 
   return {
     within(bounds) {

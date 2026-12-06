@@ -211,7 +211,7 @@ export function sortWaypointsAlongTrack(parsed, { offTrackThresholdMeters = 500 
   if (!Array.isArray(next.waypoints) || next.waypoints.length < 2) {
     return { track: next, changed: false };
   }
-  const ordered = sortWaypointsByRoute(next);
+  const ordered = sortWaypointsByRoute(parsed);
   const onTrack = ordered.filter((item) => item.offTrackMeters <= offTrackThresholdMeters);
   const offTrack = ordered
     .filter((item) => item.offTrackMeters > offTrackThresholdMeters)

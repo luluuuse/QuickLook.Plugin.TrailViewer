@@ -159,12 +159,20 @@ function ensurePhotoViewer() {
   }
   return photoViewerPromise;
 }
+let photoShowToken = 0;
 const photoViewer = {
   show(...args) {
+    const token = ++photoShowToken;
     if (photoViewerInstance) return photoViewerInstance.show(...args);
-    return ensurePhotoViewer().then((viewer) => viewer.show(...args));
+    return ensurePhotoViewer().then((viewer) => {
+      if (token !== photoShowToken) return;
+      return viewer.show(...args);
+    });
   },
-  hide() { photoViewerInstance?.hide(); },
+  hide() {
+    photoShowToken += 1;
+    photoViewerInstance?.hide();
+  },
   relabel() { photoViewerInstance?.relabel(); },
   stepWithin(delta) { return photoViewerInstance ? photoViewerInstance.stepWithin(delta) : false; },
   current: () => (photoViewerInstance ? photoViewerInstance.current() : null),
@@ -541,8 +549,8 @@ function syncComparisonLayer() {
   renderCompareBanner();
   toolboxController?.render?.();
   if (map3dActive && map3dController && currentLiveState?.gpx) {
-    const drawOptions = trackViewController?.activeDrawOptions?.() || {};
-    map3dController.updateTrack?.(currentLiveState.gpx, {
+    const drawOptions = trackViewController?.getDrawOptions?.() || {};
+    map3dController.updateTracks?.(currentLiveState.gpx, {
       theme: getTheme(),
       colorMode: trackColorControl?.activeMode?.() || 'single',
       trackColorStartIndex: drawOptions.trackColorStartIndex || 0,
@@ -951,6 +959,7 @@ async function openTrackEditor({ initialTool = 'crop', cropRange = null } = {}) 
   try {
     exit3DView({ syncCamera: true });
     await ensureEditorLoaded();
+    if (map3dActive || map3dToggling) exit3DView({ syncCamera: true });
     if (!editorShell || !editorOverlay || editorStore?.isActive()) return;
     if (measurementController?.active()) measurementController.stop();
     trackViewController?.reset();
@@ -1246,7 +1255,7 @@ async function main() {
       open.marker.openPopup();
     }
     overlayExport?.relabel();
-    if (map3dActive) map3dHudLeft?.updateScale?.();
+    if (map3dActive) map3dController?.refreshScale?.();
     requestAnimationFrame(() => mapViewController.refreshControls());
   }
   const tracks = trackLayer.draw(map, gpx, routeModel);
@@ -1413,6 +1422,9 @@ async function main() {
       syncHostTitleMeta(viewSummary, viewElevations);
     },
     onTrackViewChanged: ({ bounds: nextBounds, fit }) => {
+      if (comparisonTracks.length > 0) {
+        activeTrackLayer?.setComparisonTracks?.(comparisonTracks);
+      }
       if (!map3dActive) return;
       sync3DTracks();
       if (fit && nextBounds?.isValid?.()) {
@@ -1850,7 +1862,7 @@ async function main() {
   };
 
   async function enter3DView() {
-    if (map3dActive || map3dToggling || editorStore?.isActive?.()) return;
+    if (map3dActive || map3dToggling || openingEditor || editorStore?.isActive?.()) return;
     const container3d = document.getElementById('map-3d');
     if (!container3d) return;
     clear3DFadeTimer();
@@ -1858,7 +1870,7 @@ async function main() {
     map3dToggling = true;
     map3dControl?.setLoading(true);
     let pendingController = null;
-    const isStale = () => token !== map3dSessionToken || Boolean(editorStore?.isActive?.());
+    const isStale = () => token !== map3dSessionToken || openingEditor || Boolean(editorStore?.isActive?.());
     try {
       toolboxController?.close();
       layerSwitch?.close();

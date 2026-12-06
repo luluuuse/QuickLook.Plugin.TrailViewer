@@ -31,7 +31,7 @@ export function activatePendingProvider({ pendingKeyProvider, keyReady, select, 
 
 export function updateDirectKey({
   key, setDirectKey, setKeyReady, rebuild, current, providers, currentCategory,
-  select, defaultProvider, activatePending, menuOpen, renderMenu, relabelActions,
+  select, defaultProvider, activatePending, menuOpen, renderMenu, relabelActions, onLayerChange,
 }) {
   const normalized = /^[0-9a-fA-F]{32}$/.test(key || '') ? key : '';
   setDirectKey(normalized);
@@ -39,6 +39,8 @@ export function updateDirectKey({
   rebuild();
   if (!normalized && current && providers[current].provider.requiresKey) {
     select(defaultProvider(currentCategory), true);
+  } else if (normalized && current && providers[current]?.provider?.requiresKey) {
+    onLayerChange?.();
   }
   activatePending();
   if (menuOpen()) renderMenu();

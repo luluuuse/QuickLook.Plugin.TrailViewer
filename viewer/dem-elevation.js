@@ -37,12 +37,17 @@ export function encodeTerrariumRgb(meters) {
 
 /** Converts WGS-84 lat/lon into tile indices and sub-pixel coordinates within a 256x256 tile. */
 export function latLonToTilePixel(lat, lon, zoom = DEFAULT_ZOOM) {
-  const clampedLat = Math.max(-MAX_MERCATOR_LAT, Math.min(MAX_MERCATOR_LAT, Number(lat)));
-  let normLon = Number(lon);
-  while (normLon < -180) normLon += 360;
-  while (normLon >= 180) normLon -= 360;
+  const numLat = Number(lat);
+  const numLon = Number(lon);
+  const safeZoom = Number.isFinite(zoom) ? Math.max(0, Math.min(22, Math.floor(zoom))) : DEFAULT_ZOOM;
+  const clampedLat = Number.isFinite(numLat)
+    ? Math.max(-MAX_MERCATOR_LAT, Math.min(MAX_MERCATOR_LAT, numLat))
+    : 0;
+  const normLon = Number.isFinite(numLon)
+    ? ((((numLon + 180) % 360) + 360) % 360) - 180
+    : 0;
 
-  const n = 2 ** zoom;
+  const n = 2 ** safeZoom;
   const xFloat = ((normLon + 180) / 360) * n;
   const latRad = (clampedLat * Math.PI) / 180;
   const yFloat = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
@@ -51,7 +56,7 @@ export function latLonToTilePixel(lat, lon, zoom = DEFAULT_ZOOM) {
   const y = Math.min(n - 1, Math.max(0, Math.floor(yFloat)));
   const px = Math.min(TILE_SIZE - 1, Math.max(0, (xFloat - x) * TILE_SIZE));
   const py = Math.min(TILE_SIZE - 1, Math.max(0, (yFloat - y) * TILE_SIZE));
-  return { z: zoom, x, y, px, py };
+  return { z: safeZoom, x, y, px, py };
 }
 
 /** Bilinearly samples a decoded RGBA Terrarium tile at sub-pixel coordinates (px, py). */
@@ -164,8 +169,10 @@ async function loadTile(z, x, y, { fetchTile = defaultFetchTile, useCache = true
  * Returns elevation in metres (rounded to 0.1 m) or null when offline / unavailable.
  */
 export async function sampleElevationAt(lat, lon, options = {}) {
-  if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return null;
-  const zoom = options.zoom ?? DEFAULT_ZOOM;
+  if (lat === null || lat === '' || typeof lat === 'boolean'
+    || lon === null || lon === '' || typeof lon === 'boolean'
+    || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return null;
+  const zoom = Number.isFinite(options.zoom) ? options.zoom : DEFAULT_ZOOM;
   const pos = latLonToTilePixel(lat, lon, zoom);
   const tile = await loadTile(pos.z, pos.x, pos.y, {
     fetchTile: options.fetchTile || defaultFetchTile,
@@ -202,7 +209,7 @@ function collectPointsNeedingDem(parsed, onlyMissing) {
 }
 
 function selectZoomAndTiles(points, initialZoom, maxTiles) {
-  let zoom = initialZoom;
+  let zoom = Number.isFinite(initialZoom) ? Math.max(MIN_FALLBACK_ZOOM, Math.floor(initialZoom)) : DEFAULT_ZOOM;
   while (true) {
     /** @type {Map<string, { z: number, x: number, y: number }>} */
     const tiles = new Map();

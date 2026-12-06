@@ -13,8 +13,12 @@ export function readStored(name) {
     if (current !== null) return current;
     const legacy = localStorage.getItem(legacyKey);
     if (legacy === null) return null;
-    localStorage.setItem(key, legacy);
-    localStorage.removeItem(legacyKey);
+    try {
+      localStorage.setItem(key, legacy);
+      localStorage.removeItem(legacyKey);
+    } catch {
+      // Preserve readable legacy value even if quota prevents migration.
+    }
     return legacy;
   } catch {
     return null;

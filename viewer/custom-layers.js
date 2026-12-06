@@ -234,8 +234,12 @@ export function normalizeEntry(raw, index = 0) {
   const tileSize = TILE_SIZES.includes(Number(raw.tileSize)) ? Number(raw.tileSize) : 256;
   const minZoom = clampInt(raw.minZoom, MIN_ZOOM, MAX_ZOOM_LIMIT, 1);
   const maxZoom = clampInt(raw.maxZoom, MIN_ZOOM, MAX_ZOOM_LIMIT, 19);
+  const rawId = cleanText(raw.id, 40);
+  const safeId = rawId
+    ? (rawId.startsWith('custom.') ? rawId : `custom.${rawId.slice(0, 33)}`)
+    : `custom.${Date.now().toString(36)}${index}`;
   const entry = {
-    id: cleanText(raw.id, 40) || `custom.${Date.now().toString(36)}${index}`,
+    id: safeId,
     name,
     url: checked.url,
     tileSize,
@@ -247,6 +251,18 @@ export function normalizeEntry(raw, index = 0) {
   };
   if (presetId) entry.presetId = presetId;
   return entry;
+}
+
+function dedupeCustomEntries(rawList) {
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < rawList.length && out.length < MAX_ENTRIES; i += 1) {
+    const entry = normalizeEntry(rawList[i], i);
+    if (!entry || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    out.push(entry);
+  }
+  return out;
 }
 
 /** Reads the host's durable list when supplied, otherwise the legacy browser storage fallback. */
@@ -262,17 +278,11 @@ export function loadCustomLayers(readStored, hosted = null) {
     }
   }
   if (!Array.isArray(parsed)) return [];
-  return parsed
-    .slice(0, MAX_ENTRIES)
-    .map((entry, index) => normalizeEntry(entry, index))
-    .filter(Boolean);
+  return dedupeCustomEntries(parsed);
 }
 
 export function saveCustomLayers(writeStored, entries) {
-  const list = (entries || [])
-    .slice(0, MAX_ENTRIES)
-    .map((entry, index) => normalizeEntry(entry, index))
-    .filter(Boolean);
+  const list = dedupeCustomEntries(entries || []);
   writeStored(STORAGE_KEY, JSON.stringify(list));
   return list;
 }

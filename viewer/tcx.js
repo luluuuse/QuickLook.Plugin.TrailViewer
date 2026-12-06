@@ -76,9 +76,9 @@ function parseTrackElement(trackEl) {
     const pt = {
       lat: pos.lat,
       lon: pos.lon,
-      ele,
       time,
     };
+    if (ele !== null) pt.ele = ele;
     if (heartRate !== null) pt.heartRate = heartRate;
     segment.push(pt);
   }

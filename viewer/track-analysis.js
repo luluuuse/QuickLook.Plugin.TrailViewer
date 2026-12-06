@@ -74,12 +74,14 @@ export function movementSummary(tracks, {
         if (!previous?.time || !point.time) {
           previous = point;
           moving = false;
+          boundary = false;
           continue;
         }
         const seconds = (point.time - previous.time) / 1000;
         if (!(seconds > 0)) {
           previous = point;
           moving = false;
+          boundary = false;
           continue;
         }
         const startsSegment = boundary;
@@ -212,8 +214,8 @@ export function findTrackGaps(tracks, options = {}) {
 }
 
 /** Samples whole cumulative intervals across one or more paths without counting gaps between paths. */
-export function routeDirectionSamples(paths, { interval = 1000, offset = 0 } = {}) {
-  if (!(interval > 0)) return [];
+export function routeDirectionSamples(paths, { interval = 1000, offset = 0, maxSamples = 50000 } = {}) {
+  if (!Number.isFinite(interval) || !(interval > 0)) return [];
   const samples = [];
   let along = 0;
   let next = interval;
@@ -224,6 +226,7 @@ export function routeDirectionSamples(paths, { interval = 1000, offset = 0 } = {
       const step = distanceMeters(previous, point);
       if (!(step > 0)) continue;
       while (along + step >= next) {
+        if (samples.length >= maxSamples) return samples;
         const ratio = (next - along) / step;
         samples.push({
           distanceMeters: offset + next,
@@ -233,7 +236,9 @@ export function routeDirectionSamples(paths, { interval = 1000, offset = 0 } = {
           },
           bearing: bearingDegrees(previous, point),
         });
-        next += interval;
+        const advanced = next + interval;
+        if (!(advanced > next)) break;
+        next = advanced;
       }
       along += step;
     }

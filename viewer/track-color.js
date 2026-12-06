@@ -45,7 +45,7 @@ export function trackColorCapabilities(gpx) {
       let prevTimed = null;
       for (const point of segmentPoints(segment)) {
         if (Number.isFinite(point.ele)) elevation = true;
-        if (Number.isFinite(point.heartRate) && point.heartRate > 0) heartRate = true;
+        if (Number.isFinite(point.heartRate) && point.heartRate > 0 && point.heartRate < 255) heartRate = true;
         if (point.time instanceof Date && Number.isFinite(point.time.getTime())) {
           if (prevTimed && point.time.getTime() > prevTimed.time.getTime()) speed = true;
           prevTimed = point;
@@ -68,7 +68,7 @@ function rawValues(points, mode) {
   if (mode === 'heartRate') {
     for (let i = 0; i < points.length; i += 1) {
       const hr = points[i].heartRate;
-      if (Number.isFinite(hr) && hr > 0) values[i] = hr;
+      if (Number.isFinite(hr) && hr > 0 && hr < 255) values[i] = hr;
     }
     return values;
   }

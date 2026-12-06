@@ -12,6 +12,7 @@ export function sampleScreenPoints(items, project, {
   const placed = occupied.slice();
   for (const item of items) {
     const point = project(item);
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
     if (bounds && (point.x < -margin || point.y < -margin
       || point.x > bounds.x + margin || point.y > bounds.y + margin)) continue;
     if (placed.some((other) => Math.hypot(point.x - other.x, point.y - other.y) < minDistance)) continue;

@@ -168,7 +168,16 @@ export function createTrackEditorStore({
   function reset() {
     if (!active || !original || !current) return false;
     if (!dirty && undoStack.length === 0) return false;
-    return apply('reset', original);
+    if (current === original && !dirty) return false;
+    undoStack.push({ label: 'reset', track: current, versionId: currentVersionId });
+    if (undoStack.length > effectiveMaxHistory) undoStack.shift();
+    redoStack = [];
+    current = original;
+    currentVersionId = 0;
+    dirty = currentVersionId !== savedVersionId;
+    handleChange(current, 'reset');
+    notify('apply');
+    return true;
   }
 
   function markSaved(versionId = currentVersionId) {

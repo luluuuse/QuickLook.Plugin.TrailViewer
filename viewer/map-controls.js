@@ -444,7 +444,7 @@ export function createLayerSwitcher({
       rebuild: rebuildKeyedProviders,
       current, providers: PROVIDERS, currentCategory, select, defaultProvider,
       activatePending: activatePendingProvider, menuOpen: () => menuOpen,
-      renderMenu, relabelActions: relabelKeyActions,
+      renderMenu, relabelActions: relabelKeyActions, onLayerChange,
     });
   }
 

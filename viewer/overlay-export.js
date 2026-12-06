@@ -134,7 +134,7 @@ export function createOverlayExport({
   }
 
   function dateLabel() {
-    const date = summary.start;
+    const date = currentSummary?.start;
     if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
     return [
       date.getFullYear(),
@@ -151,8 +151,8 @@ export function createOverlayExport({
       segments: lines,
       rows: exportRows(),
       title: title(),
-      meta: summary.network ? t('export.network') : dateLabel(),
-      ends: summary.network ? null : { start: t('export.start'), end: t('export.end') },
+      meta: currentSummary?.network ? t('export.network') : dateLabel(),
+      ends: currentSummary?.network ? null : { start: t('export.start'), end: t('export.end') },
       size: options?.size ?? settings.size,
       ink: options?.ink ?? settings.ink,
       scrim: options?.scrim ?? settings.scrim,
@@ -172,8 +172,8 @@ export function createOverlayExport({
       segments: segs,
       rows: exportRows(),
       title: title(),
-      meta: summary.network ? t('export.network') : dateLabel(),
-      ends: summary.network ? null : { start: t('export.start'), end: t('export.end') },
+      meta: currentSummary?.network ? t('export.network') : dateLabel(),
+      ends: currentSummary?.network ? null : { start: t('export.start'), end: t('export.end') },
       size: options?.size ?? settings.size,
       ink: options?.ink ?? settings.ink,
       scrim: options?.scrim ?? settings.scrim,

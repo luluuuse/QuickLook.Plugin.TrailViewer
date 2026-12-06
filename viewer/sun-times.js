@@ -58,6 +58,10 @@ function solveEventMinutesUtc(latRad, lonDeg, baseJd, altDeg, isRising) {
 }
 
 function computeSunTimesForYmd(lat, lon, year, month, day) {
+  if (lat === null || lat === '' || typeof lat === 'boolean'
+    || lon === null || lon === '' || typeof lon === 'boolean') {
+    return { civilDawn: null, sunrise: null, sunset: null, civilDusk: null, polarState: null };
+  }
   const numLat = Number(lat);
   const numLon = Number(lon);
   if (!Number.isFinite(numLat) || !Number.isFinite(numLon)) {
@@ -207,11 +211,17 @@ export function analyseSolarProfile(points, totalDistanceMeters) {
         if (sun.sunset) candidates.push({ kind: /** @type {const} */ ('sunset'), date: sun.sunset, ms: sun.sunset.getTime() });
         if (sun.civilDusk) candidates.push({ kind: /** @type {const} */ ('dusk'), date: sun.civilDusk, ms: sun.civilDusk.getTime() });
       };
-      addFrom(sunForSolarDay(a.lat, a.lon, a.ms, 0));
       const ymdA = localSolarYmd(a.lon, a.ms, 0);
       const ymdB = localSolarYmd(b.lon, b.ms, 0);
-      if (ymdB.year !== ymdA.year || ymdB.month !== ymdA.month || ymdB.day !== ymdA.day) {
-        addFrom(sunForSolarDay(b.lat, b.lon, b.ms, 0));
+      const dayStartA = Date.UTC(ymdA.year, ymdA.month - 1, ymdA.day);
+      const dayStartB = Date.UTC(ymdB.year, ymdB.month - 1, ymdB.day);
+      const daySpan = Math.min(30, Math.max(0, Math.round((dayStartB - dayStartA) / 86400000)));
+      for (let d = 0; d <= daySpan; d += 1) {
+        const frac = daySpan > 0 ? d / daySpan : 0;
+        const sampleLat = a.lat + (b.lat - a.lat) * frac;
+        const sampleLon = a.lon + (b.lon - a.lon) * frac;
+        const sampleMs = a.ms + d * 86400000;
+        addFrom(sunForSolarDay(sampleLat, sampleLon, Math.min(sampleMs, b.ms), 0));
       }
       const seenMs = new Set();
       for (const c of candidates) {

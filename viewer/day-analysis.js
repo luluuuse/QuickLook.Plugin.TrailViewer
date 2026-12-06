@@ -67,7 +67,7 @@ function isCampWaypoint(wpt) {
   if (CAMP_NEGATIVE.test(combined)) return false;
   if (CAMP_NAME_POSITIVE.test(name)) return true;
   const insight = classifyWaypoint(wpt);
-  return insight?.key === 'camp' && insight.confidence === 'high';
+  return Boolean(insight?.categories?.some((category) => category.key === 'camp' && category.confidence === 'high'));
 }
 
 function nearestCampName(alongMeters, projectedCamps, maxGapMeters = 600) {

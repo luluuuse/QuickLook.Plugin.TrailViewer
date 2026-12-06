@@ -128,6 +128,7 @@ internal sealed class TileCache
             {
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
                 UseProxy = true,
+                AllowAutoRedirect = false,
             })
         {
             Timeout = TimeSpan.FromSeconds(4),
@@ -230,6 +231,8 @@ internal sealed class TileCache
                     if (colon >= 0)
                         suffix = suffix.Substring(0, colon);
                     var canonical = NormalizeCustomHost(prefix + suffix);
+                    if (string.IsNullOrEmpty(canonical) || canonical.IndexOf('.') < 0)
+                        continue;
                     matchers.Add(new CustomHostMatcher(prefix, suffix, canonical, subdomains));
                 }
                 else
@@ -324,9 +327,12 @@ internal sealed class TileCache
             return false;
 
         var canonicalQuery = NormalizeQuery(uri.Query, stripToken: isTianditu);
+        var hostPart = uri.IsDefaultPort
+            ? canonicalHost
+            : canonicalHost + ":" + uri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         normalizedKey = canonicalQuery.Length > 0
-            ? canonicalHost + uri.AbsolutePath + "?" + canonicalQuery
-            : canonicalHost + uri.AbsolutePath;
+            ? hostPart + uri.AbsolutePath + "?" + canonicalQuery
+            : hostPart + uri.AbsolutePath;
         return true;
     }
 
@@ -482,7 +488,10 @@ internal sealed class TileCache
         return true;
     }
 
-    private int _prunePending;
+    private readonly object _pruneLock = new();
+    private TileCacheOptions? _pendingPruneOptions;
+    private bool _pendingPruneRemoveExpired;
+    private List<Action<TileCacheStats>>? _pendingPruneCallbacks;
 
     internal void SchedulePrune(
         TileCacheOptions options,
@@ -491,22 +500,65 @@ internal sealed class TileCache
     {
         if (Interlocked.CompareExchange(ref _pruning, 1, 0) != 0)
         {
-            Interlocked.Exchange(ref _prunePending, 1);
+            lock (_pruneLock)
+            {
+                _pendingPruneOptions = options;
+                _pendingPruneRemoveExpired = _pendingPruneRemoveExpired || removeExpired;
+                if (onComplete != null)
+                {
+                    _pendingPruneCallbacks ??= new List<Action<TileCacheStats>>();
+                    _pendingPruneCallbacks.Add(onComplete);
+                }
+            }
             return;
         }
 
+        var initialCallbacks = onComplete != null
+            ? new List<Action<TileCacheStats>> { onComplete }
+            : null;
+        RunPruneLoop(options, removeExpired, initialCallbacks);
+    }
+
+    private void RunPruneLoop(
+        TileCacheOptions options,
+        bool removeExpired,
+        List<Action<TileCacheStats>>? callbacks)
+    {
         _ = Task.Run(() =>
         {
+            var currentOptions = options;
+            var currentRemoveExpired = removeExpired;
+            var currentCallbacks = callbacks;
             try
             {
-                var stats = Prune(options, DateTime.UtcNow, removeExpired);
-                onComplete?.Invoke(stats);
+                while (true)
+                {
+                    var stats = Prune(currentOptions, DateTime.UtcNow, currentRemoveExpired);
+                    if (currentCallbacks != null)
+                    {
+                        foreach (var cb in currentCallbacks)
+                            cb(stats);
+                    }
+
+                    lock (_pruneLock)
+                    {
+                        if (_pendingPruneOptions == null)
+                        {
+                            Interlocked.Exchange(ref _pruning, 0);
+                            return;
+                        }
+                        currentOptions = _pendingPruneOptions;
+                        currentRemoveExpired = _pendingPruneRemoveExpired;
+                        currentCallbacks = _pendingPruneCallbacks;
+                        _pendingPruneOptions = null;
+                        _pendingPruneRemoveExpired = false;
+                        _pendingPruneCallbacks = null;
+                    }
+                }
             }
-            finally
+            catch
             {
                 Interlocked.Exchange(ref _pruning, 0);
-                if (Interlocked.Exchange(ref _prunePending, 0) != 0)
-                    SchedulePrune(options, removeExpired);
             }
         });
     }

@@ -783,6 +783,7 @@ export function createMap3D() {
   let hostContainer = null;
   let currentExaggeration = DEFAULT_EXAGGERATION;
   let currentRasterIds = [];
+  let refreshScaleFn = null;
   let mounted = false;
   let styleReady = false;
   let pendingActions = [];
@@ -1017,11 +1018,13 @@ export function createMap3D() {
       scaleFrame = requestAnimationFrame(emitScale);
     };
     if (onScaleChange) {
+      refreshScaleFn = emitScale;
       map.on('move', scheduleScale);
       map.on('resize', scheduleScale);
       signal.addEventListener('abort', () => {
         if (scaleFrame) cancelAnimationFrame(scaleFrame);
         scaleFrame = 0;
+        refreshScaleFn = null;
       });
     }
 
@@ -1270,6 +1273,7 @@ export function createMap3D() {
     closePopup();
     interactionAbort?.abort();
     interactionAbort = null;
+    refreshScaleFn = null;
     pendingActions = [];
     styleReady = false;
     mounted = false;
@@ -1301,6 +1305,7 @@ export function createMap3D() {
     showWaypointPopup,
     closePopup,
     resize,
+    refreshScale: () => refreshScaleFn?.(),
     destroy,
   };
 }

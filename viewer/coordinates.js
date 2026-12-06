@@ -2,7 +2,9 @@ import { formatCoord } from './format.js';
 import { highestPoint } from './weather.js';
 
 function valid(point) {
-  return point && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lon))
+  if (!point || point.lat === null || point.lat === '' || typeof point.lat === 'boolean'
+    || point.lon === null || point.lon === '' || typeof point.lon === 'boolean') return null;
+  return Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lon))
     ? point
     : null;
 }

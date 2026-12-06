@@ -124,7 +124,7 @@ function parseHeader(bytes) {
 }
 
 function readDefinition(bytes, start, end, hasDeveloperData) {
-  if (start + 5 > end) fail('truncated', start);
+  if (start + 4 > end) fail('truncated', start);
   const architecture = bytes[start];
   if (!(architecture === 0 || architecture === 1)) fail('corrupt', start);
   const littleEndian = architecture === 0;

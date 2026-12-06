@@ -935,7 +935,7 @@ export function createProfileChart({
         brushStatsText.textContent = statsText;
         brushClearHandler = onClear;
         brushStatsCrop.hidden = !(splitFocusData.kind === 'brush' && brushCropHandler);
-        brushStats.hidden = false;
+        brushStats.hidden = collapsed;
       } else {
         clearBrushStats();
       }
@@ -947,6 +947,7 @@ export function createProfileChart({
         clearSplitFocus();
         return;
       }
+      setActiveDay(null);
       setActiveClimb(null);
       applyRangeFocus({
         fromMeters: split.fromMeters,
@@ -961,6 +962,7 @@ export function createProfileChart({
         clearSplitFocus();
         return;
       }
+      setActiveDay(null);
       setActiveClimb(null);
       applyRangeFocus({
         fromMeters: range.fromMeters,

@@ -849,7 +849,7 @@ export function drawOverlay({
   let maxEle = -Infinity;
   for (const line of fullLines) {
     for (const p of line) {
-      if (p.ele === undefined) continue;
+      if (!Number.isFinite(p.ele)) continue;
       if (p.ele < minEle) minEle = p.ele;
       if (p.ele > maxEle) maxEle = p.ele;
     }
@@ -1045,7 +1045,7 @@ export function buildOverlaySvg({
   let maxEle = -Infinity;
   for (const line of fullLines) {
     for (const p of line) {
-      if (p.ele === undefined) continue;
+      if (!Number.isFinite(p.ele)) continue;
       if (p.ele < minEle) minEle = p.ele;
       if (p.ele > maxEle) maxEle = p.ele;
     }

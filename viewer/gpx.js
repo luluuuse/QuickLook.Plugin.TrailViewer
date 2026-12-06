@@ -235,7 +235,7 @@ export function summarize(gpx, routeModel = null) {
         if (!trackStart || point.time < trackStart) trackStart = point.time;
         if (!trackEnd || point.time > trackEnd) trackEnd = point.time;
       }
-      if (point.ele === undefined) continue;
+      if (!Number.isFinite(point.ele)) continue;
       if (point.ele < lowest) lowest = point.ele;
       if (point.ele > highest) highest = point.ele;
     }

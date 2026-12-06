@@ -500,6 +500,7 @@ export function createMapView({ map, isChromeHidden }) {
     if (!bounds?.isValid()) return;
     syncSafeRect();
     clearPendingFitEnd();
+    fittingRoute = false;
     const width = container.clientWidth;
     const height = container.clientHeight;
     const useAnimate = Boolean(animate) && !prefersReducedMotion();
@@ -554,6 +555,7 @@ export function createMapView({ map, isChromeHidden }) {
     if (!nextBounds?.isValid()) return;
     syncSafeRect();
     clearPendingFitEnd();
+    fittingRoute = false;
     const width = container.clientWidth;
     const height = container.clientHeight;
     const before = map.getZoom();

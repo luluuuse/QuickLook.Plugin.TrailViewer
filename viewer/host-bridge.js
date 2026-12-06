@@ -170,6 +170,12 @@ export function createHostBridge() {
     const totalChunks = Math.max(1, Math.ceil(base64.length / chunkSize));
 
     return new Promise((resolve) => {
+      const existing = pendingTrackSaves.get(id);
+      if (existing) {
+        clearTimeout(existing.timer);
+        pendingTrackSaves.delete(id);
+        existing.resolve({ ok: false, cancelled: true, path: '', detail: 'superseded' });
+      }
       const timer = setTimeout(() => {
         pendingTrackSaves.delete(id);
         resolve({ ok: false, cancelled: false, path: '', detail: 'save timed out' });
@@ -270,7 +276,15 @@ export function createHostBridge() {
     clearTimeout(pending.timer);
     if (statusCode === 0) {
       try {
-        const joined = (pending.chunks || []).join('');
+        const chunks = pending.chunks;
+        if (chunks) {
+          for (let i = 0; i < chunks.length; i += 1) {
+            if (typeof chunks[i] !== 'string') {
+              throw new Error(`missing chunk ${i}`);
+            }
+          }
+        }
+        const joined = (chunks || []).join('');
         const bytes = decodeBase64Bytes(joined);
         const text = bytes.length > 0 ? new TextDecoder('utf-8').decode(bytes) : '';
         const payload = {
