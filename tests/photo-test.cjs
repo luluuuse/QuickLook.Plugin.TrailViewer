@@ -68,12 +68,15 @@ async function main() {
   check('three pins carry the photo badge', badges === 3, `${badges} badges`);
 
   // Helpers: a pin click opens the card; the hero photo opens the viewer.
-  const openCard = async (name) => {
-    const existingClose = page.locator('.photo-popup .photo-card-close');
-    if (await existingClose.count() > 0 && await existingClose.first().isVisible()) {
-      await existingClose.first().click();
-      await settlePopup(page, '.photo-popup', 0);
+  const closeAnyPopup = async () => {
+    const closeBtn = page.locator('.leaflet-popup .photo-card-close, .leaflet-popup .place-card-close');
+    if (await closeBtn.count() > 0 && await closeBtn.first().isVisible()) {
+      await closeBtn.first().click();
+      await page.waitForFunction(() => document.querySelectorAll('.leaflet-popup').length === 0);
     }
+  };
+  const openCard = async (name) => {
+    await closeAnyPopup();
     await page.locator(`.gpx-pin[title="${name}"]`).click();
     await page.waitForFunction(() => {
       const img = document.querySelector('.photo-popup .photo-frame img');
@@ -468,9 +471,7 @@ async function main() {
     (await page.evaluate(() => window.trailViewer.photos.isOpen())) === false);
 
   // 12. Pins without photos keep the old popup and get no thumbnails.
-  if (await page.locator('.photo-popup .photo-card-close').isVisible()) {
-    await page.locator('.photo-popup .photo-card-close').click();
-  }
+  await closeAnyPopup();
   await page.locator('.gpx-pin[title="Plain"]').click();
   await page.waitForFunction(() => document.querySelector('.leaflet-popup-content')?.textContent?.includes('Plain'));
   const popup = await page.evaluate(() => ({
@@ -549,6 +550,7 @@ async function main() {
 
   // 15. A pin without photos opens the same card family: the same fixed width, the same corner close, the same
   // two type sizes -- and no coordinate pair, because the pin already marks the spot.
+  await closeAnyPopup();
   await page.locator('.gpx-pin[title="Plain"]').click();
   await settlePopup(page, '.place-popup', 1);
   await waitForMapIdle(page);
@@ -662,6 +664,7 @@ async function main() {
       && /\d{2}\/\d{2}\/2026, \d{2}:\d{2}\s*·\s*512 m/.test(turnoffCard.meta),
     JSON.stringify(turnoffCard));
 
+  await closeAnyPopup();
   await page.locator('.gpx-pin[title="Start"]').click();
   await settlePopup(page, '.place-popup', 1);
   const startCard = await page.evaluate(() => ({
