@@ -22,13 +22,12 @@ async function main() {
   await page.locator('.waypoint-overview-switch button').click();
   const collapsed = await page.evaluate(() => ({
     rows: document.querySelectorAll('.waypoint-overview-item').length,
-    editors: [...document.querySelectorAll('.waypoint-correct-button')]
-      .every((node) => node.getAttribute('aria-expanded') === 'false'),
+    editors: document.querySelectorAll('.waypoint-correct-button').length,
     menus: document.querySelectorAll('.waypoint-correct-menu').length,
     sliders: document.querySelectorAll('.waypoint-route-brief, .waypoint-overview-filters').length,
   }));
-  check('correction controls are compact and closed by default',
-    collapsed.rows === 8 && collapsed.editors && collapsed.menus === 0 && collapsed.sliders === 0,
+  check('overview rows stay clean without inline correction controls',
+    collapsed.rows === 8 && collapsed.editors === 0 && collapsed.menus === 0 && collapsed.sliders === 0,
     JSON.stringify(collapsed));
 
   await page.locator('.waypoint-filter-trigger').click();
@@ -37,6 +36,8 @@ async function main() {
       name: node.querySelector('.heading strong')?.textContent,
       primary: node.dataset.primary || '',
       meta: node.querySelector('.meta')?.textContent || '',
+      merged: node.querySelector('.waypoint-meta-chip.is-merged')?.textContent || '',
+      mergedTitle: node.querySelector('.waypoint-meta-chip.is-merged')?.getAttribute('title') || '',
       badges: [...node.querySelectorAll('.waypoint-insight-badge')].map((badge) => badge.textContent),
       evidence: node.querySelector('.waypoint-evidence')?.textContent || '',
       possible: [...node.querySelectorAll('.waypoint-insight-badge.possible')].map((badge) => badge.textContent),
@@ -51,8 +52,9 @@ async function main() {
   check('nearby waypoints merge only in the overview',
     initial.rows.length === 8
       && initial.rows.some((row) => row.name === '水源 / 营地'
-        && /2 nearby points merged/.test(row.meta)),
-    initial.rows.map((row) => `${row.name}:${row.meta}`).join('|'));
+        && row.merged === '×2'
+        && /2 nearby points merged/.test(row.mergedTitle)),
+    initial.rows.map((row) => `${row.name}:${row.meta}:${row.merged}`).join('|'));
   check('the merged row carries both water and camp badges',
     initial.rows.find((row) => row.name === '水源 / 营地')?.badges.join('|') === 'Water|Camp',
     initial.rows.find((row) => row.name === '水源 / 营地')?.badges.join('|'));
@@ -72,73 +74,31 @@ async function main() {
     long?.primary === 'danger' && long?.badges.includes('Danger') && (long?.evidence || '') === '',
     JSON.stringify(long));
 
-  const crossing = page.locator('.waypoint-overview-item', { hasText: '木桥' });
-  await crossing.locator('.waypoint-correct-button').click();
-  await page.locator('.waypoint-correct-option[data-value="camp"]').click();
+  // Verify O(1) selection updates keep existing row DOM nodes intact when clicking between rows
+  await page.locator('.waypoint-filter-trigger').click();
+  await page.evaluate(() => {
+    const first = document.querySelector('.waypoint-overview-item');
+    if (first) first.dataset.keepNode = '1';
+  });
+  await page.locator('.waypoint-overview-item', { hasText: '木桥' }).click();
   await waitForLayout(page);
-  let corrected = await page.evaluate(() => {
-    const row = [...document.querySelectorAll('.waypoint-overview-item')]
-      .find((node) => node.querySelector('.heading strong')?.textContent === '木桥');
-    return {
-      primary: row?.dataset.primary,
-      badges: [...(row?.querySelectorAll('.waypoint-insight-badge') || [])].map((node) => node.textContent),
-      stored: JSON.parse(localStorage.getItem('trailviewer.waypoint-insights') || '{}'),
-    };
-  });
-  check('manual correction can replace an automatic category',
-    corrected.primary === 'camp' && corrected.badges.join('|') === 'Camp',
-    JSON.stringify(corrected));
-  check('manual corrections are stored locally', Object.values(corrected.stored).includes('camp'));
-
-  await page.reload();
-  await page.waitForFunction(() => document.body.classList.contains('loaded'));
-  await page.locator('.waypoint-overview-switch button').click();
-  corrected = await page.evaluate(() => {
-    const row = [...document.querySelectorAll('.waypoint-overview-item')]
-      .find((node) => node.querySelector('.heading strong')?.textContent === '木桥');
-    return {
-      primary: row?.dataset.primary,
-      badges: [...row.querySelectorAll('.waypoint-insight-badge')].map((node) => node.textContent),
-    };
-  });
-  check('a manual correction survives a reload',
-    corrected.primary === 'camp' && corrected.badges.join('|') === 'Camp',
-    JSON.stringify(corrected));
-
-  await page.locator('.waypoint-overview-item', { hasText: '木桥' })
-    .locator('.waypoint-correct-button').click();
-  await page.locator('.waypoint-correct-option[data-value="auto"]').click();
-  corrected = await page.evaluate(() => {
-    const row = [...document.querySelectorAll('.waypoint-overview-item')]
-      .find((node) => node.querySelector('.heading strong')?.textContent === '木桥');
-    return { primary: row?.dataset.primary, badges: [...row.querySelectorAll('.waypoint-insight-badge')]
-      .map((node) => node.textContent) };
-  });
-  check('automatic mode restores icon/text classification',
-    corrected.primary === 'crossing' && corrected.badges.join('|') === 'Crossing',
-    JSON.stringify(corrected));
-
-  await page.locator('.waypoint-overview-item', { hasText: '木桥' })
-    .locator('.waypoint-correct-button').click();
-  await page.locator('.waypoint-correct-option[data-value="clear"]').click();
-  corrected = await page.evaluate(() => {
-    const row = [...document.querySelectorAll('.waypoint-overview-item')]
-      .find((node) => node.querySelector('.heading strong')?.textContent === '木桥');
-    return { primary: row?.dataset.primary || '', badges: row.querySelectorAll('.waypoint-insight-badge').length };
-  });
-  check('clear labels removes automatic highlights', corrected.primary === '' && corrected.badges === 0,
-    JSON.stringify(corrected));
+  const selectionCheck = await page.evaluate(() => ({
+    keptNode: document.querySelector('.waypoint-overview-item')?.dataset.keepNode === '1',
+    selectedName: document.querySelector('.waypoint-overview-item.selected .heading strong')?.textContent || '',
+  }));
+  check('clicking a waypoint updates selection in place without rebuilding rows',
+    selectionCheck.keptNode && selectionCheck.selectedName === '木桥',
+    JSON.stringify(selectionCheck));
 
   await switchLanguage(page, 'zh');
   await page.locator('.waypoint-filter-trigger').click();
   const translated = await page.evaluate(() => ({
     chips: [...document.querySelectorAll('.insight-filter')].map((node) => node.textContent),
     filter: document.querySelector('.waypoint-filter-trigger')?.textContent,
-    correct: document.querySelector('.waypoint-correct-button')?.title,
   }));
   check('phase-two categories and compact controls follow the language',
     translated.chips.includes('救援 1') && translated.chips.includes('下撤 2')
-      && /筛选/.test(translated.filter || '') && translated.correct === '纠正分类',
+      && /筛选/.test(translated.filter || ''),
     JSON.stringify(translated));
 
   if (shot) await page.screenshot({ path: shot });

@@ -2237,13 +2237,19 @@
 .waypoint-overview-list {
   overflow: auto;
   overscroll-behavior: contain;
+  contain: layout style;
+  will-change: scroll-position;
 }
 
 .waypoint-overview-item {
-  display: block;
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
   width: 100%;
   box-sizing: border-box;
-  padding: 8px 11px 9px;
+  padding: 6px 10px 6px 8px;
   border: 0;
   border-bottom: 1px solid var(--border-hairline);
   background: transparent;
@@ -2251,6 +2257,8 @@
   cursor: pointer;
   font: inherit;
   text-align: left;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
 }
 
 .waypoint-overview-item:focus-visible {
@@ -2258,216 +2266,268 @@
   outline-offset: -2px;
 }
 
-.waypoint-overview-item:hover {
-  background: var(--toolbar-hover-tint);
+.waypoint-overview-item.insight-danger { background: color-mix(in srgb, var(--insight-danger) 9%, transparent); }
+.waypoint-overview-item.insight-water { background: color-mix(in srgb, var(--insight-water) 8%, transparent); }
+.waypoint-overview-item.insight-camp { background: color-mix(in srgb, var(--insight-camp) 8%, transparent); }
+.waypoint-overview-item.insight-rescue { background: color-mix(in srgb, var(--insight-rescue) 8%, transparent); }
+.waypoint-overview-item.insight-exit { background: color-mix(in srgb, var(--insight-exit) 8%, transparent); }
+.waypoint-overview-item.insight-supply { background: color-mix(in srgb, var(--insight-supply) 8%, transparent); }
+.waypoint-overview-item.insight-crossing { background: color-mix(in srgb, var(--insight-crossing) 7%, transparent); }
+.waypoint-overview-item.insight-junction { background: color-mix(in srgb, var(--insight-junction) 7%, transparent); }
+.waypoint-overview-item.insight-summit { background: color-mix(in srgb, var(--insight-summit) 8%, transparent); }
+.waypoint-overview-item.insight-access { background: color-mix(in srgb, var(--insight-access) 7%, transparent); }
+.waypoint-overview-item.insight-viewpoint { background: color-mix(in srgb, var(--insight-viewpoint) 7%, transparent); }
+
+.waypoint-overview-item:not([class*="insight-"]):hover:not(.selected) {
+  background-color: var(--surface-hover);
 }
 
-.waypoint-overview-item.insight-danger {
-  background: rgba(216, 64, 64, 0.16);
-  box-shadow: inset 3px 0 #df5151;
-}
-
-.waypoint-overview-item.insight-water {
-  background: rgba(47, 127, 211, 0.15);
-  box-shadow: inset 3px 0 #4c91dd;
-}
-
-.waypoint-overview-item.insight-camp {
-  background: rgba(47, 158, 98, 0.15);
-  box-shadow: inset 3px 0 #43ad72;
-}
-
-.waypoint-overview-item.insight-rescue {
-  background: rgba(205, 63, 151, 0.15);
-  box-shadow: inset 3px 0 #d44b9d;
-}
-
-.waypoint-overview-item.insight-exit {
-  background: rgba(225, 122, 53, 0.15);
-  box-shadow: inset 3px 0 #e07a35;
-}
-
-.waypoint-overview-item.insight-supply {
-  background: rgba(126, 170, 58, 0.15);
-  box-shadow: inset 3px 0 #87b34b;
-}
-
-.waypoint-overview-item.insight-crossing {
-  background: rgba(46, 169, 194, 0.14);
-  box-shadow: inset 3px 0 #39abc3;
-}
-
-.waypoint-overview-item.insight-junction {
-  background: rgba(211, 155, 34, 0.14);
-  box-shadow: inset 3px 0 #d6a329;
-}
-
-.waypoint-overview-item.insight-summit {
-  background: rgba(144, 105, 199, 0.15);
-  box-shadow: inset 3px 0 #9a72d3;
-}
-
-.waypoint-overview-item.insight-access {
-  background: rgba(121, 143, 180, 0.14);
-  box-shadow: inset 3px 0 #8198bb;
-}
-
-.waypoint-overview-item.insight-viewpoint {
-  background: rgba(75, 152, 142, 0.14);
-  box-shadow: inset 3px 0 #55a99c;
+.waypoint-overview-item[class*="insight-"]:hover:not(.selected) {
+  background-image: linear-gradient(var(--surface-hover), var(--surface-hover));
+  box-shadow: inset 2px 0 0 var(--border-muted);
 }
 
 .waypoint-overview-item.selected {
   background: var(--accent-tint);
-  box-shadow: inset 3px 0 var(--accent);
+  box-shadow: inset 2.5px 0 0 var(--accent);
+}
+
+.waypoint-overview-item.selected:hover {
+  filter: brightness(1.06);
 }
 
 .waypoint-overview-item.current-pinned {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   border-bottom-color: var(--accent-muted);
   background: var(--panel-solid);
+  content-visibility: visible;
 }
 
 .waypoint-current-label {
-  display: block;
-  margin-top: 2px;
+  flex: none;
+  padding: 0 4px;
+  border-radius: var(--radius-xs, 3px);
+  background: var(--accent-tint);
   color: var(--accent);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  line-height: 15px;
+  letter-spacing: 0.02em;
 }
 
-.waypoint-overview-item.insight-danger.selected {
-  background: var(--accent-tint);
-  box-shadow: inset 3px 0 #df5151;
+.waypoint-rail {
+  position: relative;
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
 }
 
-.waypoint-overview-item.insight-water.selected {
-  background: var(--accent-tint);
-  box-shadow: inset 3px 0 #4c91dd;
+.waypoint-rail::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  width: 1.5px;
+  background: var(--border-strong);
+  opacity: 0.7;
 }
 
-.waypoint-overview-item.insight-camp.selected {
-  background: var(--accent-tint);
-  box-shadow: inset 3px 0 #43ad72;
+.waypoint-overview-item:first-child .waypoint-rail::before {
+  top: 50%;
 }
 
-.waypoint-overview-item.insight-rescue.selected,
-.waypoint-overview-item.insight-exit.selected,
-.waypoint-overview-item.insight-supply.selected,
-.waypoint-overview-item.insight-crossing.selected,
-.waypoint-overview-item.insight-access.selected,
-.waypoint-overview-item.insight-viewpoint.selected {
-  background: var(--accent-tint);
+.waypoint-overview-item:last-child .waypoint-rail::before {
+  bottom: 50%;
 }
 
-.waypoint-overview-item.insight-junction.selected {
-  background: var(--accent-tint);
-  box-shadow: inset 3px 0 #d6a329;
+.waypoint-overview-item:only-child .waypoint-rail::before {
+  display: none;
 }
 
-.waypoint-overview-item.insight-summit.selected {
-  background: var(--accent-tint);
-  box-shadow: inset 3px 0 #9a72d3;
+.waypoint-node {
+  position: relative;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 2px solid var(--panel-solid);
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.waypoint-node[class*="insight-"] {
+  width: 11px;
+  height: 11px;
+}
+
+.waypoint-node.insight-danger { background: var(--insight-danger); outline: 2px solid color-mix(in srgb, var(--insight-danger) 24%, transparent); }
+.waypoint-node.insight-water { background: var(--insight-water); outline: 2px solid color-mix(in srgb, var(--insight-water) 24%, transparent); }
+.waypoint-node.insight-camp { background: var(--insight-camp); outline: 2px solid color-mix(in srgb, var(--insight-camp) 24%, transparent); }
+.waypoint-node.insight-rescue { background: var(--insight-rescue); outline: 2px solid color-mix(in srgb, var(--insight-rescue) 24%, transparent); }
+.waypoint-node.insight-exit { background: var(--insight-exit); outline: 2px solid color-mix(in srgb, var(--insight-exit) 24%, transparent); }
+.waypoint-node.insight-supply { background: var(--insight-supply); outline: 2px solid color-mix(in srgb, var(--insight-supply) 24%, transparent); }
+.waypoint-node.insight-crossing { background: var(--insight-crossing); outline: 2px solid color-mix(in srgb, var(--insight-crossing) 24%, transparent); }
+.waypoint-node.insight-junction { background: var(--insight-junction); outline: 2px solid color-mix(in srgb, var(--insight-junction) 24%, transparent); }
+.waypoint-node.insight-summit { background: var(--insight-summit); outline: 2px solid color-mix(in srgb, var(--insight-summit) 24%, transparent); }
+.waypoint-node.insight-access { background: var(--insight-access); outline: 2px solid color-mix(in srgb, var(--insight-access) 24%, transparent); }
+.waypoint-node.insight-viewpoint { background: var(--insight-viewpoint); outline: 2px solid color-mix(in srgb, var(--insight-viewpoint) 24%, transparent); }
+
+.waypoint-overview-item.selected .waypoint-node {
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  outline: 2px solid var(--accent-tint);
+}
+
+.waypoint-item-body {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
 }
 
 .waypoint-overview-item .heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 5px;
+  min-width: 0;
+  line-height: 16px;
 }
 
 .waypoint-overview-item .heading strong {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
+  color: var(--text-bright);
+  font-size: 12.5px;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.waypoint-heading-actions {
+.waypoint-sub-row {
   display: flex;
-  flex: none;
   align-items: center;
-  gap: var(--space-1);
+  gap: 7px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
 }
 
 .waypoint-overview-item .number {
   flex: none;
-  min-width: 18px;
-  padding: 1px 4px;
-  border-radius: var(--radius-md);
+  color: var(--muted);
+  opacity: 0.72;
+}
+
+.waypoint-overview-item.selected .number {
+  color: var(--accent);
+  font-weight: 600;
+  opacity: 1;
+}
+
+.waypoint-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 14px;
+  opacity: 0.68;
+}
+
+.waypoint-meta-chip.is-multi {
+  color: var(--text);
+  font-weight: 500;
+  opacity: 0.92;
+}
+
+.waypoint-meta-chip.is-merged {
+  padding: 0 4px;
+  border-radius: 4px;
   background: var(--surface-muted);
-  color: var(--muted);
-  font-size: 11px;
-  text-align: center;
+  color: var(--text);
+  font-size: 9.5px;
+  font-weight: 600;
+  opacity: 0.9;
 }
 
-.waypoint-correct-button {
-  display: grid;
-  width: 21px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  place-items: center;
+.waypoint-meta-chip svg {
+  flex: none;
 }
 
-.waypoint-correct-button:hover,
-.waypoint-correct-button[aria-expanded="true"] {
-  border-color: var(--border-focus);
-  background: var(--surface-hover);
+.waypoint-overview-item.selected .waypoint-meta-chip.is-note {
+  display: none;
+}
+
+.waypoint-metrics {
+  grid-column: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  flex: none;
+  gap: 1px;
+  padding-left: 4px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.waypoint-metric-dist {
   color: var(--text-bright);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
 }
 
-.waypoint-correct-button[aria-expanded="true"] {
-  border-color: var(--accent-muted);
-  background: var(--icon-active-background);
-  color: var(--icon-active);
-  box-shadow: inset 0 -2px var(--icon-active-line);
-}
-
-.waypoint-correct-button.manual {
+.waypoint-overview-item.selected .waypoint-metric-dist {
   color: var(--accent);
 }
 
-.waypoint-overview-item .meta,
-.waypoint-overview-item .waypoint-evidence,
-.waypoint-overview-item .description {
+.waypoint-metric-ele {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.waypoint-overview-item .waypoint-evidence {
   display: block;
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--muted);
   font-size: 11px;
   line-height: 1.35;
 }
 
 .waypoint-insight-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 5px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
 }
 
 .waypoint-insight-badge {
-  padding: 1px 6px;
-  border: 1px solid currentColor;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
   border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 15%, transparent);
   color: var(--text);
-  font-size: 11px;
-  line-height: 1.4;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
 }
 
 .waypoint-insight-badge.possible {
   border-style: dashed;
-  opacity: 0.78;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  opacity: 0.85;
 }
 
 :root {
@@ -2521,6 +2581,14 @@
 }
 
 .waypoint-overview-item .description {
+  display: none;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.waypoint-overview-item.selected .description {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

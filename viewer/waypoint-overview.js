@@ -1,20 +1,7 @@
 import { formatDistance, formatElevation } from './format.js';
 import { t, units } from './i18n.js';
 import { classifyWaypoint, INSIGHT_KEYS } from './waypoint-insights.js';
-import { readStored, removeStored, writeStored } from './storage.js';
 import { iconElement, setIcon } from './icons.js';
-
-const OVERRIDE_KEY = 'waypoint-insights';
-const MANUAL_IMPORTANT = new Set(['danger', 'water', 'camp', 'supply', 'exit']);
-
-function loadOverrides() {
-  try {
-    const parsed = JSON.parse(readStored(OVERRIDE_KEY) || '{}');
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
 
 /**
  * Scrollable waypoint overview. It is deliberately a list rather than a search box: hikers scan the route in
@@ -33,51 +20,30 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
   let activeFilter = 'all';
   let openPopover = null;
   let currentRow = null;
+  let hasPinnedRow = false;
   let insights = new WeakMap();
-  const overrides = loadOverrides();
+  const rowToItem = new WeakMap();
+  const memberToRow = new Map();
+  let photoIconTemplate = null;
+  let noteIconTemplate = null;
 
-  function pointKey(point) {
-    return `${Number(point.lat).toFixed(6)},${Number(point.lon).toFixed(6)}`;
+  function clonePhotoIcon() {
+    if (!photoIconTemplate) photoIconTemplate = iconElement('photo-export', { size: 10 });
+    return photoIconTemplate.cloneNode(true);
+  }
+
+  function cloneNoteIcon() {
+    if (!noteIconTemplate) noteIconTemplate = iconElement('text-title', { size: 10 });
+    return noteIconTemplate.cloneNode(true);
   }
 
   function insightOf(item) {
     let insight = insights.get(item.stop.point);
     if (!insight) {
-      const automatic = classifyWaypoint(item.stop.point);
-      const override = overrides[pointKey(item.stop.point)];
-      if (override === 'clear') {
-        insight = { primary: null, categories: [], important: false, evidence: [], contexts: [] };
-      } else if (INSIGHT_KEYS.includes(override)) {
-        insight = {
-          primary: override,
-          categories: [{
-            key: override,
-            important: MANUAL_IMPORTANT.has(override),
-            confidence: 'high',
-            evidence: [t('overview.manualEvidence')],
-            contexts: [t('overview.manualEvidence')],
-          }],
-          important: MANUAL_IMPORTANT.has(override),
-          evidence: [t('overview.manualEvidence')],
-          contexts: [t('overview.manualEvidence')],
-          manual: true,
-        };
-      } else {
-        insight = automatic;
-      }
+      insight = classifyWaypoint(item.stop.point);
       insights.set(item.stop.point, insight);
     }
     return insight;
-  }
-
-  function setOverride(point, value) {
-    const key = pointKey(point);
-    if (!value || value === 'auto') delete overrides[key];
-    else overrides[key] = value;
-    insights.delete(point);
-    if (Object.keys(overrides).length === 0) removeStored(OVERRIDE_KEY);
-    else writeStored(OVERRIDE_KEY, JSON.stringify(overrides));
-    render();
   }
 
   function closePopover(restoreFocus = false) {
@@ -113,29 +79,25 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
     (menu.querySelector('[aria-checked="true"]') || menu.querySelector('button'))?.focus({ preventScroll: true });
   }
 
-  function correctionMenu(point, name) {
-    const menu = el('div', 'waypoint-popover waypoint-correct-menu');
-    menu.hidden = true;
-    menu.setAttribute('role', 'menu');
-    const label = `${t('overview.correct')}: ${name}`;
-    menu.setAttribute('aria-label', label);
-    menu.append(el('strong', 'waypoint-popover-title', label));
-    const selectedValue = overrides[pointKey(point)] || 'auto';
-    for (const [value, text] of [
-      ['auto', t('overview.auto')],
-      ...INSIGHT_KEYS.map((key) => [key, t(`insight.${key}`)]),
-      ['clear', t('overview.clear')],
-    ]) {
-      const option = el('button', `waypoint-correct-option insight-${value}`, text);
-      option.type = 'button';
-      option.dataset.value = value;
-      option.setAttribute('role', 'menuitemradio');
-      option.setAttribute('aria-checked', String(value === selectedValue));
-      option.classList.toggle('selected', value === selectedValue);
-      option.addEventListener('click', () => setOverride(point, value));
-      menu.append(option);
+  function setActiveRow(nextRow) {
+    if (currentRow === nextRow) return;
+    if (currentRow) {
+      currentRow.classList.remove('selected');
+      currentRow.removeAttribute('aria-current');
     }
-    return menu;
+    currentRow = nextRow || null;
+    if (currentRow) {
+      currentRow.classList.add('selected');
+      currentRow.setAttribute('aria-current', 'true');
+    }
+  }
+
+  function activateRow(row) {
+    const item = rowToItem.get(row);
+    if (!item) return;
+    selectedIndex = item.index;
+    setActiveRow(row);
+    onSelect(item.navIndex);
   }
 
   function build() {
@@ -172,6 +134,19 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
     filterMenu.hidden = true;
     filterMenu.setAttribute('role', 'menu');
     list = el('div', 'waypoint-overview-list');
+    // Event delegation avoids binding hundreds of per-row listeners on large tracks.
+    list.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element)) return;
+      const row = event.target.closest('.waypoint-overview-item');
+      if (row) activateRow(row);
+    });
+    list.addEventListener('keydown', (event) => {
+      if ((event.key !== 'Enter' && event.key !== ' ') || !(event.target instanceof Element)) return;
+      if (event.target.classList.contains('waypoint-overview-item')) {
+        event.preventDefault();
+        activateRow(event.target);
+      }
+    });
     panel.append(header, list);
     panel.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
@@ -268,7 +243,9 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
     closeButton.title = t('overview.close');
     closeButton.setAttribute('aria-label', t('overview.close'));
     renderFilters();
-    list.replaceChildren();
+    memberToRow.clear();
+    currentRow = null;
+    hasPinnedRow = false;
 
     const visible = currentItems.filter((item) => {
       const insight = insightOf(item);
@@ -280,7 +257,7 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
     const selectedItem = currentItems.find((item) =>
       (item.members || [item.index]).includes(selectedIndex));
     const selectedVisible = selectedItem && visible.includes(selectedItem);
-    currentRow = null;
+    const fragment = document.createDocumentFragment();
 
     function makeRow(item, { pinned = false } = {}) {
       const { stop, index } = item;
@@ -294,36 +271,20 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
         row.dataset.primary = insight.primary;
       }
       if (insight.important) row.classList.add('important');
+
+      const rail = el('span', 'waypoint-rail');
+      rail.setAttribute('aria-hidden', 'true');
+      const node = el('span', 'waypoint-node');
+      if (insight.primary) node.classList.add(`insight-${insight.primary}`);
+      rail.append(node);
+
+      const body = el('span', 'waypoint-item-body');
       const heading = el('span', 'heading');
       const name = stop.point.name || t('label.waypoint');
-      const actions = el('span', 'waypoint-heading-actions');
-      const override = overrides[pointKey(stop.point)];
-      const correct = el('button', 'waypoint-correct-button');
-      correct.type = 'button';
-      setIcon(correct, 'edit', { size: 12 });
-      correct.title = t('overview.correct');
-      correct.setAttribute('aria-label', `${t('overview.correct')}: ${name}`);
-      correct.setAttribute('aria-haspopup', 'menu');
-      correct.setAttribute('aria-expanded', 'false');
-      correct.classList.toggle('manual', Boolean(override && override !== 'auto'));
-      correct.addEventListener('click', (event) => {
-        event.stopPropagation();
-        if (openPopover?.trigger === correct) {
-          closePopover();
-          return;
-        }
-        openMenu(correct, correctionMenu(stop.point, name));
-      });
-      actions.append(el('span', 'number', String(index + 1)), correct);
-      heading.append(el('strong', null, name), actions);
-      const meta = [];
-      if (Number.isFinite(stop.along)) meta.push(formatDistance(stop.along));
-      if (stop.point.ele !== undefined) meta.push(formatElevation(stop.point.ele));
-      if (stop.photos.length > 0) meta.push(units(stop.photos.length, 'photo'));
-      if (stop.mergedCount > 1) meta.push(t('overview.merged', { count: stop.mergedCount }));
-      row.append(heading);
-      if (pinned) row.append(el('span', 'waypoint-current-label', t('overview.current')));
-      if (meta.length > 0) row.append(el('span', 'meta', meta.join(' \u00b7 ')));
+      if (pinned) heading.append(el('span', 'waypoint-current-label', t('overview.current')));
+      const nameEl = el('strong', null, name);
+      nameEl.title = name;
+      heading.append(nameEl);
       if (insight.categories.length > 0) {
         const badges = el('span', 'waypoint-insight-badges');
         for (const category of insight.categories) {
@@ -334,43 +295,65 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
           }
           badges.append(badge);
         }
-        row.append(badges);
+        heading.append(badges);
       }
-      if (stop.point.description) row.append(el('span', 'description', stop.point.description));
-      const selected = (item.members || [index]).includes(selectedIndex);
+      body.append(heading);
+
+      const subRow = el('span', 'waypoint-sub-row');
+      subRow.append(el('span', 'number', `#${index + 1}`));
+      if (stop.photos.length > 0) {
+        const photoChip = el('span', `waypoint-meta-chip is-photo${stop.photos.length > 1 ? ' is-multi' : ''}`);
+        photoChip.title = units(stop.photos.length, 'photo');
+        photoChip.append(clonePhotoIcon(), document.createTextNode(String(stop.photos.length)));
+        subRow.append(photoChip);
+      }
+      if (stop.mergedCount > 1) {
+        const mergedChip = el('span', 'waypoint-meta-chip is-merged', `\u00d7${stop.mergedCount}`);
+        mergedChip.title = t('overview.merged', { count: stop.mergedCount });
+        subRow.append(mergedChip);
+      }
+      if (stop.point.description) {
+        const noteChip = el('span', 'waypoint-meta-chip is-note');
+        noteChip.title = stop.point.description;
+        noteChip.setAttribute('aria-hidden', 'true');
+        noteChip.append(cloneNoteIcon());
+        subRow.append(noteChip);
+      }
+      body.append(subRow);
+      if (stop.point.description) body.append(el('span', 'description', stop.point.description));
+
+      const hasDist = Number.isFinite(stop.along);
+      const hasEle = stop.point.ele !== undefined;
+      const metrics = el('span', 'waypoint-metrics meta');
+      if (hasDist) metrics.append(el('span', 'waypoint-metric-dist', formatDistance(stop.along)));
+      if (hasEle) metrics.append(el('span', 'waypoint-metric-ele', formatElevation(stop.point.ele)));
+
+      row.append(rail, body, metrics);
+
+      const members = item.members || [index];
+      const selected = members.includes(selectedIndex);
       row.classList.toggle('selected', selected);
       row.classList.toggle('current-pinned', pinned);
       if (selected) {
         row.setAttribute('aria-current', 'true');
         currentRow = row;
       }
-      const activate = () => {
-        for (const node of list.querySelectorAll('.waypoint-overview-item')) {
-          node.classList.toggle('selected', node === row);
-          if (node === row) node.setAttribute('aria-current', 'true');
-          else node.removeAttribute('aria-current');
-        }
-        onSelect(item.navIndex);
-      };
-      row.addEventListener('click', (event) => {
-        if (!(event.target instanceof Element) || !event.target.closest('.waypoint-correct-button')) activate();
-      });
-      row.addEventListener('keydown', (event) => {
-        if ((event.key === 'Enter' || event.key === ' ') && event.target === row) {
-          event.preventDefault();
-          activate();
-        }
-      });
-      list.append(row);
+      rowToItem.set(row, item);
+      if (!pinned) {
+        for (const member of members) memberToRow.set(member, row);
+      }
+      fragment.append(row);
     }
 
     if (selectedItem && !selectedVisible) {
+      hasPinnedRow = true;
       makeRow(selectedItem, { pinned: true });
     }
     for (const item of visible) makeRow(item);
     if (visible.length === 0 && !selectedItem) {
-      list.append(el('p', 'waypoint-overview-empty', t('overview.empty')));
+      fragment.append(el('p', 'waypoint-overview-empty', t('overview.empty')));
     }
+    list.replaceChildren(fragment);
     requestAnimationFrame(scrollCurrentIntoView);
   }
 
@@ -405,9 +388,19 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
       else open(items, index);
     },
     refresh(items, index) {
+      const sameItems = items === currentItems;
       currentItems = items;
       selectedIndex = index;
-      if (panel && !panel.hidden) render();
+      if (!panel || panel.hidden) return;
+      if (sameItems && !hasPinnedRow) {
+        const targetRow = memberToRow.get(index);
+        if (targetRow || index < 0) {
+          setActiveRow(targetRow || null);
+          requestAnimationFrame(scrollCurrentIntoView);
+          return;
+        }
+      }
+      render();
     },
     relabel(items, index) {
       insights = new WeakMap();
@@ -419,9 +412,9 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
     open,
     isOpen: () => Boolean(panel) && !panel.hidden,
     destroy() {
+      closePopover();
       lifecycle?.abort();
       lifecycle = null;
-      closePopover();
       panel?.remove();
       panel = null;
       filterTrigger = null;
@@ -429,6 +422,7 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
       list = null;
       closeButton = null;
       currentRow = null;
+      memberToRow.clear();
     },
   };
 }

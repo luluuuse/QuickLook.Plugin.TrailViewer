@@ -221,11 +221,10 @@ async function main() {
   const overview = await page.evaluate(() => ({
     close: window.__readIcon('.waypoint-overview-header .close svg'),
     filter: window.__readIcon('.waypoint-filter-trigger svg'),
-    edit: window.__readIcon('.waypoint-correct-button svg'),
   }));
-  check('overview close, filter and edit icons use default/compact size tiers',
-    expectedDefault(overview.close, 'close') && expectedCompact(overview.filter, 'chevron-down')
-      && expectedCompact(overview.edit, 'edit'), JSON.stringify(overview));
+  check('overview close and filter icons use default/compact size tiers',
+    expectedDefault(overview.close, 'close') && expectedCompact(overview.filter, 'chevron-down'),
+    JSON.stringify(overview));
   await page.click('.waypoint-overview-header .close');
   await page.evaluate(() => window.trailViewer.measure.stop());
   await page.locator('.gpx-pin[title="Album"]').click();
