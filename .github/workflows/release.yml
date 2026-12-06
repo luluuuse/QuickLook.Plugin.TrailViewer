@@ -1,6 +1,12 @@
 name: release
 
 on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Optional version check (e.g. v1.40.2); leave empty to use Directory.Build.props'
+        required: false
+        default: ''
   push:
     tags:
       - 'v*.*.*'
@@ -9,9 +15,12 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,17 +31,24 @@ jobs:
           node-version: '22'
           cache: npm
 
-      - name: Verify tag and version source agree
+      - name: Resolve version and validate ref
+        id: meta
         shell: pwsh
         run: |
-          $tagType = (git cat-file -t $env:GITHUB_REF_NAME).Trim()
-          if ($tagType -ne 'tag' -and $tagType -ne 'commit') {
-            throw "$env:GITHUB_REF_NAME is not a valid git tag (got $tagType)"
-          }
           $version = node -e "process.stdout.write(require('./scripts/version.cjs').readVersion().version)"
-          if ($env:GITHUB_REF_NAME -ne "v$version") {
-            throw "tag $env:GITHUB_REF_NAME does not match product version v$version"
+          $tag = "v$version"
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            if ($env:GITHUB_REF_NAME -ne $tag) {
+              throw "tag $env:GITHUB_REF_NAME does not match product version $tag"
+            }
+          } elseif ($env:INPUT_REF -and $env:INPUT_REF.Trim() -ne $tag) {
+            throw "requested ref $($env:INPUT_REF) does not match product version $tag"
           }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Release target: $tag"
+        env:
+          INPUT_REF: ${{ inputs.ref }}
 
       - name: Install dependencies
         run: npm ci
@@ -45,6 +61,8 @@ jobs:
         run: |
           python -B tools/make-fixtures.py
           git diff --exit-code --stat -- tests/fixtures
+          $untracked = git status --porcelain -- tests/fixtures
+          if ($untracked) { throw "tests/fixtures has untracked changes:`n$untracked" }
 
       - name: Fetch QuickLook.Common
         shell: pwsh
@@ -56,24 +74,15 @@ jobs:
       - name: Build Harness
         run: dotnet build tools/Harness/TrailViewer.Harness.csproj -c Release
 
-      - name: Host tests
-        run: npm run test:host
-
-      - name: Full test suite
-        shell: pwsh
+      - name: Host, unit, and version tests
         run: |
-          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-          if (!(Test-Path $edge)) { throw "Microsoft Edge not found at $edge" }
-          $env:CHROMIUM = $edge
-          npm test
+          npm run test:host
+          npm run test:unit
+          npm run test:version
 
-      - name: Upload browser diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-browser-failure
-          path: test-results/
-          if-no-files-found: ignore
+      - name: Check that QuickLook.Common is not shipped
+        shell: pwsh
+        run: if (Test-Path bin/Release/QuickLook.Common.dll) { throw 'QuickLook.Common.dll must not be packaged' }
 
       - name: Extract release notes
         shell: pwsh
@@ -104,15 +113,94 @@ jobs:
           '@ -f $package.Name, $hash
           Add-Content release-notes.md "`n$assetNotes"
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-bundle
+          path: |
+            QuickLook.Plugin.TrailViewer-*.qlplugin
+            QuickLook.Plugin.TrailViewer-*.qlplugin.sha256
+            release-notes.md
+
+  browser:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/5', '2/5', '3/5', '4/5', '5/5']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Browser tests (shard ${{ matrix.shard }})
+        shell: pwsh
+        run: |
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          if (!(Test-Path $edge)) { throw "Microsoft Edge not found at $edge" }
+          $env:CHROMIUM = $edge
+          node scripts/test.cjs --jobs=2 --shard=${{ matrix.shard }}
+
+      - name: Upload browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-browser-failure-${{ strategy.job-index }}
+          path: test-results/
+          if-no-files-found: ignore
+
+  publish:
+    needs: [build, browser]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-bundle
+
+      - name: Create and push annotated tag if needed
+        shell: pwsh
+        run: |
+          $tag = "${{ needs.build.outputs.tag }}"
+          git fetch --tags origin
+          $existing = git tag --list $tag
+          if (-not $existing) {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a $tag -m "Release $tag"
+            git push origin $tag
+          } else {
+            $tagCommit = (git rev-list -n 1 $tag).Trim()
+            if ($tagCommit -ne $env:GITHUB_SHA) {
+              throw "Tag $tag already exists on $tagCommit (current SHA: $env:GITHUB_SHA)"
+            }
+          }
+
       - name: Publish GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $tag = "${{ needs.build.outputs.tag }}"
           $package = Get-ChildItem QuickLook.Plugin.TrailViewer-*.qlplugin | Select-Object -First 1
           $sha = "$($package.FullName).sha256"
-          $arguments = @('release', 'create', $env:GITHUB_REF_NAME, $package.FullName, $sha, '--verify-tag', '--notes-file', 'release-notes.md')
-          if ($env:GITHUB_REF_NAME.Contains('-')) { $arguments += '--prerelease' }
+          $arguments = @('release', 'create', $tag, $package.FullName, $sha, '--verify-tag', '--notes-file', 'release-notes.md')
+          if ($tag.Contains('-')) { $arguments += '--prerelease' }
           gh @arguments
 
       - name: Sync release to GitCode mirror
@@ -121,6 +209,7 @@ jobs:
         env:
           GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
         run: |
+          $tag = "${{ needs.build.outputs.tag }}"
           $package = Get-ChildItem QuickLook.Plugin.TrailViewer-*.qlplugin | Select-Object -First 1
           $sha = "$($package.FullName).sha256"
-          node scripts/sync-gitcode-release.cjs $env:GITHUB_REF_NAME release-notes.md $package.FullName $sha
+          node scripts/sync-gitcode-release.cjs $tag release-notes.md $package.FullName $sha

@@ -114,7 +114,19 @@ function main() {
 
   runStep('Host self-tests', npmCmd, ['run', 'test:host']);
   runStep('Version consistency test', npmCmd, ['run', 'test:version']);
-  runStep('Full unit + Playwright E2E test suite', npmCmd, ['test'], { CHROMIUM: chromium });
+  runStep('Unit tests (local timezone)', npmCmd, ['run', 'test:unit']);
+  runStep('Playwright E2E suite (parallel)', process.execPath, [path.join('scripts', 'test.cjs'), '--jobs=4'], {
+    CHROMIUM: chromium,
+  });
+  runStep('Timezone parity check (TZ=UTC unit + key E2E)', npmCmd, ['run', 'test:unit'], { TZ: 'UTC' });
+  runStep('Timezone parity E2E (TZ=UTC)', process.execPath, [
+    path.join('scripts', 'test.cjs'),
+    '--jobs=4',
+    'photo',
+    'profile',
+    'scrub',
+    'lang',
+  ], { CHROMIUM: chromium, TZ: 'UTC' });
   runStep('Release notes extraction check', process.execPath, [path.join('scripts', 'release-notes.cjs')]);
 
   if (!skipPack) {
