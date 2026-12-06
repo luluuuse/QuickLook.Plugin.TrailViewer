@@ -315,8 +315,7 @@ test('parseKml strips app telemetry boilerplate, backfills missing times and ran
 
   const descTime = kml.waypoints[1];
   assert.equal(descTime.description, undefined);
-  assert.equal(descTime.time?.getHours(), 12);
-  assert.equal(descTime.time?.getMinutes(), 24);
+  assert.equal(descTime.time?.toISOString(), '2026-10-03T04:24:22.000Z');
 
   const tsWins = kml.waypoints[2];
   assert.equal(tsWins.description, undefined);
@@ -325,7 +324,7 @@ test('parseKml strips app telemetry boilerplate, backfills missing times and ran
   const mixed = kml.waypoints[3];
   assert.equal(mixed.description, 'Steep descent ahead');
   assert.deepEqual(mixed.images, ['https://example.com/spot.jpg']);
-  assert.equal(mixed.time?.getHours(), 10);
+  assert.equal(mixed.time?.toISOString(), '2026-10-03T02:30:00.000Z');
 
   const deduped = kml.waypoints[4];
   assert.equal(deduped.name, 'Real Note Duplicate');

@@ -150,7 +150,10 @@ function readDescription(placemark) {
       time: undefined,
     };
   }
-  const { text: cleaned, time } = cleanWaypointDescription(raw, { html: true });
+  const pointCoordText = childText(child(placemark, 'Point'), 'coordinates');
+  const firstLon = pointCoordText ? Number(pointCoordText.trim().split(/[\s,]+/)[0]) : Number.NaN;
+  const lon = Number.isFinite(firstLon) && Math.abs(firstLon) <= 180 ? firstLon : null;
+  const { text: cleaned, time } = cleanWaypointDescription(raw, { html: true, lon });
   // A description that is nothing but attachment URLs (2bulu exports, or a GPX re-saved as KML) is not a
   // remark: treat the URLs as waypoint photos so they open directly in the photo card and viewer.
   const urlParts = cleaned ? cleaned.split(/\s+/).filter(Boolean) : [];

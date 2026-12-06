@@ -22,7 +22,7 @@ const TELEMETRY_TOKEN_RE = new RegExp(
 const DATE_PARTS_RE = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[Tt ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?([Zz]|[+-]\d{2}:?\d{2})?)?$/;
 
 /** @returns {{ valid: boolean, date: Date | undefined }} */
-function parseTelemetryDate(raw) {
+function parseTelemetryDate(raw, lon = null) {
   const m = DATE_PARTS_RE.exec(raw.trim());
   if (!m) return { valid: false, date: undefined };
 
@@ -66,6 +66,14 @@ function parseTelemetryDate(raw) {
     return { valid: true, date: new Date(parsed) };
   }
 
+  if (Number.isFinite(lon)) {
+    const tzHours = Math.max(-12, Math.min(14, Math.round(lon / 15)));
+    return {
+      valid: true,
+      date: new Date(Date.UTC(year, month - 1, day, hour, minute, second, ms) - tzHours * 3600000),
+    };
+  }
+
   const local = new Date(year, month - 1, day, hour, minute, second, ms);
   if (
     local.getFullYear() !== year
@@ -90,7 +98,7 @@ function isValidCoordsPair(value) {
 }
 
 /** @returns {{ kind: string, date: Date | undefined } | null} */
-function validateToken(groups) {
+function validateToken(groups, lon = null) {
   if (!groups) return null;
   if (groups.coords !== undefined) {
     return isValidCoordsPair(groups.coords) ? { kind: 'coords', date: undefined } : null;
@@ -107,7 +115,7 @@ function validateToken(groups) {
     return Number.isFinite(Number.parseFloat(groups.ele)) ? { kind: 'ele', date: undefined } : null;
   }
   if (groups.time !== undefined) {
-    const parsed = parseTelemetryDate(groups.time);
+    const parsed = parseTelemetryDate(groups.time, lon);
     return parsed.valid ? { kind: 'time', date: parsed.date } : null;
   }
   if (groups.extra !== undefined) {
@@ -157,10 +165,10 @@ function stripLine(line, spans, html) {
  * preserving genuine user remarks and extracting an embedded timestamp if present.
  *
  * @param {string | null | undefined} raw
- * @param {{ html?: boolean }} [options]
+ * @param {{ html?: boolean, lon?: number | null }} [options]
  * @returns {{ text: string | undefined, time: Date | undefined }}
  */
-export function cleanWaypointDescription(raw, { html = false } = {}) {
+export function cleanWaypointDescription(raw, { html = false, lon = null } = {}) {
   if (!raw || typeof raw !== 'string') return { text: undefined, time: undefined };
 
   const fallbackText = html
@@ -187,7 +195,7 @@ export function cleanWaypointDescription(raw, { html = false } = {}) {
     TELEMETRY_TOKEN_RE.lastIndex = 0;
     let match;
     while ((match = TELEMETRY_TOKEN_RE.exec(line)) !== null) {
-      const validated = validateToken(match.groups);
+      const validated = validateToken(match.groups, lon);
       if (!validated) continue;
       kinds.add(validated.kind);
       spans.push({ start: match.index, end: match.index + match[0].length });

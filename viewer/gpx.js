@@ -97,9 +97,9 @@ function readPoint(el) {
   const rawDesc = rawDescValue;
   const rawCmt = rawCmtValue;
   if (rawDesc !== null || rawCmt !== null) {
-    const cleanedDesc = rawDesc !== null ? cleanWaypointDescription(rawDesc, { html: false }) : null;
+    const cleanedDesc = rawDesc !== null ? cleanWaypointDescription(rawDesc, { html: false, lon: point.lon }) : null;
     const cleanedCmt = !cleanedDesc?.text && rawCmt !== null && rawCmt !== rawDesc
-      ? cleanWaypointDescription(rawCmt, { html: false })
+      ? cleanWaypointDescription(rawCmt, { html: false, lon: point.lon })
       : null;
     const description = cleanedDesc?.text || cleanedCmt?.text || null;
     if (description !== null) {
