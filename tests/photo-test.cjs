@@ -469,7 +469,7 @@ async function main() {
 
   // 12. Pins without photos keep the old popup and get no thumbnails.
   await page.locator('.gpx-pin[title="Plain"]').click();
-  await page.waitForSelector('.leaflet-popup-content');
+  await page.waitForFunction(() => document.querySelector('.leaflet-popup-content')?.textContent?.includes('Plain'));
   const popup = await page.evaluate(() => ({
     text: document.querySelector('.leaflet-popup-content').textContent,
     heroes: document.querySelectorAll('.photo-frame').length,

@@ -326,10 +326,12 @@ async function main() {
       index: Number(row.dataset.waypoint),
       name: row.querySelector('.heading strong')?.textContent,
       meta: row.querySelector('.meta')?.textContent || '',
+      dist: row.querySelector('.waypoint-metric-dist')?.textContent || '',
+      photoTitle: row.querySelector('.waypoint-meta-chip.is-photo')?.getAttribute('title') || '',
       description: row.querySelector('.description')?.textContent || '',
     }));
-    const distance = (meta) => {
-      const value = meta.split(' · ')[0] || '';
+    const distance = (row) => {
+      const value = row.dist || row.meta.split(' · ')[0] || '';
       const number = parseFloat(value);
       return value.endsWith('km') ? number * 1000 : number;
     };
@@ -338,7 +340,7 @@ async function main() {
       title: document.querySelector('.waypoint-overview-header strong')?.textContent,
       rows,
       sorted: rows.every((row, index) => index === 0
-        || distance(rows[index - 1].meta) <= distance(row.meta)),
+        || distance(rows[index - 1]) <= distance(row)),
       expanded: document.querySelector('.waypoint-overview-switch button')?.getAttribute('aria-expanded'),
     };
   });
@@ -352,7 +354,7 @@ async function main() {
   check('the overview follows route order', overview.sorted, overview.rows.map((row) => row.meta).join(' | '));
   const album = overview.rows.find((row) => row.name === 'Album');
   check('the overview exposes photo count and description',
-    /2 photos/.test(album?.meta || '') && /Two shots/.test(album?.description || ''),
+    /2 photos/.test(album?.photoTitle || '') && /Two shots/.test(album?.description || ''),
     JSON.stringify(album));
 
   await page.locator('.waypoint-overview-item[data-waypoint="1"]').click();
