@@ -30,6 +30,8 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 #### 修复
 
 - **液态玻璃悬停态与定制图源操作栏修复**：修复液态玻璃主题下气象卡片链接悬停半阴影异常，并移除全部 7 套主题下定制图源表单底部操作栏的不透明底色条。
+- **顶部参考轨迹浮条主题同步与编辑态界面净化**：参考轨迹对比条接入全站面板语义材质、圆角、液态玻璃光泽与深浅底图适配；进入轨迹编辑模式自动隐藏主坡段、行程分界、昼夜日照、心率图层、极值标签、参考轨迹浮条与冗余分析文案，自动取消已钉住的剖面读数，并在裁剪/拆分时即时展开折叠剖面。
+- **英制全链路换算、跨时区当地时间统一与宿主稳定性加固**：补齐剖面、主坡段、叠加导出图、航点与编辑器的英制单位换算；跨时区海外轨迹的摘要起止时间、剖面悬停时刻、航点/照片时间与日出/日落统一按轨迹当地标准时区显示（跨区附带 `UTC±N` 标注）；修复瓦片缓存清理并发竞态、含特殊字符 KMZ 导入卡死、多轨导入双重编码内存放大、剪贴板导出格式异常、自定义图源内网地址绕过及多选弹窗双击误提交问题。
 
 ### English
 
@@ -52,6 +54,8 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 #### Fixed
 
 - **Liquid Glass Hover & Custom Source Action Bar**: Fixed half-shaded weather link hover in Liquid Glass and made the custom source form action bar transparent across all 7 themes.
+- **Reference Comparison Banner Theming & Editor Profile Cleanup**: Aligned the floating comparison banner with full theme panel tokens, Liquid Glass sheen, and light/dark map tones; hid preview-only profile overlays (climbs, multi-day stages, solar band/shading, heart rate, extrema, grade stats, and comparison banner) during track editing, auto-unpinned profile scrubbers, and auto-expanded collapsed profiles on crop/split entry.
+- **Imperial Unit Parity, Unified Local Track Time & Host Hardening**: Completed imperial (`mi/ft`) conversion across profile readouts, climbs, overlay exports, waypoints, and editor stats; unified summary timestamps, profile scrub readouts, waypoint/photo times, and sunrise/sunset clocks to the trail's local standard timezone (with `UTC±N` cue when different from host); hardened tile cache prune locking, crafted KMZ import errors, multi-track compare memory usage, clipboard PNG error handling, custom source private-IP filtering, and multi-select picker double-click behavior.
 
 ## 1.39.3 — 2026-12-03
 

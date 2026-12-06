@@ -39,40 +39,78 @@ export function distanceStepMeters() {
   return isImperial() ? METERS_PER_MILE : 1000;
 }
 
+/** @type {number | null} */
+let currentTrackTzHours = null;
+
+export function setTrackTimezoneByLongitude(lon) {
+  if (!Number.isFinite(lon)) {
+    currentTrackTzHours = null;
+    return null;
+  }
+  currentTrackTzHours = Math.max(-12, Math.min(14, Math.round(lon / 15)));
+  return currentTrackTzHours;
+}
+
+export function getTrackTimezoneHours() {
+  return currentTrackTzHours;
+}
+
+export function trackTimezoneLabel(refDate = new Date()) {
+  if (currentTrackTzHours === null) return '';
+  const ref = refDate instanceof Date && Number.isFinite(refDate.getTime()) ? refDate : new Date();
+  const hostTzHours = Math.round(-ref.getTimezoneOffset() / 60);
+  if (currentTrackTzHours === hostTzHours) return '';
+  return `UTC${currentTrackTzHours >= 0 ? `+${currentTrackTzHours}` : currentTrackTzHours}`;
+}
+
+function activeTimeZoneOption() {
+  if (currentTrackTzHours === null) return undefined;
+  if (currentTrackTzHours === 0) return 'Etc/GMT';
+  return currentTrackTzHours > 0 ? `Etc/GMT-${currentTrackTzHours}` : `Etc/GMT+${-currentTrackTzHours}`;
+}
+
 export const formatters = (() => {
   const cache = new Map();
   return () => {
     const locale = LOCALES[getLang()];
-    let set = cache.get(locale);
+    const tzOption = activeTimeZoneOption();
+    const tz = tzOption ? { timeZone: tzOption } : {};
+    const key = `${locale}|${tzOption || 'local'}`;
+    let set = cache.get(key);
     if (!set) {
       set = {
-        date: new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' }),
-        time: new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }),
-        full: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }),
+        date: new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric', ...tz }),
+        time: new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', ...tz }),
+        full: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', ...tz }),
         // The photo card has one line for time and elevation, so seconds are dropped: they were never useful on
         // a pin, and the shorter form leaves room for the elevation that answers "how high was this".
         short: new Intl.DateTimeFormat(locale, {
           year: 'numeric', month: '2-digit', day: '2-digit',
-          hour: '2-digit', minute: '2-digit', hour12: false,
+          hour: '2-digit', minute: '2-digit', hour12: false, ...tz,
         }),
       };
-      cache.set(locale, set);
+      cache.set(key, set);
     }
     return set;
   };
 })();
 
-function sameDay(a, b) {
+function sameDay(a, b, dateFormat) {
+  if (currentTrackTzHours !== null) {
+    return dateFormat.format(a) === dateFormat.format(b);
+  }
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
 export function formatRange(start, end) {
   if (!start) return null;
   const { date: dateFormat, time: timeFormat } = formatters();
-  if (sameDay(start, end)) {
-    return `${dateFormat.format(start)}, ${timeFormat.format(start)} \u2013 ${timeFormat.format(end)}`;
+  const tzLabel = trackTimezoneLabel(start);
+  const tzSuffix = tzLabel ? ` (${tzLabel})` : '';
+  if (sameDay(start, end, dateFormat)) {
+    return `${dateFormat.format(start)}, ${timeFormat.format(start)} \u2013 ${timeFormat.format(end)}${tzSuffix}`;
   }
-  return `${dateFormat.format(start)} ${timeFormat.format(start)} \u2013 ${dateFormat.format(end)} ${timeFormat.format(end)}`;
+  return `${dateFormat.format(start)} ${timeFormat.format(start)} \u2013 ${dateFormat.format(end)} ${timeFormat.format(end)}${tzSuffix}`;
 }
 
 export function formatDistance(meters) {

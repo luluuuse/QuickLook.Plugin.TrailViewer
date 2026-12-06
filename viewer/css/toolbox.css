@@ -541,7 +541,7 @@
   justify-content: center;
   border-radius: 50%;
   border: 1px solid var(--border-muted);
-  background: var(--surface-panel);
+  background: var(--panel);
   color: var(--muted);
   font-style: normal;
   line-height: 0;
@@ -559,7 +559,7 @@
 .toolbox-weather-sun-trigger:hover:not(:disabled) .toolbox-weather-sun-dot,
 .toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot {
   border-color: color-mix(in srgb, #fbbf24 80%, var(--accent-muted));
-  background: color-mix(in srgb, #f59e0b 20%, var(--surface-panel));
+  background: color-mix(in srgb, #f59e0b 20%, var(--panel));
   color: #fbbf24;
   box-shadow: 0 0 6px rgba(251, 191, 36, 0.42);
 }
@@ -2576,7 +2576,7 @@
   padding: 0 3px;
   border-radius: var(--radius-pill);
   background: #e11d48;
-  border: 1.5px solid var(--surface-panel);
+  border: 1.5px solid var(--panel);
   color: #ffffff;
   font-style: normal;
   font-size: 8.5px;

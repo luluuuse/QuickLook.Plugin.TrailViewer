@@ -473,8 +473,8 @@ async function main() {
   check('the measurement result survives the language switch',
     await page.evaluate(() => window.trailViewer.measure.summary().pointCount) === 4);
   check('the header switch follows the new language',
-    await page.locator('.toolbox-lang-text').textContent() === '中'
-      && await page.locator('.toolbox-lang').getAttribute('title') === 'English');
+    await page.locator('.toolbox-lang[data-lang="switch"] .toolbox-lang-text').textContent() === '中'
+      && await page.locator('.toolbox-lang[data-lang="switch"]').getAttribute('title') === 'English');
 
   await page.evaluate(() => {
     window.trailViewer.measure.start();

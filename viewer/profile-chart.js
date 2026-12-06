@@ -8,7 +8,7 @@ import {
 } from './profile.js';
 import { createPointIndex } from './spatial.js';
 import { iconElement } from './icons.js';
-import { analyseSolarProfile, formatSunClock } from './sun-times.js';
+import { analyseSolarProfile, formatSunClock, formatSunTzLabel } from './sun-times.js';
 import { detectJourneyDays } from './day-analysis.js';
 import {
   formatElevation,
@@ -439,7 +439,7 @@ export function createProfileChart({
     }
     function focusBadgeText() {
       if (!splitFocusData) return '';
-      const range = `${formatKmMark(splitFocusData.from)}\u2013${formatKmMark(splitFocusData.to)} ${t('unit.km')}`;
+      const range = `${formatKmMark(splitFocusData.from)}\u2013${formatKmMark(splitFocusData.to)} ${t(isImperial() ? 'unit.mi' : 'unit.km')}`;
       if (splitFocusData.kind === 'climb') {
         return t('profile.climbLabel', { index: splitFocusData.index, range });
       }
@@ -607,6 +607,7 @@ export function createProfileChart({
       if (stops.length > 0) {
         solarBand.style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
       }
+      const solarLon = points.find((pt) => Number.isFinite(pt?.lon))?.lon ?? null;
       let lastDotRatio = -1;
       for (const ev of solar.events) {
         if (ev.kind === 'dawn') continue;
@@ -614,7 +615,9 @@ export function createProfileChart({
         lastDotRatio = ev.ratio;
         const dotEl = el('span', `solar-band-dot is-${ev.kind}`);
         dotEl.style.left = `${(ev.ratio * 100).toFixed(2)}%`;
-        localized(dotEl, () => `${t(`sun.${ev.kind}`, { time: formatSunClock(ev.time) })} · ${formatDistance(ev.along)}`, 'title');
+        const evTz = formatSunTzLabel(solarLon, ev.time);
+        const evClock = `${formatSunClock(ev.time, solarLon)}${evTz ? ` ${evTz}` : ''}`;
+        localized(dotEl, () => `${t(`sun.${ev.kind}`, { time: evClock })} · ${formatDistance(ev.along)}`, 'title');
         solarBand.append(dotEl);
       }
       distanceAxis.append(solarBand);
@@ -687,7 +690,7 @@ export function createProfileChart({
         const chipParams = () => ({
           index: climb.index,
           length: formatDistance(climb.lengthMeters),
-          ascent: Math.round(climb.ascent),
+          ascent: formatElevation(climb.ascent),
           avg: (climb.avgGrade * 100).toFixed(1),
           max: Math.round(climb.maxGrade * 100),
         });
@@ -771,13 +774,13 @@ export function createProfileChart({
       onLayoutChange?.();
     }
 
-    function setCollapsed(next) {
+    function setCollapsed(next, { instant = false } = {}) {
       const wantCollapsed = Boolean(next);
       const wasAnimating = collapseAnims.length > 0;
       if (wantCollapsed === collapsed && !wasAnimating) return;
       cancelCollapseAnim();
       box.classList.remove('is-profile-expanding', 'is-profile-collapsing');
-      if (isProfileMotionReduced() || typeof box.animate !== 'function') {
+      if (instant || isProfileMotionReduced() || typeof box.animate !== 'function') {
         applyCollapsedState(wantCollapsed);
         return;
       }

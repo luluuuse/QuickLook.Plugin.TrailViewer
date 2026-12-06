@@ -484,18 +484,21 @@ export function createEditorDrawers(ctx) {
         null,
         demBusy ? t('editor.clean.demBusy') : t('editor.clean.demApply'),
         async () => {
-          if (demBusy) return;
+          if (demBusy || !store.isActive()) return;
+          const startTrackRef = store.getCurrent();
           demBusy = true;
           demProgressText = t('editor.clean.demLoading', { done: 0, total: 1 });
           renderDrawer();
           try {
-            const res = await fillTrackElevationFromDem(store.getCurrent(), {
+            const res = await fillTrackElevationFromDem(startTrackRef, {
               onlyMissing: Boolean(demOnlyMissing),
               onProgress: ({ completed, total: tileTotal }) => {
+                if (!store.isActive() || store.getCurrent() !== startTrackRef) return;
                 demProgressText = t('editor.clean.demLoading', { done: completed, total: Math.max(1, tileTotal) });
                 if (state.getSubMode() === 'smooth-ele') renderDrawer();
               },
             });
+            if (!store.isActive() || store.getCurrent() !== startTrackRef) return;
             if (res.filledCount > 0) {
               store.apply('dem-ele', res.parsed);
               notifyToast(t('editor.clean.demDone', { count: res.filledCount, zoom: res.zoom }));
@@ -505,11 +508,13 @@ export function createEditorDrawers(ctx) {
               notifyToast(t('editor.clean.demFailed'));
             }
           } catch {
-            notifyToast(t('editor.clean.demFailed'));
+            if (store.isActive() && store.getCurrent() === startTrackRef) {
+              notifyToast(t('editor.clean.demFailed'));
+            }
           } finally {
             demBusy = false;
             demProgressText = '';
-            renderDrawer();
+            if (store.isActive()) renderDrawer();
           }
         },
       );

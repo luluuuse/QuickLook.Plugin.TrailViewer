@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { formatters } from './format.js';
+import { FEET_PER_METER, formatters, isImperial } from './format.js';
 import { iconElement } from './icons.js';
 
 function resolvePhotoUrl(url, src) {
@@ -26,7 +26,10 @@ export function renderPointPopup(point, title, el, closePopup = null) {
   if (title) head.append(el('strong', 'place-card-title', title));
   const meta = [point.time ? formatters().short.format(point.time) : ''];
   if (point.ele !== undefined) {
-    meta.push(t('point.elevation', { elevation: Math.round(point.ele), unit: t('unit.m') }));
+    meta.push(t('point.elevation', {
+      elevation: Math.round(isImperial() ? point.ele * FEET_PER_METER : point.ele),
+      unit: t(isImperial() ? 'unit.ft' : 'unit.m'),
+    }));
   }
   const line = meta.filter(Boolean).join(' \u00b7 ');
   if (line) head.append(el('span', 'place-card-meta', line));

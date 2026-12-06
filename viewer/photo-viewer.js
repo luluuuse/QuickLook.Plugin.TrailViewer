@@ -1,4 +1,5 @@
 import { createFocusTrap } from './focus.js';
+import { FEET_PER_METER, isImperial } from './format.js';
 import { iconElement, setIcon } from './icons.js';
 import { openExternal } from './weather.js';
 
@@ -213,7 +214,10 @@ export function createPhotoViewer({
     const bits = [];
     if (point.time) bits.push(formatters().full.format(point.time));
     bits.push(formatCoord(point));
-    if (point.ele !== undefined) bits.push(`${Math.round(point.ele)} ${t('unit.m')}`);
+    if (point.ele !== undefined) {
+      const eleVal = Math.round(isImperial() ? point.ele * FEET_PER_METER : point.ele);
+      bits.push(`${eleVal} ${t(isImperial() ? 'unit.ft' : 'unit.m')}`);
+    }
     if (point.description) bits.push(point.description);
     meta.textContent = bits.join(' \u00b7 ');
   }

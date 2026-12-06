@@ -453,8 +453,28 @@ internal static class TrackPickerDialog
         };
         listBox.MouseDoubleClick += (_, e) =>
         {
-            if (e.ChangedButton == MouseButton.Left)
-                CommitSelection();
+            if (e.ChangedButton != MouseButton.Left)
+                return;
+            var hit = e.OriginalSource as DependencyObject;
+            ListBoxItem? hitItem = null;
+            while (hit != null)
+            {
+                if (hit is ListBoxItem item)
+                {
+                    hitItem = item;
+                    break;
+                }
+                hit = System.Windows.Media.VisualTreeHelper.GetParent(hit);
+            }
+            if (hitItem == null)
+                return;
+            if (hitItem.Tag is PickerEntry entry && entry.IsDirectory)
+            {
+                filterBox.Text = string.Empty;
+                LoadDirectory(entry.FullPath);
+                return;
+            }
+            CommitSelection();
         };
 
         cancelBtn.Click += (_, _) => dialog.DialogResult = false;

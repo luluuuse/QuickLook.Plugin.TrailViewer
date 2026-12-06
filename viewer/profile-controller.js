@@ -1,5 +1,6 @@
 import { analyse } from './profile.js';
 import { detectClimbs, summariseRange } from './climb-analysis.js';
+import { FEET_PER_METER, isImperial } from './format.js';
 import { createProfileChart } from './profile-chart.js';
 import { isValidHeartRate } from './track-analysis.js';
 import { createRouteModel } from './route-model.js';
@@ -209,7 +210,9 @@ function attachScrub({
       heart.value.hidden = true;
     }
 
-    const valueText = point.ele !== undefined ? `${Math.round(point.ele)} ${t('unit.m')}` : '';
+    const eleUnit = t(isImperial() ? 'unit.ft' : 'unit.m');
+    const eleVal = (meters) => Math.round(isImperial() ? meters * FEET_PER_METER : meters);
+    const valueText = point.ele !== undefined ? `${eleVal(point.ele)} ${eleUnit}` : '';
     const parts = [formatDistance(point.along)];
     if (point.time) parts.push(formatters().time.format(point.time));
     const solarInfo = state.solar?.describePoint?.(point) || null;
@@ -301,7 +304,9 @@ function attachScrub({
     if (!stats) return '';
     const parts = [formatDistance(stats.distanceMeters)];
     if (stats.ascent !== null && stats.descent !== null) {
-      parts.push(`+${stats.ascent} / -${stats.descent} ${t('unit.m')}`);
+      const eleUnit = t(isImperial() ? 'unit.ft' : 'unit.m');
+      const toEle = (meters) => Math.round(isImperial() ? meters * FEET_PER_METER : meters);
+      parts.push(`+${toEle(stats.ascent)} / -${toEle(stats.descent)} ${eleUnit}`);
     }
     if (stats.avgGrade !== null) {
       const sign = stats.avgGrade > 0 ? '+' : '';
@@ -444,6 +449,11 @@ function attachScrub({
   return {
     at: (meters) => place(meters),
     hide: clear,
+    unpin: () => {
+      pinned = false;
+      plot.classList.remove('pinned');
+      clear();
+    },
     point: () => current,
     pinned: () => pinned,
     brushRange: () => activeRange,

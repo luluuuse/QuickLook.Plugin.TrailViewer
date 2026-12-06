@@ -1,5 +1,5 @@
 import { iconMarkup, weatherMarkMarkup } from './icons.js';
-import { formatSunClock } from './sun-times.js';
+import { formatSunClock, formatSunTzLabel } from './sun-times.js';
 
 /** Main toolbox menu: quick actions, theme switcher, keyboard hints and route weather card. */
 export function createToolboxMain({
@@ -335,15 +335,18 @@ export function createToolboxMain({
         chip.title = labelText;
         return chip;
       };
-      const riseClock = formatSunClock(times.sunrise);
-      const setClock = formatSunClock(times.sunset);
+      const lon = Number.isFinite(info.lon) ? info.lon : null;
+      const tzLabel = formatSunTzLabel(lon, info.refDate);
+      const withTz = (label) => (tzLabel ? `${label} (${tzLabel})` : label);
+      const riseClock = formatSunClock(times.sunrise, lon);
+      const setClock = formatSunClock(times.sunset, lon);
       items.append(
-        makeChip('sunrise', riseClock, t('sun.sunrise', { time: riseClock })),
-        makeChip('sunset', setClock, t('sun.sunset', { time: setClock })),
+        makeChip('sunrise', riseClock, withTz(t('sun.sunrise', { time: riseClock }))),
+        makeChip('sunset', setClock, withTz(t('sun.sunset', { time: setClock }))),
       );
       if (times.civilDusk) {
-        const duskClock = formatSunClock(times.civilDusk);
-        items.append(makeChip('dusk', duskClock, t('sun.dusk', { time: duskClock })));
+        const duskClock = formatSunClock(times.civilDusk, lon);
+        items.append(makeChip('dusk', duskClock, withTz(t('sun.dusk', { time: duskClock }))));
       }
     } else {
       sunToggle.disabled = true;

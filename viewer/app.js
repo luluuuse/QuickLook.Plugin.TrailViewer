@@ -32,6 +32,7 @@ import {
   getUnitSystem,
   initUnitSystem,
   isImperial,
+  setTrackTimezoneByLongitude,
   setUnitSystem,
 } from './format.js';
 import { createWaypointContent, renderPointPopup } from './waypoint-content.js';
@@ -726,10 +727,15 @@ async function ensureEditorLoaded() {
             activeProfile?.destroy?.();
             activeProfile = null;
             if (nextProfile) {
+              if (profileBox) profileBox.hidden = false;
+              document.body.classList.add('with-profile');
               activeProfile = profileController.render(nextParsed, nextProfile);
               if (mapInstance) activeScrub = profileController.attach(mapInstance, activeProfile);
             } else {
               activeProfile = null;
+              if (profileBox) profileBox.hidden = true;
+              document.body.classList.remove('with-profile');
+              document.documentElement.style.setProperty('--profile-height', '0px');
             }
             activeTrackLayer?.updateDistancePaths?.(nextParsed);
             editorShell?.refresh();
@@ -846,10 +852,12 @@ async function ensureEditorLoaded() {
                 descent: nextElevations.descent,
                 bins: nextElevations.slopeBins,
               }) : null;
+              const committedTargets = coordinateTargets(committed);
+              setTrackTimezoneByLongitude((committedTargets.start || committedTargets.center)?.lon);
               renderInfo(committed, nextSummary, nextElevations, nextHikeEstimate);
               splitData = null;
               const nextSplitPreview = {
-                count: splitCount(nextSummary.distanceMeters),
+                count: splitCount(nextSummary.distanceMeters, distanceStepMeters()),
                 available: nextSummary.points > 0 && nextSummary.start !== null && nextSummary.end !== null,
               };
               if (editorContext?.liveState) {
@@ -964,6 +972,7 @@ async function openTrackEditor({ initialTool = 'crop', cropRange = null } = {}) 
     if (measurementController?.active()) measurementController.stop();
     trackViewController?.reset();
     activeScrub?.clearRange?.();
+    activeScrub?.unpin?.();
     activeProfile?.clearSplitFocus?.();
     activeTrackLayer?.clearSplitHighlight?.();
     toolboxController?.close();
@@ -1161,6 +1170,8 @@ async function main() {
     showError(known ? e.message : t('error.unexpected', { detail: e.message }));
     return;
   }
+  const initialTargets = coordinateTargets(gpx);
+  setTrackTimezoneByLongitude((initialTargets.start || initialTargets.center)?.lon);
   // Worked out once: the summary box and the profile read the same numbers, and neither recomputes on a
   // language switch.
   const elevations = summary.elevation ? profileController.read(gpx, routeModel) : null;
@@ -1172,7 +1183,7 @@ async function main() {
   }) : null;
   splitData = null;
   const splitPreview = {
-    count: splitCount(summary.distanceMeters),
+    count: splitCount(summary.distanceMeters, distanceStepMeters()),
     available: summary.points > 0 && summary.start !== null && summary.end !== null,
   };
   const liveState = {
@@ -1508,8 +1519,10 @@ async function main() {
       const hasTrackDate = trackStart instanceof Date && Number.isFinite(trackStart.getTime());
       const refDate = hasTrackDate ? trackStart : new Date();
       const times = computeSunTimes(anchor.lat, anchor.lon, refDate);
-      const dateLabel = `${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}-${String(refDate.getDate()).padStart(2, '0')}`;
-      return { times, dateLabel, isToday: !hasTrackDate };
+      const localTzHours = Math.max(-12, Math.min(14, Math.round(anchor.lon / 15)));
+      const localRef = new Date(refDate.getTime() + localTzHours * 3600000);
+      const dateLabel = `${localRef.getUTCFullYear()}-${String(localRef.getUTCMonth() + 1).padStart(2, '0')}-${String(localRef.getUTCDate()).padStart(2, '0')}`;
+      return { times, dateLabel, isToday: !hasTrackDate, lon: anchor.lon, refDate };
     },
     lang: getLang,
     setLang,

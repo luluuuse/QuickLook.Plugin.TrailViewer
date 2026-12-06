@@ -92,6 +92,13 @@ function main() {
       const pyArgs = python === 'py' ? ['-3', '-B', 'tools/make-fixtures.py'] : ['-B', 'tools/make-fixtures.py'];
       runStep('Fixtures reproducibility', python, pyArgs);
       runStep('Verify tests/fixtures clean', 'git', ['diff', '--exit-code', '--stat', '--', 'tests/fixtures']);
+      const untracked = spawnSync('git', ['status', '--porcelain', '--', 'tests/fixtures'], {
+        cwd: root,
+        encoding: 'utf8',
+      });
+      if (untracked.status !== 0 || (untracked.stdout || '').trim().length > 0) {
+        throw new Error(`tests/fixtures has untracked or modified files:\n${untracked.stdout || ''}`);
+      }
     } else {
       console.log('\n=== [release:check] Fixtures reproducibility (skipped: python not found) ===');
     }

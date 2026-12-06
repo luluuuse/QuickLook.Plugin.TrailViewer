@@ -396,6 +396,11 @@ internal sealed partial class TrailViewerPanel
         var responseSet = false;
         try
         {
+            if (uri.IsLoopback
+                || (System.Net.IPAddress.TryParse(uri.DnsSafeHost, out var hostIp) && AttachmentExport.IsBlocked(hostIp)))
+            {
+                return;
+            }
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             try
             {
@@ -729,7 +734,7 @@ internal sealed partial class TrailViewerPanel
             {
                 await SetClipboardPngAsync(pngBytes);
             }
-            catch (Exception ex) when (ex is InvalidOperationException or ExternalException or NotSupportedException)
+            catch (Exception ex) when (ex is InvalidOperationException or ExternalException or NotSupportedException or FormatException)
             {
                 Trace($"clipboard overlay write failed: {ex.Message}");
             }
@@ -740,22 +745,23 @@ internal sealed partial class TrailViewerPanel
         byte[] pngBytes, int attempts = 20, int delayMilliseconds = 50)
     {
         attempts = Math.Max(1, attempts);
+        var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+        using (var bmpStream = new MemoryStream(pngBytes, writable: false))
+        {
+            bitmap.BeginInit();
+            bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            bitmap.StreamSource = bmpStream;
+            bitmap.EndInit();
+            bitmap.Freeze();
+        }
         for (var attempt = 0; ; attempt++)
         {
             try
             {
+                using var pngStream = new MemoryStream(pngBytes, writable: false);
                 var data = new DataObject();
-                data.SetData("PNG", new MemoryStream(pngBytes, writable: false), false);
-                using (var bmpStream = new MemoryStream(pngBytes, writable: false))
-                {
-                    var bitmap = new System.Windows.Media.Imaging.BitmapImage();
-                    bitmap.BeginInit();
-                    bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                    bitmap.StreamSource = bmpStream;
-                    bitmap.EndInit();
-                    bitmap.Freeze();
-                    data.SetImage(bitmap);
-                }
+                data.SetData("PNG", pngStream, false);
+                data.SetImage(bitmap);
                 Clipboard.SetDataObject(data, true);
                 return;
             }
@@ -1106,7 +1112,7 @@ internal sealed partial class TrailViewerPanel
 
             try
             {
-                var payloadBytes = await Task.Run(() =>
+                var payloadJson = await Task.Run(() =>
                 {
                     var sb = new System.Text.StringBuilder();
                     sb.Append('[');
@@ -1137,7 +1143,7 @@ internal sealed partial class TrailViewerPanel
                                     continue;
                                 if (kmlEntry == null)
                                     kmlEntry = entry;
-                                if (string.Equals(Path.GetFileName(entry.FullName), "doc.kml", StringComparison.OrdinalIgnoreCase))
+                                if (string.Equals(entry.Name, "doc.kml", StringComparison.OrdinalIgnoreCase))
                                 {
                                     kmlEntry = entry;
                                     break;
@@ -1166,22 +1172,21 @@ internal sealed partial class TrailViewerPanel
                     sb.Append(']');
                     if (count == 0)
                         throw new InvalidDataException("no supported track files selected");
-                    return System.Text.Encoding.UTF8.GetBytes(sb.ToString());
+                    return sb.ToString();
                 }, _lifecycle.Token).ConfigureAwait(false);
 
                 if (_disposed)
                     return;
 
-                var base64Bundle = Convert.ToBase64String(payloadBytes);
                 const int compareChunkSize = 512 * 1024;
-                var totalCompareChunks = Math.Max(1, (base64Bundle.Length + compareChunkSize - 1) / compareChunkSize);
+                var totalCompareChunks = Math.Max(1, (payloadJson.Length + compareChunkSize - 1) / compareChunkSize);
                 for (var i = 0; i < totalCompareChunks; i++)
                 {
                     if (_disposed)
                         return;
                     var start = i * compareChunkSize;
-                    var len = Math.Min(compareChunkSize, base64Bundle.Length - start);
-                    var slice = len > 0 ? base64Bundle.Substring(start, len) : string.Empty;
+                    var len = Math.Min(compareChunkSize, payloadJson.Length - start);
+                    var slice = len > 0 ? payloadJson.Substring(start, len) : string.Empty;
                     await PostToViewerMessageAsync(ViewerMessages.TrackImportChunk(id, i, totalCompareChunks, slice))
                         .ConfigureAwait(false);
                 }
@@ -1192,7 +1197,7 @@ internal sealed partial class TrailViewerPanel
             {
                 return;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
             {
                 if (!_disposed)
                     _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 1, "", ex.Message));
@@ -1286,12 +1291,7 @@ internal sealed partial class TrailViewerPanel
 
         var ext = Path.GetExtension(targetPath);
         var supported = string.Equals(ext, ".gpx", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(ext, ".kml", StringComparison.OrdinalIgnoreCase)
-            || (isCompare && (
-                string.Equals(ext, ".kmz", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(ext, ".fit", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(ext, ".tcx", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(ext, ".geojson", StringComparison.OrdinalIgnoreCase)));
+            || string.Equals(ext, ".kml", StringComparison.OrdinalIgnoreCase);
         if (!supported)
         {
             if (!_disposed)
@@ -1310,26 +1310,6 @@ internal sealed partial class TrailViewerPanel
                     throw new FileNotFoundException("file not found");
                 if (info.Length > MaxImportTrackBytes)
                     throw new InvalidDataException("file exceeds 16 MB limit");
-                if (string.Equals(ext, ".kmz", StringComparison.OrdinalIgnoreCase))
-                {
-                    using var archive = System.IO.Compression.ZipFile.OpenRead(resolved);
-                    System.IO.Compression.ZipArchiveEntry? kmlEntry = null;
-                    foreach (var entry in archive.Entries)
-                    {
-                        if (entry.FullName.EndsWith(".kml", StringComparison.OrdinalIgnoreCase))
-                        {
-                            kmlEntry = entry;
-                            if (string.Equals(entry.FullName, "doc.kml", StringComparison.OrdinalIgnoreCase))
-                                break;
-                        }
-                    }
-                    if (kmlEntry == null)
-                        throw new InvalidDataException("kmz contains no kml document");
-                    using var entryStream = kmlEntry.Open();
-                    using var ms = new MemoryStream();
-                    entryStream.CopyTo(ms);
-                    return ms.ToArray();
-                }
                 return File.ReadAllBytes(resolved);
             }, _lifecycle.Token).ConfigureAwait(false);
 

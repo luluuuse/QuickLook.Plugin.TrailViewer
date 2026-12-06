@@ -153,6 +153,16 @@ internal static class CustomSourceStore
             return false;
         }
 
+        var authorityStart = "https://".Length;
+        var authorityEnd = url.IndexOfAny(new[] { '/', '?', '#' }, authorityStart);
+        var authority = authorityEnd >= 0 ? url.Substring(authorityStart, authorityEnd - authorityStart) : url.Substring(authorityStart);
+        if (authority.IndexOf("{x}", StringComparison.OrdinalIgnoreCase) >= 0
+            || authority.IndexOf("{y}", StringComparison.OrdinalIgnoreCase) >= 0
+            || authority.IndexOf("{z}", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return false;
+        }
+
         var candidate = url
             .Replace("{z}", "1")
             .Replace("{x}", "1")
@@ -168,10 +178,13 @@ internal static class CustomSourceStore
             return false;
         }
 
-        if (IPAddress.TryParse(parsed.DnsSafeHost, out var literalIp)
-            && AttachmentExport.IsBlocked(literalIp))
+        if (IPAddress.TryParse(parsed.DnsSafeHost, out var literalIp))
         {
-            return false;
+            if (AttachmentExport.IsBlocked(literalIp)
+                || authority.IndexOf("{s}", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return false;
+            }
         }
 
         return true;

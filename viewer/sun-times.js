@@ -93,6 +93,25 @@ function computeSunTimesForYmd(lat, lon, year, month, day) {
   };
 }
 
+function estimatedTzHours(lon) {
+  return Math.max(-12, Math.min(14, Math.round(lon / 15)));
+}
+
+/**
+ * Returns a compact timezone label (e.g. "UTC+1", "UTC-7") when the longitude's
+ * standard timezone differs from the host PC's timezone; otherwise returns ''.
+ * @param {number | null | undefined} lon
+ * @param {Date} [date]
+ */
+export function formatSunTzLabel(lon, date = new Date()) {
+  if (!Number.isFinite(lon)) return '';
+  const ref = date instanceof Date && Number.isFinite(date.getTime()) ? date : new Date();
+  const tzHours = estimatedTzHours(lon);
+  const hostTzHours = Math.round(-ref.getTimezoneOffset() / 60);
+  if (tzHours === hostTzHours) return '';
+  return `UTC${tzHours >= 0 ? `+${tzHours}` : tzHours}`;
+}
+
 /**
  * Computes sunrise, sunset, and civil dusk (-6°) for a given latitude, longitude, and calendar date.
  * @param {number} lat
@@ -101,12 +120,30 @@ function computeSunTimesForYmd(lat, lon, year, month, day) {
  */
 export function computeSunTimes(lat, lon, date = new Date()) {
   const refDate = date instanceof Date && Number.isFinite(date.getTime()) ? date : new Date();
+  if (Number.isFinite(lon)) {
+    const tzHours = estimatedTzHours(lon);
+    const hostTzHours = Math.round(-refDate.getTimezoneOffset() / 60);
+    if (tzHours !== hostTzHours) {
+      const shifted = new Date(refDate.getTime() + tzHours * 3600000);
+      return computeSunTimesForYmd(lat, lon, shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate());
+    }
+  }
   return computeSunTimesForYmd(lat, lon, refDate.getFullYear(), refDate.getMonth() + 1, refDate.getDate());
 }
 
-/** Formats a Date as local HH:mm (24-hour). */
-export function formatSunClock(date) {
+/** Formats a Date as HH:mm (24-hour) in the trail's estimated local timezone (or host timezone if lon is omitted). */
+export function formatSunClock(date, lon = null) {
   if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return '—';
+  if (Number.isFinite(lon)) {
+    const tzHours = estimatedTzHours(lon);
+    const hostTzHours = Math.round(-date.getTimezoneOffset() / 60);
+    if (tzHours !== hostTzHours) {
+      const shifted = new Date(date.getTime() + tzHours * 3600000);
+      const hh = String(shifted.getUTCHours()).padStart(2, '0');
+      const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
+      return `${hh}:${mm}`;
+    }
+  }
   const hh = String(date.getHours()).padStart(2, '0');
   const mm = String(date.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;

@@ -1,3 +1,4 @@
+import { FEET_PER_METER, isImperial } from './format.js';
 import { distanceMeters } from './geo.js';
 import { symbolMarkup } from './icons.js';
 import { SNAP_PIXELS, chooseSnap } from './measure.js';
@@ -715,7 +716,10 @@ export function createEditorOverlay({
     if (wpt.icon && KNOWN_WPT_SYMS.has(wpt.icon)) {
       metaParts.push(t(`editor.wpt.sym.${wpt.icon}`));
     }
-    if (Number.isFinite(wpt.ele)) metaParts.push(`${Math.round(wpt.ele)} ${t('unit.m')}`);
+    if (Number.isFinite(wpt.ele)) {
+      const eleVal = Math.round(isImperial() ? wpt.ele * FEET_PER_METER : wpt.ele);
+      metaParts.push(`${eleVal} ${t(isImperial() ? 'unit.ft' : 'unit.m')}`);
+    }
     if (metaParts.length > 0) {
       const meta = el ? el('div', 'editor-wpt-tooltip-meta', metaParts.join(' · ')) : document.createElement('div');
       if (!el) {

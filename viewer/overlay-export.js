@@ -1,5 +1,5 @@
 import { createExportPanel } from './export-panel.js';
-import { clock, formatDistance, splitUnit } from './format.js';
+import { clock, formatDistance, formatElevation, splitUnit } from './format.js';
 import { isChinese } from './i18n.js';
 import { readStored, writeStored } from './storage.js';
 import { openExternal } from './weather.js';
@@ -108,15 +108,15 @@ export function createOverlayExport({
     }
     const rows = [{ label: t('info.distance'), ...splitUnit(formatDistance(currentSummary.distanceMeters)) }];
     if (currentElevations) {
+      const ascent = splitUnit(formatElevation(currentElevations.ascent));
       rows.push({
         label: t('info.ascent'),
-        value: `+${Math.round(currentElevations.ascent).toLocaleString()}`,
-        unit: t('unit.m'),
+        value: `+${ascent.value}`,
+        unit: ascent.unit,
       });
       rows.push({
         label: t('export.maxEle'),
-        value: Math.round(currentElevations.max).toLocaleString(),
-        unit: t('unit.m'),
+        ...splitUnit(formatElevation(currentElevations.max)),
       });
     }
     if (currentSummary.durationSeconds !== null && currentSummary.durationSeconds !== undefined) {

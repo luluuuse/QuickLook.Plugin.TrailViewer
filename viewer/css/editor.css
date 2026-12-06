@@ -11,8 +11,31 @@ body.is-editing .map3d-switch,
 body.is-editing .layer-switch .layer-menu-toggle,
 body.is-editing .toolbox-panel,
 body.is-editing .waypoint-overview,
-body.is-editing .gpx-pin {
+body.is-editing .compare-banner,
+body.is-editing .gpx-pin,
+body.is-editing #profile .profile-climbs-toggle,
+body.is-editing #profile .profile-days-toggle,
+body.is-editing #profile .climb-drawer,
+body.is-editing #profile .profile-day-strip,
+body.is-editing #profile .profile-day-dividers,
+body.is-editing #profile .solar-band,
+body.is-editing #profile .profile-solar-backdrop,
+body.is-editing #profile .profile-solar-lines,
+body.is-editing #profile .profile-heart-toggle,
+body.is-editing #profile .heart-rate-layer,
+body.is-editing #profile .heart-axis,
+body.is-editing #profile .heart-average,
+body.is-editing #profile .heart-dot,
+body.is-editing #profile .readout .heart,
+body.is-editing #profile .extremum,
+body.is-editing #profile .profile-grade-item,
+body.is-editing #profile .label .scale {
   display: none !important;
+}
+
+body.is-editing #profile .distance-axis.has-solar-band {
+  border-top-color: var(--border-subtle);
+  padding-top: 0;
 }
 
 body.is-editing .layer-switch {
@@ -217,7 +240,7 @@ body.is-editing #map.editor-cursor-grabbing {
 
 .editor-topbar-title-btn:hover,
 .editor-topbar-title-btn[aria-expanded="true"] {
-  background: var(--surface-control-hover, rgba(128, 128, 128, 0.14));
+  background: var(--surface-hover);
   border-color: var(--border-control);
 }
 

@@ -137,7 +137,7 @@ internal sealed class TileCache
 
     private readonly string _rootDirectory;
     private int _writeCount;
-    private int _pruning;
+    private bool _pruning;
 
     internal TileCache(string rootDirectory)
     {
@@ -498,9 +498,10 @@ internal sealed class TileCache
         bool removeExpired,
         Action<TileCacheStats>? onComplete = null)
     {
-        if (Interlocked.CompareExchange(ref _pruning, 1, 0) != 0)
+        List<Action<TileCacheStats>>? initialCallbacks;
+        lock (_pruneLock)
         {
-            lock (_pruneLock)
+            if (_pruning)
             {
                 _pendingPruneOptions = options;
                 _pendingPruneRemoveExpired = _pendingPruneRemoveExpired || removeExpired;
@@ -509,13 +510,14 @@ internal sealed class TileCache
                     _pendingPruneCallbacks ??= new List<Action<TileCacheStats>>();
                     _pendingPruneCallbacks.Add(onComplete);
                 }
+                return;
             }
-            return;
+            _pruning = true;
+            initialCallbacks = onComplete != null
+                ? new List<Action<TileCacheStats>> { onComplete }
+                : null;
         }
 
-        var initialCallbacks = onComplete != null
-            ? new List<Action<TileCacheStats>> { onComplete }
-            : null;
         RunPruneLoop(options, removeExpired, initialCallbacks);
     }
 
@@ -544,7 +546,7 @@ internal sealed class TileCache
                     {
                         if (_pendingPruneOptions == null)
                         {
-                            Interlocked.Exchange(ref _pruning, 0);
+                            _pruning = false;
                             return;
                         }
                         currentOptions = _pendingPruneOptions;
@@ -558,7 +560,13 @@ internal sealed class TileCache
             }
             catch
             {
-                Interlocked.Exchange(ref _pruning, 0);
+                lock (_pruneLock)
+                {
+                    _pendingPruneOptions = null;
+                    _pendingPruneRemoveExpired = false;
+                    _pendingPruneCallbacks = null;
+                    _pruning = false;
+                }
             }
         });
     }

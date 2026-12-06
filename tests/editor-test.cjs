@@ -21,6 +21,12 @@ async function run() {
     await page.keyboard.press('l');
     const colorBefore = await page.evaluate(() => document.querySelector('.track-color-switch button')?.dataset.trackColor);
 
+    // Pin a profile readout and collapse profile before entering editor to verify auto-unpin & auto-expand
+    const svgBox = await page.locator('#profile .chart > svg').boundingBox();
+    await page.mouse.click(svgBox.x + svgBox.width * 0.4, svgBox.y + svgBox.height * 0.5);
+    await page.click('[data-profile-collapse="toggle"]');
+    await page.waitForSelector('#profile.collapsed');
+
     // 1. Open toolbox and enter editor
     await page.click('.toolbox-switch button');
     await page.click('[data-tool="edit"]');
@@ -34,6 +40,12 @@ async function run() {
         editing: document.body.classList.contains('is-editing'),
         infoHidden: getComputedStyle(document.getElementById('info')).display === 'none',
         colorHidden: getComputedStyle(document.querySelector('.track-color-switch')).display === 'none',
+        profileExpanded: !document.getElementById('profile')?.classList.contains('collapsed'),
+        profileUnpinned: !document.querySelector('#profile .plot')?.classList.contains('pinned')
+          && document.querySelector('#profile .readout')?.hidden === true,
+        profileOverlaysHidden: [...document.querySelectorAll(
+          '#profile .profile-climbs-toggle, #profile .profile-days-toggle, #profile .climb-drawer, #profile .profile-day-strip, #profile .profile-day-dividers, #profile .solar-band, #profile .profile-solar-backdrop, #profile .profile-solar-lines, #profile .profile-heart-toggle, #profile .heart-rate-layer, #profile .heart-axis, #profile .heart-average, #profile .heart-dot, #profile .readout .heart, #profile .extremum, #profile .profile-grade-item, #profile .label .scale',
+        )].every((node) => getComputedStyle(node).display === 'none'),
         railCount: document.querySelectorAll('#editor-rail .editor-rail-btn').length,
         drawerVisible: !document.getElementById('editor-drawer').hidden,
         cropHandles: document.querySelectorAll('.editor-crop-overlay .editor-crop-handle').length,
@@ -43,7 +55,10 @@ async function run() {
         railClearOfLocate: Boolean(rail && (!locate || rail.top >= locate.bottom)),
       };
     });
-    check('enters editing mode and hides read-only chrome', mounted.editing && mounted.infoHidden && mounted.colorHidden);
+    check('enters editing mode and hides read-only chrome', mounted.editing && mounted.infoHidden && mounted.colorHidden && mounted.profileOverlaysHidden);
+    check('auto-expands collapsed profile and clears pinned readout on editor entry',
+      mounted.profileExpanded && mounted.profileUnpinned,
+      JSON.stringify({ expanded: mounted.profileExpanded, unpinned: mounted.profileUnpinned }));
     check('renders 6 categorized rail tools with group separator, drawer and 2 profile crop handles',
       mounted.railCount === 6 && mounted.drawerVisible && mounted.cropHandles === 2
       && await page.locator('#editor-rail .editor-rail-sep').count() === 1);

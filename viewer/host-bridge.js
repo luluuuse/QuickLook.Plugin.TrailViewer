@@ -284,17 +284,24 @@ export function createHostBridge() {
             }
           }
         }
+        const decodedName = decodeMessage(encodedName);
         const joined = (chunks || []).join('');
-        const bytes = decodeBase64Bytes(joined);
-        const text = bytes.length > 0 ? new TextDecoder('utf-8').decode(bytes) : '';
+        let bytes = null;
+        let text = '';
+        if (decodedName === '__multi__') {
+          text = joined;
+        } else {
+          bytes = decodeBase64Bytes(joined);
+          text = bytes.length > 0 ? new TextDecoder('utf-8').decode(bytes) : '';
+        }
         const payload = {
           ok: true,
           cancelled: false,
-          name: decodeMessage(encodedName),
+          name: decodedName,
           text,
           detail: '',
         };
-        if (pending.mode === 'compare') payload.bytes = bytes;
+        if (pending.mode === 'compare' && bytes) payload.bytes = bytes;
         pending.resolve(payload);
       } catch {
         pending.resolve({

@@ -1,5 +1,6 @@
 import { summariseRange } from './climb-analysis.js';
 import { createEditorDrawers } from './editor-drawers.js';
+import { FEET_PER_METER, isImperial } from './format.js';
 import { findGarminWaypointWarnings } from './gpx-serializer.js';
 import { iconElement } from './icons.js';
 import { EXPORT_FORMATS, hasTrackTimestamps, serializeTrack } from './track-serializers.js';
@@ -176,7 +177,10 @@ export function createEditorShell({
       from: formatDistance(cropFromMeters),
       to: formatDistance(cropToMeters),
     });
-    const ascentVal = summary?.ascent != null ? `+${summary.ascent} ${t('unit.m')}` : '—';
+    const eleUnit = t(isImperial() ? 'unit.ft' : 'unit.m');
+    const ascentVal = summary?.ascent != null
+      ? `+${Math.round(isImperial() ? summary.ascent * FEET_PER_METER : summary.ascent)} ${eleUnit}`
+      : '—';
     cropAscentLabelEl.textContent = t('editor.crop.ascent', { ascent: ascentVal });
   }
 
@@ -501,6 +505,12 @@ export function createEditorShell({
         });
         cropResizeObserver.observe(plot);
       }
+    }
+    const needsProfile = store.isActive()
+      && activeTool === 'crop'
+      && (activeSubMode === 'crop' || activeSubMode === 'split');
+    if (needsProfile && pState.isCollapsed?.()) {
+      pState.setCollapsed?.(false, { instant: true });
     }
     const showHandles = store.isActive() && activeTool === 'crop' && activeSubMode === 'crop';
     cropOverlay.hidden = !showHandles;

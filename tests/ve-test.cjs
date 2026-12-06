@@ -52,6 +52,7 @@ async function main() {
       panelH: Math.round(box.getBoundingClientRect().height),
       reserved: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--profile-height')),
       note: note && !note.hidden ? note.textContent.trim() : null,
+      noteTitle: note && !note.hidden ? note.title : null,
       span,
       total: data?.total,
       ve: ve === null ? null : Math.round(ve * 100) / 100,
@@ -72,7 +73,7 @@ async function main() {
   const c = await widen(700);
   check('the profile is laid out', a !== null && a.plotH > 0, `${a?.plotH} px`);
   check('a 15.8 km walk gets a taller drawing than the old 78', a.plotH > 100, `${a.plotH} px at 1200`);
-  check('the panel is as tall as the drawing inside it', Math.abs(a.panelH - (a.plotH + 72)) <= 6,
+  check('the panel is as tall as the drawing inside it', Math.abs(a.panelH - (a.plotH + 58)) <= 6,
     `panel ${a.panelH}, plot ${a.plotH}`);
   check('the map credit clears the panel', Math.abs(a.reserved - a.panelH) <= 1, `${a.reserved} vs ${a.panelH}`);
   check('the exaggeration lands near three', a.ve >= 2.5 && a.ve <= 3.2, `×${a.ve}`);
@@ -104,7 +105,7 @@ async function main() {
   // ---- the caption is part of the page language ----
   await switchLanguage(page, 'en');
   const english = await measure();
-  check('the caption follows the language', /Vertical/.test(english.note || ''), english.note);
+  check('the caption follows the language', /Vertical/.test(english.noteTitle || ''), english.noteTitle || english.note);
 
   // ---- the opening frame clears the panel it now shares the floor with ----
   await open('track-time-ele.gpx');

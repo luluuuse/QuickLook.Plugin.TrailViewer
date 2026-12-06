@@ -91,18 +91,18 @@ async function main() {
       title: n.title,
       box: n.getBoundingClientRect().toJSON(),
     })),
-    scaleBar: document.querySelector('#profile .legend .scale-bar')?.style.background || null,
-    // The row is two numbers now: how much of the route is steep, and the worst gradient on it.
+    scaleBar: document.querySelector('#profile .profile-grade-scale .scale-bar')?.style.background || null,
+    // The compact header item is two numbers: steep distance and worst gradient.
     legend: {
-      text: document.querySelector('#profile .legend .item')?.textContent,
-      title: document.querySelector('#profile .legend .item')?.title,
-      values: [...document.querySelectorAll('#profile .legend .item .value')].map((n) => n.textContent),
+      text: document.querySelector('#profile .profile-grade-item')?.textContent,
+      title: document.querySelector('#profile .profile-grade-item')?.title,
+      values: [...document.querySelectorAll('#profile .profile-grade-item .value')].map((n) => n.textContent),
       steep: window.trailViewer.profile?.steep,
     },
     axis: [...document.querySelectorAll('#profile .axis')].map((n) => ({ text: n.textContent, box: n.getBoundingClientRect().toJSON() })),
     facts: [...document.querySelectorAll('#info .facts dd')].map((n) => n.textContent),
     chart: document.querySelector('#profile .chart')?.getBoundingClientRect().toJSON() || null,
-    legendBox: document.querySelector('#profile .legend')?.getBoundingClientRect().toJSON() || null,
+    legendBox: document.querySelector('#profile .profile-grade-item')?.getBoundingClientRect().toJSON() || null,
     colours: [...new Set(stops.map((node) => node.getAttribute('stop-color')))],
     gradient: gradient ? {
       units: gradient.getAttribute('gradientUnits'),
@@ -204,15 +204,15 @@ async function main() {
   //    five counts it used to carry went with the five-colour fill -- they pointed at blocks that no longer
   //    exist, and repeated the ascent already in the summary.
   // The gaps between the spans are flex gaps, not characters, so the text runs together.
-  check('the legend reads as two numbers', /^Steep\s*\d+(\.\d)?\s*(km|m)\s*\u00b7\s*max\s*\d+%$/.test(s.legend.text),
+  check('the legend reads as two numbers', /^\u2197\s*\d+(\.\d{1,2})?\s*(km|m)\s*\u00b7\s*\d+%$/.test(s.legend.text),
     s.legend.text);
   check('a legend entry says what the numbers mean', /10 % or steeper/.test(s.legend.title), s.legend.title);
   // The row and the picture have to come from the same cells, or "18 %" names a gradient the fill does not
   // show anywhere. The text is the rounded form of the number the page worked out.
   const shownKm = s.legend.values[0];
   const expectedKm = s.legend.steep.metres >= 1000
-    ? `${(s.legend.steep.metres / 1000).toFixed(1)} km`
-    : `${Math.round(s.legend.steep.metres / 10) * 10} m`;
+    ? `${(s.legend.steep.metres / 1000).toFixed(2)} km`
+    : `${Math.round(s.legend.steep.metres)} m`;
   check('the steep distance is the one that was measured', shownKm === expectedKm, `${shownKm} vs ${expectedKm}`);
   check('the worst gradient is the one that was measured',
     s.legend.values[1] === `${Math.round(s.legend.steep.maxSlope * 100)}%`,
@@ -220,10 +220,10 @@ async function main() {
   check('some of the route is steep, but not all of it',
     s.legend.steep.metres > 0 && s.legend.steep.metres < s.profile.total,
     `${Math.round(s.legend.steep.metres)} of ${Math.round(s.profile.total)}`);
-  // The legend starts where the ground does: at the panel edge it shared a narrow strip with the heights below.
+  // The compact legend sits inside the profile header row.
   check('the legend clears the axis column',
-    s.legendBox.left >= s.chart.left - 1,
-    `legend ${Math.round(s.legendBox.left)} vs chart ${Math.round(s.chart.left)}`);
+    Boolean(s.legendBox && s.chart && s.legendBox.left >= s.chart.left - 1),
+    `legend ${Math.round(s.legendBox?.left ?? -1)} vs chart ${Math.round(s.chart?.left ?? -1)}`);
 
   // 3. One static fill path and one horizontal gradient keep long-route hover independent of route length.
   check('the profile fill uses one path',
@@ -242,8 +242,8 @@ async function main() {
     `${s.masked}/${s.contain}/${s.layerTransform}`);
 
   // 4. The two ends of the axis are written in a column of their own, clear of the drawing.
-  check('the top of the axis is labelled', s.axis[0].text === '1800 m', s.axis[0].text);
-  check('the bottom of the axis is labelled', s.axis[1].text === '1200 m', s.axis[1].text);
+  check('the top of the axis is labelled', /^1,?800 m$/.test(s.axis[0].text), s.axis[0].text);
+  check('the bottom of the axis is labelled', /^1,?200 m$/.test(s.axis[1].text), s.axis[1].text);
   const panel = await page.evaluate(() => document.getElementById('profile').getBoundingClientRect().toJSON());
   // The panel floats on the map like the summary instead of taking the bottom of the window out of it.
   const page_ = await page.evaluate(() => ({ map: document.getElementById('map').getBoundingClientRect().toJSON(), h: innerHeight, w: innerWidth }));
@@ -324,8 +324,8 @@ async function main() {
   // 4b. The top and bottom of the route are written where they happen, not only as the ends of the axis.
   const high = s.extremes.find((e) => e.kind === 'high');
   const low = s.extremes.find((e) => e.kind === 'low');
-  check('the highest point is labelled', high && high.text === '1800 m', high && high.text);
-  check('the lowest point is labelled', low && low.text === '1200 m', low && low.text);
+  check('the highest point is labelled', Boolean(high && /^1,?800 m$/.test(high.text)), high && high.text);
+  check('the lowest point is labelled', Boolean(low && /^1,?200 m$/.test(low.text)), low && low.text);
   check('both labels sit inside the plot',
     s.extremes.every((e) => e.box.left >= s.chart.left - 1 && e.box.right <= s.chart.right + 1
       && e.box.top >= s.chart.top - 1 && e.box.bottom <= s.chart.bottom + 1),
@@ -369,8 +369,8 @@ async function main() {
   // 6. The language switch carries the axis and the legend with it.
   await switchLanguage(page, 'zh');
   s = await shape();
-  check('the axis speaks Chinese and keeps the unit', s.axis[0].text === '1800 m', s.axis[0].text);
-  check('the legend speaks Chinese', /^陡坡\s*.*\s*·\s*最陡\s*\d+%$/.test(s.legend.text), String(s.legend.text));
+  check('the axis speaks Chinese and keeps the unit', /^1,?800 m$/.test(s.axis[0].text), s.axis[0].text);
+  check('the legend speaks Chinese', /^陡坡\s*.*\s*·\s*最陡\s*\d+%/.test(s.legend.title || ''), String(s.legend.title));
   // The date is Intl's business, and Intl follows the system unless it is told otherwise: the interface said
   // English and the date still said 2026年1月1日.
   check('the date is written in Chinese', s.facts.some((v) => /年.*月.*日/.test(v)), s.facts.join(' | '));
@@ -383,8 +383,8 @@ async function main() {
   await open('flat-city.gpx');
   s = await shape();
   check('a flat route is called flat, not 0 m steep',
-    /^No steep ground\s*\u00b7\s*max\s*\d+%$/.test(s.legend.text) && s.legend.steep.metres === 0,
-    `${s.legend.text} (${s.legend.steep.metres} m)`);
+    /^No steep ground\s*\u00b7\s*max\s*\d+%/.test(s.legend.title || '') && s.legend.steep.metres === 0,
+    `${s.legend.title} (${s.legend.steep.metres} m)`);
 
   // 6c. Heart rate is optional, off by default and drawn on its own scale with gaps preserved.
   await open('heart-rate.gpx');
@@ -432,14 +432,15 @@ async function main() {
     heartPlacements.push(await page.evaluate((measuredWidth) => {
       const rect = (node) => node.getBoundingClientRect();
       const profile = rect(document.getElementById('profile'));
-      const range = rect(document.querySelector('#profile .label .range'));
+      const prev = rect(document.querySelector('#profile .label .profile-grade-item')
+        || document.querySelector('#profile .label .range'));
       const button = rect(document.querySelector('#profile .profile-heart-toggle'));
       const icon = rect(document.querySelector('#profile .profile-heart-icon'));
       const text = rect(document.querySelector('#profile .profile-heart-toggle > span'));
       const axis = [...document.querySelectorAll('#profile .heart-axis span')].map(rect);
       return {
         width: measuredWidth,
-        gap: button.left - range.right,
+        gap: button.left - prev.right,
         button: { left: button.left, right: button.right, height: button.height },
         icon: { width: icon.width, height: icon.height },
         textInside: text.left >= button.left && text.right <= button.right,

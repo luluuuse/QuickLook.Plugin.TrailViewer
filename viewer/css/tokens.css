@@ -81,6 +81,7 @@
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --motion-fast: 120ms ease;
   --motion-panel: 120ms cubic-bezier(0.2, 0, 0, 1);
   --icon-size: 16px;
   --icon-size-compact: 12px;
@@ -1547,6 +1548,7 @@ body.is-map-dragging .editor-mode-hint {
 :root[data-theme="ios"] #splits,
 :root[data-theme="ios"] #track-selector,
 :root[data-theme="ios"] #profile,
+:root[data-theme="ios"] .compare-banner,
 :root[data-theme="ios"] .toolbox-panel,
 :root[data-theme="ios"] .layer-source-menu,
 :root[data-theme="ios"] .waypoint-overview {
@@ -1572,6 +1574,7 @@ body.is-map-dragging .editor-mode-hint {
 :root[data-theme="ios"][data-map-tone="light"] #splits,
 :root[data-theme="ios"][data-map-tone="light"] #track-selector,
 :root[data-theme="ios"][data-map-tone="light"] #profile,
+:root[data-theme="ios"][data-map-tone="light"] .compare-banner,
 :root[data-theme="ios"][data-map-tone="light"] .toolbox-panel,
 :root[data-theme="ios"][data-map-tone="light"] .layer-source-menu,
 :root[data-theme="ios"][data-map-tone="light"] .waypoint-overview {

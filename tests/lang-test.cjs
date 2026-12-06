@@ -51,7 +51,7 @@ async function main() {
       langLabel: document.querySelector('.toolbox-lang[data-lang="switch"]')?.getAttribute('aria-label') || '',
       profile: text('#profile .range'),
       axis: Array.from(document.querySelectorAll('#profile .axis')).map((n) => n.textContent),
-      legend: text('#profile .legend .item'),
+      legend: document.querySelector('#profile .profile-grade-item')?.title || '',
       readout: (() => {
         const node = document.querySelector('#profile .readout');
         return node ? `${node.querySelector('.ele').textContent}|${node.querySelector('.meta').textContent}` : '';
@@ -96,7 +96,7 @@ async function main() {
   check('the layer buttons are translated', s.layers.join('/') === '路网/地形/卫星/定制', s.layers.join('/'));
   check('the profile title is translated', s.profile === '海拔', s.profile);
   check('the profile axis is translated but keeps its unit', s.axis.length === 2 && s.axis.every((a) => /^-?\d+ m$/.test(a)), s.axis.join(' / '));
-  check('the profile legend is translated', /^(陡坡|无陡坡)\s*.*·\s*最陡\s*\d+%$/.test(s.legend.replace(/\s+/g, ' ')), s.legend);
+  check('the profile legend is translated', /^(陡坡|无陡坡)\s*.*·\s*最陡\s*\d+%/.test(s.legend.replace(/\s+/g, ' ')), s.legend);
   // The tooltip names what the click gives you, in that language's own words: "English" on a Chinese page.
   check('the switch shows the language in use and names the one a click gives',
     s.langButton === '中' && s.langGlobe && s.langTitle === 'English'
@@ -130,7 +130,7 @@ async function main() {
   check('the layer buttons follow', s.layers.join('/') === 'Road/Terrain/Satellite/Custom', s.layers.join('/'));
   check('the profile follows', s.profile === 'Elevation', s.profile);
   check('and so does its axis', s.axis.every((a) => /^-?\d+ m$/.test(a)), s.axis.join(' / '));
-  check('and its legend', /^(Steep|No steep ground)\s*.*·\s*max\s*\d+%$/.test(s.legend.replace(/\s+/g, ' ')), s.legend);
+  check('and its legend', /^(Steep|No steep ground)\s*.*·\s*max\s*\d+%/.test(s.legend.replace(/\s+/g, ' ')), s.legend);
   // The zoom buttons are pinned to the card's right edge, and the card is wider in one language than the other,
   // so they have to be re-measured rather than placed once.
   const pins = await page.evaluate(() => {
