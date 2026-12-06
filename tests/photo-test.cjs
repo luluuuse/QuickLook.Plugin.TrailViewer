@@ -468,6 +468,9 @@ async function main() {
     (await page.evaluate(() => window.trailViewer.photos.isOpen())) === false);
 
   // 12. Pins without photos keep the old popup and get no thumbnails.
+  if (await page.locator('.photo-popup .photo-card-close').isVisible()) {
+    await page.locator('.photo-popup .photo-card-close').click();
+  }
   await page.locator('.gpx-pin[title="Plain"]').click();
   await page.waitForFunction(() => document.querySelector('.leaflet-popup-content')?.textContent?.includes('Plain'));
   const popup = await page.evaluate(() => ({
