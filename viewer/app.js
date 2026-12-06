@@ -395,7 +395,7 @@ const COMPARISON_PALETTE = Object.freeze([
   '#eab308',
   '#38bdf8',
 ]);
-/** @type {Array<{ id: string, name: string, color: string, parsed: any, summary: any }>} */
+/** @type {Array<{ id: string, name: string, color: string, parsed: any, summary: any, ascent: number | null }>} */
 let comparisonTracks = [];
 let compareBannerExpanded = false;
 let compareBanner = null;
