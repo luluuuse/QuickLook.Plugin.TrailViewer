@@ -11,6 +11,16 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+- 暂无。
+
+### English
+
+- None yet.
+
+## 1.40.0 — 2026-12-06
+
+### 中文
+
 #### 新增
 
 - **点位坐标 `WGS-84 / GCJ-02` 切换、导航外链与实时 DEM 查海拔**：取坐标顶部新增国内火星坐标切换胶囊（宿主持久化，境外自动不偏移），一键复制保持纯「纬度, 经度」；结果卡新增**高德地图**与**Google 地图**跳转；凡缺少海拔的点位（地图任意点、中心点、无高程轨迹点）自动异步查询 AWS Terrarium DEM 并就地刷新数值与 `(DEM)` 来源标注。
@@ -56,6 +66,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Liquid Glass Hover & Custom Source Action Bar**: Fixed half-shaded weather link hover in Liquid Glass and made the custom source form action bar transparent across all 7 themes.
 - **Reference Comparison Banner Theming & Editor Profile Cleanup**: Aligned the floating comparison banner with full theme panel tokens, Liquid Glass sheen, and light/dark map tones; hid preview-only profile overlays (climbs, multi-day stages, solar band/shading, heart rate, extrema, grade stats, and comparison banner) during track editing, auto-unpinned profile scrubbers, and auto-expanded collapsed profiles on crop/split entry.
 - **Imperial Unit Parity, Unified Local Track Time & Host Hardening**: Completed imperial (`mi/ft`) conversion across profile readouts, climbs, overlay exports, waypoints, and editor stats; unified summary timestamps, profile scrub readouts, waypoint/photo times, and sunrise/sunset clocks to the trail's local standard timezone (with `UTC±N` cue when different from host); hardened tile cache prune locking, crafted KMZ import errors, multi-track compare memory usage, clipboard PNG error handling, custom source private-IP filtering, and multi-select picker double-click behavior.
+
 
 ## 1.39.3 — 2026-12-03
 
