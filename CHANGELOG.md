@@ -17,6 +17,36 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 - None yet.
 
+## 1.40.2 — 2026-12-06
+
+### 中文
+
+#### 变更
+
+- **航点速览重构为高密度瑞士路书时间轴并大幅提速**：重构航点速览为「左侧时间轴语义微光节点 + 中间紧凑名称与填色分类胶囊 + 右侧等宽里程/海拔独立数据列」三列布局，同屏可浏览航点数提升约 45%–60%；移除了列表行内低频的「纠正分类」按钮以消除悬停数字抖动，并引入 O(1) 原地选中切换、`content-visibility: auto` 视口按需绘制、事件委托与图标模板克隆，数百航点滚动与点选切换零卡顿。
+
+#### 修复
+
+- **中国西部徒步区时间与日出日落统一为北京时间（`UTC+8`）**：修复川西、西藏、新疆等中国大陆西部轨迹按经度估算时区导致摘要时间、剖面悬停时刻、日出/日落/天黑时间及多日行程日期偏移 1–3 小时的问题。
+- **SVG 叠加图导出兼容 SVG 1.1 标准**：将导出 `.svg` 中的 `rgba(...)` 拆分为标准 `rgb(...)` 与独立透明度属性（`stop-opacity` / `stroke-opacity` / `fill-opacity` / `flood-opacity`），修复 Illustrator、Photoshop、剪映等软件导入半透明渐变底衬与描边时出现黑块的问题。
+- **GeoJSON 与 TCX 双向无损导出闭环**：`.geojson` 导出补齐逐点时间戳（`times`）与心率（`heartRates`），再次预览可完整保留心率曲线、速度着色与分段配速；`.tcx` 导出补充 `<Courses>/<Course>/<CoursePoint>` 保留全部航点名称、坐标、海拔、时间与备注。
+- **参考轨迹对比横幅与大体积 KMZ 叠入修复**：修复参考轨迹对比横幅「爬升差值」未显示的问题（支持公制/英制实时刷新）；放宽参考轨迹叠入 `.kmz` 外层压缩包上限与主预览一致（仍对解压 KML 流保留 16 MB 限流），支持叠入含大量照片的 20–100 MB `.kmz`。
+- **在线合成剪贴板竞态、叠加图时区与稳定性细节修复**：在线合成透明 PNG 等待宿主剪贴板写入确认（800 ms 超时兜底）后再打开浏览器，避免立刻粘贴拿到旧图；叠加图水印日期同步跟随轨迹时区；修复佳明 Auto-Lap `.tcx` 每公里误拆段、英制模式下地图里程标与多轨列表单位不同步、编辑脏态按 `F5` 未吞掉配对 `KeyUp`、DEM 补全中途关闭编辑器未中止及并发缓存取消串扰、沿海 `0m` 路线「仅补缺失点」误覆盖、导出落盘取消异常判断以及照片查看器全局 `resize` 监听清理。
+
+### English
+
+#### Changed
+
+- **Compact Alpine Timeline waypoint overview with high-FPS scroll performance**: Redesigned the waypoint overview into a dense three-column layout (timeline semantic nodes on the left, compact title and tinted category pills in the middle, right-aligned tabular distance/elevation metrics), increasing visible waypoints per screen by ~45%–60%. Removed per-row inline classification override buttons to eliminate hover jitter, and added O(1) in-place selection updates, `content-visibility: auto`, event delegation, and SVG icon cloning for smooth scrolling on 300+ waypoint tracks.
+
+#### Fixed
+
+- **Unified Beijing Time (`UTC+8`) for western China trails**: Fixed 1–3 hour timezone offsets on western Sichuan, Tibet, and Xinjiang tracks across summary time ranges, elevation profile hover clocks, sunrise/sunset/dusk times, and multi-day date labels.
+- **SVG 1.1 opacity compatibility for exported overlays**: Split CSS `rgba(...)` colors in exported `.svg` overlays into standard `rgb(...)` plus separate opacity attributes (`stop-opacity`, `stroke-opacity`, `fill-opacity`, `flood-opacity`), preventing opaque black blocks in Illustrator, Photoshop, and video editors.
+- **Lossless GeoJSON and TCX round-trip serialization**: Added per-point `times` and `heartRates` arrays to `.geojson` exports (preserving heart-rate charts, speed coloring, and split paces on re-open) and `<Courses>/<Course>/<CoursePoint>` blocks to `.tcx` exports so waypoints survive round-trips intact.
+- **Reference comparison ascent delta & large KMZ overlays**: Fixed missing signed ascent deltas in the comparison banner (updating live on metric/imperial switches) and aligned outer `.kmz` archive size limits with the main preview while keeping the 16 MB KML stream cap so photo-heavy 20–100 MB `.kmz` files can be overlaid.
+- **Online composer clipboard race, overlay date timezone & edge-case polish**: Waited for host clipboard write acknowledgement (with an 800 ms fallback) before opening the online overlay composer; aligned overlay watermark dates with the track timezone; fixed Garmin Auto-Lap `.tcx` false segment splits, imperial distance-mark and multi-track list unit sync, unswallowed `F5` `KeyUp` in dirty editor sessions, DEM fill abort/shared-promise isolation on editor close, coastal `0 m` elevation preservation, export cancellation guard checks, and photo-viewer resize listener cleanup.
+
 ## 1.40.1 — 2026-12-06
 
 ### 中文
