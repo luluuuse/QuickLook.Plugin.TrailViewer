@@ -141,7 +141,7 @@ test('aborting one cached DEM lookup does not cancel a concurrent lookup sharing
     resolveFetch = resolve;
   });
   let receivedSignal = 'unset';
-  const controller = new AbortController();
+  const controller = new globalThis.AbortController();
 
   const first = sampleElevationAt(30.25, 120.15, {
     zoom: 12,
