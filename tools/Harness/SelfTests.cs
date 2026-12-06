@@ -523,8 +523,8 @@ internal static class SelfTests
             !CustomSourceStore.SaveJsonToFile("[" + new string('x', 128 * 1024) + "]", path));
 
         var duplicates = "["
-            + "{\"id\":\"custom.same\",\"name\":\"One\",\"url\":\"https://a/{z}/{x}/{y}\"},"
-            + "{\"id\":\"custom.same\",\"name\":\"Two\",\"url\":\"https://b/{z}/{x}/{y}\"}]";
+            + "{\"id\":\"custom.same\",\"name\":\"One\",\"url\":\"https://a.example.com/{z}/{x}/{y}\"},"
+            + "{\"id\":\"custom.same\",\"name\":\"Two\",\"url\":\"https://b.example.com/{z}/{x}/{y}\"}]";
         Check("host persistence validates and de-duplicates custom sources",
             CustomSourceStore.SaveJsonToFile(duplicates, path)
             && Regex.Matches(CustomSourceStore.LoadJsonFromFile(path), "\"id\":").Count == 1);
