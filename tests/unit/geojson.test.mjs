@@ -89,4 +89,15 @@ test('parseGeoJson supports bare geometry, coordTimes, heartRates, and rejects i
 
   assert.throws(() => parseGeoJson('not json'), GeoJsonError);
   assert.throws(() => parseGeoJson('{"type":"FeatureCollection","features":[]}'), GeoJsonError);
+
+  // Malformed/partial geometries must be safely ignored or throw GeoJsonError, never TypeError.
+  const partial = parseGeoJson(JSON.stringify({
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', properties: null, geometry: null },
+      { type: 'Feature', properties: { name: 'Bad coords' }, geometry: { type: 'LineString', coordinates: 'invalid' } },
+      { type: 'Feature', properties: { name: 'Valid' }, geometry: { type: 'LineString', coordinates: [[120.1, 30.2], [120.2, 30.3]] } },
+    ],
+  }));
+  assert.equal(partial.tracks.length, 1);
 });

@@ -29,6 +29,7 @@ function isImageLinkElement(linkEl, href) {
 }
 
 function children(parent, name) {
+  if (!parent) return [];
   return Array.from(parent.children).filter((el) => el.localName === name);
 }
 

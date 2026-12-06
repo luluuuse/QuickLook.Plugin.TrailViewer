@@ -20,6 +20,7 @@ const MAX_IMAGES = 9;
 const PIN_PRECISION = 5;
 
 function children(parent, name) {
+  if (!parent) return [];
   return Array.from(parent.children).filter((el) => el.localName === name);
 }
 
@@ -150,7 +151,8 @@ function readDescription(placemark) {
       time: undefined,
     };
   }
-  const pointCoordText = childText(child(placemark, 'Point'), 'coordinates');
+  const pointNode = child(placemark, 'Point');
+  const pointCoordText = pointNode ? childText(pointNode, 'coordinates') : null;
   const firstLon = pointCoordText ? Number(pointCoordText.trim().split(/[\s,]+/)[0]) : Number.NaN;
   const lon = Number.isFinite(firstLon) && Math.abs(firstLon) <= 180 ? firstLon : null;
   const { text: cleaned, time } = cleanWaypointDescription(raw, { html: true, lon });

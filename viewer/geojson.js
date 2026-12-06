@@ -46,7 +46,8 @@ function readSeriesAt(series, index) {
 
 function parseLineCoords(coords, timesSeries, hrSeries) {
   const seg = [];
-  for (let i = 0; i < (coords?.length || 0); i++) {
+  if (!Array.isArray(coords)) return seg;
+  for (let i = 0; i < coords.length; i++) {
     const pt = parseCoord(coords[i], {
       time: readSeriesAt(timesSeries, i),
       heartRate: readSeriesAt(hrSeries, i),

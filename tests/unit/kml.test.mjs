@@ -268,6 +268,11 @@ test('parseKml strips app telemetry boilerplate, backfills missing times and ran
   <kml xmlns="http://www.opengis.net/kml/2.2">
     <Document>
       <Placemark>
+        <name>Track With Description</name>
+        <description><![CDATA[<div>轨迹简介：龙少太连穿</div>]]></description>
+        <LineString><coordinates>114.3,30.5,500 114.31,30.51,520</coordinates></LineString>
+      </Placemark>
+      <Placemark>
         <name>Telemetry ExtendedData</name>
         <description><![CDATA[<div>经度：114.300000</div><div>纬度：30.500000</div><div>海拔：500.0</div><div>时间：2026-10-03 08:00:00</div>]]></description>
         <ExtendedData>
@@ -365,4 +370,70 @@ test('parseKml preserves paragraph line breaks in document description', () => {
   </kml>`;
   const kml = parseKml(xml);
   assert.equal(kml.description, 'Line 1\nLine 2\nLine 3');
+});
+
+test('parseKml handles real-world Placemarks with descriptions on tracks, polygons, MultiGeometry, and missing child nodes', () => {
+  const xml = `<?xml version="1.0" encoding="utf-8"?>
+  <kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+    <Document>
+      <Folder>
+        <name>Real App Export</name>
+        <Placemark>
+          <name>Line Track</name>
+          <description><![CDATA[<div>总里程：18.5km</div><div>备注：龙少太连穿</div>]]></description>
+          <LineString><coordinates>114.3,30.5,500 114.31,30.51,520</coordinates></LineString>
+        </Placemark>
+        <Placemark>
+          <name>Gx Track</name>
+          <description>Recorded with watch</description>
+          <gx:Track>
+            <when>2026-10-03T01:00:00Z</when>
+            <when>2026-10-03T01:05:00Z</when>
+            <gx:coord>114.32 30.52 540</gx:coord>
+            <gx:coord>114.33 30.53 560</gx:coord>
+          </gx:Track>
+        </Placemark>
+        <Placemark>
+          <name>MultiGeom</name>
+          <description>Combined track and camp</description>
+          <MultiGeometry>
+            <LineString><coordinates>114.34,30.54,580 114.35,30.55,600</coordinates></LineString>
+            <Point><coordinates>114.35,30.55,600</coordinates></Point>
+          </MultiGeometry>
+        </Placemark>
+        <Placemark>
+          <name>Area With Desc</name>
+          <description>Protected reserve</description>
+          <Polygon><outerBoundaryIs><LinearRing><coordinates>114.3,30.5 114.31,30.5 114.31,30.51 114.3,30.5</coordinates></LinearRing></outerBoundaryIs></Polygon>
+        </Placemark>
+        <Placemark>
+          <name>Empty Geometry</name>
+          <description>Orphan note</description>
+        </Placemark>
+      </Folder>
+    </Document>
+  </kml>`;
+
+  const kml = parseKml(xml);
+  assert.equal(kml.tracks.length, 3);
+  assert.equal(kml.areas.length, 1);
+  assert.equal(kml.waypoints.length, 1);
+
+  // Mutation resilience: stripping any single XML element must never throw an unhandled TypeError.
+  const tagsToDrop = [
+    /<Point>[\s\S]*?<\/Point>/,
+    /<LineString>[\s\S]*?<\/LineString>/,
+    /<gx:Track>[\s\S]*?<\/gx:Track>/,
+    /<Polygon>[\s\S]*?<\/Polygon>/,
+    /<coordinates>[\s\S]*?<\/coordinates>/,
+    /<description>[\s\S]*?<\/description>/,
+  ];
+  for (const pattern of tagsToDrop) {
+    const mutated = xml.replace(pattern, '');
+    try {
+      parseKml(mutated);
+    } catch (err) {
+      assert.equal(err?.name, 'KmlError', `unexpected non-KmlError: ${err}`);
+    }
+  }
 });

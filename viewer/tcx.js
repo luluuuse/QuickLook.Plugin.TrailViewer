@@ -142,14 +142,15 @@ export function parseTcxDocument(doc) {
       const description = childText(cp, 'Notes') || null;
       const time = parseDate(childText(cp, 'Time'));
       const ele = parseFinite(childText(cp, 'AltitudeMeters'));
-      waypoints.push({
+      const wpt = {
         lat: pos.lat,
         lon: pos.lon,
-        ele,
         time,
         name,
         description,
-      });
+      };
+      if (ele !== null) wpt.ele = ele;
+      waypoints.push(wpt);
     }
   }
 
