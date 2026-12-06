@@ -17,6 +17,20 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 - None yet.
 
+## 1.40.1 — 2026-12-06
+
+### 中文
+
+#### 修复
+
+- **修复带备注 KML 轨迹线打开报错**：修复 1.40.0 解析自带描述的 KML 轨迹线（无点位坐标节点）时触发空指针报错的问题；同步补齐 GPX / KML / TCX / GeoJSON 四大解析器底层空节点防御及真实组合与节点变异回归测试。
+
+### English
+
+#### Fixed
+
+- **Fix crash opening KML tracks with descriptions**: Fixed a null-node crash introduced in 1.40.0 when opening KML track Placemark elements that carry descriptions without a <Point> child; hardened null-node guards across the KML, GPX, TCX, and GeoJSON parsers and added real-world combination and node-mutation regression tests.
+
 ## 1.40.0 — 2026-12-06
 
 ### 中文
