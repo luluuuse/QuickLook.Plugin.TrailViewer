@@ -1129,11 +1129,13 @@ internal sealed partial class TrailViewerPanel
                             && !string.Equals(extItem, ".tcx", StringComparison.OrdinalIgnoreCase)
                             && !string.Equals(extItem, ".geojson", StringComparison.OrdinalIgnoreCase))
                             continue;
+                        var isKmz = string.Equals(extItem, ".kmz", StringComparison.OrdinalIgnoreCase);
+                        var maxOuterBytes = isKmz ? MaxKmzInputBytes : MaxImportTrackBytes;
                         var info = new FileInfo(filePath);
-                        if (!info.Exists || info.Length > MaxImportTrackBytes)
+                        if (!info.Exists || info.Length > maxOuterBytes)
                             continue;
                         byte[] rawBytes;
-                        if (string.Equals(extItem, ".kmz", StringComparison.OrdinalIgnoreCase))
+                        if (isKmz)
                         {
                             using var archive = System.IO.Compression.ZipFile.OpenRead(filePath);
                             System.IO.Compression.ZipArchiveEntry? kmlEntry = null;

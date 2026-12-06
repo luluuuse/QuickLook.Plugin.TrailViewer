@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyseSolarProfile, computeSunTimes, formatSunClock } from '../../viewer/sun-times.js';
+import { analyseSolarProfile, computeSunTimes, formatSunClock, formatSunTzLabel } from '../../viewer/sun-times.js';
 
 function utcMinutesOfDay(date) {
   return date.getUTCHours() * 60 + date.getUTCMinutes() + date.getUTCSeconds() / 60;
@@ -150,4 +150,27 @@ test('analyseSolarProfile stays accurate for Western Hemisphere routes regardles
   assert.equal(duskSolar.hasNonDay, true);
   assert.deepEqual(duskSolar.events.map((e) => e.kind), ['sunset', 'dusk']);
   assert.deepEqual(duskSolar.spans.map((s) => s.phase), ['day', 'dusk', 'night']);
+});
+
+test('western China coordinates format sunrise/sunset in Beijing Time (UTC+8)', () => {
+  const refDate = new Date('2026-03-20T04:00:00Z');
+  const spots = [
+    { name: 'Western Sichuan', lat: 31.1, lon: 102.9, expectedRise: '07:12' },
+    { name: 'Lhasa', lat: 29.65, lon: 91.1, expectedRise: '07:59' },
+    { name: 'Xinjiang Wusun', lat: 42.8, lon: 81.2, expectedRise: '08:38' },
+  ];
+
+  for (const spot of spots) {
+    const times = computeSunTimes(spot.lat, spot.lon, refDate);
+    assert.ok(times.sunrise, `${spot.name} sunrise should exist`);
+    const clock = formatSunClock(times.sunrise, spot.lon, spot.lat);
+    const [hh, mm] = clock.split(':').map(Number);
+    assertMinutesNear(hh * 60 + mm, spot.expectedRise, 4, `${spot.name} Beijing-time sunrise`);
+    const hostTzHours = Math.round(-refDate.getTimezoneOffset() / 60);
+    assert.equal(
+      formatSunTzLabel(spot.lon, refDate, spot.lat),
+      hostTzHours === 8 ? '' : 'UTC+8',
+      `${spot.name} timezone label should resolve to UTC+8`,
+    );
+  }
 });

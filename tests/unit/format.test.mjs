@@ -54,3 +54,17 @@ test('imperial unit system converts distance, elevation, speed, and resets clean
   assert.equal(format.formatElevation(1000), '1,000 m');
   assert.equal(format.distanceStepMeters(), 1000);
 });
+
+test('setTrackTimezoneByLongitude locks mainland China western trails to UTC+8', () => {
+  try {
+    // Western Sichuan (31.1, 102.9), Lhasa (29.65, 91.1), Xinjiang Wusun (42.8, 81.2)
+    assert.equal(format.setTrackTimezoneByLongitude(102.9, 31.1), 8);
+    assert.equal(format.setTrackTimezoneByLongitude(91.1, 29.65), 8);
+    assert.equal(format.setTrackTimezoneByLongitude(81.2, 42.8), 8);
+    // Overseas locations continue using longitude-estimated UTC offset
+    assert.equal(format.setTrackTimezoneByLongitude(8.5417, 47.3769), 1);
+    assert.equal(format.setTrackTimezoneByLongitude(-113.72, 48.75), -8);
+  } finally {
+    format.setTrackTimezoneByLongitude(null);
+  }
+});

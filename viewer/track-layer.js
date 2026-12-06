@@ -7,7 +7,7 @@ import {
   routeDirectionSamples,
   sliceRouteByDistance,
 } from './track-analysis.js';
-import { formatDistance } from './format.js';
+import { METERS_PER_MILE, formatDistance, isImperial } from './format.js';
 import { iconMarkup, symbolMarkup } from './icons.js';
 import { createRouteModel } from './route-model.js';
 import {
@@ -95,8 +95,10 @@ function networkLatLngs(L, map, points, zoom) {
 }
 
 function distanceIcon(L, sample) {
-  const label = sample.kilometre && sample.distanceMeters >= 1000
-    ? `${(sample.distanceMeters / 1000).toFixed(0)} km`
+  const imperial = isImperial();
+  const unitMeters = imperial ? METERS_PER_MILE : 1000;
+  const label = sample.kilometre && sample.distanceMeters >= unitMeters * 0.999
+    ? `${Math.round(sample.distanceMeters / unitMeters)} ${imperial ? 'mi' : 'km'}`
     : '';
   return L.divIcon({
     className: 'gpx-distance',
@@ -372,10 +374,13 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         distanceLayer.clearLayers();
         lastDistanceOrigin = map.containerPointToLayerPoint([0, 0]);
         const zoom = map.getZoom();
-        if (!distanceCache || distanceCache.zoom !== zoom) {
+        const imperial = isImperial();
+        if (!distanceCache || distanceCache.zoom !== zoom || distanceCache.imperial !== imperial) {
           const paths = distancePaths.map((entry) => entry.points);
-          const intervals = adaptiveDistanceIntervals(distanceOffset, projectedLength(map, paths));
-          distanceCache = { zoom, samples: samplesForRoute(distancePaths, intervals) };
+          const intervals = adaptiveDistanceIntervals(distanceOffset, projectedLength(map, paths), {
+            unitMeters: imperial ? METERS_PER_MILE : 1000,
+          });
+          distanceCache = { zoom, imperial, samples: samplesForRoute(distancePaths, intervals) };
         }
         if (distanceCache.samples.length === 0) return;
         const size = map.getSize();

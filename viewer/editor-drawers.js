@@ -1,5 +1,5 @@
 import { formatDuration } from './format.js';
-import { fillTrackElevationFromDem } from './dem-elevation.js';
+import { countElevationCoverage, fillTrackElevationFromDem } from './dem-elevation.js';
 import { iconElement } from './icons.js';
 import { parseGpx } from './gpx.js';
 import { parseKml } from './kml.js';
@@ -117,31 +117,16 @@ export function createEditorDrawers(ctx) {
   let demBusy = false;
   let demOnlyMissing = null;
   let demProgressText = '';
+  /** @type {AbortController | null} */
+  let demAbortController = null;
 
-  function countElevationCoverage(parsed) {
-    let total = 0;
-    let missing = 0;
-    for (const trk of parsed?.tracks || []) {
-      for (const seg of trk?.segments || []) {
-        for (const pt of seg || []) {
-          if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
-          total += 1;
-          if (pt.ele === null || pt.ele === undefined || !Number.isFinite(Number(pt.ele)) || Number(pt.ele) === 0) {
-            missing += 1;
-          }
-        }
-      }
+  function cancelDemFill() {
+    if (demAbortController) {
+      demAbortController.abort();
+      demAbortController = null;
     }
-    for (const route of parsed?.routes || []) {
-      for (const pt of route?.points || []) {
-        if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
-        total += 1;
-        if (pt.ele === null || pt.ele === undefined || !Number.isFinite(Number(pt.ele)) || Number(pt.ele) === 0) {
-          missing += 1;
-        }
-      }
-    }
-    return { total, missing };
+    demBusy = false;
+    demProgressText = '';
   }
 
   function renderCropDrawer() {
@@ -486,19 +471,22 @@ export function createEditorDrawers(ctx) {
         async () => {
           if (demBusy || !store.isActive()) return;
           const startTrackRef = store.getCurrent();
+          const controller = new AbortController();
+          demAbortController = controller;
           demBusy = true;
           demProgressText = t('editor.clean.demLoading', { done: 0, total: 1 });
           renderDrawer();
           try {
             const res = await fillTrackElevationFromDem(startTrackRef, {
               onlyMissing: Boolean(demOnlyMissing),
+              signal: controller.signal,
               onProgress: ({ completed, total: tileTotal }) => {
-                if (!store.isActive() || store.getCurrent() !== startTrackRef) return;
+                if (controller.signal.aborted || !store.isActive() || store.getCurrent() !== startTrackRef) return;
                 demProgressText = t('editor.clean.demLoading', { done: completed, total: Math.max(1, tileTotal) });
                 if (state.getSubMode() === 'smooth-ele') renderDrawer();
               },
             });
-            if (!store.isActive() || store.getCurrent() !== startTrackRef) return;
+            if (controller.signal.aborted || !store.isActive() || store.getCurrent() !== startTrackRef) return;
             if (res.filledCount > 0) {
               store.apply('dem-ele', res.parsed);
               notifyToast(t('editor.clean.demDone', { count: res.filledCount, zoom: res.zoom }));
@@ -508,13 +496,16 @@ export function createEditorDrawers(ctx) {
               notifyToast(t('editor.clean.demFailed'));
             }
           } catch {
-            if (store.isActive() && store.getCurrent() === startTrackRef) {
+            if (!controller.signal.aborted && store.isActive() && store.getCurrent() === startTrackRef) {
               notifyToast(t('editor.clean.demFailed'));
             }
           } finally {
-            demBusy = false;
-            demProgressText = '';
-            if (store.isActive()) renderDrawer();
+            if (demAbortController === controller) {
+              demAbortController = null;
+              demBusy = false;
+              demProgressText = '';
+              if (store.isActive()) renderDrawer();
+            }
           }
         },
       );
@@ -1231,5 +1222,6 @@ export function createEditorDrawers(ctx) {
     importExternalFile,
     renderTimeDrawer,
     renderWaypointDrawer,
+    cancelDemFill,
   };
 }

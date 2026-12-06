@@ -138,7 +138,27 @@ async function defaultFetchTile(z, x, y, signal) {
   return decodeImageBlobToTile(blob);
 }
 
+function raceWithAbort(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const onAbort = () => resolve(null);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      () => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(null);
+      },
+    );
+  });
+}
+
 async function loadTile(z, x, y, { fetchTile = defaultFetchTile, useCache = true, signal = undefined } = {}) {
+  if (signal?.aborted) return null;
   const key = tileKey(z, x, y);
   if (useCache && decodedTileCache.has(key)) {
     const hit = decodedTileCache.get(key);
@@ -146,11 +166,14 @@ async function loadTile(z, x, y, { fetchTile = defaultFetchTile, useCache = true
     return hit;
   }
   if (useCache && inflightTiles.has(key)) {
-    return inflightTiles.get(key);
+    return raceWithAbort(inflightTiles.get(key), signal);
   }
 
+  // Shared cached fetches must not bind a single caller's AbortSignal, otherwise
+  // cancelling one operation (e.g. closing the editor) breaks concurrent lookups.
+  const fetchSignal = useCache ? undefined : signal;
   const task = Promise.resolve()
-    .then(() => fetchTile(z, x, y, signal))
+    .then(() => fetchTile(z, x, y, fetchSignal))
     .then((tile) => {
       if (tile && useCache) rememberTile(key, tile);
       return tile || null;
@@ -161,7 +184,7 @@ async function loadTile(z, x, y, { fetchTile = defaultFetchTile, useCache = true
     });
 
   if (useCache) inflightTiles.set(key, task);
-  return task;
+  return raceWithAbort(task, signal);
 }
 
 /**
@@ -176,33 +199,81 @@ export async function sampleElevationAt(lat, lon, options = {}) {
   const pos = latLonToTilePixel(lat, lon, zoom);
   const tile = await loadTile(pos.z, pos.x, pos.y, {
     fetchTile: options.fetchTile || defaultFetchTile,
-    useCache: options.useCache !== false && !options.fetchTile,
+    useCache: options.useCache ?? !options.fetchTile,
     signal: options.signal,
   });
   if (!tile) return null;
   return sampleTileBilinear(tile, pos.px, pos.py);
 }
 
-function isMissingElevation(point) {
-  if (!point) return true;
-  const value = point.ele;
-  return value === null || value === undefined || !Number.isFinite(Number(value)) || Number(value) === 0;
-}
-
-function collectPointsNeedingDem(parsed, onlyMissing) {
-  const points = [];
+function hasAnyNonZeroElevation(parsed) {
   for (const track of parsed?.tracks || []) {
     for (const seg of track?.segments || []) {
       for (const pt of seg || []) {
         if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
-        if (!onlyMissing || isMissingElevation(pt)) points.push(pt);
+        const value = pt.ele;
+        if (value !== null && value !== undefined && Number.isFinite(Number(value)) && Number(value) !== 0) {
+          return true;
+        }
       }
     }
   }
   for (const route of parsed?.routes || []) {
     for (const pt of route?.points || []) {
       if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
-      if (!onlyMissing || isMissingElevation(pt)) points.push(pt);
+      const value = pt.ele;
+      if (value !== null && value !== undefined && Number.isFinite(Number(value)) && Number(value) !== 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isMissingElevation(point, treatZeroAsMissing = true) {
+  if (!point) return true;
+  const value = point.ele;
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return true;
+  return treatZeroAsMissing && Number(value) === 0;
+}
+
+export function countElevationCoverage(parsed) {
+  const treatZeroAsMissing = !hasAnyNonZeroElevation(parsed);
+  let total = 0;
+  let missing = 0;
+  for (const track of parsed?.tracks || []) {
+    for (const seg of track?.segments || []) {
+      for (const pt of seg || []) {
+        if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
+        total += 1;
+        if (isMissingElevation(pt, treatZeroAsMissing)) missing += 1;
+      }
+    }
+  }
+  for (const route of parsed?.routes || []) {
+    for (const pt of route?.points || []) {
+      if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
+      total += 1;
+      if (isMissingElevation(pt, treatZeroAsMissing)) missing += 1;
+    }
+  }
+  return { total, missing };
+}
+
+function collectPointsNeedingDem(parsed, onlyMissing, treatZeroAsMissing) {
+  const points = [];
+  for (const track of parsed?.tracks || []) {
+    for (const seg of track?.segments || []) {
+      for (const pt of seg || []) {
+        if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
+        if (!onlyMissing || isMissingElevation(pt, treatZeroAsMissing)) points.push(pt);
+      }
+    }
+  }
+  for (const route of parsed?.routes || []) {
+    for (const pt of route?.points || []) {
+      if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
+      if (!onlyMissing || isMissingElevation(pt, treatZeroAsMissing)) points.push(pt);
     }
   }
   return points;
@@ -234,11 +305,12 @@ export async function fillTrackElevationFromDem(parsed, options = {}) {
   const onlyMissing = Boolean(options.onlyMissing);
   const maxTiles = options.maxTiles ?? DEFAULT_MAX_TILES;
   const fetchTile = options.fetchTile || defaultFetchTile;
-  const useCache = options.useCache !== false && !options.fetchTile;
+  const useCache = options.useCache ?? !options.fetchTile;
   const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
   const signal = options.signal;
 
-  const targetPoints = collectPointsNeedingDem(parsed, onlyMissing);
+  const treatZeroAsMissing = !hasAnyNonZeroElevation(parsed);
+  const targetPoints = collectPointsNeedingDem(parsed, onlyMissing, treatZeroAsMissing);
   if (targetPoints.length === 0) {
     return {
       parsed,
@@ -290,7 +362,7 @@ export async function fillTrackElevationFromDem(parsed, options = {}) {
   let filledCount = 0;
   const updatePoint = (pt) => {
     if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return pt;
-    if (onlyMissing && !isMissingElevation(pt)) return pt;
+    if (onlyMissing && !isMissingElevation(pt, treatZeroAsMissing)) return pt;
     const pos = latLonToTilePixel(pt.lat, pt.lon, zoom);
     const tile = loaded.get(tileKey(pos.z, pos.x, pos.y));
     if (!tile) return pt;

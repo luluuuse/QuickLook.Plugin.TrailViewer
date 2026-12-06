@@ -80,11 +80,30 @@ test('fillTrackElevationFromDem fills missing points immutably and downgrades zo
     fetchTile: async () => constantTile,
   });
 
-  assert.equal(onlyMissingResult.filledCount, 2);
+  assert.equal(onlyMissingResult.filledCount, 1);
   assert.equal(parsed.tracks[0].segments[0][0].ele, null);
   assert.equal(onlyMissingResult.parsed.tracks[0].segments[0][0].ele, 888.8);
-  assert.equal(onlyMissingResult.parsed.tracks[0].segments[0][1].ele, 888.8);
+  // Real 0m coastal point is preserved when the track already has valid non-zero elevations
+  assert.equal(onlyMissingResult.parsed.tracks[0].segments[0][1].ele, 0);
   assert.equal(onlyMissingResult.parsed.tracks[0].segments[0][2].ele, 456.7);
+
+  // When every point on the track is 0m (no valid non-zero elevation at all), 0m is treated as missing
+  const allZeroTrack = {
+    tracks: [{
+      segments: [[
+        { lat: 30.25, lon: 120.15, ele: 0 },
+        { lat: 30.26, lon: 120.16, ele: 0 },
+      ]],
+    }],
+    routes: [],
+    waypoints: [],
+  };
+  const allZeroFilled = await fillTrackElevationFromDem(allZeroTrack, {
+    onlyMissing: true,
+    fetchTile: async () => constantTile,
+  });
+  assert.equal(allZeroFilled.filledCount, 2);
+  assert.equal(allZeroFilled.parsed.tracks[0].segments[0][0].ele, 888.8);
 
   // Full overwrite updates all 3 points
   const overwriteResult = await fillTrackElevationFromDem(parsed, {
@@ -112,4 +131,36 @@ test('fillTrackElevationFromDem fills missing points immutably and downgrades zo
   });
   assert.ok(downgraded.zoom < 12, `expected zoom downgrade, got ${downgraded.zoom}`);
   assert.equal(latLonToTilePixel(30.0, 120.0, 12).z, 12);
+});
+
+test('aborting one cached DEM lookup does not cancel a concurrent lookup sharing the same tile', async () => {
+  clearDemTileCache();
+  const tile = makeRampTile(256, 256, 777.7, 0, 0);
+  let resolveFetch;
+  const fetchPromise = new Promise((resolve) => {
+    resolveFetch = resolve;
+  });
+  let receivedSignal = 'unset';
+  const controller = new AbortController();
+
+  const first = sampleElevationAt(30.25, 120.15, {
+    zoom: 12,
+    useCache: true,
+    signal: controller.signal,
+    fetchTile: async (_z, _x, _y, signal) => {
+      receivedSignal = signal;
+      return fetchPromise;
+    },
+  });
+  const second = sampleElevationAt(30.25, 120.15, {
+    zoom: 12,
+    useCache: true,
+    fetchTile: async () => tile,
+  });
+
+  controller.abort();
+  assert.equal(await first, null);
+  resolveFetch(tile);
+  assert.equal(await second, 777.7);
+  assert.equal(receivedSignal, undefined);
 });

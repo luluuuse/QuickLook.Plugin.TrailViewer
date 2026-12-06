@@ -24,7 +24,7 @@ export function isSparseMovingInterval(metres, seconds, rules = MOVEMENT_RULES) 
 }
 const POSITION_GAP_METRES = 30;
 const IMPLAUSIBLE_SPEED_MPS = 15;
-const DISTANCE_INTERVALS_METRES = [1000, 2000, 5000, 10000, 20000, 25000, 50000, 100000, 200000, 500000];
+const DISTANCE_INTERVALS_UNITS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500];
 // Parsed point arrays are immutable for a preview, so the summary and map can share one gap walk.
 const defaultGapCache = new WeakMap();
 
@@ -304,28 +304,32 @@ export function directionSamples(points, options = {}) {
   return routeDirectionSamples([points], options);
 }
 
-function nextDistanceInterval(targetMeters) {
-  return DISTANCE_INTERVALS_METRES.find((interval) => interval >= targetMeters)
-    || Math.ceil(targetMeters / 100000) * 100000;
+function nextDistanceInterval(targetMeters, unitMeters = 1000) {
+  const step = unitMeters > 0 && Number.isFinite(unitMeters) ? unitMeters : 1000;
+  const units = DISTANCE_INTERVALS_UNITS.find((u) => u * step >= targetMeters)
+    || Math.ceil(targetMeters / (100 * step)) * 100;
+  return units * step;
 }
 
 /**
- * Keeps kilometre labels readable at every zoom. The desired spacing in pixels is converted to metres using
- * the route's projected length. Labels use round 1/2/5/10... intervals; direction arrows use a tighter limit.
+ * Keeps distance labels readable at every zoom. The desired spacing in pixels is converted to metres using
+ * the route's projected length. Labels use round 1/2/5/10... intervals in the active unit; arrows use a tighter limit.
  */
 export function adaptiveDistanceIntervals(distanceMeters, projectedLengthPixels, {
   labelSpacingPixels = 64,
   arrowSpacingPixels = 38,
+  unitMeters = 1000,
 } = {}) {
+  const step = unitMeters > 0 && Number.isFinite(unitMeters) ? unitMeters : 1000;
   if (!(distanceMeters > 0) || !(projectedLengthPixels > 0)
     || !Number.isFinite(distanceMeters) || !Number.isFinite(projectedLengthPixels)) {
-    return { labelIntervalMeters: 1000, arrowIntervalMeters: 1000, pixelsPerKilometre: 0 };
+    return { labelIntervalMeters: step, arrowIntervalMeters: step, pixelsPerKilometre: 0 };
   }
   const pixelsPerMetre = projectedLengthPixels / distanceMeters;
   const labelTarget = labelSpacingPixels / pixelsPerMetre;
   const arrowTarget = arrowSpacingPixels / pixelsPerMetre;
-  const labelIntervalMeters = nextDistanceInterval(labelTarget);
-  const arrowIntervalMeters = Math.min(labelIntervalMeters, nextDistanceInterval(arrowTarget));
+  const labelIntervalMeters = nextDistanceInterval(labelTarget, step);
+  const arrowIntervalMeters = Math.min(labelIntervalMeters, nextDistanceInterval(arrowTarget, step));
   return {
     labelIntervalMeters,
     arrowIntervalMeters,

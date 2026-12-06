@@ -378,7 +378,8 @@ internal sealed class GlobalKeys : IDisposable
         var message = (int)wParam;
         if (message == WmKeyUp || message == WmSysKeyUp)
         {
-            _held.Remove(VkF5);
+            if (_guardedHeld.Remove(VkF5))
+                return (IntPtr)1;
             return Next(code, wParam, lParam);
         }
         if (message != WmKeyDown && message != WmSysKeyDown)
@@ -394,7 +395,7 @@ internal sealed class GlobalKeys : IDisposable
             return Next(code, wParam, lParam);
         }
 
-        if (!_held.Add(VkF5))
+        if (!_guardedHeld.Add(VkF5))
             return (IntPtr)1;
 
         _onKey("f5-blocked");

@@ -1507,6 +1507,7 @@ export function createEditorShell({
     document.body.classList.remove('is-editing');
     const committed = sessionOverwroteOriginal ? lastOverwrittenTrack : null;
     lastOverwrittenTrack = null;
+    drawers.cancelDemFill?.();
     overlay.unmount();
     store.exit();
     onExit({ overwroteOriginal: sessionOverwroteOriginal, committed });

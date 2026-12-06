@@ -1,3 +1,4 @@
+import { estimateTimezoneHours } from './geo.js';
 import { getLang, t } from './i18n.js';
 import { readStored, writeStored } from './storage.js';
 
@@ -42,12 +43,8 @@ export function distanceStepMeters() {
 /** @type {number | null} */
 let currentTrackTzHours = null;
 
-export function setTrackTimezoneByLongitude(lon) {
-  if (!Number.isFinite(lon)) {
-    currentTrackTzHours = null;
-    return null;
-  }
-  currentTrackTzHours = Math.max(-12, Math.min(14, Math.round(lon / 15)));
+export function setTrackTimezoneByLongitude(lon, lat = null) {
+  currentTrackTzHours = estimateTimezoneHours(lat, lon);
   return currentTrackTzHours;
 }
 

@@ -1,6 +1,8 @@
 // Pure-local NOAA solar position calculator for sunrise, sunset, and civil dusk (-6°).
 // Zero network calls; handles polar day / polar night cleanly without NaN.
 
+import { estimateTimezoneHours } from './geo.js';
+
 const RAD = Math.PI / 180;
 const DEG = 180 / Math.PI;
 const SUNRISE_ALT_DEG = -0.833;
@@ -93,20 +95,22 @@ function computeSunTimesForYmd(lat, lon, year, month, day) {
   };
 }
 
-function estimatedTzHours(lon) {
-  return Math.max(-12, Math.min(14, Math.round(lon / 15)));
+function estimatedTzHours(lon, lat = null) {
+  return estimateTimezoneHours(lat, lon);
 }
 
 /**
- * Returns a compact timezone label (e.g. "UTC+1", "UTC-7") when the longitude's
+ * Returns a compact timezone label (e.g. "UTC+1", "UTC-7") when the coordinate's
  * standard timezone differs from the host PC's timezone; otherwise returns ''.
  * @param {number | null | undefined} lon
  * @param {Date} [date]
+ * @param {number | null | undefined} [lat]
  */
-export function formatSunTzLabel(lon, date = new Date()) {
+export function formatSunTzLabel(lon, date = new Date(), lat = null) {
   if (!Number.isFinite(lon)) return '';
   const ref = date instanceof Date && Number.isFinite(date.getTime()) ? date : new Date();
-  const tzHours = estimatedTzHours(lon);
+  const tzHours = estimatedTzHours(lon, lat);
+  if (tzHours === null) return '';
   const hostTzHours = Math.round(-ref.getTimezoneOffset() / 60);
   if (tzHours === hostTzHours) return '';
   return `UTC${tzHours >= 0 ? `+${tzHours}` : tzHours}`;
@@ -121,9 +125,9 @@ export function formatSunTzLabel(lon, date = new Date()) {
 export function computeSunTimes(lat, lon, date = new Date()) {
   const refDate = date instanceof Date && Number.isFinite(date.getTime()) ? date : new Date();
   if (Number.isFinite(lon)) {
-    const tzHours = estimatedTzHours(lon);
+    const tzHours = estimatedTzHours(lon, lat);
     const hostTzHours = Math.round(-refDate.getTimezoneOffset() / 60);
-    if (tzHours !== hostTzHours) {
+    if (tzHours !== null && tzHours !== hostTzHours) {
       const shifted = new Date(refDate.getTime() + tzHours * 3600000);
       return computeSunTimesForYmd(lat, lon, shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate());
     }
@@ -132,12 +136,12 @@ export function computeSunTimes(lat, lon, date = new Date()) {
 }
 
 /** Formats a Date as HH:mm (24-hour) in the trail's estimated local timezone (or host timezone if lon is omitted). */
-export function formatSunClock(date, lon = null) {
+export function formatSunClock(date, lon = null, lat = null) {
   if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return '—';
   if (Number.isFinite(lon)) {
-    const tzHours = estimatedTzHours(lon);
+    const tzHours = estimatedTzHours(lon, lat);
     const hostTzHours = Math.round(-date.getTimezoneOffset() / 60);
-    if (tzHours !== hostTzHours) {
+    if (tzHours !== null && tzHours !== hostTzHours) {
       const shifted = new Date(date.getTime() + tzHours * 3600000);
       const hh = String(shifted.getUTCHours()).padStart(2, '0');
       const mm = String(shifted.getUTCMinutes()).padStart(2, '0');

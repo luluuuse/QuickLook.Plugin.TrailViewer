@@ -336,16 +336,17 @@ export function createToolboxMain({
         return chip;
       };
       const lon = Number.isFinite(info.lon) ? info.lon : null;
-      const tzLabel = formatSunTzLabel(lon, info.refDate);
+      const lat = Number.isFinite(info.lat) ? info.lat : null;
+      const tzLabel = formatSunTzLabel(lon, info.refDate, lat);
       const withTz = (label) => (tzLabel ? `${label} (${tzLabel})` : label);
-      const riseClock = formatSunClock(times.sunrise, lon);
-      const setClock = formatSunClock(times.sunset, lon);
+      const riseClock = formatSunClock(times.sunrise, lon, lat);
+      const setClock = formatSunClock(times.sunset, lon, lat);
       items.append(
         makeChip('sunrise', riseClock, withTz(t('sun.sunrise', { time: riseClock }))),
         makeChip('sunset', setClock, withTz(t('sun.sunset', { time: setClock }))),
       );
       if (times.civilDusk) {
-        const duskClock = formatSunClock(times.civilDusk, lon);
+        const duskClock = formatSunClock(times.civilDusk, lon, lat);
         items.append(makeChip('dusk', duskClock, withTz(t('sun.dusk', { time: duskClock }))));
       }
     } else {

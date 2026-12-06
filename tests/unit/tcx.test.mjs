@@ -137,3 +137,95 @@ test('parseTcx parses Courses and CoursePoints into tracks and waypoints', () =>
 
   assert.throws(() => parseTcx('<TrainingCenterDatabase><Activities></Activities></TrainingCenterDatabase>'), TcxError);
 });
+
+test('parseTcx merges continuous Garmin Auto-Lap tracks into one segment and deduplicates boundary point', () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+  <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+    <Activities>
+      <Activity Sport="Running">
+        <Id>2026-10-03T08:00:00Z</Id>
+        <Lap StartTime="2026-10-03T08:00:00Z">
+          <Track>
+            <Trackpoint>
+              <Time>2026-10-03T08:00:00Z</Time>
+              <Position><LatitudeDegrees>30.6100</LatitudeDegrees><LongitudeDegrees>119.8600</LongitudeDegrees></Position>
+            </Trackpoint>
+            <Trackpoint>
+              <Time>2026-10-03T08:05:00Z</Time>
+              <Position><LatitudeDegrees>30.6150</LatitudeDegrees><LongitudeDegrees>119.8600</LongitudeDegrees></Position>
+            </Trackpoint>
+          </Track>
+        </Lap>
+        <Lap StartTime="2026-10-03T08:05:00Z">
+          <Track>
+            <Trackpoint>
+              <Time>2026-10-03T08:05:00Z</Time>
+              <Position><LatitudeDegrees>30.6150</LatitudeDegrees><LongitudeDegrees>119.8600</LongitudeDegrees></Position>
+            </Trackpoint>
+            <Trackpoint>
+              <Time>2026-10-03T08:10:00Z</Time>
+              <Position><LatitudeDegrees>30.6200</LatitudeDegrees><LongitudeDegrees>119.8600</LongitudeDegrees></Position>
+            </Trackpoint>
+          </Track>
+        </Lap>
+        <Lap StartTime="2026-10-03T08:10:02Z">
+          <Track>
+            <Trackpoint>
+              <Time>2026-10-03T08:10:02Z</Time>
+              <Position><LatitudeDegrees>30.62005</LatitudeDegrees><LongitudeDegrees>119.8600</LongitudeDegrees></Position>
+            </Trackpoint>
+            <Trackpoint>
+              <Time>2026-10-03T08:15:00Z</Time>
+              <Position><LatitudeDegrees>30.6250</LatitudeDegrees><LongitudeDegrees>119.8600</LongitudeDegrees></Position>
+            </Trackpoint>
+          </Track>
+        </Lap>
+      </Activity>
+    </Activities>
+  </TrainingCenterDatabase>`;
+
+  const parsed = parseTcx(xml);
+  assert.equal(parsed.tracks.length, 1);
+  assert.equal(parsed.tracks[0].segments.length, 1);
+  // 2 + (2 - 1 deduped) + 2 = 5 points
+  assert.equal(parsed.tracks[0].segments[0].length, 5);
+});
+
+test('parseTcx keeps separate segments when laps have a 10-minute rest gap', () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+  <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+    <Activities>
+      <Activity Sport="Hiking">
+        <Id>2026-10-03T09:00:00Z</Id>
+        <Lap StartTime="2026-10-03T09:00:00Z">
+          <Track>
+            <Trackpoint>
+              <Time>2026-10-03T09:00:00Z</Time>
+              <Position><LatitudeDegrees>30.6100</LatitudeDegrees><LongitudeDegrees>119.8600</LongitudeDegrees></Position>
+            </Trackpoint>
+            <Trackpoint>
+              <Time>2026-10-03T09:05:00Z</Time>
+              <Position><LatitudeDegrees>30.6120</LatitudeDegrees><LongitudeDegrees>119.8600</LongitudeDegrees></Position>
+            </Trackpoint>
+          </Track>
+        </Lap>
+        <Lap StartTime="2026-10-03T09:15:00Z">
+          <Track>
+            <Trackpoint>
+              <Time>2026-10-03T09:15:00Z</Time>
+              <Position><LatitudeDegrees>30.6120</LatitudeDegrees><LongitudeDegrees>119.8600</LongitudeDegrees></Position>
+            </Trackpoint>
+            <Trackpoint>
+              <Time>2026-10-03T09:20:00Z</Time>
+              <Position><LatitudeDegrees>30.6140</LatitudeDegrees><LongitudeDegrees>119.8600</LongitudeDegrees></Position>
+            </Trackpoint>
+          </Track>
+        </Lap>
+      </Activity>
+    </Activities>
+  </TrainingCenterDatabase>`;
+
+  const parsed = parseTcx(xml);
+  assert.equal(parsed.tracks.length, 1);
+  assert.equal(parsed.tracks[0].segments.length, 2);
+});

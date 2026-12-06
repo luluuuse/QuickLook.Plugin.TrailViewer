@@ -1,3 +1,4 @@
+import { distanceMeters } from './geo.js';
 import { parseXml } from './gpx.js';
 import { isValidHeartRate } from './track-analysis.js';
 
@@ -113,7 +114,29 @@ export function parseTcxDocument(doc) {
     for (const lap of childElements(activity, 'Lap')) {
       for (const trkEl of childElements(lap, 'Track')) {
         const seg = parseTrackElement(trkEl);
-        if (seg.length > 0) segments.push(seg);
+        if (seg.length === 0) continue;
+        const prevSeg = segments[segments.length - 1];
+        if (prevSeg && prevSeg.length > 0) {
+          const prevLast = prevSeg[prevSeg.length - 1];
+          const currFirst = seg[0];
+          const spatialGap = distanceMeters(prevLast, currFirst);
+          const prevMs = prevLast.time instanceof Date ? prevLast.time.getTime() : null;
+          const currMs = currFirst.time instanceof Date ? currFirst.time.getTime() : null;
+          const timeContinuous = prevMs !== null && currMs !== null
+            ? (currMs - prevMs >= 0 && currMs - prevMs <= 300000)
+            : (prevMs === null && currMs === null);
+          if (spatialGap <= 30 && timeContinuous) {
+            const isDuplicate = prevLast.lat === currFirst.lat
+              && prevLast.lon === currFirst.lon
+              && prevMs === currMs;
+            const startIdx = isDuplicate ? 1 : 0;
+            for (let i = startIdx; i < seg.length; i += 1) {
+              prevSeg.push(seg[i]);
+            }
+            continue;
+          }
+        }
+        segments.push(seg);
       }
     }
     if (segments.length > 0) {

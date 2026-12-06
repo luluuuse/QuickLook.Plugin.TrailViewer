@@ -36,6 +36,16 @@ export function isInChinaMainland(lat, lon) {
   return true;
 }
 
+/**
+ * Estimates the standard UTC offset (in whole hours) for a coordinate.
+ * Mainland China uses unified Beijing Time (UTC+8) nationwide regardless of longitude.
+ */
+export function estimateTimezoneHours(lat, lon) {
+  if (!Number.isFinite(lon)) return null;
+  if (Number.isFinite(lat) && isInChinaMainland(lat, lon)) return 8;
+  return Math.max(-12, Math.min(14, Math.round(lon / 15)));
+}
+
 function transformGcjLat(x, y) {
   let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
   ret += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0;

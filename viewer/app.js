@@ -69,6 +69,7 @@ import { installLeafletIcons } from './icons.js';
 import { gradeAwareHikeSeconds } from './track-analysis.js';
 import { readStored, writeStored } from './storage.js';
 import { computeSunTimes } from './sun-times.js';
+import { estimateTimezoneHours } from './geo.js';
 import { coordinateTargets } from './coordinates.js';
 import { createHostBridge } from './host-bridge.js';
 import { createTestApi } from './test-api.js';
@@ -449,8 +450,8 @@ function comparisonMetricsText(item) {
   const parts = [
     t('compare.distanceDelta', { delta: formatSignedDistanceDelta(mainDist - refDist) }),
   ];
-  const mainAsc = currentLiveState?.summary?.elevation?.ascent;
-  const refAsc = item.summary?.elevation?.ascent;
+  const mainAsc = currentLiveState?.elevations?.ascent;
+  const refAsc = item.ascent;
   if (Number.isFinite(mainAsc) && Number.isFinite(refAsc)) {
     parts.push(t('compare.ascentDelta', { delta: formatSignedElevationDelta(mainAsc - refAsc) }));
   }
@@ -582,6 +583,7 @@ async function addComparisonItems(entries) {
     const parsed = await parseTrackBytes(entry.bytes);
     const model = createRouteModel(parsed);
     const refSummary = summarize(parsed, model);
+    const refAscent = refSummary.elevation ? (profileController.read(parsed, model)?.ascent ?? null) : null;
     const displayName = (entry.name || parsed.name || 'Reference').replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
     const existingIdx = comparisonTracks.findIndex((item) => item.name === displayName);
     if (existingIdx >= 0) {
@@ -589,6 +591,7 @@ async function addComparisonItems(entries) {
         ...comparisonTracks[existingIdx],
         parsed,
         summary: refSummary,
+        ascent: refAscent,
       };
     } else {
       comparisonTracks.push({
@@ -597,6 +600,7 @@ async function addComparisonItems(entries) {
         color: nextComparisonColor(),
         parsed,
         summary: refSummary,
+        ascent: refAscent,
       });
     }
     added += 1;
@@ -853,7 +857,8 @@ async function ensureEditorLoaded() {
                 bins: nextElevations.slopeBins,
               }) : null;
               const committedTargets = coordinateTargets(committed);
-              setTrackTimezoneByLongitude((committedTargets.start || committedTargets.center)?.lon);
+              const committedAnchor = committedTargets.start || committedTargets.center;
+              setTrackTimezoneByLongitude(committedAnchor?.lon, committedAnchor?.lat);
               renderInfo(committed, nextSummary, nextElevations, nextHikeEstimate);
               splitData = null;
               const nextSplitPreview = {
@@ -1171,7 +1176,8 @@ async function main() {
     return;
   }
   const initialTargets = coordinateTargets(gpx);
-  setTrackTimezoneByLongitude((initialTargets.start || initialTargets.center)?.lon);
+  const initialAnchor = initialTargets.start || initialTargets.center;
+  setTrackTimezoneByLongitude(initialAnchor?.lon, initialAnchor?.lat);
   // Worked out once: the summary box and the profile read the same numbers, and neither recomputes on a
   // language switch.
   const elevations = summary.elevation ? profileController.read(gpx, routeModel) : null;
@@ -1255,6 +1261,7 @@ async function main() {
     measurement.relabel();
     toolboxController.relabel();
     waypointController.relabel();
+    trackViewController?.relabel?.();
     repaintLocalized();
     renderCompareBanner();
     activeProfile?.refreshSplitFocus();
@@ -1519,10 +1526,10 @@ async function main() {
       const hasTrackDate = trackStart instanceof Date && Number.isFinite(trackStart.getTime());
       const refDate = hasTrackDate ? trackStart : new Date();
       const times = computeSunTimes(anchor.lat, anchor.lon, refDate);
-      const localTzHours = Math.max(-12, Math.min(14, Math.round(anchor.lon / 15)));
+      const localTzHours = estimateTimezoneHours(anchor.lat, anchor.lon) ?? 0;
       const localRef = new Date(refDate.getTime() + localTzHours * 3600000);
       const dateLabel = `${localRef.getUTCFullYear()}-${String(localRef.getUTCMonth() + 1).padStart(2, '0')}-${String(localRef.getUTCDate()).padStart(2, '0')}`;
-      return { times, dateLabel, isToday: !hasTrackDate, lon: anchor.lon, refDate };
+      return { times, dateLabel, isToday: !hasTrackDate, lat: anchor.lat, lon: anchor.lon, refDate };
     },
     lang: getLang,
     setLang,

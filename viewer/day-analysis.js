@@ -1,4 +1,4 @@
-import { distanceMeters } from './geo.js';
+import { distanceMeters, isInChinaMainland } from './geo.js';
 import { summariseRange } from './climb-analysis.js';
 import { classifyWaypoint } from './waypoint-insights.js';
 
@@ -14,14 +14,21 @@ const CAMP_NAME_POSITIVE = /(?:^|[\s_\-([])(?:c\s*\d+|camp\s*\d*|d\s*\d+|day\s*\
 const CAMP_NAME_PRIORITY = /(?:^|[\s_\-([])(?:c\s*\d+|camp\s*\d+|d\s*\d+|day\s*\d+|第\s*[一二三四五六七八九十\d]+\s*天)|[一二三四五六七八九十\d]+号营地/i;
 const CAMP_NEGATIVE = /禁止扎营|不可露营|无营地|废弃营地|no\s*camp|camping\s*prohibited/i;
 
-function localSolarDayKey(lon, ms) {
-  const offsetMs = Number.isFinite(lon) ? Math.round(lon * 4 * 60000) : 0;
+function localDayOffsetMs(lon, lat = null) {
+  if (Number.isFinite(lat) && Number.isFinite(lon) && isInChinaMainland(lat, lon)) {
+    return 8 * 3600000;
+  }
+  return Number.isFinite(lon) ? Math.round(lon * 4 * 60000) : 0;
+}
+
+function localSolarDayKey(lon, ms, lat = null) {
+  const offsetMs = localDayOffsetMs(lon, lat);
   const d = new Date(ms + offsetMs);
   return `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}-${d.getUTCDate()}`;
 }
 
-function localSolarDateLabel(lon, ms) {
-  const offsetMs = Number.isFinite(lon) ? Math.round(lon * 4 * 60000) : 0;
+function localSolarDateLabel(lon, ms, lat = null) {
+  const offsetMs = localDayOffsetMs(lon, lat);
   const d = new Date(ms + offsetMs);
   const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
   const dd = String(d.getUTCDate()).padStart(2, '0');
@@ -110,7 +117,7 @@ function detectTimedCampBoundaries(points, totalDistanceMeters) {
     if (dt < MIN_CAMP_PAUSE_MS) continue;
     const da = Math.max(0, b.along - a.along);
     const speedMps = da / (dt / 1000);
-    const crossesSolarDay = localSolarDayKey(a.lon, a.ms) !== localSolarDayKey(b.lon, b.ms);
+    const crossesSolarDay = localSolarDayKey(a.lon, a.ms, a.lat) !== localSolarDayKey(b.lon, b.ms, b.lat);
     const isStationaryLongRest = dt >= LONG_REST_MS && speedMps < 0.35;
     if (!crossesSolarDay && !isStationaryLongRest) continue;
     rawCuts.push({ along: (a.along + b.along) * 0.5, beforeMs: a.ms, afterMs: b.ms });
@@ -124,8 +131,8 @@ function detectTimedCampBoundaries(points, totalDistanceMeters) {
       while (left < right && timed[right].along - timed[left].along > 400) left += 1;
       const dt = timed[right].ms - timed[left].ms;
       if (dt >= MIN_CAMP_PAUSE_MS && timed[right].ms - lastCutMs >= 8 * 3600 * 1000) {
-        const crosses = localSolarDayKey(timed[left].lon, timed[left].ms)
-          !== localSolarDayKey(timed[right].lon, timed[right].ms);
+        const crosses = localSolarDayKey(timed[left].lon, timed[left].ms, timed[left].lat)
+          !== localSolarDayKey(timed[right].lon, timed[right].ms, timed[right].lat);
         if (crosses) {
           rawCuts.push({ along: timed[right].along, beforeMs: timed[left].ms, afterMs: timed[right].ms });
           lastCutMs = timed[right].ms;
@@ -267,7 +274,7 @@ export function detectJourneyDays(points, samples, totalDistanceMeters, waypoint
       startPt = pt;
       break;
     }
-    const dateLabel = startPt ? localSolarDateLabel(startPt.lon, startPt.time.getTime()) : null;
+    const dateLabel = startPt ? localSolarDateLabel(startPt.lon, startPt.time.getTime(), startPt.lat) : null;
 
     days.push({
       index: i + 1,

@@ -607,7 +607,9 @@ export function createProfileChart({
       if (stops.length > 0) {
         solarBand.style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
       }
-      const solarLon = points.find((pt) => Number.isFinite(pt?.lon))?.lon ?? null;
+      const solarAnchor = points.find((pt) => Number.isFinite(pt?.lon)) || null;
+      const solarLon = solarAnchor?.lon ?? null;
+      const solarLat = Number.isFinite(solarAnchor?.lat) ? solarAnchor.lat : null;
       let lastDotRatio = -1;
       for (const ev of solar.events) {
         if (ev.kind === 'dawn') continue;
@@ -615,8 +617,8 @@ export function createProfileChart({
         lastDotRatio = ev.ratio;
         const dotEl = el('span', `solar-band-dot is-${ev.kind}`);
         dotEl.style.left = `${(ev.ratio * 100).toFixed(2)}%`;
-        const evTz = formatSunTzLabel(solarLon, ev.time);
-        const evClock = `${formatSunClock(ev.time, solarLon)}${evTz ? ` ${evTz}` : ''}`;
+        const evTz = formatSunTzLabel(solarLon, ev.time, solarLat);
+        const evClock = `${formatSunClock(ev.time, solarLon, solarLat)}${evTz ? ` ${evTz}` : ''}`;
         localized(dotEl, () => `${t(`sun.${ev.kind}`, { time: evClock })} · ${formatDistance(ev.along)}`, 'title');
         solarBand.append(dotEl);
       }
