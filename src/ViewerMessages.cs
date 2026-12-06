@@ -22,6 +22,9 @@ internal static class ViewerMessages
 
     internal static string OverlayFailed(string detail) => $"overlayFailed\t{Encode(detail)}";
 
+    internal static string OverlayClipboardResult(string id, bool ok) =>
+        $"overlayClipboardResult\t{id}\t{(ok ? 1 : 0)}";
+
     internal static string SetTiandituKey(string? key) => $"setTiandituKey\t{Encode(key ?? string.Empty)}";
 
     internal static string PressKey(string key) => $"pressKey\t{Encode(key)}";

@@ -6,6 +6,7 @@ export function createHostBridge() {
   let clipboardWriting = false;
   let queuedClipboardWrite = null;
   const pendingClipboard = new Map();
+  const pendingOverlayClipboard = new Map();
   const pendingTrackSaves = new Map();
   const pendingNodeProbes = new Map();
   const pendingTrackImportLists = new Map();
@@ -33,6 +34,25 @@ export function createHostBridge() {
     clearTimeout(pending.timer);
     if (ok) pending.resolve();
     else pending.reject(new Error(decodeMessage(detail) || 'clipboard write failed'));
+  }
+
+  function overlayClipboardResult(id, ok) {
+    const pending = pendingOverlayClipboard.get(id);
+    if (!pending) return;
+    pendingOverlayClipboard.delete(id);
+    clearTimeout(pending.timer);
+    pending.resolve(Boolean(ok));
+  }
+
+  function waitOverlayClipboard(id, timeoutMs = 800) {
+    if (!hasHost || !id) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        pendingOverlayClipboard.delete(id);
+        resolve(false);
+      }, timeoutMs);
+      pendingOverlayClipboard.set(id, { resolve, timer });
+    });
   }
 
   function writeHostClipboard(text) {
@@ -383,6 +403,8 @@ export function createHostBridge() {
         api.exported(decodeMessage(parts[1]));
       } else if (parts[0] === 'overlayFailed') {
         api.exportFailed(decodeMessage(parts[1]));
+      } else if (parts[0] === 'overlayClipboardResult') {
+        overlayClipboardResult(parts[1], parts[2] === '1');
       } else if (parts[0] === 'tianditu-response') {
         api.tiandituResponse(Number(parts[1]));
       } else if (parts[0] === 'setTiandituKey') {
@@ -453,6 +475,7 @@ export function createHostBridge() {
     decodeMessage,
     copyText,
     clipboardResult,
+    waitOverlayClipboard,
     persistCustomSources,
     setEditorState,
     setEditorDirty,

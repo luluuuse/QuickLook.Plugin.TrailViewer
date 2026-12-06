@@ -229,3 +229,44 @@ test('parseTcx keeps separate segments when laps have a 10-minute rest gap', () 
   assert.equal(parsed.tracks.length, 1);
   assert.equal(parsed.tracks[0].segments.length, 2);
 });
+
+test('serializeTcx preserves waypoints via Courses/CoursePoint and round-trips through parseTcx', () => {
+  const source = {
+    name: 'Gongga Ridge',
+    activityType: 'hiking',
+    tracks: [{
+      name: 'Main',
+      segments: [[
+        { lat: 29.60, lon: 101.88, ele: 3800, time: new Date('2026-10-05T00:00:00Z') },
+        { lat: 29.61, lon: 101.89, ele: 4120, time: new Date('2026-10-05T01:00:00Z') },
+      ]],
+    }],
+    routes: [],
+    waypoints: [
+      {
+        lat: 29.605,
+        lon: 101.885,
+        ele: 3980.5,
+        time: new Date('2026-10-05T00:30:00Z'),
+        name: 'Camp One',
+        description: 'Flat meadow near stream',
+      },
+      {
+        lat: 29.61,
+        lon: 101.89,
+        ele: 4120,
+        name: 'Pass Summit',
+      },
+    ],
+  };
+
+  const tcxXml = serializeTcx(source);
+  const parsed = parseTcx(tcxXml);
+  assert.equal(parsed.tracks.length, 1);
+  assert.equal(parsed.waypoints.length, 2);
+  assert.equal(parsed.waypoints[0].name, 'Camp One');
+  assert.equal(parsed.waypoints[0].description, 'Flat meadow near stream');
+  assert.equal(parsed.waypoints[0].ele, 3980.5);
+  assert.equal(parsed.waypoints[0].time.toISOString(), '2026-10-05T00:30:00.000Z');
+  assert.equal(parsed.waypoints[1].name, 'Pass Summit');
+});

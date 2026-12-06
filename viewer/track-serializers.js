@@ -368,21 +368,47 @@ export function serializeGeoJson(parsed) {
     /** @type {number | null} */
     let maxEle = null;
 
-    const coordsList = lineSegs.map((seg) => seg.map((pt, idx) => {
-      pointCount += 1;
-      if (idx > 0) totalDist += distanceMeters(seg[idx - 1], pt);
-      const iso = formatTime(pt.time);
-      if (iso) {
-        if (!startTime) startTime = iso;
-        endTime = iso;
-      }
-      if (Number.isFinite(pt.ele)) {
-        const eleVal = formatNumber(pt.ele, 2);
-        if (minEle === null || eleVal < minEle) minEle = eleVal;
-        if (maxEle === null || eleVal > maxEle) maxEle = eleVal;
-      }
-      return formatGeoJsonCoord(pt);
-    }));
+    let hasTimes = false;
+    let hasHeartRates = false;
+    /** @type {Array<Array<string | null>>} */
+    const timesList = [];
+    /** @type {Array<Array<number | null>>} */
+    const heartRatesList = [];
+
+    const coordsList = lineSegs.map((seg) => {
+      /** @type {Array<string | null>} */
+      const segTimes = [];
+      /** @type {Array<number | null>} */
+      const segHrs = [];
+      const segCoords = seg.map((pt, idx) => {
+        pointCount += 1;
+        if (idx > 0) totalDist += distanceMeters(seg[idx - 1], pt);
+        const iso = formatTime(pt.time);
+        if (iso) {
+          hasTimes = true;
+          if (!startTime) startTime = iso;
+          endTime = iso;
+          segTimes.push(iso);
+        } else {
+          segTimes.push(null);
+        }
+        if (isValidHeartRate(pt.heartRate)) {
+          hasHeartRates = true;
+          segHrs.push(Math.round(pt.heartRate));
+        } else {
+          segHrs.push(null);
+        }
+        if (Number.isFinite(pt.ele)) {
+          const eleVal = formatNumber(pt.ele, 2);
+          if (minEle === null || eleVal < minEle) minEle = eleVal;
+          if (maxEle === null || eleVal > maxEle) maxEle = eleVal;
+        }
+        return formatGeoJsonCoord(pt);
+      });
+      timesList.push(segTimes);
+      heartRatesList.push(segHrs);
+      return segCoords;
+    });
 
     /** @type {Record<string, any>} */
     const properties = {
@@ -394,6 +420,8 @@ export function serializeGeoJson(parsed) {
       ...(startTime ? { startTime } : {}),
       ...(endTime ? { endTime } : {}),
       ...(minEle !== null ? { minEle, maxEle } : {}),
+      ...(hasTimes ? { times: lineSegs.length === 1 ? timesList[0] : timesList } : {}),
+      ...(hasHeartRates ? { heartRates: lineSegs.length === 1 ? heartRatesList[0] : heartRatesList } : {}),
     };
 
     features.push({
@@ -565,7 +593,37 @@ export function serializeTcx(parsed) {
     lines.push('    </Activity>');
   }
 
-  lines.push('  </Activities>', '</TrainingCenterDatabase>');
+  lines.push('  </Activities>');
+
+  const validWaypoints = (parsed?.waypoints || []).filter(isValidPoint);
+  if (validWaypoints.length > 0) {
+    const courseName = parsed?.name ? String(parsed.name).trim() : 'Course';
+    lines.push('  <Courses>', '    <Course>');
+    if (courseName) lines.push(`      <Name>${escapeXml(courseName)}</Name>`);
+    for (const wpt of validWaypoints) {
+      const wptName = wpt.name ? String(wpt.name).trim() : 'Waypoint';
+      const wptIso = formatTime(wpt.time);
+      const wptNotes = wpt.description ? String(wpt.description).trim() : '';
+      lines.push('      <CoursePoint>');
+      lines.push(`        <Name>${escapeXml(wptName)}</Name>`);
+      if (wptIso) lines.push(`        <Time>${wptIso}</Time>`);
+      lines.push(
+        '        <Position>',
+        `          <LatitudeDegrees>${formatCoord(wpt.lat)}</LatitudeDegrees>`,
+        `          <LongitudeDegrees>${formatCoord(normalizeLon(wpt.lon))}</LongitudeDegrees>`,
+        '        </Position>',
+      );
+      if (Number.isFinite(wpt.ele)) {
+        lines.push(`        <AltitudeMeters>${formatEle(wpt.ele)}</AltitudeMeters>`);
+      }
+      lines.push('        <PointType>Generic</PointType>');
+      if (wptNotes) lines.push(`        <Notes>${escapeXml(wptNotes)}</Notes>`);
+      lines.push('      </CoursePoint>');
+    }
+    lines.push('    </Course>', '  </Courses>');
+  }
+
+  lines.push('</TrainingCenterDatabase>');
   return `${lines.join('\n')}\n`;
 }
 

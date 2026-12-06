@@ -899,9 +899,32 @@ function svgPathData(points, from, to) {
   return d;
 }
 
+/**
+ * Splits a CSS rgba() color into SVG 1.1-compatible rgb() + separate opacity value.
+ * Many SVG 1.1 renderers (Illustrator, Photoshop, video editors) ignore alpha inside rgba().
+ */
+export function splitSvgColor(raw) {
+  const value = String(raw || '').trim();
+  const match = value.match(/^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)$/i);
+  if (!match) return { color: value, opacity: null };
+  return {
+    color: `rgb(${match[1]},${match[2]},${match[3]})`,
+    opacity: match[4],
+  };
+}
+
+function svgColorAttrs(attrName, opacityAttrName, raw) {
+  const { color, opacity } = splitSvgColor(raw);
+  return `${attrName}="${escXml(color)}"${opacity !== null ? ` ${opacityAttrName}="${escXml(opacity)}"` : ''}`;
+}
+
+function svgStop(offset, raw) {
+  return `<stop offset="${offset}" ${svgColorAttrs('stop-color', 'stop-opacity', raw)}/>`;
+}
+
 function svgText(x, y, text, { size, weight = 400, fill, anchor = 'start', filter = '' }) {
   const f = filter ? ` filter="${filter}"` : '';
-  return `<text x="${num(x)}" y="${num(y)}" fill="${escXml(fill)}" font-family="${escXml(FONT)}" font-size="${num(size)}" font-weight="${weight}" text-anchor="${anchor}"${f}>${escXml(text)}</text>`;
+  return `<text x="${num(x)}" y="${num(y)}" ${svgColorAttrs('fill', 'fill-opacity', fill)} font-family="${escXml(FONT)}" font-size="${num(size)}" font-weight="${weight}" text-anchor="${anchor}"${f}>${escXml(text)}</text>`;
 }
 
 /**
@@ -922,9 +945,11 @@ export function buildOverlaySvg({
   const shadowAttr = pen.shadow ? 'url(#ov-shadow)' : '';
 
   if (pen.shadow) {
+    const shadowColor = splitSvgColor(pen.shadow);
+    const floodOpacity = shadowColor.opacity !== null ? shadowColor.opacity : '1';
     defs.push(
       '<filter id="ov-shadow" x="-20%" y="-20%" width="140%" height="140%">'
-      + `<feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="${escXml(pen.shadow)}" flood-opacity="1"/>`
+      + `<feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="${escXml(shadowColor.color)}" flood-opacity="${escXml(floodOpacity)}"/>`
       + '</filter>',
     );
   }
@@ -935,9 +960,9 @@ export function buildOverlaySvg({
     if (box.row) {
       defs.push(
         `<linearGradient id="ov-wash" x1="0" y1="${num(height * 0.5)}" x2="0" y2="${num(height)}" gradientUnits="userSpaceOnUse">`
-        + `<stop offset="0%" stop-color="${escXml(pen.wash[0])}"/>`
-        + `<stop offset="45%" stop-color="${escXml(pen.wash[1])}"/>`
-        + `<stop offset="100%" stop-color="${escXml(pen.wash[2])}"/>`
+        + svgStop('0%', pen.wash[0])
+        + svgStop('45%', pen.wash[1])
+        + svgStop('100%', pen.wash[2])
         + '</linearGradient>',
         `<linearGradient id="ov-fade-x" x1="0" y1="0" x2="${num(width)}" y2="0" gradientUnits="userSpaceOnUse">`
         + '<stop offset="0%" stop-color="#000"/>'
@@ -952,9 +977,9 @@ export function buildOverlaySvg({
       const gx2 = box.side === 'left' ? 0 : num(width);
       defs.push(
         `<linearGradient id="ov-wash" x1="${gx1}" y1="0" x2="${gx2}" y2="0" gradientUnits="userSpaceOnUse">`
-        + `<stop offset="0%" stop-color="${escXml(pen.wash[0])}"/>`
-        + `<stop offset="45%" stop-color="${escXml(pen.wash[1])}"/>`
-        + `<stop offset="100%" stop-color="${escXml(pen.wash[2])}"/>`
+        + svgStop('0%', pen.wash[0])
+        + svgStop('45%', pen.wash[1])
+        + svgStop('100%', pen.wash[2])
         + '</linearGradient>',
         `<linearGradient id="ov-fade-y" x1="0" y1="0" x2="0" y2="${num(height)}" gradientUnits="userSpaceOnUse">`
         + '<stop offset="0%" stop-color="#000"/>'
@@ -1022,8 +1047,8 @@ export function buildOverlaySvg({
 
     defs.push(
       `<linearGradient id="ov-ele-fill" x1="0" y1="${num(band.top)}" x2="0" y2="${num(band.bottom)}" gradientUnits="userSpaceOnUse">`
-      + `<stop offset="0%" stop-color="${escXml(pen.silhouette[0])}"/>`
-      + `<stop offset="100%" stop-color="${escXml(pen.silhouette[1])}"/>`
+      + svgStop('0%', pen.silhouette[0])
+      + svgStop('100%', pen.silhouette[1])
       + '</linearGradient>',
     );
     const lineCoords = silPoints.map((pt) => [xOf(pt.along), yOf(pt.ele)]);
@@ -1032,8 +1057,8 @@ export function buildOverlaySvg({
     body.push(
       '<g id="elevation-silhouette">'
       + `<path d="${areaD}" fill="url(#ov-ele-fill)"/>`
-      + `<path d="${strokeD}" fill="none" stroke="${escXml(pen.text)}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"${shadowAttr ? ` filter="${shadowAttr}"` : ''}/>`
-      + (pen.accent ? `<circle cx="${num(xOf(peak.along))}" cy="${num(yOf(peak.ele))}" r="6" fill="${escXml(pen.accent)}"/>` : '')
+      + `<path d="${strokeD}" fill="none" ${svgColorAttrs('stroke', 'stroke-opacity', pen.text)} stroke-width="4" stroke-linecap="round" stroke-linejoin="round"${shadowAttr ? ` filter="${shadowAttr}"` : ''}/>`
+      + (pen.accent ? `<circle cx="${num(xOf(peak.along))}" cy="${num(yOf(peak.ele))}" r="6" ${svgColorAttrs('fill', 'fill-opacity', pen.accent)}/>` : '')
       + '</g>',
     );
   }
@@ -1059,20 +1084,22 @@ export function buildOverlaySvg({
       .filter((line) => line.length > 0);
     const routeParts = [];
     if (pen.routeStyle === 'swiss') {
+      const swissCasing = svgColorAttrs('stroke', 'stroke-opacity', 'rgba(255, 255, 255, 0.92)');
       for (const line of placed) {
         const pts = line.map((p) => p.xy);
         if (pts.length <= 1) continue;
         const d = svgPathData(pts, 0, pts.length - 1);
-        routeParts.push(`<path d="${d}" fill="none" stroke="rgba(255, 255, 255, 0.92)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>`);
+        routeParts.push(`<path d="${d}" fill="none" ${swissCasing} stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>`);
         routeParts.push(`<path d="${d}" fill="none" stroke="#df2b1d" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`);
       }
     } else {
+      const casingAttrs = svgColorAttrs('stroke', 'stroke-opacity', pen.casing || 'rgba(255, 255, 255, 0.34)');
       const span = maxEle - minEle;
       const bandOf = (p) => (flat || p.ele === undefined || span <= 0 ? 0 : Math.round(((p.ele - minEle) / span) * BANDS));
       for (const line of placed) {
         const pts = line.map((p) => p.xy);
         if (pts.length <= 1) continue;
-        routeParts.push(`<path d="${svgPathData(pts, 0, pts.length - 1)}" fill="none" stroke="${escXml(pen.casing || 'rgba(255, 255, 255, 0.34)')}" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>`);
+        routeParts.push(`<path d="${svgPathData(pts, 0, pts.length - 1)}" fill="none" ${casingAttrs} stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>`);
         let start = 0;
         let band = bandOf(line[0]);
         for (let i = 1; i < line.length; i += 1) {

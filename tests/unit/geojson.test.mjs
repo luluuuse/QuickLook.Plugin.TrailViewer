@@ -101,3 +101,45 @@ test('parseGeoJson supports bare geometry, coordTimes, heartRates, and rejects i
   }));
   assert.equal(partial.tracks.length, 1);
 });
+
+test('serializeGeoJson preserves per-point times and heartRates across single- and multi-segment tracks', () => {
+  const multi = {
+    name: 'HR Trail',
+    tracks: [{
+      name: 'Main',
+      segments: [
+        [
+          { lat: 30.25, lon: 120.14, ele: 100, time: new Date('2026-10-01T08:00:00Z'), heartRate: 128 },
+          { lat: 30.26, lon: 120.15, ele: 180, time: new Date('2026-10-01T08:05:00Z'), heartRate: 152 },
+        ],
+        [
+          { lat: 30.27, lon: 120.16, ele: 210, time: new Date('2026-10-01T08:15:00Z'), heartRate: 141 },
+          { lat: 30.28, lon: 120.17, ele: 260, time: new Date('2026-10-01T08:20:00Z'), heartRate: 164 },
+        ],
+      ],
+    }],
+    routes: [],
+    waypoints: [],
+  };
+  const roundTrippedMulti = parseGeoJson(serializeGeoJson(multi));
+  assert.equal(roundTrippedMulti.tracks[0].segments[0][0].time.toISOString(), '2026-10-01T08:00:00.000Z');
+  assert.equal(roundTrippedMulti.tracks[0].segments[0][1].heartRate, 152);
+  assert.equal(roundTrippedMulti.tracks[0].segments[1][0].time.toISOString(), '2026-10-01T08:15:00.000Z');
+  assert.equal(roundTrippedMulti.tracks[0].segments[1][1].heartRate, 164);
+
+  const single = {
+    name: 'Single Seg',
+    tracks: [{
+      name: 'Only',
+      segments: [[
+        { lat: 30.25, lon: 120.14, ele: 50, time: new Date('2026-10-02T07:00:00Z'), heartRate: 118 },
+        { lat: 30.26, lon: 120.15, ele: 90, time: new Date('2026-10-02T07:03:00Z'), heartRate: 136 },
+      ]],
+    }],
+    routes: [],
+    waypoints: [],
+  };
+  const roundTrippedSingle = parseGeoJson(serializeGeoJson(single));
+  assert.equal(roundTrippedSingle.tracks[0].segments[0][0].time.toISOString(), '2026-10-02T07:00:00.000Z');
+  assert.equal(roundTrippedSingle.tracks[0].segments[0][1].heartRate, 136);
+});

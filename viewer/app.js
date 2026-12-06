@@ -176,6 +176,7 @@ const photoViewer = {
     photoViewerInstance?.hide();
   },
   relabel() { photoViewerInstance?.relabel(); },
+  destroy() { photoViewerInstance?.destroy?.(); },
   stepWithin(delta) { return photoViewerInstance ? photoViewerInstance.stepWithin(delta) : false; },
   current: () => (photoViewerInstance ? photoViewerInstance.current() : null),
   isOpen: () => Boolean(photoViewerInstance && photoViewerInstance.isOpen()),
@@ -1319,6 +1320,7 @@ async function main() {
           routeModel: overlayConfig.routeModel,
           fileName,
           onSettingsChange: syncPreferences,
+          waitOverlayClipboard: hostBridge.waitOverlayClipboard,
         });
         if (overlayMountNode) {
           overlayPanelHandle = overlayInstance.mount(overlayMountNode);
@@ -2227,6 +2229,7 @@ async function main() {
     layerSwitch?.destroy();
     trackColorControl?.destroy();
     waypointController.destroy();
+    photoViewer.destroy();
   }, { once: true });
   installViewerMessages(api, clipboardResult);
   document.body.classList.add('loaded');

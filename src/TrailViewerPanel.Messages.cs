@@ -711,33 +711,45 @@ internal sealed partial class TrailViewerPanel
     /// <summary>Copies a completed transparent PNG overlay onto the Windows clipboard (preserving alpha via the PNG format).</summary>
     private async System.Threading.Tasks.Task FinishExportClipboardAsync(string body)
     {
-        OverlayTransferResult? picture;
+        var tab = body.IndexOf('\t');
+        var id = tab >= 0 ? body.Substring(0, tab) : body;
+        var ok = false;
         try
         {
-            picture = _overlay.Complete(body);
-        }
-        catch (InvalidDataException ex)
-        {
-            Trace($"clipboard overlay failed: {ex.Message}");
-            return;
-        }
-        if (picture == null)
-            return;
-
-        using (picture)
-        {
-            var pngBytes = picture.Picture.ToArray();
-            if (pngBytes.Length == 0)
-                return;
-
+            OverlayTransferResult? picture;
             try
             {
-                await SetClipboardPngAsync(pngBytes);
+                picture = _overlay.Complete(body);
             }
-            catch (Exception ex) when (ex is InvalidOperationException or ExternalException or NotSupportedException or FormatException)
+            catch (InvalidDataException ex)
             {
-                Trace($"clipboard overlay write failed: {ex.Message}");
+                Trace($"clipboard overlay failed: {ex.Message}");
+                return;
             }
+            if (picture == null)
+                return;
+
+            using (picture)
+            {
+                var pngBytes = picture.Picture.ToArray();
+                if (pngBytes.Length == 0)
+                    return;
+
+                try
+                {
+                    await SetClipboardPngAsync(pngBytes);
+                    ok = true;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or ExternalException or NotSupportedException or FormatException)
+                {
+                    Trace($"clipboard overlay write failed: {ex.Message}");
+                }
+            }
+        }
+        finally
+        {
+            if (!_disposed && !string.IsNullOrEmpty(id))
+                _ = PostToViewerMessageAsync(ViewerMessages.OverlayClipboardResult(id, ok));
         }
     }
 
@@ -795,7 +807,7 @@ internal sealed partial class TrailViewerPanel
             await System.Threading.Tasks.Task.Run(
                 () => AtomicFile.Write(target, picture.Picture), _lifecycle.Token);
         }
-        catch (OperationCanceledException) when (_finished)
+        catch (OperationCanceledException) when (_disposed)
         {
             return;
         }
@@ -810,7 +822,7 @@ internal sealed partial class TrailViewerPanel
                 await System.Threading.Tasks.Task.Run(
                     () => AtomicFile.Write(target, picture.Picture), _lifecycle.Token);
             }
-            catch (OperationCanceledException) when (_finished)
+            catch (OperationCanceledException) when (_disposed)
             {
                 return;
             }

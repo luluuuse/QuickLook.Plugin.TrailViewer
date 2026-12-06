@@ -49,6 +49,7 @@ export function createPhotoViewer({
   let wheelReset = 0;
   let layoutFrame = 0;
   let resizeObserver = null;
+  let resizeLifecycle = null;
   let preloader = null;
   let sourceEl = null;
   let pendingOpenFlip = false;
@@ -206,7 +207,8 @@ export function createPhotoViewer({
       resizeObserver = new ResizeObserver(scheduleLayout);
       resizeObserver.observe(stage);
     } else {
-      window.addEventListener('resize', scheduleLayout);
+      resizeLifecycle = new AbortController();
+      window.addEventListener('resize', scheduleLayout, { signal: resizeLifecycle.signal });
     }
   }
 
@@ -676,11 +678,19 @@ export function createPhotoViewer({
     }
   }
 
+  function destroy() {
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    resizeLifecycle?.abort();
+    resizeLifecycle = null;
+  }
+
   return {
     show,
     hide,
     relabel,
     stepWithin,
+    destroy,
     current: () => shownPoint,
     isOpen: () => Boolean(root) && !root.hidden && !closing,
     count: () => list.length,

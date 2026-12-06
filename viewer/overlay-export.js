@@ -1,5 +1,5 @@
 import { createExportPanel } from './export-panel.js';
-import { clock, formatDistance, formatElevation, splitUnit } from './format.js';
+import { clock, formatDistance, formatElevation, getTrackTimezoneHours, splitUnit } from './format.js';
 import { isChinese } from './i18n.js';
 import { readStored, writeStored } from './storage.js';
 import { openExternal } from './weather.js';
@@ -69,6 +69,7 @@ export function createOverlayExport({
   routeModel,
   fileName,
   onSettingsChange,
+  waitOverlayClipboard = null,
 }) {
   const settings = {
     size: remembered(params, SIZE_KEY, SIZES, '9:16'),
@@ -136,6 +137,15 @@ export function createOverlayExport({
   function dateLabel() {
     const date = currentSummary?.start;
     if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
+    const tzHours = getTrackTimezoneHours();
+    if (tzHours !== null) {
+      const shifted = new Date(date.getTime() + tzHours * 3600000);
+      return [
+        shifted.getUTCFullYear(),
+        String(shifted.getUTCMonth() + 1).padStart(2, '0'),
+        String(shifted.getUTCDate()).padStart(2, '0'),
+      ].join('.');
+    }
     return [
       date.getFullYear(),
       String(date.getMonth() + 1).padStart(2, '0'),
@@ -184,16 +194,17 @@ export function createOverlayExport({
     });
   }
 
-  function postChunked(bytes, name, doneCommand) {
+  function postChunked(bytes, name, doneCommand, explicitId = null) {
     const data = base64Of(bytes);
     const chunk = 1 << 18;
     const chunks = Math.ceil(data.length / chunk);
-    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    const id = explicitId || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     post(`export\t${id}\t${chunks}\t${encodeURIComponent(name)}`);
     for (let index = 0, offset = 0; offset < data.length; index += 1, offset += chunk) {
       post(`exportchunk\t${id}\t${index}\t${chunks}\t${data.slice(offset, offset + chunk)}`);
     }
     post(`${doneCommand}\t${id}\t${chunks}`);
+    return id;
   }
 
   async function save() {
@@ -249,7 +260,12 @@ export function createOverlayExport({
       if (!blob) throw new Error('the canvas produced no image');
       const bytes = new Uint8Array(await blob.arrayBuffer());
       if (window.chrome?.webview) {
-        postChunked(bytes, 'overlay-clipboard.png', 'exportclipboarddone');
+        const clipId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+        const ack = typeof waitOverlayClipboard === 'function'
+          ? waitOverlayClipboard(clipId, 800)
+          : null;
+        postChunked(bytes, 'overlay-clipboard.png', 'exportclipboarddone', clipId);
+        if (ack) await ack;
       } else if (navigator.clipboard?.write && typeof ClipboardItem === 'function') {
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
