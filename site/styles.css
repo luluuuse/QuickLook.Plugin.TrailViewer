@@ -507,7 +507,7 @@ section {
 /* ---------- Unobstructed Real 3D Mountain Vignettes ---------- */
 .topo-vignette {
   max-width: 980px;
-  margin: 12px auto 14px;
+  margin: 28px auto 32px;
   padding: 0 24px;
   display: flex;
   flex-direction: column;
@@ -545,7 +545,7 @@ section {
 
 .topo-vignette--pano {
   max-width: 1040px;
-  margin: 26px auto 16px;
+  margin: 36px auto 32px;
   align-items: center;
 }
 
@@ -558,11 +558,11 @@ section {
   width: 100%;
   height: auto;
   display: block;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .topo-caption {
-  margin-top: 2px;
+  margin-top: 8px;
   font-family: var(--mono);
   font-size: 11.5px;
   letter-spacing: 0.05em;
@@ -593,20 +593,6 @@ section {
 @media (max-width: 1024px) {
   .hero-topo {
     display: none;
-  }
-}
-
-@media (max-width: 640px) {
-  .hero-topo {
-    display: none;
-  }
-
-  .topo-vignette {
-    margin: -10px auto -14px;
-  }
-
-  .topo-caption {
-    font-size: 10.5px;
   }
 }
 
@@ -1255,41 +1241,8 @@ table.booktabs tbody tr.hl-row td:first-child {
   }
 }
 
-@media (max-width: 760px) {
-  section {
-    margin: 56px auto;
-  }
-
-  /* Shorter, thumb-friendly sticky comic scroll on mobile */
-  #pin {
-    height: 300vh;
-    margin-bottom: 48px;
-  }
-
-  .pin-in {
-    padding: 16px 14px;
-    gap: 10px;
-  }
-
-  .capw {
-    min-height: 76px;
-  }
-
-  .cap-sub {
-    font-size: 14.5px;
-    line-height: 1.5;
-  }
-
-  .steps {
-    gap: 14px;
-  }
-
-  .steps button {
-    width: 12px;
-    height: 12px;
-  }
-
-  /* Switch wide horizontal workflow SVG to native vertical cards */
+/* Switch wide horizontal workflow SVG to native vertical cards below 900px */
+@media (max-width: 900px) {
   .wf-desktop {
     display: none;
   }
@@ -1357,6 +1310,41 @@ table.booktabs tbody tr.hl-row td:first-child {
     border-top: 1.5px dashed #d5dfec;
     margin: 2px 0;
   }
+}
+
+@media (max-width: 760px) {
+  section {
+    margin: 56px auto;
+  }
+
+  /* Shorter, thumb-friendly sticky comic scroll on mobile */
+  #pin {
+    height: 300vh;
+    margin-bottom: 48px;
+  }
+
+  .pin-in {
+    padding: 16px 14px;
+    gap: 10px;
+  }
+
+  .capw {
+    min-height: 76px;
+  }
+
+  .cap-sub {
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+
+  .steps {
+    gap: 14px;
+  }
+
+  .steps button {
+    width: 12px;
+    height: 12px;
+  }
 
   /* Center all 3D real mountain vignettes symmetrically on mobile */
   .topo-vignette,
@@ -1365,7 +1353,7 @@ table.booktabs tbody tr.hl-row td:first-child {
   .topo-vignette--center,
   .topo-vignette--pano {
     align-items: center;
-    margin: 6px auto 8px;
+    margin: 24px auto 28px;
     padding: 0 16px;
   }
 
