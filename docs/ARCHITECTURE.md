@@ -18,7 +18,7 @@ QuickLook
 
 | 模块 | 职责 |
 |---|---|
-| `viewer/app.js` | 解析、模块装配和宿主消息 |
+| `viewer/app.js`, `viewer/view-mode.js` | 解析、模块装配、宿主消息与 2D/3D/编辑互斥视图模式状态机 |
 | `viewer/gpx.js`, `viewer/kml.js`, `viewer/fit.js` | 文件解析与统一模型；FIT 使用受限原生二进制读取器 |
 | `viewer/waypoint-description.js` | 航点描述中 App 自动生成的遥测模板清洗与缺失时间戳回填 |
 | `viewer/route-model.js` | 共享只读轨迹几何、分段累计里程和起止偏移 |
@@ -29,15 +29,13 @@ QuickLook
 | `viewer/waypoint-insights.js` | 本地航点语义分类 |
 | `viewer/profile-*.js` | 剖面数据、坡度着色、可选心率双轴、SVG 和地图光标 |
 | `viewer/map-view.js`, `viewer/map-focus.js` | 安全区域、取景、选中点避让和三态布局 |
-| `viewer/map-controls.js` | 底图类别、具体图源、图源菜单、地图设置页与署名 |
+| `viewer/map-controls.js` | 底图类别、图源选择与切换、天地图密钥与无底图模式、图源菜单状态机、地图设置页与 3D 控件 |
 | `viewer/layer-registry.js` | 内置图源注册表、透明叠加层定义、旧分类归一化和定制图源注册 |
 | `viewer/layer-nodes.js` | 图源多节点解析、偏好持久化、4 路限流并发与按需单节点连通性探测（桌面端优先走宿主直连） |
 | `viewer/layer-providers.js` | 普通、天地图和网格底图的 Leaflet 图层构造 |
 | `viewer/layer-custom-form.js` | 定制图源表单、字段归一化与实时模板校验 |
 | `viewer/layer-custom-manager.js` | 定制图源状态、列表、状态标记、保存和删除；新增表单只在定制页内展开 |
 | `viewer/layer-menu-render.js` | 图层菜单按钮、提供商选择与中英文重绘 |
-| `viewer/layer-key-controls.js` | 天地图密钥图层重建和网格模式切换 |
-| `viewer/layer-selection.js` | 图源选择、持久化和地图图层切换 |
 | `viewer/layer-settings-view.js` | 图层设置、定制图源和菜单 DOM |
 | `viewer/custom-layers.js` | 用户定制图源的模板校验、本地存储和 Leaflet 图层构造 |
 | `viewer/measure.js` | 多段手动测距、屏幕像素吸附（含已打测距点）、测距图层和实时距离 |

@@ -38,6 +38,107 @@ function storedLatLng(latlng) {
   return { lat: Number(latlng.lat), lng: Number(latlng.lng) };
 }
 
+/**
+ * @typedef {{ status: 'initial' }
+ *   | { status: 'fitting', pendingFitEnd: (() => void) | null }
+ *   | { status: 'home', homeView: { lat: number, lng: number, zoom: number } }
+ *   | { status: 'custom', homeView: { lat: number, lng: number, zoom: number } | null }} CameraState
+ */
+
+/**
+ * @typedef {{ status: 'idle' }
+ *   | { status: 'scheduled', frameId: number, refitHome: boolean, revealFocus: boolean, animate: boolean }} LayoutScheduleState
+ */
+
+/**
+ * @typedef {{ status: 'idle' }
+ *   | { status: 'scheduled', frameId: number, animate: boolean, repeat: boolean }} RevealScheduleState
+ */
+
+/**
+ * @typedef {{ status: 'idle' }
+ *   | { status: 'active', frameId: number, target: any, lastTime: number, rawPanActive: boolean }} FollowState
+ */
+
+/** @returns {CameraState} */
+export function createCameraState() {
+  return { status: 'initial' };
+}
+
+/** @param {CameraState} state */
+export function isCameraAtHome(state) {
+  return state.status === 'initial' || state.status === 'home';
+}
+
+/** @param {CameraState} state */
+export function isCameraFitting(state) {
+  return state.status === 'fitting';
+}
+
+/**
+ * Updates camera state on user pan/zoom completion without losing the recorded home view.
+ * @param {CameraState} state
+ * @param {{ lat: number, lng: number, zoom: number }} currentView
+ * @returns {CameraState}
+ */
+export function syncCameraAfterMove(state, currentView) {
+  if (state.status !== 'home' && state.status !== 'custom') return state;
+  if (!state.homeView) return state;
+  return sameView(currentView, state.homeView)
+    ? { status: 'home', homeView: state.homeView }
+    : { status: 'custom', homeView: state.homeView };
+}
+
+/**
+ * Merges a new layout refresh request into the current schedule.
+ * @param {LayoutScheduleState} state
+ * @param {{ refitHome: boolean, revealFocus: boolean, animate: boolean }} next
+ * @param {number} [frameId]
+ * @returns {LayoutScheduleState}
+ */
+export function mergeLayoutSchedule(state, next, frameId = 0) {
+  if (state.status === 'scheduled') {
+    return {
+      status: 'scheduled',
+      frameId: state.frameId,
+      refitHome: state.refitHome || next.refitHome,
+      revealFocus: state.revealFocus && next.revealFocus,
+      animate: state.animate || next.animate,
+    };
+  }
+  return {
+    status: 'scheduled',
+    frameId,
+    refitHome: next.refitHome,
+    revealFocus: next.revealFocus,
+    animate: next.animate,
+  };
+}
+
+/**
+ * Merges a reveal request into the current reveal schedule.
+ * @param {RevealScheduleState} state
+ * @param {boolean} animate
+ * @param {number} [frameId]
+ * @returns {RevealScheduleState}
+ */
+export function mergeRevealSchedule(state, animate, frameId = 0) {
+  if (state.status === 'scheduled') {
+    return {
+      status: 'scheduled',
+      frameId: state.frameId,
+      animate: state.animate || animate,
+      repeat: true,
+    };
+  }
+  return {
+    status: 'scheduled',
+    frameId,
+    animate,
+    repeat: false,
+  };
+}
+
 /** Owns wheel zoom, the unobstructed map frame, route fitting and corner-control placement. */
 export function createMapView({ map, isChromeHidden }) {
   const container = map.getContainer();
@@ -72,22 +173,18 @@ export function createMapView({ map, isChromeHidden }) {
   let bounds = null;
   let layoutState = 'inline';
   let safeRect = makeRect(0, 0, container.clientWidth, container.clientHeight);
-  let layoutFrame = 0;
-  let pendingRefitHome = true;
-  let pendingRevealFocus = true;
-  let pendingAnimate = false;
-  let revealFrame = 0;
-  let revealAgain = false;
-  let revealAnimate = false;
+  /** @type {LayoutScheduleState} */
+  let layoutSchedule = { status: 'idle' };
+  /** @type {RevealScheduleState} */
+  let revealSchedule = { status: 'idle' };
   let layoutSignature = '';
   let lastFittedSignature = '';
-  let homeView = null;
-  let atHome = true;
+  /** @type {CameraState} */
+  let cameraState = createCameraState();
   let lastFocus = null;
   let initialRoutePending = false;
   let lastContainerWidth = container.clientWidth;
   let lastContainerHeight = container.clientHeight;
-  let fittingRoute = false;
   const observed = new WeakSet();
   let observer = null;
 
@@ -365,31 +462,32 @@ export function createMapView({ map, isChromeHidden }) {
    */
   function scheduleReveal({ animate = false } = {}) {
     if (!lastFocus) return;
-    revealAnimate = revealFrame ? (revealAnimate || animate) : animate;
-    if (revealFrame) {
-      revealAgain = true;
+    if (revealSchedule.status === 'scheduled') {
+      revealSchedule = mergeRevealSchedule(revealSchedule, animate);
       return;
     }
-    revealFrame = requestAnimationFrame(() => {
-      revealFrame = requestAnimationFrame(() => {
-        revealFrame = 0;
-        const useAnimate = revealAnimate;
-        revealAnimate = false;
+    const frameId = requestAnimationFrame(() => {
+      const innerId = requestAnimationFrame(() => {
+        const scheduled = revealSchedule;
+        revealSchedule = { status: 'idle' };
+        if (scheduled.status !== 'scheduled') return;
+        const useAnimate = scheduled.animate;
         focusSelection(lastFocus.latlng, { ...lastFocus.options, animate: useAnimate });
-        if (revealAgain) {
-          revealAgain = false;
+        if (scheduled.repeat) {
           scheduleReveal({ animate: useAnimate });
         }
       });
+      if (revealSchedule.status === 'scheduled') {
+        revealSchedule = { ...revealSchedule, frameId: innerId };
+      }
     });
+    revealSchedule = mergeRevealSchedule(revealSchedule, animate, frameId);
   }
 
   function cancelScheduledReveal() {
-    if (!revealFrame) return;
-    cancelAnimationFrame(revealFrame);
-    revealFrame = 0;
-    revealAgain = false;
-    revealAnimate = false;
+    if (revealSchedule.status !== 'scheduled') return;
+    cancelAnimationFrame(revealSchedule.frameId);
+    revealSchedule = { status: 'idle' };
   }
 
   function refineDependentVariables(snapshot) {
@@ -438,44 +536,40 @@ export function createMapView({ map, isChromeHidden }) {
     const signature = currentSignature();
     const fitInitialRoute = initialRoutePending;
     initialRoutePending = false;
-    const shouldRefitHome = pendingRefitHome;
-    const shouldRevealFocus = pendingRevealFocus;
-    const shouldAnimate = pendingAnimate;
-    pendingRefitHome = true;
-    pendingRevealFocus = true;
-    pendingAnimate = false;
-    layoutFrame = 0;
+    const scheduled = layoutSchedule.status === 'scheduled'
+      ? layoutSchedule
+      : { refitHome: true, revealFocus: true, animate: false };
+    layoutSchedule = { status: 'idle' };
     if (signature === layoutSignature) return;
     layoutSignature = signature;
+    const atHome = isCameraAtHome(cameraState);
     if (fitInitialRoute && atHome && bounds?.isValid()) fit();
-    else if (!atHome && lastFocus && shouldRevealFocus) scheduleReveal({ animate: shouldAnimate });
-    else if (shouldRefitHome && atHome && signature !== lastFittedSignature) {
-      fit({ animate: shouldAnimate });
+    else if (!atHome && lastFocus && scheduled.revealFocus) scheduleReveal({ animate: scheduled.animate });
+    else if (scheduled.refitHome && atHome && signature !== lastFittedSignature) {
+      fit({ animate: scheduled.animate });
     }
   }
 
   function scheduleRefresh({ refitHome = true, revealFocus = true, animate = false } = {}) {
     if (!revealFocus) cancelScheduledReveal();
-    pendingRefitHome = layoutFrame ? (pendingRefitHome || refitHome) : refitHome;
-    pendingRevealFocus = layoutFrame ? pendingRevealFocus && revealFocus : revealFocus;
-    pendingAnimate = layoutFrame ? (pendingAnimate || animate) : animate;
-    if (layoutFrame) return;
-    layoutFrame = requestAnimationFrame(() => {
+    if (layoutSchedule.status === 'scheduled') {
+      layoutSchedule = mergeLayoutSchedule(layoutSchedule, { refitHome, revealFocus, animate });
+      return;
+    }
+    const frameId = requestAnimationFrame(() => {
       observeLayoutNodes();
       placeControls(readLayoutSnapshot());
       finishLayout(readLayoutSnapshot());
     });
+    layoutSchedule = mergeLayoutSchedule(layoutSchedule, { refitHome, revealFocus, animate }, frameId);
   }
 
   function settleAndFit() {
-    if (layoutFrame) {
-      cancelAnimationFrame(layoutFrame);
-      layoutFrame = 0;
+    if (layoutSchedule.status === 'scheduled') {
+      cancelAnimationFrame(layoutSchedule.frameId);
+      layoutSchedule = { status: 'idle' };
     }
     initialRoutePending = false;
-    pendingRefitHome = true;
-    pendingRevealFocus = true;
-    pendingAnimate = false;
     observeLayoutNodes();
     placeControls(readLayoutSnapshot());
     map.invalidateSize({ animate: false, pan: false });
@@ -488,43 +582,41 @@ export function createMapView({ map, isChromeHidden }) {
     safeRect = measureSafeRect(refined);
   }
 
-  let pendingFitEnd = null;
-
   function clearPendingFitEnd() {
-    if (!pendingFitEnd) return;
-    map.off('moveend', pendingFitEnd);
-    pendingFitEnd = null;
+    if (cameraState.status !== 'fitting' || !cameraState.pendingFitEnd) return;
+    map.off('moveend', cameraState.pendingFitEnd);
+    cameraState = { status: 'fitting', pendingFitEnd: null };
   }
 
   function fitRoute({ animate = false, maxZoom = 16, duration = 0.35 } = {}) {
     if (!bounds?.isValid()) return;
     syncSafeRect();
     clearPendingFitEnd();
-    fittingRoute = false;
     const width = container.clientWidth;
     const height = container.clientHeight;
     const useAnimate = Boolean(animate) && !prefersReducedMotion();
     const recordHome = () => {
-      fittingRoute = false;
       const center = map.getCenter();
-      homeView = { lat: center.lat, lng: center.lng, zoom: map.getZoom() };
-      atHome = true;
+      cameraState = {
+        status: 'home',
+        homeView: { lat: center.lat, lng: center.lng, zoom: map.getZoom() },
+      };
       lastContainerWidth = container.clientWidth;
       lastContainerHeight = container.clientHeight;
       lastFittedSignature = currentSignature();
       layoutSignature = lastFittedSignature;
     };
-    fittingRoute = true;
+    let pendingFitEnd = null;
     let startedMove = false;
     const onMoveStart = () => { startedMove = true; };
     if (useAnimate) {
       map.once('movestart', onMoveStart);
       pendingFitEnd = () => {
-        pendingFitEnd = null;
         recordHome();
       };
       map.once('moveend', pendingFitEnd);
     }
+    cameraState = { status: 'fitting', pendingFitEnd };
     try {
       map.fitBounds(bounds, {
         paddingTopLeft: [safeRect.left, safeRect.top],
@@ -555,7 +647,6 @@ export function createMapView({ map, isChromeHidden }) {
     if (!nextBounds?.isValid()) return;
     syncSafeRect();
     clearPendingFitEnd();
-    fittingRoute = false;
     const width = container.clientWidth;
     const height = container.clientHeight;
     const before = map.getZoom();
@@ -577,8 +668,7 @@ export function createMapView({ map, isChromeHidden }) {
         easeLinearity: 0.25,
       });
     }
-    atHome = false;
-    homeView = null;
+    cameraState = { status: 'custom', homeView: null };
   }
 
   function popupRect(open) {
@@ -599,10 +689,8 @@ export function createMapView({ map, isChromeHidden }) {
   }
 
   const FOLLOW_COMFORT_RATIO = 0.55;
-  let followFrame = 0;
-  let followTarget = null;
-  let followLastTime = 0;
-  let following = false;
+  /** @type {FollowState} */
+  let followState = { status: 'idle' };
 
   function isInFollowComfort(at) {
     if (safeRect.width <= 0 || safeRect.height <= 0) return true;
@@ -615,20 +703,17 @@ export function createMapView({ map, isChromeHidden }) {
   }
 
   function stopFollow({ emitMoveEnd = true } = {}) {
-    if (followFrame) {
-      cancelAnimationFrame(followFrame);
-      followFrame = 0;
-    }
-    followTarget = null;
-    followLastTime = 0;
-    if (following) {
-      following = false;
-      if (emitMoveEnd) map.fire('moveend');
+    if (followState.status !== 'active') return;
+    const prev = followState;
+    followState = { status: 'idle' };
+    if (prev.frameId) cancelAnimationFrame(prev.frameId);
+    if (prev.rawPanActive && emitMoveEnd) {
+      map.fire('moveend');
     }
   }
 
   function isRouteOverview() {
-    if (atHome) return true;
+    if (isCameraAtHome(cameraState)) return true;
     if (bounds?.isValid()) {
       const view = map.getBounds();
       if (view?.isValid() && view.contains(bounds)) return true;
@@ -637,12 +722,13 @@ export function createMapView({ map, isChromeHidden }) {
   }
 
   function stepFollow(now) {
-    followFrame = 0;
-    if (!followTarget || isRouteOverview()) {
+    if (followState.status !== 'active') return;
+    followState.frameId = 0;
+    if (!followState.target || isRouteOverview()) {
       stopFollow({ emitMoveEnd: true });
       return;
     }
-    const at = map.latLngToContainerPoint(followTarget);
+    const at = map.latLngToContainerPoint(followState.target);
     const centerX = safeRect.left + safeRect.width / 2;
     const centerY = safeRect.top + safeRect.height / 2;
     const dx = at.x - centerX;
@@ -650,7 +736,7 @@ export function createMapView({ map, isChromeHidden }) {
     const dist = Math.hypot(dx, dy);
     if (dist < 1) {
       if (dist >= 0.25) {
-        if (following && typeof map._rawPanBy === 'function') {
+        if (followState.rawPanActive && typeof map._rawPanBy === 'function') {
           map._rawPanBy([dx, dy]);
           map.fire('move');
         } else {
@@ -660,8 +746,8 @@ export function createMapView({ map, isChromeHidden }) {
       stopFollow({ emitMoveEnd: true });
       return;
     }
-    const dt = followLastTime ? Math.min(64, Math.max(8, now - followLastTime)) : 16;
-    followLastTime = now;
+    const dt = followState.lastTime ? Math.min(64, Math.max(8, now - followState.lastTime)) : 16;
+    followState.lastTime = now;
     const alpha = 1 - Math.exp(-dt / 85);
     const stepAxis = (delta) => {
       if (Math.abs(delta) < 1) return 0;
@@ -677,20 +763,22 @@ export function createMapView({ map, isChromeHidden }) {
     const size = map.getSize();
     const largeJump = (size.x > 0 && Math.abs(stepX) > size.x) || (size.y > 0 && Math.abs(stepY) > size.y);
     if (largeJump || typeof map._rawPanBy !== 'function') {
-      if (following) {
-        following = false;
+      if (followState.rawPanActive) {
+        followState.rawPanActive = false;
         map.fire('moveend');
       }
       map.panBy([stepX, stepY], { animate: false });
     } else {
-      if (!following) {
-        following = true;
+      if (!followState.rawPanActive) {
+        followState.rawPanActive = true;
         map.fire('movestart');
       }
       map._rawPanBy([stepX, stepY]);
       map.fire('move');
     }
-    followFrame = requestAnimationFrame(stepFollow);
+    if (followState.status === 'active') {
+      followState.frameId = requestAnimationFrame(stepFollow);
+    }
   }
 
   function revealPoint(latlng, options = {}) {
@@ -704,7 +792,7 @@ export function createMapView({ map, isChromeHidden }) {
         return;
       }
       const at = map.latLngToContainerPoint(latlng);
-      if (!following && !followFrame && isInFollowComfort(at)) {
+      if (followState.status === 'idle' && isInFollowComfort(at)) {
         if (options.remember !== false) {
           lastFocus = { latlng: storedLatLng(latlng), options: { popup: Boolean(options.popup), animate: false } };
         }
@@ -717,12 +805,20 @@ export function createMapView({ map, isChromeHidden }) {
         const dx = at.x - centerX;
         const dy = at.y - centerY;
         if (Math.hypot(dx, dy) >= 1) map.panBy([dx, dy], { animate: false });
-      } else {
-        followTarget = latlng;
-        if (!followFrame) {
-          followLastTime = 0;
-          followFrame = requestAnimationFrame(stepFollow);
+      } else if (followState.status === 'active') {
+        followState.target = latlng;
+        if (!followState.frameId) {
+          followState.lastTime = 0;
+          followState.frameId = requestAnimationFrame(stepFollow);
         }
+      } else {
+        followState = {
+          status: 'active',
+          frameId: requestAnimationFrame(stepFollow),
+          target: latlng,
+          lastTime: 0,
+          rawPanActive: false,
+        };
       }
       if (options.remember !== false) {
         lastFocus = { latlng: storedLatLng(latlng), options: { popup: Boolean(options.popup), animate: false } };
@@ -751,8 +847,7 @@ export function createMapView({ map, isChromeHidden }) {
         easeLinearity: 0.25,
       });
     }
-    atHome = false;
-    homeView = null;
+    cameraState = { status: 'custom', homeView: null };
     lastFocus = { latlng: storedLatLng(latlng), options: { popup: Boolean(options.popup), animate: false } };
   }
 
@@ -811,30 +906,26 @@ export function createMapView({ map, isChromeHidden }) {
   });
   map.on('moveend', () => {
     document.body.classList.remove('is-map-dragging');
-    if (fittingRoute) return;
+    if (isCameraFitting(cameraState)) return;
     const sizeChanged = container.clientWidth !== lastContainerWidth
       || container.clientHeight !== lastContainerHeight;
     if (sizeChanged) {
       lastContainerWidth = container.clientWidth;
       lastContainerHeight = container.clientHeight;
-      if (atHome) scheduleRefresh({ refitHome: true });
+      if (isCameraAtHome(cameraState)) scheduleRefresh({ refitHome: true });
       return;
     }
-    if (homeView && sameView({
+    cameraState = syncCameraAfterMove(cameraState, {
       lat: map.getCenter().lat,
       lng: map.getCenter().lng,
       zoom: map.getZoom(),
-    }, homeView)) {
-      atHome = true;
-    } else if (homeView) {
-      atHome = false;
-    }
+    });
   });
   map.on('resize', () => {
     lastContainerWidth = container.clientWidth;
     lastContainerHeight = container.clientHeight;
     scheduleRefresh({ refitHome: true });
-    if (!atHome) scheduleReveal();
+    if (!isCameraAtHome(cameraState)) scheduleReveal();
   });
 
   return {
@@ -872,7 +963,7 @@ export function createMapView({ map, isChromeHidden }) {
     },
     safeRect: () => ({ ...safeRect }),
     layoutState: () => layoutState,
-    isHome: () => atHome,
+    isHome: () => isCameraAtHome(cameraState),
     focusState: () => lastFocus ? {
       latlng: [lastFocus.latlng.lat, lastFocus.latlng.lng],
       popup: lastFocus.options.popup,

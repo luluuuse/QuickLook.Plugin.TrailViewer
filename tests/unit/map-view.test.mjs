@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMapView } from '../../viewer/map-view.js';
+import {
+  createCameraState,
+  createMapView,
+  isCameraAtHome,
+  isCameraFitting,
+  mergeLayoutSchedule,
+  mergeRevealSchedule,
+  syncCameraAfterMove,
+} from '../../viewer/map-view.js';
 
 function createFakeDom() {
   const classes = new Set();
@@ -268,4 +276,42 @@ test('large-jump follow (> 2x viewport width) uses one continuous _rawPanBy sess
   } finally {
     dom.restore();
   }
+});
+
+test('CameraState and layout/reveal schedulers preserve state-machine invariants', () => {
+  const initial = createCameraState();
+  assert.equal(isCameraAtHome(initial), true);
+  assert.equal(isCameraFitting(initial), false);
+
+  const homeView = { lat: 30.5, lng: 114.3, zoom: 14 };
+  const home = /** @type {const} */ ({ status: 'home', homeView });
+  const pannedAway = syncCameraAfterMove(home, { lat: 30.6, lng: 114.4, zoom: 15 });
+  assert.equal(pannedAway.status, 'custom');
+  assert.equal(isCameraAtHome(pannedAway), false);
+
+  // Panning back to the recorded home view restores home cleanly.
+  const pannedBack = syncCameraAfterMove(pannedAway, homeView);
+  assert.equal(pannedBack.status, 'home');
+  assert.equal(isCameraAtHome(pannedBack), true);
+
+  // Custom camera without homeView stays custom.
+  const detached = syncCameraAfterMove({ status: 'custom', homeView: null }, homeView);
+  assert.deepEqual(detached, { status: 'custom', homeView: null });
+
+  // Layout schedule merges refitHome (OR), revealFocus (AND), animate (OR) without losing frameId.
+  let layout = mergeLayoutSchedule({ status: 'idle' }, { refitHome: false, revealFocus: true, animate: false }, 7);
+  layout = mergeLayoutSchedule(layout, { refitHome: true, revealFocus: false, animate: true }, 99);
+  assert.deepEqual(layout, {
+    status: 'scheduled',
+    frameId: 7,
+    refitHome: true,
+    revealFocus: false,
+    animate: true,
+  });
+
+  // Reveal schedule marks repeat only when coalesced onto an active frame.
+  let reveal = mergeRevealSchedule({ status: 'idle' }, false, 11);
+  assert.deepEqual(reveal, { status: 'scheduled', frameId: 11, animate: false, repeat: false });
+  reveal = mergeRevealSchedule(reveal, true, 12);
+  assert.deepEqual(reveal, { status: 'scheduled', frameId: 11, animate: true, repeat: true });
 });

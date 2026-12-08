@@ -20,6 +20,7 @@
     "viewer/split-analysis.js",
     "viewer/sun-times.js",
     "viewer/gpx-serializer.js",
-    "viewer/track-serializers.js"
+    "viewer/track-serializers.js",
+    "viewer/view-mode.js"
   ]
 }

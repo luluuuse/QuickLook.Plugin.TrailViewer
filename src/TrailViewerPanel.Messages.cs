@@ -620,16 +620,10 @@ internal sealed partial class TrailViewerPanel
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_disposed) return;
-            var prevTextInput = _textInput;
-            _textInput = true;
             bool saved;
-            try
+            using (BeginModalTextInput())
             {
                 saved = TiandituKeyDialog.Show(Window.GetWindow(this), english);
-            }
-            finally
-            {
-                _textInput = prevTextInput;
             }
             if (saved)
                 NotifyTiandituKeyState();
@@ -641,16 +635,10 @@ internal sealed partial class TrailViewerPanel
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_disposed) return;
-            var prevTextInput = _textInput;
-            _textInput = true;
             bool removed;
-            try
+            using (BeginModalTextInput())
             {
                 removed = TiandituKeyDialog.Remove(Window.GetWindow(this), english);
-            }
-            finally
-            {
-                _textInput = prevTextInput;
             }
             if (removed)
                 NotifyTiandituKeyState();
@@ -925,16 +913,10 @@ internal sealed partial class TrailViewerPanel
                     : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             };
             var owner = Window.GetWindow(this);
-            var prevTextInput = _textInput;
-            _textInput = true;
             bool? ok;
-            try
+            using (BeginModalTextInput())
             {
                 ok = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
-            }
-            finally
-            {
-                _textInput = prevTextInput;
             }
             if (ok != true || string.IsNullOrWhiteSpace(dialog.FileName))
             {
@@ -978,7 +960,7 @@ internal sealed partial class TrailViewerPanel
             await System.Threading.Tasks.Task.Run(
                 () => TrackSaveService.WriteWithBackup(resolvedPath, bytesToWrite, createBackup),
                 System.Threading.CancellationToken.None);
-            _editorDirty = false;
+            SetEditorDirty(false);
             var didOverwrite = isSameOverwritableFormat && (payload.Overwrite || createBackup);
             _ = PostToViewerMessageAsync(ViewerMessages.TrackSaveResult(
                 payload.Id, 0, resolvedPath, didOverwrite ? "overwrote" : ""));
@@ -1101,19 +1083,13 @@ internal sealed partial class TrailViewerPanel
                 : null;
             var owner = Window.GetWindow(this);
             var english = !ViewerPreferences.IsChinese();
-            var prevTextInput = _textInput;
-            _textInput = true;
             System.Collections.Generic.List<string> pickedList;
-            try
+            using (BeginModalTextInput())
             {
                 var titleOverride = english
                     ? "TrailViewer · Select reference tracks"
                     : "选择要叠入对比的参考轨迹（可多选）";
                 pickedList = TrackPickerDialog.ShowMultiple(owner, initialDir, _sourcePath, english, allowAllFormats: true, titleOverride: titleOverride);
-            }
-            finally
-            {
-                _textInput = prevTextInput;
             }
             if (pickedList.Count == 0)
             {
@@ -1231,16 +1207,10 @@ internal sealed partial class TrailViewerPanel
                 : null;
             var owner = Window.GetWindow(this);
             var english = !ViewerPreferences.IsChinese();
-            var prevTextInput = _textInput;
-            _textInput = true;
             string? picked;
-            try
+            using (BeginModalTextInput())
             {
                 picked = TrackPickerDialog.Show(owner, initialDir, _sourcePath, english);
-            }
-            finally
-            {
-                _textInput = prevTextInput;
             }
             if (string.IsNullOrWhiteSpace(picked))
             {

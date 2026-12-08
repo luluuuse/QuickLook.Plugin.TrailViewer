@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { URLSearchParams } from 'node:url';
-import { LAYERS, normalizeLayer, savedTileCache } from '../../viewer/map-controls.js';
+import {
+  LAYERS,
+  applyTiandituKey,
+  createLayerMenuState,
+  createNodeProbeState,
+  createTiandituKeyState,
+  finishNodeProbe,
+  isLayerCustomView,
+  isLayerMenuOpen,
+  isLayerSettingsView,
+  normalizeLayer,
+  normalizeTiandituKey,
+  rejectTiandituKey,
+  requestTiandituProvider,
+  savedTileCache,
+  startNodeProbe,
+  transitionLayerMenu,
+  transitionMap3DControl,
+} from '../../viewer/map-controls.js';
 
 test('legacy layer categories map to the new grouped providers', () => {
   assert.equal(normalizeLayer('map'), 'road.osm');
@@ -73,4 +91,108 @@ test('savedTileCache defaults cleanly, preserves unlimited 0 MB, and rejects rem
     savedTileCache(new URLSearchParams('tileCache=1&tileCacheMaxMb=2048&tileCacheDays=7')),
     { enabled: true, maxMb: 2048, maxAgeDays: 7 },
   );
+});
+
+test('LayerMenuState transitions keep menu, settings, and tab state structurally consistent', () => {
+  let state = createLayerMenuState();
+  assert.deepEqual(state, { view: 'closed' });
+  assert.equal(isLayerMenuOpen(state), false);
+  assert.equal(isLayerSettingsView(state), false);
+  assert.equal(isLayerCustomView(state), false);
+
+  // Selecting a settings tab while closed cannot open settings or custom view.
+  state = transitionLayerMenu(state, { type: 'selectSettingsTab', tab: 'nodes' });
+  assert.deepEqual(state, { view: 'closed' });
+
+  state = transitionLayerMenu(state, { type: 'openLayers' });
+  assert.deepEqual(state, { view: 'layers' });
+  assert.equal(isLayerMenuOpen(state), true);
+  assert.equal(isLayerSettingsView(state), false);
+  assert.equal(isLayerCustomView(state), false);
+
+  // Selecting a settings tab while in layers view is a no-op.
+  state = transitionLayerMenu(state, { type: 'selectSettingsTab', tab: 'general' });
+  assert.deepEqual(state, { view: 'layers' });
+
+  // Opening settings defaults to the general tab (which hosts custom sources).
+  state = transitionLayerMenu(state, { type: 'openSettings' });
+  assert.deepEqual(state, { view: 'settings', tab: 'general' });
+  assert.equal(isLayerSettingsView(state), true);
+  assert.equal(isLayerCustomView(state), true);
+
+  // Switching to nodes tab clears custom view without leaving settings.
+  state = transitionLayerMenu(state, { type: 'selectSettingsTab', tab: 'nodes' });
+  assert.deepEqual(state, { view: 'settings', tab: 'nodes' });
+  assert.equal(isLayerSettingsView(state), true);
+  assert.equal(isLayerCustomView(state), false);
+
+  state = transitionLayerMenu(state, { type: 'close' });
+  assert.deepEqual(state, { view: 'closed' });
+  assert.equal(isLayerMenuOpen(state), false);
+  assert.equal(isLayerSettingsView(state), false);
+  assert.equal(isLayerCustomView(state), false);
+});
+
+test('TiandituKeyState enforces valid 32-hex keys and atomic pending-provider activation', () => {
+  const validKey = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  assert.equal(normalizeTiandituKey('short'), '');
+  assert.equal(normalizeTiandituKey(validKey), validKey);
+
+  let state = createTiandituKeyState('invalid-key');
+  assert.deepEqual(state, { status: 'missing', pendingProvider: null });
+
+  state = requestTiandituProvider(state, 'road.tianditu');
+  assert.deepEqual(state, { status: 'missing', pendingProvider: 'road.tianditu' });
+
+  // Applying a valid key transitions to ready and atomically consumes pendingProvider.
+  const applied = applyTiandituKey(state, validKey);
+  assert.deepEqual(applied.state, { status: 'ready', key: validKey });
+  assert.equal(applied.activateProvider, 'road.tianditu');
+
+  // Once ready, requesting a provider does not create a pendingProvider.
+  const unchanged = requestTiandituProvider(applied.state, 'satellite.tianditu');
+  assert.deepEqual(unchanged, { status: 'ready', key: validKey });
+
+  // Clearing or rejecting returns to missing with no pendingProvider.
+  const cleared = applyTiandituKey(applied.state, '');
+  assert.deepEqual(cleared.state, { status: 'missing', pendingProvider: null });
+  assert.equal(cleared.activateProvider, null);
+  assert.deepEqual(rejectTiandituKey(), { status: 'missing', pendingProvider: null });
+});
+
+test('NodeProbeState prevents overlapping runs and ignores stale completions', () => {
+  const idle = createNodeProbeState();
+  const run1 = startNodeProbe(idle);
+  assert.deepEqual(run1, { status: 'probing', runId: 1 });
+  assert.equal(startNodeProbe(run1), null);
+
+  // Stale runId completion is ignored.
+  assert.deepEqual(finishNodeProbe(run1, 999), run1);
+
+  const done1 = finishNodeProbe(run1, 1);
+  assert.deepEqual(done1, { status: 'idle', runId: 1 });
+
+  const run2 = startNodeProbe(done1);
+  assert.deepEqual(run2, { status: 'probing', runId: 2 });
+});
+
+test('Map3DControlState keeps inactive, loading, and active mutually exclusive', () => {
+  let state = /** @type {'inactive' | 'loading' | 'active'} */ ('inactive');
+  state = transitionMap3DControl(state, { type: 'setLoading', value: true });
+  assert.equal(state, 'loading');
+
+  // Entering 3D succeeds: setActive(true) then finally setLoading(false) stays active.
+  state = transitionMap3DControl(state, { type: 'setActive', value: true });
+  assert.equal(state, 'active');
+  state = transitionMap3DControl(state, { type: 'setLoading', value: false });
+  assert.equal(state, 'active');
+
+  // Exiting 3D returns to inactive.
+  state = transitionMap3DControl(state, { type: 'setActive', value: false });
+  assert.equal(state, 'inactive');
+
+  // Aborted/failed 3D load: loading -> setLoading(false) returns to inactive.
+  state = transitionMap3DControl(state, { type: 'setLoading', value: true });
+  state = transitionMap3DControl(state, { type: 'setLoading', value: false });
+  assert.equal(state, 'inactive');
 });

@@ -58,18 +58,102 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     private AttachmentExport? _attachments;
     private WebView2? _webView;
     private GlobalKeys? _keys;
+    internal enum PanelLifecycleState
+    {
+        Loading = 0,
+        InitializingWebView = 1,
+        Active = 2,
+        Disposed = 3,
+    }
+
+    internal enum EditorSessionState
+    {
+        Inactive = 0,
+        Clean = 1,
+        Dirty = 2,
+    }
+
+    internal enum TextInputState
+    {
+        Inactive = 0,
+        Focused = 1,
+        Composing = 2,
+    }
+
+    private sealed class ModalTextInputScope : IDisposable
+    {
+        private readonly TrailViewerPanel _panel;
+        private readonly TextInputState _previous;
+        private bool _restored;
+
+        internal ModalTextInputScope(TrailViewerPanel panel)
+        {
+            _panel = panel;
+            _previous = panel._textInputState;
+            panel._textInputState = TextInputState.Focused;
+        }
+
+        public void Dispose()
+        {
+            if (_restored) return;
+            _restored = true;
+            _panel._textInputState = _previous;
+        }
+    }
+
     private volatile bool _onScreen;
-    private volatile bool _textInput;
-    private volatile bool _textComposing;
+    private volatile TextInputState _textInputState;
     private volatile bool _measureActive;
-    private volatile bool _editorActive;
-    private volatile bool _editorDirty;
+    private volatile EditorSessionState _editorState;
     private volatile TileCacheOptions _tileCacheOptions = ViewerPreferences.ReadTileCacheOptions();
     private volatile IReadOnlyList<CustomHostMatcher> _customHostMatchers = Array.Empty<CustomHostMatcher>();
     private readonly HashSet<string> _registeredTileFilters = new(StringComparer.OrdinalIgnoreCase);
-    private bool _finished;
-    private bool _initializingWebView;
-    private volatile bool _disposed;
+    private volatile PanelLifecycleState _lifecycleState;
+    private bool _finished => _lifecycleState >= PanelLifecycleState.Active;
+    private bool _initializingWebView => _lifecycleState == PanelLifecycleState.InitializingWebView;
+    private bool _disposed => _lifecycleState == PanelLifecycleState.Disposed;
+    private bool IsTextInputActive => _textInputState != TextInputState.Inactive;
+    private bool IsTextComposing => _textInputState == TextInputState.Composing;
+    private bool IsEditorActive => _editorState != EditorSessionState.Inactive;
+    private bool IsEditorDirty => _editorState == EditorSessionState.Dirty;
+
+    internal static EditorSessionState TransitionEditorActive(EditorSessionState current, bool active) =>
+        active
+            ? (current == EditorSessionState.Inactive ? EditorSessionState.Clean : current)
+            : EditorSessionState.Inactive;
+
+    internal static EditorSessionState TransitionEditorDirty(EditorSessionState current, bool dirty) =>
+        current == EditorSessionState.Inactive
+            ? EditorSessionState.Inactive
+            : (dirty ? EditorSessionState.Dirty : EditorSessionState.Clean);
+
+    internal static TextInputState TransitionTextInput(TextInputState current, bool active) =>
+        active
+            ? (current == TextInputState.Inactive ? TextInputState.Focused : current)
+            : TextInputState.Inactive;
+
+    internal static TextInputState TransitionTextComposing(TextInputState current, bool composing) =>
+        composing
+            ? (current == TextInputState.Inactive ? TextInputState.Inactive : TextInputState.Composing)
+            : (current == TextInputState.Composing ? TextInputState.Focused : current);
+
+    private void SetEditorActive(bool active)
+    {
+        var previous = _editorState;
+        var next = TransitionEditorActive(previous, active);
+        _editorState = next;
+        if ((previous == EditorSessionState.Dirty) != (next == EditorSessionState.Dirty))
+            UpdateHostTitle();
+    }
+
+    private void SetEditorDirty(bool dirty)
+    {
+        var next = TransitionEditorDirty(_editorState, dirty);
+        _editorState = next;
+        UpdateHostTitle();
+    }
+
+    private IDisposable BeginModalTextInput() => new ModalTextInputScope(this);
     private DispatcherTimer? _revealTimer;
     private SizeChangedEventHandler? _revealSizeHandler;
     private WebView2? _revealWebView;
@@ -93,7 +177,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         var baseName = _name ?? Path.GetFileName(_path) ?? string.Empty;
         if (string.IsNullOrEmpty(baseName))
             return;
-        var prefix = _editorDirty ? "* " : string.Empty;
+        var prefix = IsEditorDirty ? "* " : string.Empty;
         var suffix = string.IsNullOrEmpty(_titleMeta) ? string.Empty : " \u00b7 " + _titleMeta;
         var nextTitle = prefix + baseName + suffix;
         _ = Dispatcher.BeginInvoke(new Action(() =>
@@ -134,12 +218,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             SaveSettings = SaveViewerSettings,
             SaveCustomSources = SaveCustomSources,
             MeasureState = active => _measureActive = active,
-            EditorState = active => _editorActive = active,
-            EditorDirty = dirty =>
-            {
-                _editorDirty = dirty;
-                UpdateHostTitle();
-            },
+            EditorState = SetEditorActive,
+            EditorDirty = SetEditorDirty,
             TitleMeta = encoded =>
             {
                 try { _titleMeta = Uri.UnescapeDataString(encoded ?? string.Empty).Trim(); }
@@ -149,13 +229,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             BeginTrackSave = BeginTrackSave,
             AppendTrackSave = AppendTrackSave,
             FinishTrackSave = body => _ = FinishTrackSaveAsync(body),
-            TextInput = active =>
-            {
-                _textInput = active;
-                if (!active)
-                    _textComposing = false;
-            },
-            TextComposing = active => _textComposing = active,
+            TextInput = active => _textInputState = TransitionTextInput(_textInputState, active),
+            TextComposing = active => _textInputState = TransitionTextComposing(_textInputState, active),
             ConfigureTiandituKey = value => ConfigureTiandituKey(IsEnglishMessage(value)),
             RemoveTiandituKey = value => RemoveTiandituKey(IsEnglishMessage(value)),
             RequestTileCacheStats = RequestTileCacheStats,
@@ -259,8 +334,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             // someone clicks into the preview. The viewer keys are caught below the application instead.
             var hookClock = Stopwatch.StartNew();
             _keys = new GlobalKeys(
-                () => _onScreen, () => _measureActive, () => _textInput, OnGlobalKey,
-                () => _editorActive, () => _textComposing, () => _editorDirty);
+                () => _onScreen, () => _measureActive, () => IsTextInputActive, OnGlobalKey,
+                () => IsEditorActive, () => IsTextComposing, () => IsEditorDirty);
             _keys.Start();
             Trace($"keyboard hook ready in {hookClock.ElapsedMilliseconds} ms (installed={_keys.Installed})");
             // Kept as a fallback: when the hook is unavailable, a preview that did get the keyboard still works.
@@ -360,7 +435,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         // (0x80080005). Resetting the stale environment, waiting briefly for the exiting process to release the
         // profile lock, and retrying on a fresh WebView2 control recovers cleanly.
         int[] retryDelaysMs = { 350, 700 };
-        _initializingWebView = true;
+        if (_lifecycleState == PanelLifecycleState.Loading)
+            _lifecycleState = PanelLifecycleState.InitializingWebView;
         try
         {
             for (var attempt = 0; attempt <= retryDelaysMs.Length; attempt++)
@@ -403,7 +479,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         }
         finally
         {
-            _initializingWebView = false;
+            if (_lifecycleState == PanelLifecycleState.InitializingWebView)
+                _lifecycleState = PanelLifecycleState.Loading;
         }
     }
 
@@ -470,7 +547,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     {
         if (_finished)
             return;
-        _finished = true;
+        _lifecycleState = PanelLifecycleState.Active;
         _timeout.Stop();
 
         var name = _name ?? Path.GetFileName(_path);
@@ -581,10 +658,11 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     internal void MarkOnScreen(bool onScreen) => _onScreen = onScreen;
 
     /// <summary>Test harness only: pretend a page text field holds the keyboard.</summary>
-    internal void MarkTextInput(bool active) => _textInput = active;
+    internal void MarkTextInput(bool active) =>
+        _textInputState = TransitionTextInput(_textInputState, active);
 
     /// <summary>Test harness only: does the panel believe a page text field is focused?</summary>
-    internal bool TextInputActive => _textInput;
+    internal bool TextInputActive => IsTextInputActive;
 
     /// <summary>Test harness only: push a key through the hook filter without touching the input queue.</summary>
     internal bool HandleGlobalKeyForTest(char key, bool keyUp = false) =>
@@ -592,13 +670,12 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
 
     public void Dispose()
     {
-        _disposed = true;
-        _finished = true; // no callbacks after the preview is closed
+        _lifecycleState = PanelLifecycleState.Disposed;
         CancelHostReveal();
         _lifecycle.Cancel();
         _onScreen = false;
-        _textInput = false;
-        _textComposing = false;
+        _textInputState = TextInputState.Inactive;
+        _editorState = EditorSessionState.Inactive;
         _timeout.Stop();
         _focusRetryTimer.Stop();
         InputManager.Current.PreProcessInput -= OnPreProcessInput;

@@ -71,11 +71,17 @@ internal sealed class GlobalKeys : IDisposable
 
     private int _calls; // test harness only: how many keys the OS actually routed through the hook
 
+    private enum SpaceSwallowState
+    {
+        None = 0,
+        TextInput = 1,
+        ImeCommit = 2,
+    }
+
     private Thread? _thread;
     private Dispatcher? _dispatcher;
     private IntPtr _hook;
-    private bool _swallowedSpace;
-    private bool _swallowedSpaceAsImeCommit;
+    private SpaceSwallowState _spaceSwallow;
     private bool _swallowedReturn;
     private bool _disposed;
 
@@ -160,7 +166,7 @@ internal sealed class GlobalKeys : IDisposable
             var vk = (int)info.vkCode;
             if (vk == VkSpace)
             {
-                if (!_swallowedSpace && !TextInputActive()
+                if (_spaceSwallow == SpaceSwallowState.None && !TextInputActive()
                     && TryHandleEditGuardKey(vk, (int)wParam, dirtyOnly: true, notifyWhenClean: false, out var spaceResult))
                     return spaceResult;
                 return HandleSpace(code, wParam, lParam, info);
@@ -408,14 +414,13 @@ internal sealed class GlobalKeys : IDisposable
         var message = (int)wParam;
         if (message == WmKeyUp || message == WmSysKeyUp)
         {
-            if (!_swallowedSpace)
+            if (_spaceSwallow == SpaceSwallowState.None)
                 return Next(code, wParam, lParam);
-            var wasImeCommit = _swallowedSpaceAsImeCommit;
-            _swallowedSpace = false;
-            _swallowedSpaceAsImeCommit = false;
-            if (!wasImeCommit)
+            var previous = _spaceSwallow;
+            _spaceSwallow = SpaceSwallowState.None;
+            if (previous == SpaceSwallowState.TextInput)
                 PostSpaceKey((uint)WmKeyUp, info.scanCode, isKeyUp: true, isRepeat: false);
-            Reason = wasImeCommit ? "space-ime-commit-up" : "space-text-input-up";
+            Reason = previous == SpaceSwallowState.ImeCommit ? "space-ime-commit-up" : "space-text-input-up";
             return (IntPtr)1;
         }
 
@@ -429,19 +434,17 @@ internal sealed class GlobalKeys : IDisposable
         if (alt || win || !TextInputActive() || !IsOnScreen() || !OwnWindowIsForeground())
             return Next(code, wParam, lParam);
 
-        var isRepeat = _swallowedSpace;
+        var isRepeat = _spaceSwallow != SpaceSwallowState.None;
         if (!control && !shift && TextComposing())
         {
-            _swallowedSpace = true;
-            _swallowedSpaceAsImeCommit = true;
+            _spaceSwallow = SpaceSwallowState.ImeCommit;
             if (!isRepeat)
                 ThreadPool.QueueUserWorkItem(_ => SendDigitOne());
             Reason = "space-ime-commit";
             return (IntPtr)1;
         }
 
-        _swallowedSpace = true;
-        _swallowedSpaceAsImeCommit = false;
+        _spaceSwallow = SpaceSwallowState.TextInput;
         PostSpaceKey((uint)WmKeyDown, info.scanCode, isKeyUp: false, isRepeat: isRepeat);
         Reason = "space-text-input";
         return (IntPtr)1;

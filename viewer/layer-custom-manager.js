@@ -23,11 +23,8 @@ export function createCustomSourceManager({
     renderList();
   }
 
-  // The switcher injects this as a getter, but a plain boolean is also accepted so the manager never reads a
-  // function object as truthy: that turned every "only inside the custom page" control permanently visible.
   function inCustomView() {
-    const value = ui?.customViewOpen;
-    return typeof value === 'function' ? Boolean(value()) : Boolean(value);
+    return Boolean(ui?.isCustomView?.());
   }
 
   function refreshProviders() {

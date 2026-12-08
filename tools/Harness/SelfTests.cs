@@ -42,6 +42,7 @@ internal static class SelfTests
             TestViewerMessages();
             TestAttachmentExport(temporary);
             TestUpdateChecker(temporary);
+            TestPanelStateMachines();
         }
         finally
         {
@@ -1286,6 +1287,38 @@ internal static class SelfTests
             UpdateChecker.ExtractSha256($"SHA-256 checksum: `{realHash}`") == realHash.ToUpperInvariant());
         Check("update checker ignores standalone 64-hex string without SHA256 or qlplugin context",
             UpdateChecker.ExtractSha256($"Reference commit {decoyHash}") == string.Empty);
+    }
+
+    private static void TestPanelStateMachines()
+    {
+        var ed = TrailViewerPanel.EditorSessionState.Inactive;
+        Check("inactive editor cannot become dirty",
+            TrailViewerPanel.TransitionEditorDirty(ed, true) == TrailViewerPanel.EditorSessionState.Inactive);
+        ed = TrailViewerPanel.TransitionEditorActive(ed, true);
+        Check("activating editor enters Clean state", ed == TrailViewerPanel.EditorSessionState.Clean);
+        ed = TrailViewerPanel.TransitionEditorDirty(ed, true);
+        Check("active editor transitions Clean -> Dirty", ed == TrailViewerPanel.EditorSessionState.Dirty);
+        Check("re-activating dirty editor preserves Dirty state",
+            TrailViewerPanel.TransitionEditorActive(ed, true) == TrailViewerPanel.EditorSessionState.Dirty);
+        ed = TrailViewerPanel.TransitionEditorActive(ed, false);
+        Check("deactivating dirty editor atomically clears Dirty",
+            ed == TrailViewerPanel.EditorSessionState.Inactive);
+
+        var input = TrailViewerPanel.TextInputState.Inactive;
+        Check("inactive text input cannot enter IME composing",
+            TrailViewerPanel.TransitionTextComposing(input, true) == TrailViewerPanel.TextInputState.Inactive);
+        input = TrailViewerPanel.TransitionTextInput(input, true);
+        Check("activating text input enters Focused", input == TrailViewerPanel.TextInputState.Focused);
+        input = TrailViewerPanel.TransitionTextComposing(input, true);
+        Check("focused text input can enter Composing", input == TrailViewerPanel.TextInputState.Composing);
+        Check("re-activating composing input preserves Composing",
+            TrailViewerPanel.TransitionTextInput(input, true) == TrailViewerPanel.TextInputState.Composing);
+        input = TrailViewerPanel.TransitionTextComposing(input, false);
+        Check("ending IME composition returns to Focused", input == TrailViewerPanel.TextInputState.Focused);
+        input = TrailViewerPanel.TransitionTextComposing(input, true);
+        input = TrailViewerPanel.TransitionTextInput(input, false);
+        Check("leaving text input atomically clears Composing",
+            input == TrailViewerPanel.TextInputState.Inactive);
     }
 
     private static string FindRepositoryRoot()

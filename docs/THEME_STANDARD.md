@@ -53,7 +53,7 @@
 
 1. **固定深色**（如 `slate`、`classic`）：始终使用深色前景与 QuickLook 深色标题栏。
 2. **固定浅色**（如 `swiss`）：始终使用深墨前景、浅色图标校准与 QuickLook 浅色标题栏。
-3. **随底图自适应**（如 `ios`）：由 `layer-selection.js` 实时同步 `data-map-tone="dark" | "light"`：
+3. **随底图自适应**（如 `ios`）：由 `map-controls.js` 实时同步 `data-map-tone="dark" | "light"`：
    - **卫星图 / 无底图 / 暗色自定义图源**：走深态样式 + QuickLook 深色标题栏。
    - **路网 / 地形 / 浅色自定义图源**：走浅态样式 + QuickLook 浅色标题栏。
 

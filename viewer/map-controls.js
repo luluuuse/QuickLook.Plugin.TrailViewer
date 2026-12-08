@@ -33,25 +33,173 @@ import { createLayerSettingsView } from './layer-settings-view.js';
 import { createCustomSourceManager } from './layer-custom-manager.js';
 import {
   relabelLayerSwitcher,
-  openLayerMenu,
   renderLayerMenu,
   renderTileCacheSettings,
   updateChoiceButtons,
   updateMenuButton as renderMenuButton,
   updateNoMapButton as renderNoMapButton,
 } from './layer-menu-render.js';
-import { applyLayerSelection } from './layer-selection.js';
-import {
-  activatePendingProvider as activatePendingKeyProvider,
-  rebuildKeyedProviders as rebuildKeyedLayerProviders,
-  relabelKeyActions as relabelLayerKeyActions,
-  toggleNoMap as toggleNoMapLayer,
-  updateDirectKey,
-} from './layer-key-controls.js';
 
 export { LAYERS, loadCustomProviders, normalizeLayer } from './layer-registry.js';
 
 export const DEFAULT_LAYER = 'satellite.esri';
+
+/**
+ * @typedef {{ view: 'closed' }
+ *   | { view: 'layers' }
+ *   | { view: 'settings', tab: 'general' | 'nodes' }} LayerMenuState
+ */
+
+/**
+ * @typedef {{ type: 'openLayers' }
+ *   | { type: 'openSettings', tab?: 'general' | 'nodes' }
+ *   | { type: 'selectSettingsTab', tab: 'general' | 'nodes' }
+ *   | { type: 'close' }} LayerMenuEvent
+ */
+
+/** @returns {LayerMenuState} */
+export function createLayerMenuState() {
+  return { view: 'closed' };
+}
+
+/**
+ * @param {LayerMenuState} state
+ * @param {LayerMenuEvent} event
+ * @returns {LayerMenuState}
+ */
+export function transitionLayerMenu(state, event) {
+  switch (event.type) {
+    case 'openLayers':
+      return { view: 'layers' };
+    case 'openSettings':
+      return { view: 'settings', tab: event.tab === 'nodes' ? 'nodes' : 'general' };
+    case 'selectSettingsTab':
+      if (state.view !== 'settings') return state;
+      return { view: 'settings', tab: event.tab === 'nodes' ? 'nodes' : 'general' };
+    case 'close':
+      return { view: 'closed' };
+    default:
+      return state;
+  }
+}
+
+/** @param {LayerMenuState} state */
+export function isLayerMenuOpen(state) {
+  return state.view !== 'closed';
+}
+
+/** @param {LayerMenuState} state */
+export function isLayerSettingsView(state) {
+  return state.view === 'settings';
+}
+
+/** @param {LayerMenuState} state */
+export function isLayerCustomView(state) {
+  return state.view === 'settings' && state.tab === 'general';
+}
+
+/**
+ * @typedef {{ status: 'ready', key: string }
+ *   | { status: 'missing', pendingProvider: string | null }} TiandituKeyState
+ */
+
+/** @param {unknown} rawKey */
+export function normalizeTiandituKey(rawKey) {
+  return typeof rawKey === 'string' && /^[0-9a-fA-F]{32}$/.test(rawKey) ? rawKey : '';
+}
+
+/**
+ * @param {unknown} rawKey
+ * @returns {TiandituKeyState}
+ */
+export function createTiandituKeyState(rawKey) {
+  const key = normalizeTiandituKey(rawKey);
+  return key ? { status: 'ready', key } : { status: 'missing', pendingProvider: null };
+}
+
+/**
+ * @param {TiandituKeyState} state
+ * @param {string} providerKey
+ * @returns {TiandituKeyState}
+ */
+export function requestTiandituProvider(state, providerKey) {
+  if (state.status === 'ready') return state;
+  return { status: 'missing', pendingProvider: providerKey || null };
+}
+
+/**
+ * @param {TiandituKeyState} state
+ * @param {unknown} rawKey
+ * @returns {{ state: TiandituKeyState, activateProvider: string | null }}
+ */
+export function applyTiandituKey(state, rawKey) {
+  const key = normalizeTiandituKey(rawKey);
+  if (!key) {
+    return { state: { status: 'missing', pendingProvider: null }, activateProvider: null };
+  }
+  const activateProvider = state.status === 'missing' ? state.pendingProvider : null;
+  return { state: { status: 'ready', key }, activateProvider };
+}
+
+/** @returns {TiandituKeyState} */
+export function rejectTiandituKey() {
+  return { status: 'missing', pendingProvider: null };
+}
+
+/**
+ * @typedef {{ status: 'idle', runId: number }
+ *   | { status: 'probing', runId: number }} NodeProbeState
+ */
+
+/** @returns {NodeProbeState} */
+export function createNodeProbeState() {
+  return { status: 'idle', runId: 0 };
+}
+
+/**
+ * @param {NodeProbeState} state
+ * @returns {NodeProbeState | null}
+ */
+export function startNodeProbe(state) {
+  if (state.status === 'probing') return null;
+  return { status: 'probing', runId: state.runId + 1 };
+}
+
+/**
+ * @param {NodeProbeState} state
+ * @param {number} runId
+ * @returns {NodeProbeState}
+ */
+export function finishNodeProbe(state, runId) {
+  if (state.status !== 'probing' || state.runId !== runId) return state;
+  return { status: 'idle', runId };
+}
+
+/** @typedef {'inactive' | 'loading' | 'active'} Map3DControlState */
+
+/**
+ * @param {Map3DControlState} state
+ * @param {{ type: 'setActive', value: boolean } | { type: 'setLoading', value: boolean }} event
+ * @returns {Map3DControlState}
+ */
+export function transitionMap3DControl(state, event) {
+  if (event.type === 'setActive') {
+    return event.value ? 'active' : 'inactive';
+  }
+  if (event.type === 'setLoading') {
+    if (event.value) return 'loading';
+    return state === 'loading' ? 'inactive' : state;
+  }
+  return state;
+}
+
+function resolveMapTone(target, key) {
+  if (!target) return 'dark';
+  if (target.category === 'satellite' || target.category === 'none') return 'dark';
+  if (target.category === 'road' || target.category === 'terrain') return 'light';
+  const hint = `${key || ''} ${target.provider?.name || ''} ${target.provider?.label || ''}`.toLowerCase();
+  return /(satellite|imagery|aerial|hybrid|dark|night|卫星|影像|暗色|夜)/.test(hint) ? 'dark' : 'light';
+}
 
 export function savedLayer(params) {
   const fromHost = normalizeLayer(params.get('layer'));
@@ -101,8 +249,9 @@ export function createLayerSwitcher({
   onProbeNode = null,
 }) {
   const lifecycle = new AbortController();
-  let directKey = tiandituDirectKey;
-  let keyReady = Boolean(directKey);
+  let keyState = createTiandituKeyState(tiandituDirectKey);
+  const directKey = () => (keyState.status === 'ready' ? keyState.key : '');
+  const isKeyReady = () => keyState.status === 'ready';
   const nodePrefs = loadNodePreferences(readStored);
   const activeOverlays = loadOverlayPreferences(readStored);
   const overlayLayers = {};
@@ -117,15 +266,14 @@ export function createLayerSwitcher({
     for (const provider of Object.values(definition.providers)) {
       if (provider.custom) continue;
       layers[provider.key] = createProviderLayer(
-        L, map, resolveProvider(provider, nodePrefs), directKey, onTiandituDirectError,
+        L, map, resolveProvider(provider, nodePrefs), directKey(), onTiandituDirectError,
       );
     }
   }
   const initialKey = normalizeLayer(initial) || DEFAULT_LAYER;
-  let pendingKeyProvider = null;
   let current = null;
   let currentCategory = PROVIDERS[initialKey].category;
-  let menuOpen = false;
+  let menuState = createLayerMenuState();
   const categoryButtons = {};
   const categoryLabels = {};
   const providerButtons = {};
@@ -153,11 +301,8 @@ export function createLayerSwitcher({
   let tileCacheUi = null;
   let nodesUi = null;
   let overlayButtons = null;
-  let probingNodes = false;
-  let probeToken = 0;
-  let settingsViewOpen = false;
+  let probeState = createNodeProbeState();
   let customView;
-  let customViewOpen = false;
   let selectSettingsTab = null;
   let noMapReturn = 'road.osm';
   const tileCacheState = {
@@ -184,8 +329,9 @@ export function createLayerSwitcher({
       }
     }
     if (nodesUi.nodesCheckButton) {
-      nodesUi.nodesCheckButton.disabled = probingNodes;
-      nodesUi.nodesCheckButton.textContent = t(probingNodes ? 'layer.nodesChecking' : 'layer.nodesCheck');
+      const probing = probeState.status === 'probing';
+      nodesUi.nodesCheckButton.disabled = probing;
+      nodesUi.nodesCheckButton.textContent = t(probing ? 'layer.nodesChecking' : 'layer.nodesCheck');
       nodesUi.nodesCheckButton.title = t('layer.nodesCheckTitle');
       nodesUi.nodesCheckButton.setAttribute('aria-label', nodesUi.nodesCheckButton.title);
     }
@@ -232,7 +378,7 @@ export function createLayerSwitcher({
       const wasActive = current === key;
       if (wasActive && layers[key]) map.removeLayer(layers[key]);
       layers[key] = createProviderLayer(
-        L, map, resolveProvider(provider, nodePrefs), directKey, onTiandituDirectError,
+        L, map, resolveProvider(provider, nodePrefs), directKey(), onTiandituDirectError,
       );
       if (wasActive) layers[key].addTo(map);
     }
@@ -240,38 +386,41 @@ export function createLayerSwitcher({
     onLayerChange?.();
   }
   async function checkAllProviderNodes() {
-    if (probingNodes || !nodesUi) return;
-    probingNodes = true;
-    const token = ++probeToken;
+    if (!nodesUi) return;
+    const nextProbe = startNodeProbe(probeState);
+    if (!nextProbe) return;
+    probeState = nextProbe;
+    const { runId } = nextProbe;
+    const key = directKey();
     renderNodes();
     const jobs = [];
     for (const [providerKey, nodes] of Object.entries(PROVIDER_NODES)) {
       for (const node of nodes) {
         const statusKey = `${providerKey}:${node.id}`;
         setNodeStatus(statusKey, 'testing', '…');
-        jobs.push({ statusKey, url: probeUrlFor(node, directKey) });
+        jobs.push({ statusKey, url: probeUrlFor(node, key) });
       }
     }
     for (const src of SINGLE_NODE_SOURCES) {
       const statusKey = `single:${src.id}`;
-      if (src.requiresKey === 'tianditu' && !directKey) {
+      if (src.requiresKey === 'tianditu' && !key) {
         setNodeStatus(statusKey, 'idle', t('layer.node.noKey'));
         continue;
       }
       setNodeStatus(statusKey, 'testing', '…');
-      jobs.push({ statusKey, url: probeUrlFor(src, directKey) });
+      jobs.push({ statusKey, url: probeUrlFor(src, key) });
     }
     await runWithConcurrency(jobs, PROBE_CONCURRENCY, async ({ statusKey, url }) => {
-      if (token !== probeToken) return;
+      if (probeState.status !== 'probing' || probeState.runId !== runId) return;
       const result = url
         ? await probeTileNode(url, { timeoutMs: DEFAULT_PROBE_TIMEOUT_MS, hostProbe: onProbeNode })
         : { ok: false, ms: 0, reason: 'error' };
-      if (token !== probeToken) return;
+      if (probeState.status !== 'probing' || probeState.runId !== runId) return;
       const failText = result.reason === 'timeout' ? t('layer.node.timeout') : t('layer.node.failed');
       setNodeStatus(statusKey, result.ok ? 'ok' : 'fail', result.ok ? `${result.ms} ms` : failText);
     });
-    if (token !== probeToken) return;
-    probingNodes = false;
+    if (probeState.status !== 'probing' || probeState.runId !== runId) return;
+    probeState = finishNodeProbe(probeState, runId);
     renderNodes();
     onLayerChange?.();
   }
@@ -298,7 +447,7 @@ export function createLayerSwitcher({
     setNoMapReturn: (value) => { noMapReturn = value; },
     select,
     renderMenu,
-    getMenuOpen: () => menuOpen,
+    getMenuOpen: () => isLayerMenuOpen(menuState),
     updateMenuButton,
     showCustomView,
     onCustomSave,
@@ -311,32 +460,55 @@ export function createLayerSwitcher({
     });
   }
   function select(value, remember, { keepMenu = false, restoreFocus = false } = {}) {
-    const result = applyLayerSelection({
-      value, remember, keepMenu, restoreFocus, current, lastProvider,
-      layers, allLayers: LAYERS, providers: PROVIDERS, keyReady,
-      normalizeLayer, defaultProvider, activeKey: LAYER_KEY, map,
-      ensureCustomLayer: customManager.ensureLayer, menuOpen,
-      openMenu, showSettings, closeMenu,
-      setPendingKeyProvider: (key) => { pendingKeyProvider = key; },
-      setNoMapReturn: (key) => { noMapReturn = key; },
-    });
-    if (!result) return false;
-    current = result.key;
-    currentCategory = result.category;
-    if (remember) onRemember?.(result.key);
+    const category = typeof value === 'string' && Object.hasOwn(LAYERS, value) ? value : null;
+    const cachedKey = category ? lastProvider[category] : null;
+    const key = category
+      ? (cachedKey && Object.hasOwn(PROVIDERS, cachedKey) ? cachedKey : defaultProvider(category))
+      : normalizeLayer(value);
+    if (!key || !Object.hasOwn(PROVIDERS, key)) return false;
+    const target = PROVIDERS[key];
+    if (!target) return false;
+    if (target.provider.requiresKey && !isKeyReady()) {
+      keyState = requestTiandituProvider(keyState, key);
+      openMenu({ focus: false });
+      showSettings({ focus: true });
+      return false;
+    }
+    const changed = key !== current;
+    if (changed) {
+      if (target.category === 'custom') customManager.ensureLayer(key);
+      if (!layers[key]) return false;
+      if (current && layers[current]) map.removeLayer(layers[current]);
+      layers[key].addTo(map);
+      document.body.classList.toggle('no-map', key === 'none');
+      if (key !== 'none') noMapReturn = key;
+    }
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.dataset.mapTone = resolveMapTone(target, key);
+    }
+    lastProvider[target.category] = key;
+    if (remember) {
+      writeStored(LAYER_KEY, key);
+    }
+    let stayedOpen = false;
+    if (isLayerMenuOpen(menuState)) {
+      if (keepMenu) stayedOpen = true;
+      else closeMenu({ restoreFocus });
+    }
+    current = key;
+    currentCategory = target.category;
+    if (remember) onRemember?.(key);
     updateChoiceButtons({ categoryButtons, providerButtons, providerLabels, currentCategory, current });
     updateMenuButton();
     renderNoMapButton({ noMapButton, current, t });
-    if (result.keepMenu) renderMenu();
+    if (stayedOpen) renderMenu();
     onLayerChange?.();
     return true;
   }
   function closeMenu({ restoreFocus = false } = {}) {
-    if (!menu || !menuOpen) return;
+    if (!menu || !isLayerMenuOpen(menuState)) return;
     const focusWasInside = menu.contains(document.activeElement);
-    menuOpen = false;
-    settingsViewOpen = false;
-    customViewOpen = false;
+    menuState = transitionLayerMenu(menuState, { type: 'close' });
     tileCacheState.clearArmed = false;
     menu.hidden = true;
     menuToggle?.setAttribute('aria-expanded', 'false');
@@ -346,8 +518,7 @@ export function createLayerSwitcher({
   }
   function showLayers({ focus = true, focusSettings = false } = {}) {
     if (!mainView || !settingsView) return;
-    settingsViewOpen = false;
-    customViewOpen = false;
+    menuState = transitionLayerMenu(menuState, { type: 'openLayers' });
     mainView.hidden = false;
     settingsView.hidden = true;
     if (customView) customView.hidden = true;
@@ -364,12 +535,12 @@ export function createLayerSwitcher({
 
   function showSettings({ focus = true, tab = 'general', focusAdd = false } = {}) {
     if (!mainView || !settingsView) return;
-    settingsViewOpen = true;
-    customViewOpen = tab !== 'nodes';
+    const resolvedTab = tab === 'nodes' ? 'nodes' : 'general';
+    menuState = transitionLayerMenu(menuState, { type: 'openSettings', tab: resolvedTab });
     tileCacheState.clearArmed = false;
     mainView.hidden = true;
     settingsView.hidden = false;
-    selectSettingsTab?.(tab);
+    selectSettingsTab?.(resolvedTab);
     backButton.hidden = false;
     settingsButton.hidden = true;
     menuHeading.textContent = t(customManager.isEditing()
@@ -399,7 +570,7 @@ export function createLayerSwitcher({
   function renderMenu() {
     if (!menu) return;
     renderLayerMenu({
-      currentCategory, keyReady, providers: PROVIDERS, providerButtons, providerList,
+      currentCategory, keyReady: isKeyReady(), providers: PROVIDERS, providerButtons, providerList,
       sourceEmpty, sourceSection, keyStatus, removeButton,
       relabelKeyActions,
       updateChoiceButtons: () => updateChoiceButtons({
@@ -412,40 +583,64 @@ export function createLayerSwitcher({
   }
 
   function openMenu({ focus = true } = {}) {
-    openLayerMenu({
-      menu, onOpen, setMenuOpen: (value) => { menuOpen = value; }, menuToggle,
-      currentCategory, customEntryCount: customManager.entries().length,
-      showCustomView, showLayers, focus,
-    });
+    if (!menu) return;
+    onOpen?.();
+    menu.hidden = false;
+    menuToggle?.setAttribute('aria-expanded', 'true');
+    if (currentCategory === 'custom' && customManager.entries().length === 0) {
+      showCustomView({ focus });
+    } else {
+      showLayers({ focus });
+    }
   }
 
   function relabelKeyActions() {
-    relabelLayerKeyActions({ configureButton, removeButton, keyReady, t });
+    const ready = isKeyReady();
+    if (configureButton) {
+      setIcon(configureButton, ready ? 'edit' : 'plus');
+      configureButton.title = t(ready ? 'layer.changeTiandituKey' : 'layer.configureTiandituKey');
+      configureButton.setAttribute('aria-label', configureButton.title);
+    }
+    if (removeButton) {
+      removeButton.title = t('layer.removeTiandituKey');
+      removeButton.setAttribute('aria-label', removeButton.title);
+    }
   }
 
   function rebuildKeyedProviders() {
-    rebuildKeyedLayerProviders({
-      keyedProviders, layers, current, map, L, directKey,
-      onDirectError: onTiandituDirectError, createProviderLayer,
-    });
+    const key = directKey();
+    for (const [providerKey, entry] of keyedProviders) {
+      const previous = layers[providerKey];
+      const active = current === providerKey && previous && map.hasLayer(previous);
+      if (active) map.removeLayer(previous);
+      layers[providerKey] = createProviderLayer(L, map, entry.provider, key, onTiandituDirectError);
+      if (active) layers[providerKey].addTo(map);
+    }
   }
 
-  function activatePendingProvider() {
-    activatePendingKeyProvider({
-      pendingKeyProvider, keyReady, select, clearPending: () => { pendingKeyProvider = null; },
-    });
+  function setDirectKey(rawKey) {
+    const transition = applyTiandituKey(keyState, rawKey);
+    keyState = transition.state;
+    rebuildKeyedProviders();
+    if (!isKeyReady() && current && PROVIDERS[current].provider.requiresKey) {
+      select(defaultProvider(currentCategory), true);
+    } else if (isKeyReady() && current && PROVIDERS[current]?.provider?.requiresKey) {
+      onLayerChange?.();
+    }
+    if (transition.activateProvider) {
+      select(transition.activateProvider, true);
+    }
+    if (isLayerMenuOpen(menuState)) renderMenu();
+    else relabelKeyActions();
   }
 
-  function setDirectKey(key) {
-    updateDirectKey({
-      key,
-      setDirectKey: (value) => { directKey = value; },
-      setKeyReady: (value) => { keyReady = value; },
-      rebuild: rebuildKeyedProviders,
-      current, providers: PROVIDERS, currentCategory, select, defaultProvider,
-      activatePending: activatePendingProvider, menuOpen: () => menuOpen,
-      renderMenu, relabelActions: relabelKeyActions, onLayerChange,
-    });
+  function toggleNoMap(enabled) {
+    if (enabled) {
+      if (current !== 'none') noMapReturn = current;
+      select('none', true, { keepMenu: true });
+    } else {
+      select(noMapReturn || 'road.osm', true, { keepMenu: true });
+    }
   }
 
   const Control = L.Control.extend({
@@ -457,18 +652,12 @@ export function createLayerSwitcher({
         layers: LAYERS,
         categoryIcons: CATEGORY_ICONS,
         onToggle: () => {
-          if (menuOpen) closeMenu({ restoreFocus: true });
+          if (isLayerMenuOpen(menuState)) closeMenu({ restoreFocus: true });
           else openMenu();
         },
         onBack: backFromCurrentView,
         onSettings: () => showSettings(),
-        onNoMap: () => toggleNoMapLayer({
-          enabled: current !== 'none',
-          current,
-          noMapReturn,
-          select,
-          setNoMapReturn: (value) => { noMapReturn = value; },
-        }),
+        onNoMap: () => toggleNoMap(current !== 'none'),
         onClose: () => closeMenu({ restoreFocus: true }),
         onCategory: (category) => {
           if (category === 'custom' && customManager.entries().length === 0) {
@@ -519,6 +708,9 @@ export function createLayerSwitcher({
         onSelectProviderNode: selectProviderNode,
         onCheckProviderNodes: () => { void checkAllProviderNodes(); },
         onToggleOverlay: toggleOverlay,
+        onSelectSettingsTab: (tab) => {
+          menuState = transitionLayerMenu(menuState, { type: 'selectSettingsTab', tab });
+        },
       });
       const bar = view.bar;
       menuToggle = view.menuToggle;
@@ -575,14 +767,13 @@ export function createLayerSwitcher({
         providerList,
         providerButtons,
         providerLabels,
-        customViewOpen: () => customViewOpen,
-        settingsViewOpen: () => settingsViewOpen,
+        isCustomView: () => isLayerCustomView(menuState),
       });
       bar.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape' || !menuOpen) return;
+        if (event.key !== 'Escape' || !isLayerMenuOpen(menuState)) return;
         event.preventDefault();
         event.stopPropagation();
-        if (settingsViewOpen || customViewOpen) backFromCurrentView();
+        if (isLayerSettingsView(menuState)) backFromCurrentView();
         else closeMenu({ restoreFocus: true });
       }, { signal: lifecycle.signal });
       bar.append(menu);
@@ -597,7 +788,7 @@ export function createLayerSwitcher({
     },
   });
   map.addControl(new Control());
-  const safeInitial = PROVIDERS[initialKey].provider.requiresKey && !keyReady
+  const safeInitial = PROVIDERS[initialKey].provider.requiresKey && !isKeyReady()
     ? defaultProvider(PROVIDERS[initialKey].category)
     : initialKey;
   select(safeInitial, false);
@@ -605,26 +796,18 @@ export function createLayerSwitcher({
   return {
     select,
     close: () => closeMenu(),
-    toggle: () => (menuOpen ? closeMenu() : openMenu({ focus: false })),
-    isOpen: () => menuOpen,
+    toggle: () => (isLayerMenuOpen(menuState) ? closeMenu() : openMenu({ focus: false })),
+    isOpen: () => isLayerMenuOpen(menuState),
     resumeMap: () => select(noMapReturn || 'road.osm', true),
-    toggleNoMap: () => toggleNoMapLayer({
-      enabled: current !== 'none',
-      current,
-      noMapReturn,
-      select,
-      setNoMapReturn: (value) => { noMapReturn = value; },
-    }),
+    toggleNoMap: () => toggleNoMap(current !== 'none'),
     setDirectKey,
     keyRejected() {
-      pendingKeyProvider = null;
-      directKey = '';
-      keyReady = false;
+      keyState = rejectTiandituKey();
       rebuildKeyedProviders();
       if (current && PROVIDERS[current].provider.requiresKey) {
         select(defaultProvider(currentCategory), true);
       }
-      if (menuOpen) renderMenu();
+      if (isLayerMenuOpen(menuState)) renderMenu();
       else relabelKeyActions();
     },
     current: () => current,
@@ -638,7 +821,7 @@ export function createLayerSwitcher({
       return {
         key: current || 'none',
         provider,
-        directKey,
+        directKey: directKey(),
         overlays,
       };
     },
@@ -666,8 +849,8 @@ export function createLayerSwitcher({
     },
     relabel() {
       relabelLayerSwitcher({
-        categoryButtons, categoryLabels, layers: LAYERS, t, menuHeading, customViewOpen,
-        customManager, settingsViewOpen, backButton, settingsButton, closeButton,
+        categoryButtons, categoryLabels, layers: LAYERS, t, menuHeading,
+        customManager, inSettingsView: isLayerSettingsView(menuState), backButton, settingsButton, closeButton,
         providerButtons, providerLabels, providers: PROVIDERS, menu, sourceEmpty, categoryKey,
         updateNoMapButton: () => renderNoMapButton({ noMapButton, current, t }),
         updateMenuButton, relabelKeyActions, renderTileCache, renderMenu,
@@ -791,11 +974,13 @@ export function createCompassControl({ L, map, el, t, onReset }) {
 export function createMap3DControl({ L, map, el, t, onToggle }) {
   let button = null;
   let control = null;
-  let active = false;
-  let loading = false;
+  /** @type {Map3DControlState} */
+  let state = 'inactive';
 
   function update() {
     if (!button) return;
+    const active = state === 'active';
+    const loading = state === 'loading';
     button.classList.toggle('active', active);
     button.classList.toggle('loading', loading);
     button.setAttribute('aria-pressed', String(active));
@@ -828,11 +1013,11 @@ export function createMap3DControl({ L, map, el, t, onToggle }) {
 
   return {
     setActive(next) {
-      active = Boolean(next);
+      state = transitionMap3DControl(state, { type: 'setActive', value: Boolean(next) });
       update();
     },
     setLoading(next) {
-      loading = Boolean(next);
+      state = transitionMap3DControl(state, { type: 'setLoading', value: Boolean(next) });
       update();
     },
     relabel: update,

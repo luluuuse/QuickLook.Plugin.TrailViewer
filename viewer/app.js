@@ -36,6 +36,22 @@ import {
   setUnitSystem,
 } from './format.js';
 import { createWaypointContent, renderPointPopup } from './waypoint-content.js';
+import {
+  abortEnterEditor,
+  beginEnter3D,
+  beginEnterEditor,
+  commitEnter3D,
+  commitEnterEditor,
+  createViewModeState,
+  exit3D,
+  exitEditor,
+  failEnter3D,
+  get3DController,
+  is3DActive,
+  is3DSessionActive,
+  is3DSessionPending,
+  isEditorBusy,
+} from './view-mode.js';
 import { createSummaryView, trackSummaryText } from './summary-view.js';
 import { analyseSplits, splitCount } from './split-analysis.js';
 import { createSplitsView } from './split-view.js';
@@ -289,7 +305,8 @@ function focusSplit(split) {
   const highlight = activeTrackLayer?.highlightRange(split.fromMeters, split.toMeters);
   activeProfile?.setSplitFocus(split);
   if (highlight?.bounds.isValid()) {
-    if (map3dActive) map3dController?.fitBounds?.(highlight.bounds, { animate: true });
+    const ctrl3d = active3D();
+    if (ctrl3d) ctrl3d.fitBounds?.(highlight.bounds, { animate: true });
     else mapViewController?.focusBounds(highlight.bounds, { maxZoom: 16, animate: true });
   }
 }
@@ -301,7 +318,8 @@ function focusProfileRange(range) {
   splitController.clearSelection?.();
   const highlight = activeTrackLayer?.highlightRange(range.fromMeters, range.toMeters);
   if (range.focusMap && highlight?.bounds.isValid()) {
-    if (map3dActive) map3dController?.fitBounds?.(highlight.bounds, { animate: true });
+    const ctrl3d = active3D();
+    if (ctrl3d) ctrl3d.fitBounds?.(highlight.bounds, { animate: true });
     else mapViewController?.focusBounds(highlight.bounds, { maxZoom: 16, animate: true });
   }
 }
@@ -322,10 +340,10 @@ const waypointController = createWaypointController({
       activeTrackLayer?.setAnnotationMarkersVisible(visible);
     }
     editorOverlay?.setWaypointsVisible?.(visible);
-    if (map3dActive) map3dController?.setWaypointsVisible?.(visible);
+    active3D()?.setWaypointsVisible?.(visible);
   },
   onFocus: (stop, popup) => {
-    if (map3dActive && stop?.point) {
+    if (is3DActive(viewMode) && stop?.point) {
       open3DWaypointCard(stop.point, { focus: true });
       return;
     }
@@ -360,10 +378,10 @@ const profileController = createProfileController({
     if (!editorStore?.isActive()) waypointController.focus(index);
   },
   revealPoint: (latlng, options) => {
-    if (!map3dActive) mapViewController?.revealPoint(latlng, options);
+    if (!is3DActive(viewMode)) mapViewController?.revealPoint(latlng, options);
   },
   onHighlight: (lat, lon) => {
-    if (map3dActive) map3dController?.setHighlightPoint?.(lat, lon);
+    active3D()?.setHighlightPoint?.(lat, lon);
   },
   onLayoutChange: () => mapViewController?.refreshControls({ refitHome: true, animate: true }),
   onRangeSelect: (range) => focusProfileRange(range),
@@ -382,7 +400,6 @@ let editorStore = null;
 let editorOverlay = null;
 let editorShell = null;
 let editorLoadPromise = null;
-let openingEditor = false;
 let editorContext = null;
 let currentEditedGpx = null;
 let savedColorModeBeforeEdit = null;
@@ -551,9 +568,10 @@ function syncComparisonLayer() {
   activeTrackLayer?.setComparisonTracks?.(comparisonTracks);
   renderCompareBanner();
   toolboxController?.render?.();
-  if (map3dActive && map3dController && currentLiveState?.gpx) {
+  const ctrl3d = active3D();
+  if (ctrl3d && currentLiveState?.gpx) {
     const drawOptions = trackViewController?.getDrawOptions?.() || {};
-    map3dController.updateTracks?.(currentLiveState.gpx, {
+    ctrl3d.updateTracks?.(currentLiveState.gpx, {
       theme: getTheme(),
       colorMode: trackColorControl?.activeMode?.() || 'single',
       trackColorStartIndex: drawOptions.trackColorStartIndex || 0,
@@ -674,11 +692,9 @@ async function pickComparisonTrack() {
     showToast(t('compare.failed', { detail: err?.message || String(err) }), 4000);
   }
 }
-let map3dController = null;
+let viewMode = createViewModeState();
+const active3D = () => get3DController(viewMode);
 let map3dModulePromise = null;
-let map3dActive = false;
-let map3dToggling = false;
-let map3dSessionToken = 0;
 let map3dControl = null;
 let map3dControlsBar = null;
 let map3dHudLeft = null;
@@ -843,6 +859,7 @@ async function ensureEditorLoaded() {
           onShowPins: () => waypointController?.show?.(),
           isPinsVisible: () => Boolean(waypointController?.visible?.()),
           onExit: ({ overwroteOriginal = false, committed = null } = {}) => {
+            viewMode = exitEditor(viewMode);
             let routeUpdated = false;
             if (overwroteOriginal && committed) {
               ctx.gpx = committed;
@@ -968,12 +985,15 @@ async function ensureEditorLoaded() {
 async function openTrackEditor({ initialTool = 'crop', cropRange = null } = {}) {
   clearComparisonTrack();
   const source = currentEditedGpx;
-  if (!source || source.network || openingEditor || editorStore?.isActive()) return;
-  openingEditor = true;
+  if (!source || source.network || isEditorBusy(viewMode) || editorStore?.isActive()) return;
+  exit3DView({ syncCamera: true });
+  const entering = beginEnterEditor(viewMode);
+  if (!entering) return;
+  viewMode = entering.state;
+  const { session } = entering;
+  let committed = false;
   try {
-    exit3DView({ syncCamera: true });
     await ensureEditorLoaded();
-    if (map3dActive || map3dToggling) exit3DView({ syncCamera: true });
     if (!editorShell || !editorOverlay || editorStore?.isActive()) return;
     if (measurementController?.active()) measurementController.stop();
     trackViewController?.reset();
@@ -991,10 +1011,16 @@ async function openTrackEditor({ initialTool = 'crop', cropRange = null } = {}) 
     activeTrackLayer?.setAnnotationMarkersVisible?.(false);
     waypointController?.setEditingSuspended?.(true);
     editorOverlay.setWaypointsVisible(waypointController?.visible?.() ?? true);
+    const nextMode = commitEnterEditor(viewMode, session);
+    if (!nextMode) return;
+    viewMode = nextMode;
+    committed = true;
     editorShell.open({ parsed: source, initialTool, cropRange });
     mapViewController?.refreshControls({ refitHome: false, revealFocus: false });
   } finally {
-    openingEditor = false;
+    if (!committed) {
+      viewMode = abortEnterEditor(viewMode, session);
+    }
   }
 }
 const uiFeedback = createUiFeedback({
@@ -1020,8 +1046,9 @@ const keyboardController = createKeyboardController({
     save: () => editorShell?.triggerSave(),
   }),
   fit: () => {
-    if (map3dActive && activeTrackLayer?.bounds?.isValid?.()) {
-      map3dController?.fitBounds?.(activeTrackLayer.bounds, { animate: true });
+    const ctrl3d = active3D();
+    if (ctrl3d && activeTrackLayer?.bounds?.isValid?.()) {
+      ctrl3d.fitBounds?.(activeTrackLayer.bounds, { animate: true });
       return;
     }
     mapViewController?.fit({ animate: true });
@@ -1274,7 +1301,7 @@ async function main() {
       open.marker.openPopup();
     }
     overlayExport?.relabel();
-    if (map3dActive) map3dController?.refreshScale?.();
+    active3D()?.refreshScale?.();
     requestAnimationFrame(() => mapViewController.refreshControls());
   }
   const tracks = trackLayer.draw(map, gpx, routeModel);
@@ -1445,10 +1472,11 @@ async function main() {
       if (comparisonTracks.length > 0) {
         activeTrackLayer?.setComparisonTracks?.(comparisonTracks);
       }
-      if (!map3dActive) return;
+      const ctrl3d = active3D();
+      if (!ctrl3d) return;
       sync3DTracks();
       if (fit && nextBounds?.isValid?.()) {
-        map3dController?.fitBounds?.(nextBounds, { animate: true });
+        ctrl3d.fitBounds?.(nextBounds, { animate: true });
       }
     },
     pruneLocalized,
@@ -1584,8 +1612,9 @@ async function main() {
     el,
     t,
     onLocate: () => {
-      if (map3dActive && activeTrackLayer?.bounds?.isValid?.()) {
-        map3dController?.fitBounds?.(activeTrackLayer.bounds, { animate: true });
+      const ctrl3d = active3D();
+      if (ctrl3d && activeTrackLayer?.bounds?.isValid?.()) {
+        ctrl3d.fitBounds?.(activeTrackLayer.bounds, { animate: true });
         return;
       }
       mapViewController.fit({ animate: true });
@@ -1596,7 +1625,7 @@ async function main() {
     map,
     el,
     t,
-    onReset: () => map3dController?.resetNorth?.(),
+    onReset: () => active3D()?.resetNorth?.(),
   });
   const warnTiandituTemporarily = () => {
     if (tiandituTransientShown) return;
@@ -1731,15 +1760,17 @@ async function main() {
   }
 
   function sync3DBaseLayer() {
-    if (!map3dActive || !map3dController) return;
-    map3dController.updateBaseLayer(build3DLayerSpec());
+    const ctrl3d = active3D();
+    if (!ctrl3d) return;
+    ctrl3d.updateBaseLayer(build3DLayerSpec());
     map3dHudLeft?.updateAttrib();
   }
 
   sync3DTracks = () => {
-    if (!map3dActive || !map3dController) return;
+    const ctrl3d = active3D();
+    if (!ctrl3d) return;
     const drawOptions = trackViewController?.getDrawOptions?.() || {};
-    map3dController.updateTracks(liveState.gpx, {
+    ctrl3d.updateTracks(liveState.gpx, {
       theme: getTheme(),
       colorMode: trackColorControl?.activeMode?.() || 'single',
       trackColorStartIndex: drawOptions.trackColorStartIndex || 0,
@@ -1748,13 +1779,14 @@ async function main() {
   };
 
   open3DWaypointCard = (point, { focus = true } = {}) => {
-    if (!map3dActive || !map3dController || !point) return;
-    const closePopup = () => map3dController?.closePopup?.();
+    const ctrl3d = active3D();
+    if (!ctrl3d || !point) return;
+    const closePopup = () => active3D()?.closePopup?.();
     const photos = photosOf(point);
     const card = photos.length > 0
       ? photoPreview(photos, point, closePopup)
       : renderPointPopup(point, point.name || t('label.waypoint'), el, closePopup);
-    map3dController.showWaypointPopup(point.lat, point.lon, card, { focus });
+    ctrl3d.showWaypointPopup(point.lat, point.lon, card, { focus });
   };
 
   function ensure3DControlsBar() {
@@ -1773,7 +1805,7 @@ async function main() {
       btn.setAttribute('aria-pressed', String(val === map3dExaggeration));
       btn.addEventListener('click', () => {
         map3dExaggeration = val;
-        map3dController?.setExaggeration?.(val);
+        active3D()?.setExaggeration?.(val);
         for (const item of exagButtons) {
           item.setAttribute('aria-pressed', String(Number(item.dataset.exaggeration) === map3dExaggeration));
         }
@@ -1840,21 +1872,21 @@ async function main() {
   }
 
   exit3DView = ({ syncCamera = true, animate = syncCamera } = {}) => {
-    map3dSessionToken += 1;
     clear3DFadeTimer();
     const container3d = document.getElementById('map-3d');
-    if (!map3dActive) {
+    const exited = exit3D(viewMode);
+    viewMode = exited.state;
+    if (!exited.exited) {
       if (container3d) {
         container3d.classList.remove('is-fading');
         container3d.hidden = true;
       }
       document.body.classList.remove('is-3d');
+      map3dControl?.setActive(false);
       return;
     }
-    const cam = syncCamera ? map3dController?.getCamera?.() : null;
-    const ctrl = map3dController;
-    map3dController = null;
-    map3dActive = false;
+    const ctrl = exited.controller;
+    const cam = syncCamera ? ctrl?.getCamera?.() : null;
     if (map3dControlsBar) map3dControlsBar.node.hidden = true;
     if (map3dHudLeft) map3dHudLeft.node.hidden = true;
     compassCtrl.setVisible(false);
@@ -1884,15 +1916,17 @@ async function main() {
   };
 
   async function enter3DView() {
-    if (map3dActive || map3dToggling || openingEditor || editorStore?.isActive?.()) return;
+    if (editorStore?.isActive?.()) return;
+    const entering = beginEnter3D(viewMode);
+    if (!entering) return;
     const container3d = document.getElementById('map-3d');
     if (!container3d) return;
     clear3DFadeTimer();
-    const token = ++map3dSessionToken;
-    map3dToggling = true;
+    viewMode = entering.state;
+    const { session } = entering;
     map3dControl?.setLoading(true);
     let pendingController = null;
-    const isStale = () => token !== map3dSessionToken || openingEditor || Boolean(editorStore?.isActive?.());
+    const isStale = () => !is3DSessionPending(viewMode, session) || Boolean(editorStore?.isActive?.());
     try {
       toolboxController?.close();
       layerSwitch?.close();
@@ -1929,18 +1963,18 @@ async function main() {
           clearTimeout(reveal3dFallback);
           reveal3dFallback = 0;
         }
-        if (token !== map3dSessionToken || !map3dActive) return;
+        if (!is3DSessionActive(viewMode, session)) return;
         controls.node.hidden = false;
         hudLeft.node.hidden = false;
         compassCtrl.setVisible(true);
         if (animateIn) {
           requestAnimationFrame(() => {
-            if (token !== map3dSessionToken || !map3dActive) return;
+            if (!is3DSessionActive(viewMode, session)) return;
             container3d.classList.remove('is-fading');
           });
           map3dFadeTimer = setTimeout(() => {
             map3dFadeTimer = 0;
-            if (token === map3dSessionToken && map3dActive) {
+            if (is3DSessionActive(viewMode, session)) {
               document.body.classList.add('is-3d');
             }
           }, 160);
@@ -1978,7 +2012,10 @@ async function main() {
         onCompassChange: (state) => compassCtrl.update(state),
         onFirstFrame: reveal3D,
       });
-      if (isStale()) {
+      const committed = !editorStore?.isActive?.()
+        ? commitEnter3D(viewMode, session, controller)
+        : { ok: false, state: viewMode };
+      if (!committed.ok) {
         controller.destroy();
         pendingController = null;
         container3d.classList.remove('is-fading');
@@ -1988,8 +2025,7 @@ async function main() {
         return;
       }
       pendingController = null;
-      map3dController = controller;
-      map3dActive = true;
+      viewMode = committed.state;
       map3dControl?.setActive(true);
       reveal3dFallback = setTimeout(reveal3D, 650);
     } catch (err) {
@@ -1998,24 +2034,22 @@ async function main() {
       container3d.classList.remove('is-fading');
       container3d.hidden = true;
       document.body.classList.remove('is-3d');
-      map3dController?.destroy?.();
-      map3dController = null;
-      map3dActive = false;
+      const failed = failEnter3D(viewMode, session);
+      viewMode = failed.state;
       map3dControl?.setActive(false);
-      if (isStale()) return;
+      if (failed.stale) return;
       if (err?.name === 'WebGLUnsupportedError') {
         showToast(t('map3d.webglUnsupported'), 4500);
       } else {
         showToast(t('map3d.loadFailed'), 4000);
       }
     } finally {
-      map3dToggling = false;
       map3dControl?.setLoading(false);
     }
   }
 
   toggle3DView = () => {
-    if (map3dActive) exit3DView({ syncCamera: true });
+    if (is3DActive(viewMode)) exit3DView({ syncCamera: true });
     else void enter3DView();
   };
 
@@ -2028,13 +2062,14 @@ async function main() {
   });
   const zoomContainer = map.zoomControl?.getContainer?.();
   zoomContainer?.addEventListener('click', (event) => {
-    if (!map3dActive || !map3dController) return;
+    const ctrl3d = active3D();
+    if (!ctrl3d) return;
     const btn = event.target instanceof Element ? event.target.closest('a') : null;
     if (!btn) return;
     event.preventDefault();
     event.stopPropagation();
-    if (btn.classList.contains('leaflet-control-zoom-in')) map3dController.zoomIn?.();
-    else if (btn.classList.contains('leaflet-control-zoom-out')) map3dController.zoomOut?.();
+    if (btn.classList.contains('leaflet-control-zoom-in')) ctrl3d.zoomIn?.();
+    else if (btn.classList.contains('leaflet-control-zoom-out')) ctrl3d.zoomOut?.();
   }, { capture: true });
   document.getElementById('map-3d')?.addEventListener('pointerdown', (event) => {
     if (event.target instanceof Element && event.target.closest('.map3d-popup')) return;

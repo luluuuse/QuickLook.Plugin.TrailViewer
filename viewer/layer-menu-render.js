@@ -144,8 +144,8 @@ export function renderTileCacheSettings({
 }
 
 export function relabelLayerSwitcher({
-  categoryButtons, categoryLabels, layers, t, menuHeading, customViewOpen, customManager,
-  settingsViewOpen, backButton, settingsButton, closeButton, providerButtons, providerLabels,
+  categoryButtons, categoryLabels, layers, t, menuHeading, customManager,
+  inSettingsView, backButton, settingsButton, closeButton, providerButtons, providerLabels,
   providers, menu, sourceEmpty, categoryKey, updateNoMapButton, updateMenuButton,
   relabelKeyActions, renderTileCache, renderMenu,
 }) {
@@ -155,7 +155,7 @@ export function relabelLayerSwitcher({
     button.setAttribute('aria-label', t(layers[key].title));
   }
   if (menuHeading) {
-    menuHeading.textContent = t(settingsViewOpen || customViewOpen
+    menuHeading.textContent = t(inSettingsView
       ? (customManager.isEditing() ? customManager.headingKey() : 'layer.settingsTitle')
       : 'layer.menuTitle');
   }
@@ -193,17 +193,4 @@ export function relabelLayerSwitcher({
   renderTileCache?.();
   customManager.renderList();
   if (menu && !menu.hidden) renderMenu();
-}
-
-export function openLayerMenu({
-  menu, onOpen, setMenuOpen, menuToggle, currentCategory, customEntryCount,
-  showCustomView, showLayers, focus,
-}) {
-  if (!menu) return;
-  onOpen?.();
-  setMenuOpen(true);
-  menu.hidden = false;
-  menuToggle?.setAttribute('aria-expanded', 'true');
-  if (currentCategory === 'custom' && customEntryCount === 0) showCustomView({ focus });
-  else showLayers({ focus });
 }

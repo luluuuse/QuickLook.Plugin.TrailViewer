@@ -231,21 +231,21 @@ internal sealed partial class TrailViewerPanel
         if (window == null || !window.IsActive)
             return;
 
-        if (key.Key == Key.F5 && modifiers == ModifierKeys.None && _editorActive && _editorDirty)
+        if (key.Key == Key.F5 && modifiers == ModifierKeys.None && IsEditorDirty)
         {
             key.Handled = true;
             SendKeyToViewer("f5-blocked");
             return;
         }
-        if (modifiers == ModifierKeys.None && _editorActive)
+        if (modifiers == ModifierKeys.None && IsEditorActive)
         {
             var isGuardKey = key.Key == Key.Enter
-                || (_editorDirty && (key.Key == Key.Escape || key.Key == Key.Space
+                || (IsEditorDirty && (key.Key == Key.Escape || key.Key == Key.Space
                     || key.Key == Key.Left || key.Key == Key.Up || key.Key == Key.Right || key.Key == Key.Down));
-            if (isGuardKey && (!_textInput || key.Key == Key.Escape))
+            if (isGuardKey && (!IsTextInputActive || key.Key == Key.Escape))
             {
                 key.Handled = true;
-                if (_editorDirty)
+                if (IsEditorDirty)
                     SendKeyToViewer("edit-guard-blocked");
                 return;
             }

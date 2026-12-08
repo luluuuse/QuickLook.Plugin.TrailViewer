@@ -15,7 +15,7 @@ export function createLayerSettingsView({
   onCustomAdd, onClearCustom, onSubmitCustom,
   onConfigureTianditu, onRemoveTianditu,
   onToggleTileCache, onSelectTileCacheMaxMb, onSelectTileCacheDays, onClearTileCache,
-  onSelectProviderNode, onCheckProviderNodes, onToggleOverlay,
+  onSelectProviderNode, onCheckProviderNodes, onToggleOverlay, onSelectSettingsTab,
 }) {
   const bar = el('div', 'layer-switch leaflet-bar');
   const menuToggle = el('button', 'layer-menu-toggle');
@@ -426,8 +426,14 @@ export function createLayerSettingsView({
     nodesPane.hidden = isGeneral;
     customView.hidden = !isGeneral;
   }
-  generalTab.addEventListener('click', () => selectSettingsTab('general'));
-  nodesTab.addEventListener('click', () => selectSettingsTab('nodes'));
+  generalTab.addEventListener('click', () => {
+    selectSettingsTab('general');
+    onSelectSettingsTab?.('general');
+  });
+  nodesTab.addEventListener('click', () => {
+    selectSettingsTab('nodes');
+    onSelectSettingsTab?.('nodes');
+  });
 
   settingsView.append(settingsTabs, generalPane, nodesPane);
   menu.append(settingsView);
