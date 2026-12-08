@@ -14,6 +14,7 @@ import { analyseSplits } from '../../viewer/split-analysis.js';
 import { computeRobustBarScale } from '../../viewer/split-view.js';
 
 const BASE_TIME_MS = Date.parse('2026-01-01T08:00:00Z');
+const SEED = 20260403;
 
 /**
  * Generates an ordered, realistic elevation profile sample list with optional
@@ -58,7 +59,7 @@ test('PBT: profile analyse invariants hold across arbitrary multi-segment elevat
       assert.equal(result.breaks.length, result.segments.length - 1);
       assert.equal(result.breakAscentCount + result.breakDescentCount, result.breaks.length);
     }),
-    { numRuns: 150 },
+    { seed: SEED, numRuns: 150 },
   );
 });
 
@@ -112,7 +113,7 @@ test('PBT: cross-segment elevation jumps never leak into cumulative ascent or de
         }
       },
     ),
-    { numRuns: 100 },
+    { seed: SEED + 1, numRuns: 100 },
   );
 });
 
@@ -155,7 +156,7 @@ test('PBT: profileSamples preserves endpoints, ordering, and global extrema even
         assert.ok(kept.some((s) => s.ele === maxEle));
       },
     ),
-    { numRuns: 120 },
+    { seed: SEED + 2, numRuns: 120 },
   );
 });
 
@@ -177,7 +178,7 @@ test('PBT: elevationGain never exceeds rawElevationGain and stays finite for any
         assert.ok(filtered.descent <= raw.descent + 1e-6);
       },
     ),
-    { numRuns: 150 },
+    { seed: SEED + 3, numRuns: 150 },
   );
 });
 
@@ -211,7 +212,7 @@ test('PBT: sliceCurveByDistance outputs strictly bounded, ordered slices', () =>
         }
       },
     ),
-    { numRuns: 120 },
+    { seed: SEED + 4, numRuns: 120 },
   );
 });
 
@@ -280,7 +281,7 @@ test('PBT: analyseSplits conserves total distance across metric and imperial ste
         }
       },
     ),
-    { numRuns: 100 },
+    { seed: SEED + 5, numRuns: 100 },
   );
 });
 
@@ -330,7 +331,7 @@ test('PBT: inserting a stationary camp rest never changes per-split moving time 
         }
       },
     ),
-    { numRuns: 80 },
+    { seed: SEED + 6, numRuns: 80 },
   );
 });
 
@@ -349,7 +350,7 @@ test('PBT: computeRobustBarScale always returns a finite positive scale and caps
         assert.ok(res.scale <= maxVal + 1e-9);
       },
     ),
-    { numRuns: 150 },
+    { seed: SEED + 7, numRuns: 150 },
   );
 
   // Bimodal hiking (2-6 km/h) + 26%-40% shuttle car-ride (35-70 km/h) must always cap below shuttle pace
@@ -371,7 +372,7 @@ test('PBT: computeRobustBarScale always returns a finite positive scale and caps
         assert.ok(res.scale <= 15, `expected capped scale <= 15, got ${res.scale}`);
       },
     ),
-    { numRuns: 100 },
+    { seed: SEED + 8, numRuns: 100 },
   );
 });
 
@@ -390,6 +391,6 @@ test('PBT: splitProfileSegments never drops points or produces empty segments', 
         samples.length,
       );
     }),
-    { numRuns: 150 },
+    { seed: SEED + 9, numRuns: 150 },
   );
 });

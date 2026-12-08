@@ -1,0 +1,419 @@
+{
+  "fixtures": {
+    "2026-02-01-alpine-snow-traverse-1793781751910.gpx": {
+      "tracks": 1,
+      "segments": 1,
+      "routes": 0,
+      "waypoints": 0,
+      "areas": 0,
+      "points": 181,
+      "distanceMeters": 23680.7,
+      "elevation": true,
+      "heartRatePoints": 0,
+      "profile": {
+        "min": 2180.1,
+        "max": 3019.9,
+        "ascent": 812,
+        "descent": 839,
+        "rawAscent": 840,
+        "rawDescent": 840,
+        "breaks": 0
+      },
+      "splits": {
+        "count": 24,
+        "first": {
+          "distanceMeters": 1000,
+          "ascentMeters": 73.3,
+          "descentMeters": 0,
+          "movingSeconds": 274
+        }
+      },
+      "climbs": [
+        {
+          "ascent": 246,
+          "lengthMeters": 3850,
+          "avgGradePercent": 6.4
+        },
+        {
+          "ascent": 563,
+          "lengthMeters": 6056,
+          "avgGradePercent": 9.3
+        }
+      ],
+      "movement": {
+        "observedSeconds": 7200,
+        "movingDurationSeconds": 7200,
+        "pausedSeconds": 0,
+        "stops": 0,
+        "gaps": 0,
+        "anomalies": 0
+      }
+    },
+    "steep-climb.gpx": {
+      "tracks": 1,
+      "segments": 1,
+      "routes": 0,
+      "waypoints": 0,
+      "areas": 0,
+      "points": 40,
+      "distanceMeters": 1947.1,
+      "elevation": true,
+      "heartRatePoints": 0,
+      "profile": {
+        "min": 1000,
+        "max": 1499.2,
+        "ascent": 474,
+        "descent": 0,
+        "rawAscent": 499,
+        "rawDescent": 0,
+        "breaks": 0
+      },
+      "splits": {
+        "count": 2,
+        "first": {
+          "distanceMeters": 1000,
+          "ascentMeters": 243.6,
+          "descentMeters": 0,
+          "movingSeconds": null
+        }
+      },
+      "climbs": [
+        {
+          "ascent": 499,
+          "lengthMeters": 1947,
+          "avgGradePercent": 25.6
+        }
+      ],
+      "movement": {
+        "observedSeconds": 0,
+        "movingDurationSeconds": null,
+        "pausedSeconds": 0,
+        "stops": 0,
+        "gaps": 0,
+        "anomalies": 0
+      }
+    },
+    "multi-segment.gpx": {
+      "tracks": 2,
+      "segments": 3,
+      "routes": 0,
+      "waypoints": 0,
+      "areas": 0,
+      "points": 130,
+      "distanceMeters": 15435.1,
+      "elevation": false,
+      "heartRatePoints": 0,
+      "profile": null,
+      "splits": {
+        "count": 16,
+        "first": {
+          "distanceMeters": 1000,
+          "ascentMeters": 0,
+          "descentMeters": 0,
+          "movingSeconds": 206
+        }
+      },
+      "climbs": [],
+      "movement": {
+        "observedSeconds": 15625,
+        "movingDurationSeconds": 2785,
+        "pausedSeconds": 12840,
+        "stops": 0,
+        "gaps": 0,
+        "anomalies": 0
+      }
+    },
+    "heart-rate.gpx": {
+      "tracks": 1,
+      "segments": 1,
+      "routes": 0,
+      "waypoints": 0,
+      "areas": 0,
+      "points": 8,
+      "distanceMeters": 778.4,
+      "elevation": true,
+      "heartRatePoints": 7,
+      "profile": {
+        "min": 100,
+        "max": 150,
+        "ascent": 30,
+        "descent": 0,
+        "rawAscent": 60,
+        "rawDescent": 10,
+        "breaks": 0
+      },
+      "splits": {
+        "count": 1,
+        "first": {
+          "distanceMeters": 778.4,
+          "ascentMeters": 30,
+          "descentMeters": 0,
+          "movingSeconds": 420
+        }
+      },
+      "climbs": [],
+      "movement": {
+        "observedSeconds": 420,
+        "movingDurationSeconds": 420,
+        "pausedSeconds": 0,
+        "stops": 0,
+        "gaps": 0,
+        "anomalies": 0
+      }
+    },
+    "kml-gxtrack.kml": {
+      "tracks": 2,
+      "segments": 3,
+      "routes": 0,
+      "waypoints": 0,
+      "areas": 0,
+      "points": 9,
+      "distanceMeters": 816,
+      "elevation": true,
+      "heartRatePoints": 0,
+      "profile": {
+        "min": 6,
+        "max": 13.2,
+        "ascent": 2,
+        "descent": 0,
+        "rawAscent": 9,
+        "rawDescent": 6,
+        "breaks": 0
+      },
+      "splits": {
+        "count": 1,
+        "first": {
+          "distanceMeters": 816,
+          "ascentMeters": 4.4,
+          "descentMeters": 0.1,
+          "movingSeconds": 60
+        }
+      },
+      "climbs": [],
+      "movement": {
+        "observedSeconds": 7485,
+        "movingDurationSeconds": 60,
+        "pausedSeconds": 7425,
+        "stops": 0,
+        "gaps": 0,
+        "anomalies": 0
+      }
+    },
+    "synthetic.fit": {
+      "tracks": 1,
+      "segments": 1,
+      "routes": 0,
+      "waypoints": 1,
+      "areas": 0,
+      "points": 5,
+      "distanceMeters": 127.9,
+      "elevation": true,
+      "heartRatePoints": 5,
+      "profile": {
+        "min": 1500,
+        "max": 1520,
+        "ascent": 10,
+        "descent": 0,
+        "rawAscent": 20,
+        "rawDescent": 0,
+        "breaks": 0
+      },
+      "splits": {
+        "count": 1,
+        "first": {
+          "distanceMeters": 127.9,
+          "ascentMeters": 10,
+          "descentMeters": 0,
+          "movingSeconds": 60
+        }
+      },
+      "climbs": [],
+      "movement": {
+        "observedSeconds": 60,
+        "movingDurationSeconds": 60,
+        "pausedSeconds": 0,
+        "stops": 0,
+        "gaps": 0,
+        "anomalies": 0
+      }
+    }
+  },
+  "serializers": {
+    "gpx": {
+      "tracks": 1,
+      "segments": 1,
+      "routes": 0,
+      "waypoints": 1,
+      "areas": 0,
+      "points": 4,
+      "distanceMeters": 1732.9,
+      "elevation": true,
+      "heartRatePoints": 4,
+      "profile": {
+        "min": 2400.5,
+        "max": 2680.5,
+        "ascent": 63,
+        "descent": 0,
+        "rawAscent": 280,
+        "rawDescent": 91,
+        "breaks": 0
+      },
+      "splits": {
+        "count": 2,
+        "first": {
+          "distanceMeters": 1000,
+          "ascentMeters": 14.1,
+          "descentMeters": 0,
+          "movingSeconds": 1126
+        }
+      },
+      "climbs": [
+        {
+          "ascent": 269,
+          "lengthMeters": 1225,
+          "avgGradePercent": 22
+        }
+      ],
+      "movement": {
+        "observedSeconds": 2040,
+        "movingDurationSeconds": 2040,
+        "pausedSeconds": 0,
+        "stops": 0,
+        "gaps": 0,
+        "anomalies": 0
+      }
+    },
+    "kml": {
+      "tracks": 1,
+      "segments": 1,
+      "routes": 0,
+      "waypoints": 1,
+      "areas": 1,
+      "points": 4,
+      "distanceMeters": 1732.9,
+      "elevation": true,
+      "heartRatePoints": 4,
+      "profile": {
+        "min": 2400.5,
+        "max": 2680.5,
+        "ascent": 63,
+        "descent": 0,
+        "rawAscent": 280,
+        "rawDescent": 91,
+        "breaks": 0
+      },
+      "splits": {
+        "count": 2,
+        "first": {
+          "distanceMeters": 1000,
+          "ascentMeters": 14.1,
+          "descentMeters": 0,
+          "movingSeconds": 1126
+        }
+      },
+      "climbs": [
+        {
+          "ascent": 269,
+          "lengthMeters": 1225,
+          "avgGradePercent": 22
+        }
+      ],
+      "movement": {
+        "observedSeconds": 2040,
+        "movingDurationSeconds": 2040,
+        "pausedSeconds": 0,
+        "stops": 0,
+        "gaps": 0,
+        "anomalies": 0
+      }
+    },
+    "tcx": {
+      "tracks": 1,
+      "segments": 1,
+      "routes": 0,
+      "waypoints": 1,
+      "areas": 0,
+      "points": 4,
+      "distanceMeters": 1732.9,
+      "elevation": true,
+      "heartRatePoints": 4,
+      "profile": {
+        "min": 2400.5,
+        "max": 2680.5,
+        "ascent": 63,
+        "descent": 0,
+        "rawAscent": 280,
+        "rawDescent": 91,
+        "breaks": 0
+      },
+      "splits": {
+        "count": 2,
+        "first": {
+          "distanceMeters": 1000,
+          "ascentMeters": 14.1,
+          "descentMeters": 0,
+          "movingSeconds": 1126
+        }
+      },
+      "climbs": [
+        {
+          "ascent": 269,
+          "lengthMeters": 1225,
+          "avgGradePercent": 22
+        }
+      ],
+      "movement": {
+        "observedSeconds": 2040,
+        "movingDurationSeconds": 2040,
+        "pausedSeconds": 0,
+        "stops": 0,
+        "gaps": 0,
+        "anomalies": 0
+      }
+    },
+    "geojson": {
+      "tracks": 1,
+      "segments": 1,
+      "routes": 0,
+      "waypoints": 1,
+      "areas": 1,
+      "points": 4,
+      "distanceMeters": 1732.9,
+      "elevation": true,
+      "heartRatePoints": 4,
+      "profile": {
+        "min": 2400.5,
+        "max": 2680.5,
+        "ascent": 63,
+        "descent": 0,
+        "rawAscent": 280,
+        "rawDescent": 91,
+        "breaks": 0
+      },
+      "splits": {
+        "count": 2,
+        "first": {
+          "distanceMeters": 1000,
+          "ascentMeters": 14.1,
+          "descentMeters": 0,
+          "movingSeconds": 1126
+        }
+      },
+      "climbs": [
+        {
+          "ascent": 269,
+          "lengthMeters": 1225,
+          "avgGradePercent": 22
+        }
+      ],
+      "movement": {
+        "observedSeconds": 2040,
+        "movingDurationSeconds": 2040,
+        "pausedSeconds": 0,
+        "stops": 0,
+        "gaps": 0,
+        "anomalies": 0
+      }
+    }
+  }
+}

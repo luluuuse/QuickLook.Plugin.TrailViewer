@@ -21,6 +21,7 @@ import {
 import { serializeGeoJson, serializeKml } from '../../viewer/track-serializers.js';
 
 const BASE_TIME_MS = Date.parse('2026-06-01T06:00:00Z');
+const SEED = 20260402;
 
 /**
  * Generates a valid single-track route with finite coordinates, elevation, timestamps, and waypoints.
@@ -221,7 +222,7 @@ test('PBT: random editor operation sequences preserve model invariants and fully
         assert.deepEqual(trackFingerprint(store.getCurrent()), endFp);
       },
     ),
-    { numRuns: 80 },
+    { seed: SEED, numRuns: 80 },
   );
 });
 
@@ -253,7 +254,7 @@ test('PBT: forward-appending an earlier-timestamped track never leaves backward-
         }
       },
     ),
-    { numRuns: 60 },
+    { seed: SEED + 1, numRuns: 60 },
   );
 });
 
@@ -290,7 +291,7 @@ test('PBT: simplifyTrack never increases point count, preserves endpoints, and p
         );
       },
     ),
-    { numRuns: 100 },
+    { seed: SEED + 2, numRuns: 100 },
   );
 });
 
@@ -338,7 +339,7 @@ test('PBT: GeoJSON serialize -> parse round-trip preserves tracks, elevations, w
         assert.equal(parsed.areas.length, input.areas.length);
       },
     ),
-    { numRuns: 80 },
+    { seed: SEED + 3, numRuns: 80 },
   );
 });
 
@@ -368,7 +369,7 @@ test('PBT: serializeKml always emits closed LinearRing coordinates for arbitrary
         assert.equal(coords[0], coords.at(-1), 'KML LinearRing must close on its first coordinate');
       },
     ),
-    { numRuns: 80 },
+    { seed: SEED + 4, numRuns: 80 },
   );
 });
 
@@ -382,6 +383,94 @@ test('PBT: parseGeoJson rejects arbitrary malformed strings only with GeoJsonErr
         assert.ok(err instanceof GeoJsonError, `unexpected error type: ${err?.name}: ${err?.message}`);
       }
     }),
-    { numRuns: 150 },
+    { seed: SEED + 5, numRuns: 150 },
+  );
+});
+
+test('fuzz: track-ops and TrackEditorStore survive degenerate & adversarial inputs without crashing or illegal state', () => {
+  const arbBadNumber = fc.oneof(
+    fc.constant(Number.NaN),
+    fc.constant(Number.POSITIVE_INFINITY),
+    fc.constant(Number.NEGATIVE_INFINITY),
+    fc.constant(-1e9),
+    fc.constant(0),
+    fc.constant(1e9),
+    fc.double({ min: -5000, max: 50000, noDefaultInfinity: false, noNaN: false }),
+  );
+  const arbDegenerateTrack = fc.oneof(
+    fc.constant({ name: 'Empty', tracks: [], routes: [], waypoints: [], areas: [] }),
+    fc.constant({
+      name: 'SinglePoint',
+      tracks: [{ name: 'T', segments: [[{ lat: 35, lon: 110 }]] }],
+      routes: [],
+      waypoints: [],
+      areas: [],
+    }),
+    fc.constant({
+      name: 'IdenticalPoints',
+      tracks: [{
+        name: 'T',
+        segments: [[
+          { lat: 35, lon: 110, ele: 1000, time: new Date(BASE_TIME_MS) },
+          { lat: 35, lon: 110, ele: 1000, time: new Date(BASE_TIME_MS) },
+          { lat: 35, lon: 110, ele: 1000, time: new Date(BASE_TIME_MS) },
+        ]],
+      }],
+      routes: [],
+      waypoints: [{ lat: 35, lon: 110, name: 'W0' }],
+      areas: [],
+    }),
+    arbTrack,
+  );
+
+  fc.assert(
+    fc.property(
+      arbDegenerateTrack,
+      arbBadNumber,
+      arbBadNumber,
+      fc.integer({ min: -10, max: 10 }),
+      (doc, numA, numB, wptIndex) => {
+        const store = createTrackEditorStore({ maxHistory: 10 });
+        store.enter(doc);
+
+        assert.equal(store.undo(), false);
+        assert.equal(store.redo(), false);
+
+        const safeOps = [
+          () => reverseTrack(doc).track,
+          () => mergeTrackSegments(doc).track,
+          () => cropTrack(doc, numA, numB),
+          () => splitTrackAt(doc, numA),
+          () => simplifyTrack(doc, numA).track,
+          () => smoothTrackElevation(doc).track,
+          () => shiftTrackTimestamps(doc, numA).track,
+          () => updateWaypoint(doc, wptIndex, { name: 'X' }),
+          () => deleteWaypoint(doc, wptIndex),
+        ];
+
+        for (const runOp of safeOps) {
+          let result;
+          try {
+            result = runOp();
+          } catch (error) {
+            assert.ok(
+              !(error instanceof TypeError) && !(error instanceof RangeError),
+              `unexpected crash ${error?.constructor?.name}: ${error?.message}`,
+            );
+            continue;
+          }
+          if (result) {
+            assertTrackInvariants(result);
+            store.apply('fuzz', result);
+          }
+        }
+
+        while (store.undo()) {
+          assertTrackInvariants(store.getCurrent());
+        }
+        assert.equal(store.isDirty(), false);
+      },
+    ),
+    { seed: SEED + 6, numRuns: 100 },
   );
 });
