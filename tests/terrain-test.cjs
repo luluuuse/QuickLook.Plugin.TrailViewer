@@ -36,7 +36,7 @@ async function main() {
 
   const tileRequests = [];
   const tile = fs.readFileSync(path.join(root, 'tests/fixtures/photo.png'));
-  const tilePattern = /tile\.openstreetmap\.fr\/hot|tile-cyclosm\.openstreetmap\.fr\/cyclosm|tile\.openmaps\.fr\/openhikingmap|tile\.opentopomap\.org|t\d\.tianditu\.gov\.cn/;
+  const tilePattern = /tile\.openstreetmap\.fr\/hot|tile-cyclosm\.openstreetmap\.fr\/cyclosm|tile\.openmaps\.fr\/(?:openhikingmap|opentopomap)|tile\.opentopomap\.org|t\d\.tianditu\.gov\.cn/;
   await page.route(tilePattern, (route) => {
     tileRequests.push({ url: route.request().url(), headers: route.request().headers() });
     route.fulfill({ body: tile, contentType: 'image/png' });
@@ -197,10 +197,10 @@ async function main() {
 
   await chooseSource('terrain', 'terrain.openTopo');
   await waitForTiles(page, 'opentopomap');
-  const topo = requestsFor('tile.opentopomap.org');
+  const topo = requestsFor('tile.openmaps.fr/opentopomap');
   check('OpenTopoMap is selected', await page.evaluate(() => window.trailViewer.layer()) === 'terrain.openTopo');
-  check('OpenTopoMap requests its standard tile path',
-    topo.length > 0 && topo.every((request) => new URL(request.url).pathname.match(/^\/\d+\/\d+\/\d+\.png$/)));
+  check('OpenTopoMap requests its default OpenMaps mirror tile path',
+    topo.length > 0 && topo.every((request) => new URL(request.url).pathname.match(/^\/opentopomap\/\d+\/\d+\/\d+\.png$/)));
 
   await page.evaluate(() => window.trailViewer.selectLayer('road'));
   await page.waitForFunction(() => ![...document.querySelectorAll('.leaflet-tile-pane img')]

@@ -24,7 +24,7 @@ async function main() {
   const sources = [
     ['CyclOSM', 'a.tile-cyclosm.openstreetmap.fr', '/cyclosm/13/6784/3376.png'],
     ['OpenHikingMap', 'tile.openmaps.fr', '/openhikingmap/5/16/10.png'],
-    ['OpenTopoMap', 'a.tile.opentopomap.org', '/5/16/10.png'],
+    ['OpenTopoMap', 'tile.openmaps.fr', '/opentopomap/5/16/10.png'],
   ];
   let failed = false;
   for (const [name, host, path] of sources) {

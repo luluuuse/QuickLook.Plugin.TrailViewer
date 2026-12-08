@@ -19,7 +19,11 @@ test('terrain offers CyclOSM, OpenHikingMap, OpenTopoMap and Esri Topo', () => {
     LAYERS.terrain.providers.openHiking.url,
     'https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png',
   );
-  assert.equal(LAYERS.terrain.providers.openTopo.options.maxNativeZoom, 17);
+  assert.equal(
+    LAYERS.terrain.providers.openTopo.url,
+    'https://tile.openmaps.fr/opentopomap/{z}/{x}/{y}.png',
+  );
+  assert.equal(LAYERS.terrain.providers.openTopo.options.maxNativeZoom, 18);
 });
 
 test('the former map category now belongs to the road group', () => {

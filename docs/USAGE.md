@@ -32,7 +32,7 @@
 
 - **天地图密钥**：首次选用天地图时按提示配置个人开发者密钥（使用当前 Windows 用户凭据加密保存），后续可在地图设置中更换或移除。
 - **本地瓦片缓存**：默认开启，支持配置容量上限（`256 MB / 512 MB / 2 GB / 不限`）与保留时长（`7 天 / 30 天 / 90 天 / 永久`），可查看已用容量与瓦片数并二次确认清空；断网或刷新超时时优先回退展示已缓存旧瓦片。
-- **图源节点与测速**：支持为 OpenStreetMap（官方主站 / HOT / 德国镜像）、OpenTopoMap（官方主站 / OpenMaps 镜像）和 Esri 系列（Server / Services）切换节点，并支持宿主直连网络的实时连通性探测（区分超时与不可达）。
+- **图源节点与测速**：支持为 OpenStreetMap（官方主站 / HOT / 德国镜像）、OpenTopoMap（OpenMaps 镜像 / 官方主站）和 Esri 系列（Server / Services）切换节点，并支持宿主直连网络的实时连通性探测（区分超时与不可达）。
 
 #### 定制图源
 
@@ -174,7 +174,7 @@ Click the gear icon in the layer panel header to open **Map settings**:
 
 - **Tianditu key:** prompted on first selection and stored encrypted for the current Windows user; can be changed or removed later in Map settings.
 - **Local tile cache:** enabled by default with configurable size caps (`256 MB / 512 MB / 2 GB / Unlimited`) and retention (`7 d / 30 d / 90 d / Forever`), live usage stats, two-step clear, and automatic stale-tile fallback when offline or timed out.
-- **Node switcher & probing:** switch nodes for OpenStreetMap (Official CDN / HOT / DE), OpenTopoMap (Official / OpenMaps mirror) and Esri (Server / Services), and run direct host connectivity probes distinguishing timeouts from unreachable hosts.
+- **Node switcher & probing:** switch nodes for OpenStreetMap (Official CDN / HOT / DE), OpenTopoMap (OpenMaps mirror / Official) and Esri (Server / Services), and run direct host connectivity probes distinguishing timeouts from unreachable hosts.
 
 #### Custom sources
 

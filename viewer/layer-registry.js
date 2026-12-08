@@ -92,16 +92,16 @@ export const LAYERS = {
       openTopo: {
         key: 'terrain.openTopo',
         label: 'layer.openTopo',
-        url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+        url: 'https://tile.openmaps.fr/opentopomap/{z}/{x}/{y}.png',
         options: {
-          subdomains: 'abc',
           maxZoom: 19,
-          maxNativeZoom: 17,
+          maxNativeZoom: 18,
           attribution: 'Map data &copy; '
             + '<a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors, '
             + '<a href="https://viewfinderpanoramas.org/" target="_blank">SRTM</a> | Map style &copy; '
             + '<a href="https://opentopomap.org/" target="_blank">OpenTopoMap</a> '
-            + '(<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank">CC-BY-SA</a>)',
+            + '(<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank">CC-BY-SA</a>) | '
+            + 'mirror <a href="https://openmaps.fr/" target="_blank">OpenMaps.fr</a>',
         },
       },
       esriTopo: {
@@ -253,6 +253,21 @@ export const PROVIDER_NODES = Object.freeze({
   ],
   'terrain.openTopo': [
     {
+      id: 'openmaps',
+      labelKey: 'layer.node.openMapsMirror',
+      url: 'https://tile.openmaps.fr/opentopomap/{z}/{x}/{y}.png',
+      options: {
+        maxZoom: 19,
+        maxNativeZoom: 18,
+        attribution: 'Map data &copy; '
+          + '<a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors, '
+          + '<a href="https://viewfinderpanoramas.org/" target="_blank">SRTM</a> | Map style &copy; '
+          + '<a href="https://opentopomap.org/" target="_blank">OpenTopoMap</a> '
+          + '(<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank">CC-BY-SA</a>) | '
+          + 'mirror <a href="https://openmaps.fr/" target="_blank">OpenMaps.fr</a>',
+      },
+    },
+    {
       id: 'official',
       labelKey: 'layer.node.openTopoOfficial',
       url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
@@ -265,18 +280,6 @@ export const PROVIDER_NODES = Object.freeze({
           + '<a href="https://viewfinderpanoramas.org/" target="_blank">SRTM</a> | Map style &copy; '
           + '<a href="https://opentopomap.org/" target="_blank">OpenTopoMap</a> '
           + '(<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank">CC-BY-SA</a>)',
-      },
-    },
-    {
-      id: 'openmaps',
-      labelKey: 'layer.node.openMapsMirror',
-      url: 'https://tile.openmaps.fr/opentopomap/{z}/{x}/{y}.png',
-      options: {
-        maxZoom: 19,
-        maxNativeZoom: 17,
-        attribution: 'Map data &copy; '
-          + '<a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors, '
-          + 'mirror <a href="https://openmaps.fr/" target="_blank">OpenMaps.fr</a>',
       },
     },
   ],
