@@ -48,6 +48,7 @@ import {
   failEnter3D,
   get3DController,
   is3DActive,
+  is3DBusy,
   is3DSessionActive,
   is3DSessionPending,
   isEditorBusy,
@@ -2019,10 +2020,12 @@ async function main() {
       if (!committed.ok) {
         controller.destroy();
         pendingController = null;
-        container3d.classList.remove('is-fading');
-        container3d.hidden = true;
-        document.body.classList.remove('is-3d');
-        map3dControl?.setActive(false);
+        if (!is3DBusy(viewMode)) {
+          container3d.classList.remove('is-fading');
+          container3d.hidden = true;
+          document.body.classList.remove('is-3d');
+          map3dControl?.setActive(false);
+        }
         return;
       }
       pendingController = null;
@@ -2032,20 +2035,22 @@ async function main() {
     } catch (err) {
       pendingController?.destroy?.();
       pendingController = null;
+      const failed = failEnter3D(viewMode, session);
+      viewMode = failed.state;
+      if (failed.stale) return;
       container3d.classList.remove('is-fading');
       container3d.hidden = true;
       document.body.classList.remove('is-3d');
-      const failed = failEnter3D(viewMode, session);
-      viewMode = failed.state;
       map3dControl?.setActive(false);
-      if (failed.stale) return;
       if (err?.name === 'WebGLUnsupportedError') {
         showToast(t('map3d.webglUnsupported'), 4500);
       } else {
         showToast(t('map3d.loadFailed'), 4000);
       }
     } finally {
-      map3dControl?.setLoading(false);
+      if (viewMode.mode !== 'entering-3d') {
+        map3dControl?.setLoading(false);
+      }
     }
   }
 

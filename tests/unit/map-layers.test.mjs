@@ -15,6 +15,7 @@ import {
   normalizeTiandituKey,
   rejectTiandituKey,
   requestTiandituProvider,
+  resolveMapTone,
   savedTileCache,
   startNodeProbe,
   transitionLayerMenu,
@@ -195,4 +196,35 @@ test('Map3DControlState keeps inactive, loading, and active mutually exclusive',
   state = transitionMap3DControl(state, { type: 'setLoading', value: true });
   state = transitionMap3DControl(state, { type: 'setLoading', value: false });
   assert.equal(state, 'inactive');
+});
+
+test('resolveMapTone classifies dark road sources as dark while keeping standard road/terrain light', () => {
+  assert.equal(
+    resolveMapTone({ category: 'road', provider: LAYERS.road.providers.esriDark }, 'road.esriDark'),
+    'dark',
+  );
+  assert.equal(
+    resolveMapTone({ category: 'road', provider: LAYERS.road.providers.osm }, 'road.osm'),
+    'light',
+  );
+  assert.equal(
+    resolveMapTone({ category: 'terrain', provider: LAYERS.terrain.providers.openTopo }, 'terrain.openTopo'),
+    'light',
+  );
+  assert.equal(
+    resolveMapTone({ category: 'satellite', provider: LAYERS.satellite.providers.esri }, 'satellite.esri'),
+    'dark',
+  );
+  assert.equal(
+    resolveMapTone({ category: 'none', provider: LAYERS.none.providers.none }, 'none'),
+    'dark',
+  );
+  assert.equal(
+    resolveMapTone({ category: 'custom', provider: { name: 'Night Topo' } }, 'custom.night'),
+    'dark',
+  );
+  assert.equal(
+    resolveMapTone({ category: 'custom', provider: { name: 'Clean Light Map' } }, 'custom.light'),
+    'light',
+  );
 });

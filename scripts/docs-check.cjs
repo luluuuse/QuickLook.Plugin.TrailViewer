@@ -113,5 +113,24 @@ if (fs.existsSync(path.resolve(root, '..', 'AGENTS.md'))) {
   check('workspace notes/map-sources-reference.md exists', fs.existsSync(workspaceMapCatalog));
 }
 
+const propsPath = path.join(root, 'Directory.Build.props');
+const siteAppPath = path.join(root, 'site', 'app.js');
+const siteHtmlPath = path.join(root, 'site', 'index.html');
+if (fs.existsSync(propsPath) && fs.existsSync(siteAppPath) && fs.existsSync(siteHtmlPath)) {
+  const propsText = fs.readFileSync(propsPath, 'utf8');
+  const versionMatch = propsText.match(/<TrailViewerVersionPrefix>([^<]+)<\/TrailViewerVersionPrefix>/);
+  const expectedTag = versionMatch ? `v${versionMatch[1].trim()}` : '';
+  const siteAppText = fs.readFileSync(siteAppPath, 'utf8');
+  const siteHtmlText = fs.readFileSync(siteHtmlPath, 'utf8');
+  const navMatches = [...siteAppText.matchAll(/navFormats:\s*'([^']+)'/g)].map((m) => m[1]);
+  const appSynced = Boolean(expectedTag) && navMatches.length >= 2
+    && navMatches.every((label) => label.includes(expectedTag));
+  check('site/app.js version matches Directory.Build.props', appSynced, expectedTag || 'missing');
+  const htmlVersions = [...siteHtmlText.matchAll(/\bv\d+\.\d+\.\d+\b/g)].map((m) => m[0]);
+  const htmlSynced = Boolean(expectedTag) && htmlVersions.length > 0
+    && htmlVersions.every((tag) => tag === expectedTag);
+  check('site/index.html version matches Directory.Build.props', htmlSynced, expectedTag || 'missing');
+}
+
 console.log(failures.length === 0 ? '\nall documentation checks passed' : `\n${failures.length} documentation check(s) failed`);
 process.exitCode = failures.length === 0 ? 0 : 1;

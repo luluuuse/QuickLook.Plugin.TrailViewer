@@ -193,12 +193,13 @@ export function transitionMap3DControl(state, event) {
   return state;
 }
 
-function resolveMapTone(target, key) {
+export function resolveMapTone(target, key) {
   if (!target) return 'dark';
   if (target.category === 'satellite' || target.category === 'none') return 'dark';
-  if (target.category === 'road' || target.category === 'terrain') return 'light';
   const hint = `${key || ''} ${target.provider?.name || ''} ${target.provider?.label || ''}`.toLowerCase();
-  return /(satellite|imagery|aerial|hybrid|dark|night|卫星|影像|暗色|夜)/.test(hint) ? 'dark' : 'light';
+  if (/(dark|night|暗色|夜)/.test(hint)) return 'dark';
+  if (target.category === 'road' || target.category === 'terrain') return 'light';
+  return /(satellite|imagery|aerial|hybrid|卫星|影像)/.test(hint) ? 'dark' : 'light';
 }
 
 export function savedLayer(params) {
