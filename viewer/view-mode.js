@@ -1,5 +1,6 @@
 // Explicit discriminated-union state machine for mutually exclusive viewer modes
 // (2D preview, 3D terrain loading/active, and track editor loading/active).
+import { recordDiagnostic } from './diagnostics.js';
 
 /**
  * @typedef {{ mode: '2d', session: number }
@@ -75,6 +76,12 @@ export function beginEnter3D(state) {
  */
 export function commitEnter3D(state, session, controller) {
   if (state.mode !== 'entering-3d' || state.session !== session || !controller) {
+    recordDiagnostic('view-mode', 'stale-3d-commit', {
+      mode: state.mode,
+      expectedSession: session,
+      actualSession: state.session,
+      hasController: Boolean(controller),
+    });
     return { ok: false, state };
   }
   return { ok: true, state: { mode: '3d', session, controller } };
@@ -140,7 +147,14 @@ export function beginEnterEditor(state) {
  * @returns {ViewModeState | null}
  */
 export function commitEnterEditor(state, session) {
-  if (state.mode !== 'entering-editor' || state.session !== session) return null;
+  if (state.mode !== 'entering-editor' || state.session !== session) {
+    recordDiagnostic('view-mode', 'stale-editor-commit', {
+      mode: state.mode,
+      expectedSession: session,
+      actualSession: state.session,
+    });
+    return null;
+  }
   return { mode: 'editor', session };
 }
 

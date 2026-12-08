@@ -19,6 +19,30 @@ internal static class Log
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         PluginIdentity.LegacyName, "log.txt");
 
+    internal static string FormatEvent(string level, string category, string code, string detail = "")
+    {
+        var safeLevel = string.IsNullOrWhiteSpace(level) ? "INFO" : level.Trim().ToUpperInvariant();
+        var safeCategory = string.IsNullOrWhiteSpace(category) ? "runtime" : category.Trim();
+        var safeCode = string.IsNullOrWhiteSpace(code) ? "event" : code.Trim();
+        var safeDetail = string.IsNullOrWhiteSpace(detail)
+            ? string.Empty
+            : " " + detail.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (safeDetail.Length > 200)
+            safeDetail = safeDetail.Substring(0, 200) + "...";
+        return $"{safeLevel} [{safeCategory}] {safeCode}{safeDetail}";
+    }
+
+    public static void Event(string level, string category, string code, string detail = "") =>
+        Write(FormatEvent(level, category, code, detail));
+
+    internal static void UnknownViewerMessage(string message)
+    {
+        var tab = message.IndexOf('\t');
+        var prefix = tab >= 0 ? message.Substring(0, tab) : message;
+        if (prefix.Length > 48) prefix = prefix.Substring(0, 48);
+        Event("WARN", "protocol", "unknown-viewer-message", $"prefix={prefix} len={message.Length}");
+    }
+
     public static void Write(string message)
     {
         try

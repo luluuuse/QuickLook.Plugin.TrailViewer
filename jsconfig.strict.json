@@ -21,6 +21,7 @@
     "viewer/sun-times.js",
     "viewer/gpx-serializer.js",
     "viewer/track-serializers.js",
+    "viewer/diagnostics.js",
     "viewer/view-mode.js"
   ]
 }

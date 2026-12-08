@@ -148,7 +148,10 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
 
     private void SetEditorDirty(bool dirty)
     {
-        var next = TransitionEditorDirty(_editorState, dirty);
+        var previous = _editorState;
+        if (previous == EditorSessionState.Inactive && dirty)
+            Log.Event("WARN", "state", "editor-dirty-while-inactive");
+        var next = TransitionEditorDirty(previous, dirty);
         _editorState = next;
         UpdateHostTitle();
     }
@@ -230,7 +233,12 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             AppendTrackSave = AppendTrackSave,
             FinishTrackSave = body => _ = FinishTrackSaveAsync(body),
             TextInput = active => _textInputState = TransitionTextInput(_textInputState, active),
-            TextComposing = active => _textInputState = TransitionTextComposing(_textInputState, active),
+            TextComposing = active =>
+            {
+                if (_textInputState == TextInputState.Inactive && active)
+                    Log.Event("WARN", "state", "text-composing-while-unfocused");
+                _textInputState = TransitionTextComposing(_textInputState, active);
+            },
             ConfigureTiandituKey = value => ConfigureTiandituKey(IsEnglishMessage(value)),
             RemoveTiandituKey = value => RemoveTiandituKey(IsEnglishMessage(value)),
             RequestTileCacheStats = RequestTileCacheStats,

@@ -50,6 +50,7 @@ internal sealed class ViewerMessageActions
         _ => System.Threading.Tasks.Task.CompletedTask;
     internal Action<string> IgnoreUpdate { get; set; } = _ => { };
     internal Action<string> OpenUpdateRelease { get; set; } = _ => { };
+    internal Action<string>? UnknownMessage { get; set; }
 }
 
 internal sealed class ViewerMessageRouter
@@ -130,5 +131,19 @@ internal sealed class ViewerMessageRouter
             _actions.IgnoreUpdate(message.Substring("update-ignore\t".Length));
         else if (message.StartsWith("update-open\t", StringComparison.Ordinal))
             _actions.OpenUpdateRelease(message.Substring("update-open\t".Length));
+        else
+        {
+            if (_actions.UnknownMessage != null)
+            {
+                var tab = message.IndexOf('\t');
+                var prefix = tab >= 0 ? message.Substring(0, tab) : message;
+                if (prefix.Length > 48) prefix = prefix.Substring(0, 48);
+                _actions.UnknownMessage(prefix);
+            }
+            else
+            {
+                Log.UnknownViewerMessage(message);
+            }
+        }
     }
 }

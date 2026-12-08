@@ -1319,6 +1319,19 @@ internal static class SelfTests
         input = TrailViewerPanel.TransitionTextInput(input, false);
         Check("leaving text input atomically clears Composing",
             input == TrailViewerPanel.TextInputState.Inactive);
+
+        var formatted = Log.FormatEvent("warn", "protocol", "unknown-viewer-message", "prefix=bogus\nlen=9");
+        Check("Log.FormatEvent formats single-line structured event",
+            formatted == "WARN [protocol] unknown-viewer-message prefix=bogus len=9", formatted);
+
+        string unknownPrefix = null;
+        var router = new ViewerMessageRouter(new ViewerMessageActions
+        {
+            UnknownMessage = prefix => unknownPrefix = prefix,
+        });
+        router.Route("bogus-op\tpayload");
+        Check("ViewerMessageRouter reports unrecognized message prefix",
+            unknownPrefix == "bogus-op", unknownPrefix ?? "<null>");
     }
 
     private static string FindRepositoryRoot()

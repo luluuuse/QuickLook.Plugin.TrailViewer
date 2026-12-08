@@ -1,3 +1,5 @@
+import { recordDiagnostic } from './diagnostics.js';
+
 /** WebView2 message and clipboard bridge. Keeps host calls serialized and independent of viewer state. */
 export function createHostBridge() {
   let clipboardSequence = 0;
@@ -385,7 +387,10 @@ export function createHostBridge() {
 
   function installViewerMessages(api, clipboardResultHandler) {
     window.chrome?.webview?.addEventListener('message', (event) => {
-      if (typeof event.data !== 'string') return;
+      if (typeof event.data !== 'string') {
+        recordDiagnostic('protocol', 'non-string-host-message', { type: typeof event.data });
+        return;
+      }
       const parts = event.data.split('\t');
       if (parts[0] === 'clipboardResult') {
         clipboardResultHandler(parts[1], parts[2] === '1', parts[3]);
@@ -433,12 +438,22 @@ export function createHostBridge() {
         trackImportResult(parts[1], Number(parts[2]), parts[3], parts[4]);
       } else if (parts[0] === 'updateStatus') {
         let parsed = null;
-        try { parsed = JSON.parse(decodeMessage(parts[1])); } catch { parsed = null; }
+        try { parsed = JSON.parse(decodeMessage(parts[1])); } catch (err) {
+          recordDiagnostic('protocol', 'malformed-update-status', {
+            error: err instanceof Error ? err.message : String(err),
+          });
+          parsed = null;
+        }
         if (parsed) api.updateStatus?.(parsed);
       } else if (parts[0] === 'updateProgress') {
         api.updateProgress?.(Number(parts[1]), Number(parts[2]));
       } else if (parts[0] === 'updateDownloadResult') {
         api.updateDownloadResult?.(parts[1] === '1', decodeMessage(parts[2]));
+      } else {
+        recordDiagnostic('protocol', 'unknown-host-message', {
+          prefix: parts[0] || '',
+          partCount: parts.length,
+        });
       }
     });
   }

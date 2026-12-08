@@ -52,6 +52,7 @@ import {
   is3DSessionPending,
   isEditorBusy,
 } from './view-mode.js';
+import { getDiagnostics, recordDiagnostic } from './diagnostics.js';
 import { createSummaryView, trackSummaryText } from './summary-view.js';
 import { analyseSplits, splitCount } from './split-analysis.js';
 import { createSplitsView } from './split-view.js';
@@ -2241,6 +2242,20 @@ async function main() {
       document.documentElement.classList.remove('is-window-resizing');
     }, 140);
   }
+  window.addEventListener('error', (event) => {
+    recordDiagnostic('runtime', 'uncaught-error', {
+      message: event.message || '',
+      file: event.filename || '',
+      line: event.lineno || 0,
+    });
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason;
+    recordDiagnostic('runtime', 'unhandled-rejection', {
+      message: reason instanceof Error ? reason.message : String(reason ?? ''),
+    });
+  });
+  api.diagnostics = getDiagnostics;
   window.addEventListener('resize', onWindowResizeMotionGuard, { passive: true });
   window.trailViewer = api;
   window.addEventListener('pagehide', () => {
