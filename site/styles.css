@@ -504,43 +504,23 @@ section {
   margin: 88px auto;
 }
 
-/* ---------- Unobstructed Real 3D Mountain Vignettes ---------- */
+/* ---------- Unobstructed Real 3D Mountain Vignettes (Unified Centered Gallery Flow) ---------- */
 .topo-vignette {
   max-width: 980px;
   margin: 28px auto 32px;
   padding: 0 24px;
   display: flex;
   flex-direction: column;
+  align-items: center;
   pointer-events: none;
   user-select: none;
-}
-
-.topo-vignette--right {
-  align-items: flex-end;
-}
-
-.topo-vignette--left {
-  align-items: flex-start;
-}
-
-.topo-vignette--center {
-  align-items: center;
 }
 
 .topo-figure {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  width: min(440px, 86vw);
-}
-
-.topo-vignette--left .topo-figure {
-  align-items: flex-start;
-}
-
-.topo-vignette--center .topo-figure {
   align-items: center;
-  width: min(680px, 94vw);
+  width: min(520px, 92vw);
 }
 
 .topo-vignette--pano {
@@ -551,11 +531,13 @@ section {
 
 .topo-vignette--pano .topo-figure {
   align-items: center;
-  width: min(980px, 96vw);
+  width: min(760px, 94vw);
 }
 
 .topo-figure svg {
-  width: 100%;
+  width: auto;
+  max-width: 100%;
+  max-height: 220px;
   height: auto;
   display: block;
   overflow: hidden;
@@ -568,15 +550,16 @@ section {
   letter-spacing: 0.05em;
   color: #1e3250;
   opacity: 0.56;
+  text-align: center;
   white-space: nowrap;
 }
 
-/* Hero corner vignette (open bottom-right space, never collides with H1) */
+/* Hero corner vignette (compact 260px bottom-right intro mark) */
 .hero-topo {
   position: absolute;
   right: max(24px, calc((100vw - 1180px) / 2));
   bottom: 20px;
-  width: min(265px, 24vw);
+  width: min(260px, 23vw);
   pointer-events: none;
   z-index: 0;
   display: flex;
@@ -1346,24 +1329,22 @@ table.booktabs tbody tr.hl-row td:first-child {
     height: 12px;
   }
 
-  /* Center all 3D real mountain vignettes symmetrically on mobile */
+  /* Unified centered 3D mountain vignettes on mobile */
   .topo-vignette,
-  .topo-vignette--left,
-  .topo-vignette--right,
-  .topo-vignette--center,
   .topo-vignette--pano {
     align-items: center;
-    margin: 24px auto 28px;
+    margin: 22px auto 26px;
     padding: 0 16px;
   }
 
   .topo-figure,
-  .topo-vignette--left .topo-figure,
-  .topo-vignette--right .topo-figure,
-  .topo-vignette--center .topo-figure,
   .topo-vignette--pano .topo-figure {
     align-items: center;
-    width: min(380px, 92vw);
+    width: min(360px, 92vw);
+  }
+
+  .topo-figure svg {
+    max-height: 175px;
   }
 
   .topo-caption {
