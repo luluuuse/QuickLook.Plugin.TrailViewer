@@ -30,9 +30,6 @@ jobs:
       - name: Install browser test dependencies
         run: npm ci
 
-      - name: Static checks
-        run: npm run check
-
       - name: Fixtures match tools/make-fixtures.py
         shell: pwsh
         run: |
@@ -49,43 +46,8 @@ jobs:
         shell: pwsh
         run: if (Test-Path bin) { Remove-Item bin -Recurse -Force }
 
-      - name: Build plugin
-        run: dotnet build src/QuickLook.Plugin.TrailViewer.csproj -c Release
-
-      - name: Build test harness
-        run: dotnet build tools/Harness/TrailViewer.Harness.csproj -c Release
-
-      - name: Host boundary and file-format tests
-        run: npm run test:host
-
-      - name: Detection test on fixtures
-        shell: pwsh
-        run: |
-          $expected = (Get-Content tests/fixtures/expected.json -Raw | ConvertFrom-Json).detect
-          $names = @($expected.PSObject.Properties.Name)
-          $out = bin/Harness/TrailViewer.Harness.exe detect @($names | ForEach-Object { "tests/fixtures/$_" })
-          $out
-          $failed = 0
-          for ($i = 0; $i -lt $names.Count; $i++) {
-            $got = ($out[$i] -split "`t")[0]
-            $wantedPreview = [bool]$expected.($names[$i])
-            $previewable = $got -ne '-'
-            if ($previewable -ne $wantedPreview) {
-              "FAIL $($names[$i]): expected previewable=$wantedPreview, got $got"
-              $failed++
-            }
-          }
-          if ($failed) { throw "$failed detection result(s) wrong" }
-          "All $($names.Count) fixtures detected as expected"
-
-      - name: Unit and version tests
-        run: |
-          npm run test:unit
-          npm run test:version
-
-      - name: Check that QuickLook.Common is not shipped
-        shell: pwsh
-        run: if (Test-Path bin/Release/QuickLook.Common.dll) { throw 'QuickLook.Common.dll must not be packaged' }
+      - name: Verify (build, static checks, core tests)
+        run: npm run verify
 
       - name: Pack .qlplugin
         run: node scripts/pack.cjs

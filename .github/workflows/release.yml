@@ -53,9 +53,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Static checks
-        run: npm run check
-
       - name: Fixtures are reproducible
         shell: pwsh
         run: |
@@ -68,21 +65,8 @@ jobs:
         shell: pwsh
         run: ./scripts/get-quicklook-common.ps1
 
-      - name: Build plugin
-        run: dotnet build src/QuickLook.Plugin.TrailViewer.csproj -c Release
-
-      - name: Build Harness
-        run: dotnet build tools/Harness/TrailViewer.Harness.csproj -c Release
-
-      - name: Host, unit, and version tests
-        run: |
-          npm run test:host
-          npm run test:unit
-          npm run test:version
-
-      - name: Check that QuickLook.Common is not shipped
-        shell: pwsh
-        run: if (Test-Path bin/Release/QuickLook.Common.dll) { throw 'QuickLook.Common.dll must not be packaged' }
+      - name: Verify (build, static checks, core tests)
+        run: npm run verify
 
       - name: Extract release notes
         shell: pwsh

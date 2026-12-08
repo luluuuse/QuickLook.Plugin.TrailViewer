@@ -84,8 +84,6 @@ function main() {
   console.log(`[release:check] dotnet:   ${dotnet}`);
   console.log(`[release:check] browser:  ${chromium}`);
 
-  runStep('Static checks (lint, typecheck, docs, theme, branding, secrets)', npmCmd, ['run', 'check']);
-
   if (!skipFixtures) {
     const python = resolvePython();
     if (python) {
@@ -104,17 +102,9 @@ function main() {
     }
   }
 
-  runStep('Build plugin (Release)', dotnet, ['build', 'src/QuickLook.Plugin.TrailViewer.csproj', '-c', 'Release']);
-  runStep('Build Harness (Release)', dotnet, ['build', 'tools/Harness/TrailViewer.Harness.csproj', '-c', 'Release']);
-
-  const forbiddenCommonDll = path.join(root, 'bin', 'Release', 'QuickLook.Common.dll');
-  if (fs.existsSync(forbiddenCommonDll)) {
-    throw new Error('bin/Release/QuickLook.Common.dll must not be packaged');
-  }
-
-  runStep('Host self-tests', npmCmd, ['run', 'test:host']);
-  runStep('Version consistency test', npmCmd, ['run', 'test:version']);
-  runStep('Unit tests (local timezone)', npmCmd, ['run', 'test:unit']);
+  runStep('Verify (build, static checks, host/unit/detect/version tests)', process.execPath, [
+    path.join('scripts', 'verify.cjs'),
+  ], { DOTNET_EXE: dotnet });
   runStep('Playwright E2E suite (parallel)', process.execPath, [path.join('scripts', 'test.cjs'), '--jobs=4'], {
     CHROMIUM: chromium,
   });
