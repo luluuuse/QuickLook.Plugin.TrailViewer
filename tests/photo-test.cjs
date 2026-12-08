@@ -69,6 +69,9 @@ async function main() {
 
   // Helpers: a pin click opens the card; the hero photo opens the viewer.
   const closeAnyPopup = async () => {
+    // Wait for any lightbox reverse-FLIP close animation to finish, since body.showing-photo
+    // temporarily sets visibility:hidden on .leaflet-popup and would cause isVisible() to skip closing it.
+    await page.waitForFunction(() => !document.body.classList.contains('showing-photo'));
     const closeBtn = page.locator('.leaflet-popup .photo-card-close, .leaflet-popup .place-card-close');
     if (await closeBtn.count() > 0 && await closeBtn.first().isVisible()) {
       await closeBtn.first().click();

@@ -2,7 +2,7 @@
 
 [中文](#中文) | [English](#english)
 
-本文承接 [README](../README.md)，按功能场景说明底图、浏览分析、航点照片、轨迹编辑及工具箱的详细用法。
+本文承接 [README](../README.md)，按功能场景说明 **一瞥山（TrailViewer）** 的底图、浏览分析、航点照片、轨迹编辑及工具箱详细用法。
 
 ## 中文
 
@@ -136,7 +136,7 @@
 
 ### 7. 语言、快捷键、更新与隐私
 
-- **界面主题**：点击工具箱底栏「外观主题」入口可在 **经典深灰**（默认）、**液态玻璃**、**极昼冰白**、**林海松绿**、**冷岩墨**、**荒漠琥珀** 与 **瑞士纸境** 共 7 套手工主题间实时预览切换并持久保存；其中 **液态玻璃** 支持随卫星/路网/地形底图明暗自动反转深透与亮透晶璃，并联动 QuickLook 顶部标题栏深/浅明暗。
+- **界面主题**：点击工具箱底栏「外观主题」入口可在 **经典深灰**（默认）、**液态玻璃**、**极昼冰白**、**林海松绿**、**冷岩墨**、**荒漠琥珀** 与 **瑞士纸境** 共 7 套主题间实时预览切换并持久保存；其中 **液态玻璃** 支持随卫星/路网/地形底图明暗自动反转深透与亮透晶璃，并联动 QuickLook 顶部标题栏深/浅明暗。
 - **公制 / 英制单位切换**：点击工具箱标题栏语言按钮左侧的单位切换（`km/m` ↔ `mi/ft`）就地重绘摘要、海拔剖面、航点、测距、对比条、2D/3D 比例尺与叠加图导出，切至英制时分段同步按每英里（`1.609 km`）重算并持久记忆。
 - **QuickLook 顶栏快捷能力**：窗口标题栏自动追加当前路线里程与累计爬升（`▲`），编辑未保存时显示 `* ` 标记；点击标题栏右侧 `···` 可直接触发 **复制轨迹摘要**、**导出透明叠加图** 与 **导出轨迹附件**。
 - **界面语言**：点击工具箱标题栏的地球按钮（`中` / `EN`）就地切换中英文，不重载预览并自动记住选择（未手动选择时跟随系统语言）。
@@ -275,7 +275,7 @@ Listed in Toolbox menu order:
 
 ### 7. Language, shortcuts, updates & privacy
 
-- **Interface themes:** open **Appearance** in the Toolbox footer to preview and switch persistently between all 7 manual themes (**Classic Dark** default, **Liquid Glass**, **Nordic Ice**, **Alpine Forest**, **Slate Dark**, **Desert Amber**, and **Swiss Paper**); **Liquid Glass** automatically adapts between dark crystal glass (satellite/no-map) and light crystal glass (road/terrain) while syncing QuickLook's native titlebar tone.
+- **Interface themes:** open **Appearance** in the Toolbox footer to preview and switch persistently between all 7 themes (**Classic Dark** default, **Liquid Glass**, **Nordic Ice**, **Alpine Forest**, **Slate Dark**, **Desert Amber**, and **Swiss Paper**); **Liquid Glass** automatically adapts between dark crystal glass (satellite/no-map) and light crystal glass (road/terrain) while syncing QuickLook's native titlebar tone.
 - **Metric / Imperial units:** click the unit toggle (`km/m` ↔ `mi/ft`) beside the Toolbox header language button to repaint summary, elevation profile, waypoints, measurement, comparison banner, 2D/3D scales and overlay export in place (recalculating splits per mile at `1.609 km`) with persistent preference.
 - **QuickLook titlebar shortcuts:** the native titlebar appends live route distance and ascent (`▲`) with a `* ` dirty marker while editing; click `···` in the titlebar to run **Copy track summary**, **Export overlay PNG**, or **Export attachments** directly.
 - **Interface language:** click the globe button (`中` / `EN`) in the Toolbox header to switch in place without reloading; saved automatically (defaults to system language).

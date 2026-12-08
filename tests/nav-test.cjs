@@ -189,6 +189,13 @@ async function main() {
   s = await state();
   check('a thumbnail in the clicked card opens the photo', s.viewing === true && s.caption === 'Remote', s.caption);
   await page.locator('.photo-close').click();
+  // Wait for the lightbox reverse-FLIP close animation to finish and dismiss the underlying Remote card
+  // so it cannot re-appear over the adjacent Album pin during the click.
+  await page.waitForFunction(() => !document.body.classList.contains('showing-photo'));
+  if (await page.locator('.photo-popup .photo-card-close').count()) {
+    await page.locator('.photo-popup .photo-card-close').click();
+    await settlePopup(page, '.leaflet-popup', 0);
+  }
 
   await page.locator('.gpx-pin[title="Album"]').click();
   await settlePopup(page, '.leaflet-popup', 1);

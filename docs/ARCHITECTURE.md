@@ -207,7 +207,7 @@ attachmentlink  <batch> <index> <name> <encoded-url>
 
 ## 产品身份与迁移
 
-当前产品名是 `TrailViewer`。宿主数据、WebView profile、日志和 KMZ 临时目录都使用该名称；浏览器测试接口
+当前产品英文标识是 `TrailViewer`（中文品牌名 **一瞥山**）。宿主数据、WebView profile、日志和 KMZ 临时目录都使用该名称；浏览器测试接口
 是 `window.trailViewer`。`GpxViewer` 只保留在上游项目署名、历史归档和一次发布周期的兼容迁移逻辑中。
 
 兼容迁移：

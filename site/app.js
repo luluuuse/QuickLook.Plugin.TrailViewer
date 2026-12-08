@@ -132,9 +132,9 @@
       case3Cap:
         '工具箱一键切入编辑器：支持剖面裁剪、点击拆分、外部轨迹拼接、漂移清洗、AWS Terrarium DEM 一键补全海拔、手绘补线与航点重排，全程撤销重做，覆写原文件自动留存 .bak 备份。',
       case4Title: '多图源、户外专题叠加与按需 3D 地形',
-      case4Tag: '10 套底图 · 3 套叠加层 · 7 套手工主题',
+      case4Tag: '10 套底图 · 3 套叠加层 · 7 套主题',
       case4Cap:
-        '内置路网、地形、卫星三类底图与徒步/骑行/雪道透明叠加层，支持多节点真实网络测速与本地瓦片缓存；按 3 懒加载 3D 立体地形（退出即释放显存），并可在经典深灰、瑞士纸境与液态玻璃等七套主题间即时切换。',
+        '内置路网、地形、卫星三类底图与徒步/骑行/雪道透明叠加层，支持多节点真实网络测速与本地瓦片缓存；按 3 懒加载 3D 立体地形（退出即释放显存），并可在经典深灰、瑞士纸境与液态玻璃等 7 套主题间即时切换。',
       tableHeading: '格式与能力全览',
       tableLead: '主流户外与运动记录格式即选即看，并支持跨格式无损导出。',
       tableSwipe: '← 左右滑动查看完整能力 →',
@@ -305,7 +305,7 @@
       case4Title: 'Multi-source maps, overlays & on-demand 3D',
       case4Tag: '10 Basemaps · 3 Overlays · 7 Themes',
       case4Cap:
-        'Switch road, topo, and satellite basemaps plus transparent hiking, cycling, and ski overlays with live node speed tests and disk cache; press 3 for lazy-loaded 3D relief and toggle between 7 handcrafted themes.',
+        'Switch road, topo, and satellite basemaps plus transparent hiking, cycling, and ski overlays with live node speed tests and disk cache; press 3 for lazy-loaded 3D relief and toggle between 7 themes.',
       tableHeading: 'Format & capability matrix',
       tableLead: 'Preview major outdoor and fitness formats immediately, and export cleanly across formats.',
       tableSwipe: '← Swipe horizontally for all columns →',

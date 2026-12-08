@@ -7,41 +7,24 @@
 
 </div>
 
-Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Windows. Press <kbd>Space</kbd> on a track file
-in Explorer to see the route, waypoints, photos and elevation profile without opening a map application.
+Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Windows (**TrailViewer** · Chinese name: **一瞥山**). Press <kbd>Space</kbd> on a track file in Explorer to inspect the route, 3D terrain, waypoints, photos and elevation profile without opening a map application.
 
 <table>
   <tr>
-    <th width="50%" align="center">ClimbPro climbs &amp; topo basemap</th>
-    <th width="50%" align="center">♥️</th>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-climbpro.png" alt="ClimbPro major climb highlighting on a custom topographic basemap" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-splits-hr.png" alt="Detailed per-kilometre splits with dual-axis elevation and heart-rate profile" width="100%"></td>
-  </tr>
-  <tr>
+    <th width="50%" align="center">ClimbPro climbs &amp; Swiss Paper theme</th>
     <th width="50%" align="center">Waypoint photos &amp; semantic overview</th>
-    <th width="50%" align="center">Minimal view &amp; satellite imagery</th>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-waypoints.png" alt="Portrait waypoint photo card and supply-filtered waypoint overview" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-minimal.png" alt="Collapsed elevation profile over full-bleed swisstopo satellite imagery" width="100%"></td>
+    <td width="50%" align="center"><img src="docs/screenshot-climbpro.png" alt="ClimbPro major climb highlighting and multi-day elevation profile in Swiss Paper theme" width="100%"></td>
+    <td width="50%" align="center"><img src="docs/screenshot-waypoints.png" alt="Portrait waypoint photo card and supply-filtered waypoint overview on satellite imagery" width="100%"></td>
   </tr>
   <tr>
     <th width="50%" align="center">Non-destructive track editor</th>
-    <th width="50%" align="center">Map layers &amp; outdoor overlays</th>
+    <th width="50%" align="center">On-demand 3D terrain &amp; unified toolbox</th>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-editor.png" alt="Non-destructive track editor with segment splitting and tool rail" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-layers.png" alt="Four basemap categories and transparent outdoor overlays" width="100%"></td>
-  </tr>
-  <tr>
-    <th width="50%" align="center">Map settings &amp; node probing</th>
-    <th width="50%" align="center">Unified toolbox</th>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-map-settings.png" alt="Local tile cache and multi-node connectivity probing" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-toolbox.png" alt="Unified toolbox with edit, measure, export, weather and updater" width="100%"></td>
+    <td width="50%" align="center"><img src="docs/screenshot-editor.png" alt="Non-destructive track editor with trim/split panel, segment list and profile crop" width="100%"></td>
+    <td width="50%" align="center"><img src="docs/screenshot-layers.png" alt="On-demand 3D terrain, unified toolbox, weather &amp; offline solar times in Slate Dark theme" width="100%"></td>
   </tr>
 </table>
 
@@ -89,7 +72,7 @@ in Explorer to see the route, waypoints, photos and elevation profile without op
 
 ### Utilities and experience
 
-- **Seven manual themes & QuickLook native integration:** Switch in place between **Classic Dark** (default), **Liquid Glass** (adaptive to basemap tone), **Nordic Ice**, **Alpine Forest**, **Slate Dark**, **Desert Amber**, and **Swiss Paper** from the Toolbox **Appearance** preview panel (persisted across sessions), with Swiss Paper and Slate Dark adding a four-segment scale bar, live `1 : N` scale ratio, white-cased vermilion routes, and a dual-scale no-map survey grid, while Liquid Glass automatically adapts between dark and light crystal glass across basemaps; QuickLook's titlebar syncs Light/Dark tone, appends live distance & ascent (`▲`), and exposes quick actions in the `···` menu.
+- **QuickLook native integration:** Syncs QuickLook's titlebar Light/Dark tone, appends live distance & ascent (`▲`), and exposes quick actions in the `···` menu.
 - **Manual measurement, coordinates & reference track comparison:** Multi-section left-click distance measurement (right-drag to pan) with waypoint/point/track snapping and live totals; Point coordinates supports `WGS-84 / GCJ-02` toggle, Amap / Google Maps handoff, and live AWS Terrarium DEM elevation queries for points missing elevation; overlay read-only reference tracks across 2D and 3D with a floating distance/ascent delta banner.
 - **Weather, sun & offline solar times:** Switch between **Weather** (Windy / Ventusky / Zoom Earth) and **Sun** (PeakFinder / ShadeMap) with per-category local persistence, and click the left icon of the card to expand zero-network NOAA sunrise, sunset, and civil dusk times.
 - **Dual-source updater, bilingual UI & unit switch:** Quiet 24-hour background checks racing **GitHub Releases + GitCode mirror** with automatic failover (subtle cyan glow dot on the Toolbox toggle and emerald pill in the footer), bilingual release notes, version muting, **SHA256 package verification**, and native QuickLook installer handoff; switch in place between English/Chinese and Metric/Imperial (`km/m` ↔ `mi/ft`) with persistent preferences.

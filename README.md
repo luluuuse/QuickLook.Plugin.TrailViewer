@@ -1,47 +1,30 @@
 <div align="center">
-  <img src="viewer/assets/trailviewer-icon.svg" alt="TrailViewer" width="104" height="104">
+  <img src="viewer/assets/trailviewer-icon.svg" alt="一瞥山 · TrailViewer" width="104" height="104">
 
-# QuickLook.Plugin.TrailViewer
+# 一瞥山 · QuickLook.Plugin.TrailViewer
 
 简体中文 | [English](README.en.md)
 
 </div>
 
-在 Windows 上直接用 QuickLook 预览 GPX、KML、KMZ、FIT、TCX 和 GeoJSON 轨迹。在资源管理器中选中轨迹文件并按
-<kbd>Space</kbd>，无需打开地图软件即可查看路线、航点、照片和海拔剖面。
+**一瞥山**（QuickLook.Plugin.TrailViewer）是一款 Windows QuickLook 户外轨迹预览插件，支持 GPX、KML、KMZ、FIT、TCX 和 GeoJSON。在资源管理器中选中轨迹文件按 <kbd>Space</kbd>，无需打开地图软件即可查看路线、3D 地形、航点照片和海拔剖面。
 
 <table>
   <tr>
-    <th width="50%" align="center">ClimbPro 主坡段与地形底图</th>
-    <th width="50%" align="center">♥️</th>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-climbpro.png" alt="ClimbPro 主坡段识别与自定义地形底图" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-splits-hr.png" alt="每公里详细分段表与海拔心率双轴剖面" width="100%"></td>
-  </tr>
-  <tr>
+    <th width="50%" align="center">ClimbPro 主坡段与瑞士纸境</th>
     <th width="50%" align="center">航点照片卡片与语义速览</th>
-    <th width="50%" align="center">极简视野与卫星航拍</th>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-waypoints.png" alt="航点竖幅照片卡片与补给语义筛选列表" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-minimal.png" alt="折叠剖面后的极简全视野与瑞士航拍底图" width="100%"></td>
+    <td width="50%" align="center"><img src="docs/screenshot-climbpro.png" alt="瑞士纸境主题下的地形底图、ClimbPro 主坡段识别与多日行程海拔剖面" width="100%"></td>
+    <td width="50%" align="center"><img src="docs/screenshot-waypoints.png" alt="卫星底图下的航点竖幅照片卡片与补给语义筛选列表" width="100%"></td>
   </tr>
   <tr>
     <th width="50%" align="center">无损轨迹编辑器</th>
-    <th width="50%" align="center">地图图层与透明叠加</th>
+    <th width="50%" align="center">3D 立体地形与统一工具箱</th>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-editor.png" alt="无损轨迹编辑器的分段拆分与工具轨" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-layers.png" alt="四类底图切换与透明户外专题叠加层" width="100%"></td>
-  </tr>
-  <tr>
-    <th width="50%" align="center">地图设置与节点测速</th>
-    <th width="50%" align="center">统一工具箱</th>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-map-settings.png" alt="本地瓦片缓存与多节点连通性测速" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-toolbox.png" alt="工具箱主菜单、轨迹天气与检查更新" width="100%"></td>
+    <td width="50%" align="center"><img src="docs/screenshot-editor.png" alt="无损轨迹编辑器的剪辑拼接面板、分段列表与海拔剖面裁剪" width="100%"></td>
+    <td width="50%" align="center"><img src="docs/screenshot-layers.png" alt="冷岩墨主题下的按需 3D 立体地形、统一工具箱与离线日照时刻" width="100%"></td>
   </tr>
 </table>
 
@@ -89,7 +72,7 @@
 
 ### 实用工具与体验
 
-- **七套手工主题与 QuickLook 原生联动**：内置 **经典深灰**（默认）、**液态玻璃**（随底图自适应明暗）、**极昼冰白**、**林海松绿**、**冷岩墨**、**荒漠琥珀**与 **瑞士纸境** 七套手动主题，在工具箱底栏打开「外观主题」面板即可实时点击对比预览并持久记忆；纸境/岩墨提供四段比例尺与实时 `1 : N` 比例尺分母、白边朱红轨迹与无底图双尺度测绘网格，液态玻璃可随深浅底图自适应深透/亮透晶璃与系统蓝轨迹；同步联动 QuickLook 标题栏深/浅明暗、动态里程与累计爬升（`▲`）以及 `···` 快捷菜单。
+- **QuickLook 原生联动**：同步联动 QuickLook 标题栏深/浅明暗、动态里程与累计爬升（`▲`）以及 `···` 快捷菜单。
 - **手动测距、点位坐标与参考轨迹对比**：多段左键打点测距（右键拖动平移），自动吸附航点、已有测距点或轨迹点并实时显示段距与总距；点位坐标支持 `WGS-84 / GCJ-02` 切换、高德/Google 地图导航外链与无高程点位实时 DEM 查海拔；支持预览态「叠入参考轨迹」在 2D 与 3D 同步只读对比多条路线里程与爬升差。
 - **气象、山景与离线日照时刻**：支持在 **天气**（Windy / Ventusky / Zoom Earth）与 **山景**（PeakFinder / ShadeMap）间切换并本地记忆，点击卡片左侧图标可展开零网络计算的当地日出、日落与民用暮光天黑时间。
 - **双源自动更新、双语界面与公英制切换**：工具箱底部内置检查更新，每 24 小时静默竞速检测 **GitHub Releases + GitCode 国内镜像**（有新版时顶部显示青蓝微光提示点、底部显示翠绿胶囊），支持双语更新日志、忽略版本、安装包 **SHA256 强校验** 与一键调起 QuickLook 原生安装；顶栏支持中英文与公制/英制（`km/m` ↔ `mi/ft`）就地切换并持久保存偏好。
