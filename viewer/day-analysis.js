@@ -14,19 +14,33 @@ const CAMP_NAME_POSITIVE = /(?:^|[\s_\-([])(?:c\s*\d+|camp\s*\d*|d\s*\d+|day\s*\
 const CAMP_NAME_PRIORITY = /(?:^|[\s_\-([])(?:c\s*\d+|camp\s*\d+|d\s*\d+|day\s*\d+|第\s*[一二三四五六七八九十\d]+\s*天)|[一二三四五六七八九十\d]+号营地/i;
 const CAMP_NEGATIVE = /禁止扎营|不可露营|无营地|废弃营地|no\s*camp|camping\s*prohibited/i;
 
+/**
+ * @param {number} lon
+ * @param {number | null} [lat]
+ */
 function localDayOffsetMs(lon, lat = null) {
-  if (Number.isFinite(lat) && Number.isFinite(lon) && isInChinaMainland(lat, lon)) {
+  if (typeof lat === 'number' && Number.isFinite(lat) && Number.isFinite(lon) && isInChinaMainland(lat, lon)) {
     return 8 * 3600000;
   }
   return Number.isFinite(lon) ? Math.round(lon * 4 * 60000) : 0;
 }
 
+/**
+ * @param {number} lon
+ * @param {number} ms
+ * @param {number | null} [lat]
+ */
 function localSolarDayKey(lon, ms, lat = null) {
   const offsetMs = localDayOffsetMs(lon, lat);
   const d = new Date(ms + offsetMs);
   return `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}-${d.getUTCDate()}`;
 }
 
+/**
+ * @param {number} lon
+ * @param {number} ms
+ * @param {number | null} [lat]
+ */
 function localSolarDateLabel(lon, ms, lat = null) {
   const offsetMs = localDayOffsetMs(lon, lat);
   const d = new Date(ms + offsetMs);
@@ -183,7 +197,7 @@ function detectCampWaypointBoundaries(projectedCamps, totalDistanceMeters) {
  * @param {Array<{ along: number, ele: number }>} samples
  * @param {number} totalDistanceMeters
  * @param {Array<{ lat: number, lon: number, name?: string, description?: string, icon?: string }>} [waypoints]
- * @param {{ segments?: Array<Array<{ along: number, ele: number }>> }} [options]
+ * @param {{ segments?: Array<Array<{ along: number, ele: number }>> | null }} [options]
  */
 export function detectJourneyDays(points, samples, totalDistanceMeters, waypoints = [], { segments = null } = {}) {
   if (!Array.isArray(points) || points.length < 2 || !(totalDistanceMeters >= MIN_TIMED_JOURNEY_METERS)) {
@@ -274,7 +288,9 @@ export function detectJourneyDays(points, samples, totalDistanceMeters, waypoint
       startPt = pt;
       break;
     }
-    const dateLabel = startPt ? localSolarDateLabel(startPt.lon, startPt.time.getTime(), startPt.lat) : null;
+    const dateLabel = startPt && startPt.time
+      ? localSolarDateLabel(startPt.lon, startPt.time.getTime(), startPt.lat)
+      : null;
 
     days.push({
       index: i + 1,

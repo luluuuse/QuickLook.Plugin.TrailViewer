@@ -95,6 +95,10 @@ function computeSunTimesForYmd(lat, lon, year, month, day) {
   };
 }
 
+/**
+ * @param {number | null | undefined} lon
+ * @param {number | null | undefined} [lat]
+ */
 function estimatedTzHours(lon, lat = null) {
   return estimateTimezoneHours(lat, lon);
 }

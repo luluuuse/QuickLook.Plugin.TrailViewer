@@ -22,6 +22,10 @@ const TELEMETRY_TOKEN_RE = new RegExp(
 const DATE_PARTS_RE = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[Tt ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?([Zz]|[+-]\d{2}:?\d{2})?)?$/;
 
 /** @returns {{ valid: boolean, date: Date | undefined }} */
+/**
+ * @param {string} raw
+ * @param {number | null} [lon]
+ */
 function parseTelemetryDate(raw, lon = null) {
   const m = DATE_PARTS_RE.exec(raw.trim());
   if (!m) return { valid: false, date: undefined };
@@ -66,7 +70,7 @@ function parseTelemetryDate(raw, lon = null) {
     return { valid: true, date: new Date(parsed) };
   }
 
-  if (Number.isFinite(lon)) {
+  if (typeof lon === 'number' && Number.isFinite(lon)) {
     const tzHours = Math.max(-12, Math.min(14, Math.round(lon / 15)));
     return {
       valid: true,
@@ -97,7 +101,11 @@ function isValidCoordsPair(value) {
   return (Math.abs(a) <= 90 && Math.abs(b) <= 180) || (Math.abs(a) <= 180 && Math.abs(b) <= 90);
 }
 
-/** @returns {{ kind: string, date: Date | undefined } | null} */
+/**
+ * @param {Record<string, string | undefined> | undefined} groups
+ * @param {number | null} [lon]
+ * @returns {{ kind: string, date: Date | undefined } | null}
+ */
 function validateToken(groups, lon = null) {
   if (!groups) return null;
   if (groups.coords !== undefined) {

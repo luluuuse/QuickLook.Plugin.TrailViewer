@@ -117,8 +117,19 @@ function readPoint(el) {
   return point;
 }
 
+/**
+ * @param {Element} parent
+ * @param {string} name
+ * @returns {TrackPoint[]}
+ */
 function readPoints(parent, name) {
-  return children(parent, name).map(readPoint).filter(Boolean);
+  /** @type {TrackPoint[]} */
+  const points = [];
+  for (const el of children(parent, name)) {
+    const pt = readPoint(el);
+    if (pt) points.push(pt);
+  }
+  return points;
 }
 
 export { distanceMeters } from './geo.js';
@@ -187,7 +198,7 @@ export function parseGpxDocument(doc) {
 }
 
 /** Totals for the info box. Distance is the track length, or the route length when there are no tracks. */
-/** @param {ParsedTrack} gpx @param {ReturnType<typeof createRouteModel>} [routeModel] @returns {TrackSummary} */
+/** @param {ParsedTrack} gpx @param {ReturnType<typeof createRouteModel> | null} [routeModel] @returns {TrackSummary} */
 export function summarize(gpx, routeModel = null) {
   let segmentCount = 0;
   let trackPointCount = 0;
@@ -236,7 +247,7 @@ export function summarize(gpx, routeModel = null) {
         if (!trackStart || point.time < trackStart) trackStart = point.time;
         if (!trackEnd || point.time > trackEnd) trackEnd = point.time;
       }
-      if (!Number.isFinite(point.ele)) continue;
+      if (typeof point.ele !== 'number' || !Number.isFinite(point.ele)) continue;
       if (point.ele < lowest) lowest = point.ele;
       if (point.ele > highest) highest = point.ele;
     }
@@ -267,13 +278,15 @@ export function summarize(gpx, routeModel = null) {
   const measuredDuration = start && end
     ? Math.round((end.getTime() - start.getTime()) / 1000)
     : null;
-  const duration = Number.isFinite(gpx.timeUsedSeconds)
+  const duration = typeof gpx.timeUsedSeconds === 'number' && Number.isFinite(gpx.timeUsedSeconds)
     ? Math.round(gpx.timeUsedSeconds)
     : measuredDuration;
-  const metadataPause = Number.isFinite(gpx.pauseSeconds) && duration !== null
+  const metadataPause = typeof gpx.pauseSeconds === 'number' && Number.isFinite(gpx.pauseSeconds) && duration !== null
     ? Math.min(duration, Math.max(0, Math.round(gpx.pauseSeconds)))
     : null;
-  const movingDuration = metadataPause !== null ? duration - metadataPause : movement.movingDurationSeconds;
+  const movingDuration = metadataPause !== null && duration !== null
+    ? duration - metadataPause
+    : movement.movingDurationSeconds;
   const pausedDuration = duration !== null && movingDuration !== null
     ? Math.max(0, duration - movingDuration)
     : movement.pausedSeconds;

@@ -392,7 +392,7 @@ export function serializeGeoJson(parsed) {
         } else {
           segTimes.push(null);
         }
-        if (isValidHeartRate(pt.heartRate)) {
+        if (typeof pt.heartRate === 'number' && isValidHeartRate(pt.heartRate)) {
           hasHeartRates = true;
           segHrs.push(Math.round(pt.heartRate));
         } else {
@@ -578,7 +578,7 @@ export function serializeTcx(parsed) {
             lines.push(`            <AltitudeMeters>${formatEle(pt.ele)}</AltitudeMeters>`);
           }
           lines.push(`            <DistanceMeters>${formatEle(cumulativeMeters)}</DistanceMeters>`);
-          if (isValidHeartRate(pt.heartRate)) {
+          if (typeof pt.heartRate === 'number' && isValidHeartRate(pt.heartRate)) {
             lines.push(`            <HeartRateBpm><Value>${Math.round(pt.heartRate)}</Value></HeartRateBpm>`);
           }
           lines.push('          </Trackpoint>');
@@ -645,7 +645,9 @@ export function serializeCsv(parsed) {
         if (i > 0) cumulativeMeters += distanceMeters(seg[i - 1], pt);
         const eleStr = Number.isFinite(pt.ele) ? formatEle(pt.ele) : '';
         const timeStr = formatTime(pt.time);
-        const hrStr = isValidHeartRate(pt.heartRate) ? String(Math.round(pt.heartRate)) : '';
+        const hrStr = typeof pt.heartRate === 'number' && isValidHeartRate(pt.heartRate)
+          ? String(Math.round(pt.heartRate))
+          : '';
         const distStr = formatEle(cumulativeMeters);
         lines.push(
           `${flatSeg},${i + 1},${formatCoord(pt.lat)},${formatCoord(normalizeLon(pt.lon))},${eleStr},${timeStr},${hrStr},${distStr}`,

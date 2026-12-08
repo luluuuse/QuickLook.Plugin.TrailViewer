@@ -224,6 +224,35 @@ const swatchOverrides = [...toolboxCss.matchAll(/\.toolbox-theme-option\[data-th
   .filter((m) => /\b(width|height)\s*:/i.test(m[1]));
 check(swatchOverrides.length === 0, 'all theme miniature swatches share locked dimensions');
 
+// 6. Theme button background overrides must have matching :hover rules in the same stylesheet
+const missingHover = [];
+for (const file of fs.readdirSync(cssDir).filter((f) => f.endsWith('.css'))) {
+  const css = fs.readFileSync(path.join(cssDir, file), 'utf8');
+  const blocks = [...css.matchAll(/([^{}]*\[data-theme="([^"]+)"\][^{}]*)\{([^}]+)\}/g)];
+  const themesWithButtonBg = new Set();
+  const themesWithButtonHover = new Set();
+  for (const [, rawSel, themeId, body] of blocks) {
+    const sel = rawSel.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+    if (!/button|\.btn|\.option|\.chip|\.compose|\.insight-filter|\.waypoint-correct-option|\.go\b/i.test(sel)) continue;
+    if (/::before|::after|\.toolbox-action-icon/.test(sel)) continue;
+    if (/:hover\b/.test(sel)) {
+      themesWithButtonHover.add(themeId);
+    } else if (/background(?:-color)?\s*:/i.test(body) && !/:disabled\b/.test(sel)) {
+      themesWithButtonBg.add(themeId);
+    }
+  }
+  for (const themeId of themesWithButtonBg) {
+    if (!themesWithButtonHover.has(themeId)) {
+      missingHover.push(`${file} (${themeId})`);
+    }
+  }
+}
+check(
+  missingHover.length === 0,
+  'theme button background overrides have matching :hover rules',
+  missingHover.join(', ') || 'clean',
+);
+
 console.log('');
 if (failures.length > 0) {
   console.error(`${failures.length} theme check(s) failed`);

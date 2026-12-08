@@ -41,7 +41,6 @@ test('external downloads use at most three workers and never block local-only ex
   let active = 0;
   let maximum = 0;
   let links = 0;
-  let exporter;
   const post = (message) => {
     if (message.startsWith('attachmentresume\t')) {
       const parts = message.split('\t');
@@ -58,7 +57,7 @@ test('external downloads use at most three workers and never block local-only ex
       exporter.result(batch, Number(index), true, '/tmp/photos/photo.jpg', '');
     });
   };
-  exporter = createAttachmentExporter({ post, hasHost: true });
+  const exporter = createAttachmentExporter({ post, hasHost: true });
   const items = Array.from({ length: 7 }, (_, index) => ({
     index: index + 1,
     kind: 'external',
@@ -78,7 +77,6 @@ test('external downloads use at most three workers and never block local-only ex
 
 test('resume skips completed item indices before scheduling work', async () => {
   let links = 0;
-  let exporter;
   const post = (message) => {
     if (message.startsWith('attachmentresume\t')) {
       const parts = message.split('\t');
@@ -91,7 +89,7 @@ test('resume skips completed item indices before scheduling work', async () => {
     Promise.resolve().then(() =>
       exporter.result(parts[1], Number(parts[2]), true, '/photos/3.jpg', ''));
   };
-  exporter = createAttachmentExporter({ post, hasHost: true });
+  const exporter = createAttachmentExporter({ post, hasHost: true });
   const items = [
     { index: 1, kind: 'external', name: 'One', url: 'https://images.test/1.jpg' },
     { index: 2, kind: 'external', name: 'Two', url: 'https://images.test/2.jpg' },

@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { spawnSync } = require('child_process');
 const { readVersion } = require('./version.cjs');
 const { buildViewer } = require('./build-viewer.cjs');
 
@@ -112,8 +113,46 @@ function buildZip(entries) {
   return Buffer.concat([...locals, directory, end]);
 }
 
-async function packRelease(root, release, out, version) {
+function assertFreshReleaseBuild(root, release) {
+  const pluginDll = path.join(release, 'QuickLook.Plugin.TrailViewer.dll');
+  if (!fs.existsSync(pluginDll)) {
+    throw new Error(`missing ${pluginDll}; run a Release dotnet build before packing`);
+  }
+  const dllMtime = fs.statSync(pluginDll).mtimeMs;
+  const srcDir = path.join(root, 'src');
+  const stale = [];
+  for (const name of fs.readdirSync(srcDir)) {
+    if (!name.endsWith('.cs') && name !== 'QuickLook.Plugin.TrailViewer.csproj') continue;
+    const full = path.join(srcDir, name);
+    if (fs.statSync(full).mtimeMs > dllMtime + 1000) stale.push(`src/${name}`);
+  }
+  const propsPath = path.join(root, 'Directory.Build.props');
+  if (fs.existsSync(propsPath) && fs.statSync(propsPath).mtimeMs > dllMtime + 1000) {
+    stale.push('Directory.Build.props');
+  }
+  if (stale.length > 0) {
+    throw new Error(`Release DLL is older than ${stale.join(', ')}; run Release dotnet build before packing`);
+  }
+}
+
+function checkReleasedTag(root, version, strictVersion) {
+  const tag = `v${version}`;
+  const result = spawnSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`], {
+    cwd: root,
+    encoding: 'utf8',
+    shell: false,
+  });
+  if (result.status === 0 && (result.stdout || '').trim()) {
+    const message = `git tag ${tag} already exists; advance TrailViewerVersionPrefix before a formal release`;
+    if (strictVersion) throw new Error(message);
+    console.warn(`WARN  pack: ${message}`);
+  }
+}
+
+async function packRelease(root, release, out, version, { dryRun = false, strictVersion = false } = {}) {
   if (!fs.existsSync(release)) throw new Error(`no build output at ${release}; build the Release first`);
+  assertFreshReleaseBuild(root, release);
+  checkReleasedTag(root, version, strictVersion);
   await buildViewer(root, path.join(release, 'viewer'));
 
   const entries = walk(release);
@@ -158,22 +197,29 @@ async function packRelease(root, release, out, version) {
 
   entries.unshift({ name: 'LICENSE', data: fs.readFileSync(path.join(root, 'LICENSE')) });
   const zip = buildZip(entries);
-  fs.writeFileSync(out, zip);
+  if (!dryRun) {
+    fs.writeFileSync(out, zip);
+  }
   return {
     entries: entries.length,
     inBytes: entries.reduce((sum, entry) => sum + entry.data.length, 0),
     outBytes: zip.length,
     sha256: crypto.createHash('sha256').update(zip).digest('hex').toUpperCase(),
+    dryRun,
   };
 }
 
+const cliArgs = new Set(process.argv.slice(2));
+const dryRun = cliArgs.has('--dry-run');
+const strictVersion = cliArgs.has('--strict-version');
 const root = path.resolve(__dirname, '..');
 const version = readVersion().version;
 const out = path.join(root, `QuickLook.Plugin.TrailViewer-${version}.qlplugin`);
 
-packRelease(root, path.join(root, 'bin', 'Release'), out, version)
+packRelease(root, path.join(root, 'bin', 'Release'), out, version, { dryRun, strictVersion })
   .then((result) => {
-    console.log(`${path.basename(out)}: ${result.entries} files, `
+    const prefix = result.dryRun ? '[dry-run] ' : '';
+    console.log(`${prefix}${path.basename(out)}: ${result.entries} files, `
       + `${(result.inBytes / 1024).toFixed(0)} KB -> ${(result.outBytes / 1024).toFixed(0)} KB`);
   })
   .catch((error) => {

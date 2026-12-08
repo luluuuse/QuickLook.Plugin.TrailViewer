@@ -396,6 +396,7 @@ export function parseKmlDocument(doc) {
   const visit = (node, folderPath = '') => {
     for (const element of node.children) {
       if (element.localName === 'Placemark') {
+        /** @type {{ segments: any[], areas: any[], points: any[] }} */
         const found = { segments: [], areas: [], points: [] };
         readPlacemark(element, found, styles, { skipTime: network, skipElevation: network });
         if (found.segments.length > 0) {

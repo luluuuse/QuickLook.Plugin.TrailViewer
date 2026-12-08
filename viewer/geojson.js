@@ -169,9 +169,13 @@ export function parseGeoJson(rawText) {
     description: root.description ? String(root.description) : null,
     activityType: root.activityType ? String(root.activityType) : null,
     network: false,
+    /** @type {import('./types.js').Track[]} */
     tracks: [],
+    /** @type {import('./types.js').Route[]} */
     routes: [],
+    /** @type {import('./types.js').TrackPoint[]} */
     waypoints: [],
+    /** @type {import('./types.js').Area[]} */
     areas: [],
   };
 

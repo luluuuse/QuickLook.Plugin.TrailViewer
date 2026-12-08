@@ -58,6 +58,11 @@ export class FitError extends Error {
   }
 }
 
+/**
+ * @param {'notFit' | 'truncated' | 'crc' | 'corrupt' | 'noGps' | 'workoutNoGps' | 'unsupported'} code
+ * @param {number | null} [offset]
+ * @returns {never}
+ */
 function fail(code, offset = null) {
   throw new FitError(code, offset);
 }
@@ -356,7 +361,8 @@ export function parseFit(source) {
     } else if (definition.globalMessage === RECORD_MESSAGE) {
       const lat = semicircles(values[0]);
       const lon = semicircles(values[1]);
-      if (!validPosition(lat, lon)) continue;
+      if (lat === null || lon === null || !validPosition(lat, lon)) continue;
+      /** @type {import('./types.js').TrackPoint} */
       const point = { lat, lon };
       const elevation = Number.isFinite(values[78]) ? values[78] : values[2];
       if (Number.isFinite(elevation)) point.ele = elevation / 5 - 500;
@@ -369,7 +375,8 @@ export function parseFit(source) {
     } else if (definition.globalMessage === COURSE_POINT_MESSAGE) {
       const lat = semicircles(values[2]);
       const lon = semicircles(values[3]);
-      if (!validPosition(lat, lon)) continue;
+      if (lat === null || lon === null || !validPosition(lat, lon)) continue;
+      /** @type {import('./types.js').TrackPoint} */
       const point = { lat, lon };
       if (typeof values[6] === 'string') point.name = values[6];
       const time = fitDate(values[1]);

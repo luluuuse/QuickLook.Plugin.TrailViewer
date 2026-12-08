@@ -1757,12 +1757,12 @@ function detect() {
   // origin changes with every release.
   try {
     const fromHost = new URLSearchParams(location.search).get('lang');
-    if (LANGS.includes(fromHost)) return fromHost;
+    if (fromHost && LANGS.includes(fromHost)) return fromHost;
   } catch {
     // Keep the normal detection below.
   }
   const saved = readStored(STORAGE_KEY);
-  if (LANGS.includes(saved)) return saved;
+  if (saved && LANGS.includes(saved)) return saved;
   const languages = typeof navigator === 'undefined'
     ? []
     : navigator.languages || [navigator.language || ''];

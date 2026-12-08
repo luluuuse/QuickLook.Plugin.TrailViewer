@@ -80,5 +80,38 @@ for (let i = 0; i < releaseHeadings.length; i += 1) {
   }
 }
 
+// Guardrail from AGENTS.md: QuickLook intercepts Esc and Enter at the host level,
+// so never advertise them as in-plugin shortcuts in docs, HTML, or UI strings.
+const shortcutTargets = [
+  'README.md',
+  'README.en.md',
+  'docs/USAGE.md',
+  'viewer/index.html',
+  'viewer/i18n.js',
+];
+const forbiddenShortcutPattern = /(?:\b(?:Esc|Enter)\b\s*(?:键|key|\/|\+|to\s|可|退出|关闭|取消|确认|保存|完成|exit|close|cancel|confirm|save)|<kbd>\s*(?:Esc|Enter)\s*<\/kbd>|`(?:Esc|Enter)`)/i;
+const allowedTroubleshootingWarning = /QuickLook|排障|Troubleshooting|保留|reserved|拦截|intercept/i;
+const shortcutViolations = [];
+for (const rel of shortcutTargets) {
+  const full = path.join(root, rel);
+  if (!fs.existsSync(full)) continue;
+  const lines = fs.readFileSync(full, 'utf8').split(/\r?\n/);
+  lines.forEach((line, idx) => {
+    if (forbiddenShortcutPattern.test(line) && !allowedTroubleshootingWarning.test(line)) {
+      shortcutViolations.push(`${rel}:${idx + 1}`);
+    }
+  });
+}
+check(
+  'docs and UI never advertise Esc/Enter as in-plugin shortcuts',
+  shortcutViolations.length === 0,
+  shortcutViolations.join(', ') || 'clean',
+);
+
+const workspaceMapCatalog = path.resolve(root, '..', 'notes', 'map-sources-reference.md');
+if (fs.existsSync(path.resolve(root, '..', 'AGENTS.md'))) {
+  check('workspace notes/map-sources-reference.md exists', fs.existsSync(workspaceMapCatalog));
+}
+
 console.log(failures.length === 0 ? '\nall documentation checks passed' : `\n${failures.length} documentation check(s) failed`);
 process.exitCode = failures.length === 0 ? 0 : 1;

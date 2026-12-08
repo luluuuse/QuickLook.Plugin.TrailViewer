@@ -154,6 +154,11 @@ function interpolateTimeMs(a, b, targetAlong) {
 
 /**
  * Computes distance, ascent/descent, average grade, duration, speed and heart rate for [fromMeters, toMeters].
+ * @param {Array<{ along: number, time?: Date, heartRate?: number, segmentIndex?: number }>} points
+ * @param {Array<{ along: number, ele: number }>} samples
+ * @param {number} fromMeters
+ * @param {number} toMeters
+ * @param {{ segments?: Array<Array<{ along: number, ele: number }>> | null }} [options]
  */
 export function summariseRange(points, samples, fromMeters, toMeters, { segments: preSplitSegments = null } = {}) {
   if (!Array.isArray(points) || points.length < 2) return null;
@@ -198,7 +203,7 @@ export function summariseRange(points, samples, fromMeters, toMeters, { segments
   let hrCount = 0;
   for (let i = 0; i < points.length; i += 1) {
     const p = points[i];
-    if (p.along >= from && p.along <= to && isValidHeartRate(p.heartRate)) {
+    if (p.along >= from && p.along <= to && typeof p.heartRate === 'number' && isValidHeartRate(p.heartRate)) {
       hrSum += p.heartRate;
       hrCount += 1;
     }

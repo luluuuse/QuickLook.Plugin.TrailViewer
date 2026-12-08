@@ -107,7 +107,7 @@ function markMoving(intervals) {
       segmentIndex = interval.segmentIndex;
     }
     const seconds = secondsBetween(interval.startTime, interval.endTime);
-    if (!(seconds > 0)) {
+    if (seconds === null || !(seconds > 0)) {
       moving = false;
       continue;
     }
@@ -200,7 +200,7 @@ function splitMetrics(intervals, from, to, state) {
     const fraction = interval.metres > 0 ? overlap / interval.metres : 0;
 
     const seconds = secondsBetween(interval.startTime, interval.endTime);
-    if (interval.moving && seconds > 0) {
+    if (interval.moving && seconds !== null && seconds > 0) {
       movingSeconds += seconds * fraction;
       movingDistance += overlap;
     }
@@ -273,6 +273,7 @@ export function analyseSplits(gpx, summary = null, routeModel = null, stepMeters
     const elapsed = secondsBetween(startTime, endTime);
     const metrics = splitMetrics(intervals, from, to, metricsState);
     const metadataRatio = summary?.movingTimeSource === 'metadata'
+      && typeof summary.durationSeconds === 'number'
       && summary.durationSeconds > 0
       && summary.movingDurationSeconds !== null
       ? Math.min(1, Math.max(0, summary.movingDurationSeconds / summary.durationSeconds))
@@ -285,7 +286,7 @@ export function analyseSplits(gpx, summary = null, routeModel = null, stepMeters
     const useMoving = movingSeconds > 0 && movingDistance > 0;
     const averageSpeedMps = useMoving
       ? movingDistance / movingSeconds
-      : (elapsed > 0 ? distance / elapsed : null);
+      : (elapsed !== null && elapsed > 0 ? distance / elapsed : null);
     const cumulativeSeconds = secondsBetween(recordedStart, endTime);
     const verticalSpeedMps = movingSeconds > 0
       ? (metrics.ascent - metrics.descent) / movingSeconds
@@ -310,7 +311,8 @@ export function analyseSplits(gpx, summary = null, routeModel = null, stepMeters
   const totalEnd = timeAt(intervals, total, total, 'end');
   const totalTime = secondsBetween(recordedStart, totalEnd);
   const splitMovingTime = splits.reduce((sum, split) => sum + (split.movingSeconds || 0), 0);
-  const summaryMoving = Number.isFinite(summary?.movingDurationSeconds)
+  const summaryMoving = summary && typeof summary.movingDurationSeconds === 'number'
+    && Number.isFinite(summary.movingDurationSeconds)
     ? summary.movingDurationSeconds
     : null;
   const movingTime = summaryMoving ?? (totalTime === null
@@ -328,7 +330,7 @@ export function analyseSplits(gpx, summary = null, routeModel = null, stepMeters
   return {
     splits,
     totalDistanceMeters: total,
-    totalTimeSeconds: Number.isFinite(summary?.durationSeconds)
+    totalTimeSeconds: summary && typeof summary.durationSeconds === 'number' && Number.isFinite(summary.durationSeconds)
       ? Math.round(summary.durationSeconds)
       : totalTime === null ? null : Math.round(totalTime),
     movingTimeSeconds: movingTime > 0 ? Math.round(movingTime) : null,
