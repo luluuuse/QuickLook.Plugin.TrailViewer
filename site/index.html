@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Ma+Shan+Zheng&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261208c">
+  <link rel="stylesheet" href="styles.css?v=20261209">
 </head>
 <body>
   <!-- Shared SVG defs: hand-drawn wobble filters, hatch/dot patterns, slope gradient -->
@@ -103,33 +103,33 @@
 
       <div class="series-panel" id="seriesPanel" role="dialog" aria-label="Supported trail formats">
         <div class="series-head">
-          <strong data-i18n="popTitle">支持的轨迹格式</strong>
+          <strong data-i18n-html="popTitle">支持<wbr>的<wbr>轨迹<wbr>格式</strong>
           <span>v1.40.2</span>
         </div>
         <ul class="series-list">
           <li class="series-item">
             <span class="fmt-badge" style="background:#e34234">GPX</span>
-            <p><strong>GPX 1.0 / 1.1</strong><span data-i18n="popGpx">轨迹、航点、心率扩展、外链照片与原地覆写</span></p>
+            <p><strong class="truncate">GPX 1.0 / 1.1</strong><span data-i18n="popGpx">轨迹、航点、心率扩展、外链照片与原地覆写</span></p>
           </li>
           <li class="series-item">
             <span class="fmt-badge" style="background:#f0712c">KML</span>
-            <p><strong>KML 2.2</strong><span data-i18n="popKml">折线、gx:Track、闭合多边形与逐点心率</span></p>
+            <p><strong class="truncate">KML 2.2</strong><span data-i18n="popKml">折线、gx:Track、闭合多边形与逐点心率</span></p>
           </li>
           <li class="series-item">
             <span class="fmt-badge" style="background:#e09f1f">KMZ</span>
-            <p><strong>KMZ Archive</strong><span data-i18n="popKmz">最高 1088 MB 离线图文包，内置与外链照片直览</span></p>
+            <p><strong class="truncate">KMZ Archive</strong><span data-i18n="popKmz">最高1088&nbsp;MB离线图文包，内置与外链照片直览</span></p>
           </li>
           <li class="series-item">
             <span class="fmt-badge" style="background:#2e9e5b">FIT</span>
-            <p><strong>Garmin FIT</strong><span data-i18n="popFit">运动手表 GPS 记录、压缩时间戳、海拔与心率</span></p>
+            <p><strong class="truncate">Garmin FIT</strong><span data-i18n="popFit">运动手表GPS记录、压缩时间戳、海拔与心率</span></p>
           </li>
           <li class="series-item">
             <span class="fmt-badge" style="background:#2d7dd2">TCX</span>
-            <p><strong>Training Center XML</strong><span data-i18n="popTcx">训练轨迹、海拔、心率与航点按需解析</span></p>
+            <p><strong class="truncate">Training Center XML</strong><span data-i18n="popTcx">训练轨迹、海拔、心率与航点按需解析</span></p>
           </li>
           <li class="series-item">
             <span class="fmt-badge" style="background:#6d5bd0">JSON</span>
-            <p><strong>GeoJSON</strong><span data-i18n="popGeo">轨迹线、点位与多边形区域即时渲染</span></p>
+            <p><strong class="truncate">GeoJSON</strong><span data-i18n="popGeo">轨迹线、点位与多边形区域即时渲染</span></p>
           </li>
         </ul>
         <div class="series-foot">
@@ -152,12 +152,12 @@
 
       <div class="hero">
         <h1 data-i18n-html="heroTitle">
-          按一下空格，别再打开
+          按<wbr>一下<wbr>空格，<wbr>别再<wbr>打开
           <span class="circled">笨重软件<svg viewBox="0 0 240 84" fill="none" aria-hidden="true"><ellipse cx="120" cy="43" rx="112" ry="34" stroke="#e34234" stroke-width="4.2" stroke-linecap="round" filter="url(#rough2)"/></svg></span>
         </h1>
 
         <p class="hero-sub" data-i18n="heroSub">
-          一瞥山（QuickLook.Plugin.TrailViewer）— 在 Windows 资源管理器中按一下空格，即时浏览、分析与轻编辑户外轨迹。
+          一瞥山（QuickLook.Plugin.TrailViewer）—&nbsp;在Windows资源管理器中按一下空格，即时浏览、分析与轻编辑户外轨迹。
         </p>
 
         <div class="hero-meta">
@@ -209,7 +209,7 @@
     <section id="pin" aria-label="Interactive illustrated story">
       <div class="pin-in">
         <div class="pin-head">
-          <h2 data-i18n="comicHeading">一图看懂</h2>
+          <h2 data-i18n-html="comicHeading">一图<wbr>看懂</h2>
         </div>
 
         <div class="comic-stage">
@@ -457,17 +457,17 @@
 
     <!-- Abstract / Why TrailViewer -->
     <section class="wrap" id="why">
-      <h2 data-i18n="whyHeading">为什么做它</h2>
+      <h2 data-i18n-html="whyHeading">为什么<wbr>做<wbr>它</h2>
       <p data-i18n="whyP1">
-        走过几条线之后，电脑里总会攒下几十上百个 GPX、KML、KMZ 或手表导出的 FIT 文件。很多时候你并不是要精修整趟行程，只是想确认「这是不是上次武功山反穿那条」、「营地水源标在哪」、或者「总爬升到底有多虐」。
+        走过几条线之后，电脑里总会攒下几十上百个GPX、KML、KMZ或手表导出的FIT文件。很多时候你并不是要精修整趟行程，只是想确认「这是不是上次武功山反穿那条」、「营地水源标在哪」、或者「总爬升到底有多虐」。
       </p>
       <p data-i18n="whyP2">
-        为此专门打开笨重的桌面地图软件，或是把私人轨迹上传到网页端，都太打断节奏了。TrailViewer 把完整的户外地形浏览、海拔心率分析、照片灯箱与无损轻量编辑直接装进 Windows QuickLook——选中文件，按一下 <kbd>Space</kbd>，看完即走。
+        为此专门打开笨重的桌面地图软件，或是把私人轨迹上传到网页端，都太打断节奏了。一瞥山把完整的户外地形浏览、海拔心率分析、照片灯箱与无损轻量编辑直接装进Windows QuickLook——选中文件，按一下Space，看完即走。
       </p>
 
       <div class="interlude">
         <img src="assets/trailviewer-icon.svg" alt="TrailViewer Emblem">
-        <p class="tagline" data-i18n="tagline">按一下空格，山野即现！</p>
+        <p class="tagline" data-i18n-html="tagline">按<wbr>一下<wbr>空格，<wbr>山野<wbr>即现！</p>
       </div>
     </section>
 
@@ -476,19 +476,19 @@
 
     <!-- Three Pillars & Workflow Comparison -->
     <section class="wrap-wide" id="principles">
-      <h2 data-i18n="pillarsHeading">只留真正好用的</h2>
+      <h2 data-i18n-html="pillarsHeading">只留<wbr>真正<wbr>好用<wbr>的</h2>
       <div class="notes">
         <article class="note-card">
-          <h3 data-i18n="p1Title">按空格就能看</h3>
-          <p data-i18n="p1Desc">不离开文件资源管理器，按 <kbd>Space</kbd> 秒开预览，方向键切换相邻轨迹文件，高频操作全键盘可达。</p>
+          <h3 data-i18n-html="p1Title">按<wbr>空格<wbr>就能<wbr>看</h3>
+          <p data-i18n="p1Desc">不离开文件资源管理器，按Space秒开预览，方向键切换相邻轨迹文件，高频操作全键盘可达。</p>
         </article>
         <article class="note-card">
-          <h3 data-i18n="p2Title">常见格式直接开</h3>
-          <p data-i18n="p2Desc">直接兼容 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，大体积图文包与多轨赛事合集即选即看，告别来回转格式。</p>
+          <h3 data-i18n-html="p2Title">常<wbr>见格式<wbr>直接开</h3>
+          <p data-i18n="p2Desc">直接兼容GPX、KML、KMZ、FIT、TCX与GeoJSON，大体积图文包与多轨赛事合集即选即看，告别来回转格式。</p>
         </article>
         <article class="note-card">
-          <h3 data-i18n="p3Title">看完顺手就能改</h3>
-          <p data-i18n="p3Desc">不止于「看」：内置 ClimbPro、按需 3D 地形、无损剪辑与 DEM 补高程、透明 PNG 叠加图导出。</p>
+          <h3 data-i18n-html="p3Title">看完顺手<wbr>就能<wbr>改</h3>
+          <p data-i18n="p3Desc">不止于「看」：内置ClimbPro、按需3D地形、无损剪辑与DEM补高程、透明PNG/SVG叠加图导出。</p>
         </article>
       </div>
 
@@ -531,7 +531,7 @@
         <!-- Mobile-native vertical workflow comparison -->
         <div class="wf-mobile" aria-label="Workflow comparison">
           <div class="wf-m-block">
-            <p class="wf-m-title" data-i18n="wfOldTitle">传统方式：看一条轨迹绕四步</p>
+            <p class="wf-m-title" data-i18n-html="wfOldTitle">传统<wbr>方式：<wbr>看<wbr>一条<wbr>轨<wbr>迹绕<wbr>四步</p>
             <div class="wf-m-steps">
               <div class="wf-m-pill" data-i18n="wfOld1">1. 打开桌面/网页工具</div>
               <div class="wf-m-pill" data-i18n="wfOld2">2. 拖入或上传轨迹</div>
@@ -541,14 +541,14 @@
           </div>
           <hr class="wf-m-divider">
           <div class="wf-m-block">
-            <p class="wf-m-title wf-m-title--accent" data-i18n="wfNewTitle">一瞥山：一步空格，全部就位</p>
+            <p class="wf-m-title wf-m-title--accent" data-i18n-html="wfNewTitle">一瞥<wbr>山：<wbr>一步<wbr>空格，<wbr>全部<wbr>就位</p>
             <div class="wf-m-steps">
-              <div class="wf-m-pill wf-m-pill--key" data-i18n="wfNew1">选中文件 + 按 Space</div>
-              <div class="wf-m-pill wf-m-pill--accent" data-i18n="wfNew2">地图 + 3D 地形 + ClimbPro 剖面 + 航点照片 + 测距 + 无损编辑 + 叠加图导出</div>
+              <div class="wf-m-pill wf-m-pill--key" data-i18n="wfNew1">选中文件+按Space</div>
+              <div class="wf-m-pill wf-m-pill--accent" data-i18n="wfNew2">地图+3D地形+ClimbPro剖面+航点照片+测距+无损编辑+叠加图导出</div>
             </div>
           </div>
         </div>
-        <figcaption data-i18n="wfCaption">把重复的文件切换成本压缩为一次按键，把 80% 常用的户外路线整理留在预览窗口内完成。</figcaption>
+        <figcaption data-i18n="wfCaption">把重复的文件切换成本压缩为一次按键，把80%常用的户外路线整理留在预览窗口内完成。</figcaption>
       </figure>
     </section>
 
@@ -557,7 +557,7 @@
 
     <!-- Headline KPIs & Hand-Drawn Animated Charts (#fig) -->
     <section class="wrap-wide" id="fig">
-      <h2 data-i18n="figHeading">轻量壳里的硬核能力</h2>
+      <h2 data-i18n-html="figHeading">轻量<wbr>壳里<wbr>的<wbr>硬核<wbr>能<wbr>力</h2>
       <p class="lead" data-i18n="figLead">不靠云端服务器，单靠本地离线引擎与按需懒加载，覆盖户外路线整理全链路。</p>
 
       <div class="margin">
@@ -575,15 +575,15 @@
             <span class="kpi-code" data-i18n="kpi2Code">MAPS</span>
           </div>
           <strong>31</strong>
-          <span class="kpi-desc" data-i18n="kpi2">10 套内置 + 21 套预设 + 3 套叠层</span>
+          <span class="kpi-desc" data-i18n="kpi2">10&nbsp;套内置+21&nbsp;套预设+3&nbsp;套叠层</span>
         </div>
         <div class="kpi">
           <div class="kpi-head">
             <span class="kpi-label"><i class="kpi-dot" style="background:#2d7dd2"></i><em style="font-style:normal" data-i18n="kpi3Label">图文</em></span>
             <span class="kpi-code" data-i18n="kpi3Code">KMZ</span>
           </div>
-          <strong>1 GB</strong>
-          <span class="kpi-desc" data-i18n="kpi3">最高 1000 张内嵌照片离线直览</span>
+          <strong>1&nbsp;GB</strong>
+          <span class="kpi-desc" data-i18n="kpi3">最高1000&nbsp;张内嵌照片离线直览</span>
         </div>
         <div class="kpi kpi-accent">
           <div class="kpi-head">
@@ -591,14 +591,14 @@
             <span class="kpi-code" data-i18n="kpi4Code">RELIEF</span>
           </div>
           <strong>3D</strong>
-          <span class="kpi-desc" data-i18n="kpi4">全球 DEM 按需加载，退出释显存</span>
+          <span class="kpi-desc" data-i18n="kpi4">全球DEM按需加载，退出释显存</span>
         </div>
       </div>
 
       <div class="panels" id="chartPanels">
         <!-- Chart 1: Steps to preview a track -->
         <div class="chart-card">
-          <h3 data-i18n="c1Title">查看单条轨迹的操作步数</h3>
+          <h3 data-i18n-html="c1Title">查看单条<wbr>轨迹<wbr>的<wbr>操作<wbr>步数</h3>
           <p class="chart-sub" data-i18n="c1Sub">越少越顺手（从文件夹选中到看到地图与海拔剖面）</p>
           <svg class="chart-svg" viewBox="0 0 400 220" role="img" aria-label="Steps to inspect one track comparison">
             <g filter="url(#rough)">
@@ -626,7 +626,7 @@
 
         <!-- Chart 2: Built-in outdoor capability coverage -->
         <div class="chart-card">
-          <h3 data-i18n="c2Title">内置户外分析与编辑能力项</h3>
+          <h3 data-i18n-html="c2Title">内置户<wbr>外分析<wbr>与<wbr>编辑能<wbr>力项</h3>
           <p class="chart-sub" data-i18n="c2Sub">涵盖格式解析、ClimbPro、3D、照片灯箱、测距、无损编辑与导出</p>
           <svg class="chart-svg" viewBox="0 0 400 220" role="img" aria-label="Built-in capability coverage comparison">
             <g filter="url(#rough)">
@@ -659,59 +659,59 @@
 
     <!-- Four Cases, Up Close (.cases) -->
     <section class="wrap-wide" id="cases">
-      <h2 data-i18n="casesHeading">四个场景，近看细节</h2>
-      <p class="lead" data-i18n="casesLead">以下均为 Windows 实机预览截图，点击任意图片可放大查看全分辨率细节。</p>
+      <h2 data-i18n-html="casesHeading">四个<wbr>场景，<wbr>近<wbr>看细节</h2>
+      <p class="lead" data-i18n="casesLead">以下均为Windows实机预览截图，点击任意图片可放大查看全分辨率细节。</p>
 
       <div class="cases">
         <figure class="case-item">
           <div class="case-head">
-            <h3 data-i18n="case1Title">主坡段一眼看穿，不必猜哪里最虐</h3>
+            <h3 data-i18n-html="case1Title">主坡<wbr>段<wbr>一眼<wbr>看穿，<wbr>不必猜<wbr>哪里<wbr>最虐</h3>
             <span class="case-tag" data-i18n="case1Tag">ClimbPro · 坡度着彩 · 多日行程 D1/D2</span>
           </div>
           <a class="case-frame" href="assets/screenshot-climbpro.png" data-lightbox="true">
             <img src="assets/screenshot-climbpro.png" alt="ClimbPro main climbs and custom topographic map" loading="lazy">
           </a>
           <figcaption class="case-cap" data-i18n="case1Cap">
-            海拔剖面自动识别 ClimbPro 主爬坡段并按坡度着彩，支持区间拖拽刷选统计、日照/暮光带与重装多日分段；搭配每公里分段表与逐点心率虚线叠加，出发前就能把难点路段摸透。
+            海拔剖面自动识别ClimbPro主爬坡段并按坡度着彩，支持区间拖拽刷选统计、日照/暮光带与重装多日分段；搭配每公里分段表与逐点心率虚线叠加，出发前就能把难点路段摸透。
           </figcaption>
         </figure>
 
         <figure class="case-item">
           <div class="case-head">
-            <h3 data-i18n="case2Title">航点相册与语义筛选，补给下撤不漏看</h3>
+            <h3 data-i18n-html="case2Title">航<wbr>点<wbr>相册与<wbr>语义<wbr>筛选，<wbr>补给<wbr>下撤<wbr>不漏<wbr>看</h3>
             <span class="case-tag" data-i18n="case2Tag">竖幅 4:3 照片卡 · 800% 灯箱 · 语义提示</span>
           </div>
           <a class="case-frame" href="assets/screenshot-waypoints.png" data-lightbox="true">
             <img src="assets/screenshot-waypoints.png" alt="Waypoint photo cards and supply semantic filtering" loading="lazy">
           </a>
           <figcaption class="case-cap" data-i18n="case2Cap">
-            按路线顺序浏览航点图钉与竖幅照片卡片，点击进入最高 800% 缩放的全览灯箱；自动识别水源、营地、危险与下撤点语义，整理老轨迹或行前做功课都省心。
+            按路线顺序浏览航点图钉与竖幅照片卡片，点击进入最高800%缩放的全览灯箱；自动识别水源、营地、危险与下撤点语义，整理老轨迹或行前做功课都省心。
           </figcaption>
         </figure>
 
         <figure class="case-item">
           <div class="case-head">
-            <h3 data-i18n="case3Title">原地无损编辑，告别为剪一段线开专业软件</h3>
+            <h3 data-i18n-html="case3Title">原<wbr>地<wbr>无损<wbr>编辑，<wbr>告别<wbr>为<wbr>剪<wbr>一段<wbr>线开<wbr>专业<wbr>软件</h3>
             <span class="case-tag" data-i18n="case3Tag">裁剪拆分 · DEM 补海拔 · 自动留存 .bak</span>
           </div>
           <a class="case-frame" href="assets/screenshot-editor.png" data-lightbox="true">
             <img src="assets/screenshot-editor.png" alt="Non-destructive trail editor with split and trim tools" loading="lazy">
           </a>
           <figcaption class="case-cap" data-i18n="case3Cap">
-            工具箱一键切入编辑器：支持剖面裁剪、点击拆分、外部轨迹拼接、漂移清洗、AWS Terrarium DEM 一键补全海拔、手绘补线与航点重排，全程撤销重做，覆写原文件自动留存 .bak 备份。
+            工具箱一键切入编辑器：支持剖面裁剪、点击拆分、外部轨迹拼接、漂移清洗、AWS Terrarium DEM一键补全海拔、手绘补线与航点重排，全程撤销重做，覆写原文件自动留存.bak备份。
           </figcaption>
         </figure>
 
         <figure class="case-item">
           <div class="case-head">
-            <h3 data-i18n="case4Title">多图源、户外专题叠加与按需 3D 地形</h3>
+            <h3 data-i18n-html="case4Title">多<wbr>图源、<wbr>户外<wbr>专题<wbr>叠<wbr>加<wbr>与<wbr>按需<wbr>3D<wbr>地<wbr>形</h3>
             <span class="case-tag" data-i18n="case4Tag">10 套底图 · 3 套叠加层 · 7 套主题</span>
           </div>
           <a class="case-frame" href="assets/screenshot-layers.png" data-lightbox="true">
             <img src="assets/screenshot-layers.png" alt="Map layers and transparent outdoor overlays" loading="lazy">
           </a>
           <figcaption class="case-cap" data-i18n="case4Cap">
-            内置路网、地形、卫星三类底图与徒步/骑行/雪道透明叠加层，支持多节点真实网络测速与本地瓦片缓存；按 <kbd>3</kbd> 懒加载 3D 立体地形（退出即释放显存），并可在经典深灰、瑞士纸境与液态玻璃等 7 套主题间即时切换。
+            内置路网、地形、卫星三类底图与徒步/骑行/雪道透明叠加层，支持多节点真实网络测速与本地瓦片缓存；按3懒加载3D立体地形（退出即释放显存），并可在经典深灰、瑞士纸境与液态玻璃等7套主题间即时切换。
           </figcaption>
         </figure>
       </div>
@@ -722,7 +722,7 @@
 
     <!-- All Formats Table (.all) -->
     <section class="wrap-wide" id="formats">
-      <h2 data-i18n="tableHeading">格式与能力全览</h2>
+      <h2 data-i18n-html="tableHeading">格式<wbr>与能力<wbr>全览</h2>
       <p class="lead" data-i18n="tableLead">主流户外与运动记录格式即选即看，并支持跨格式无损导出。</p>
       <p class="table-swipe-hint" data-i18n="tableSwipe">← 左右滑动查看完整能力 →</p>
 
@@ -741,51 +741,51 @@
           <tbody>
             <tr class="hl-row">
               <td>GPX 1.0 / 1.1</td>
-              <td>64 MB</td>
+              <td>64&nbsp;MB</td>
               <td class="yes-red">✓</td>
               <td class="yes-red">✓</td>
-              <td class="yes-red" data-i18n="tdGpxPhoto">航点 + 外链照片</td>
-              <td class="yes-red" data-i18n="tdOverwrite">导出 + 原地覆写 (.bak)</td>
+              <td class="yes-red" data-i18n="tdGpxPhoto">航点+外链照片</td>
+              <td class="yes-red" data-i18n="tdOverwrite">导出+原地覆写(.bak)</td>
             </tr>
             <tr class="hl-row">
               <td>KML 2.2</td>
-              <td>64 MB</td>
+              <td>64&nbsp;MB</td>
               <td class="yes-red">✓</td>
               <td class="yes-red">✓</td>
-              <td class="yes-red" data-i18n="tdKmlPhoto">航点 + 外链照片</td>
-              <td class="yes-red" data-i18n="tdOverwrite">导出 + 原地覆写 (.bak)</td>
+              <td class="yes-red" data-i18n="tdKmlPhoto">航点+外链照片</td>
+              <td class="yes-red" data-i18n="tdOverwrite">导出+原地覆写(.bak)</td>
             </tr>
             <tr class="hl-row">
               <td>KMZ</td>
-              <td>1088 MB</td>
+              <td>1088&nbsp;MB</td>
               <td class="yes-red">✓</td>
               <td class="yes-red">✓</td>
-              <td class="yes-red" data-i18n="tdKmzPhoto">内嵌 (1000 张) + 外链</td>
-              <td class="yes-red" data-i18n="tdKmzSave">离线打包覆写 (.bak)</td>
+              <td class="yes-red" data-i18n="tdKmzPhoto">内嵌(1000&nbsp;张)+外链</td>
+              <td class="yes-red" data-i18n="tdKmzSave">离线打包覆写(.bak)</td>
             </tr>
             <tr>
               <td>FIT</td>
-              <td>64 MB</td>
+              <td>64&nbsp;MB</td>
               <td class="yes">✓</td>
               <td class="yes">✓</td>
-              <td class="yes" data-i18n="tdFitPhoto">路线点 / 压缩时间</td>
-              <td data-i18n="tdExportOther">另存为 GPX / KML 等</td>
+              <td class="yes" data-i18n="tdFitPhoto">路线点/压缩时间</td>
+              <td data-i18n="tdExportOther">另存为GPX/KML等</td>
             </tr>
             <tr>
               <td>TCX</td>
-              <td>64 MB</td>
+              <td>64&nbsp;MB</td>
               <td class="yes">✓</td>
               <td class="yes">✓</td>
-              <td class="yes" data-i18n="tdTcxPhoto">航点 (CoursePoint)</td>
-              <td data-i18n="tdExportSelf">另存为 TCX（需含时间戳）</td>
+              <td class="yes" data-i18n="tdTcxPhoto">航点(CoursePoint)</td>
+              <td data-i18n="tdExportSelf">另存为TCX（需含时间戳）</td>
             </tr>
             <tr>
               <td>GeoJSON</td>
-              <td>64 MB</td>
+              <td>64&nbsp;MB</td>
               <td class="yes">✓</td>
-              <td class="yes" data-i18n="tdGeoHr">✓ (扩展属性)</td>
+              <td class="yes" data-i18n="tdGeoHr">✓(扩展属性)</td>
               <td class="yes" data-i18n="tdGeoPhoto">点位与多边形区域</td>
-              <td data-i18n="tdExportGeo">另存为 GeoJSON</td>
+              <td data-i18n="tdExportGeo">另存为GeoJSON</td>
             </tr>
           </tbody>
         </table>
@@ -797,16 +797,16 @@
 
     <!-- Closing Manifesto & Quick Install -->
     <section class="wrap" id="install">
-      <h2 data-i18n="closingHeading">出发之前</h2>
+      <h2 data-i18n-html="closingHeading">出发<wbr>之前</h2>
       <p data-i18n="closingP">
-        好工具不该抢戏。当你整理周末的重装计划、回看去年翻过的垭口，或者筛选比赛提供的多组 GPX 文件包时，它就在资源管理器的空格键下面安静等着你。
+        好工具不该抢戏。当你整理周末的重装计划、回看去年翻过的垭口，或者筛选比赛提供的多组GPX文件包时，它就在资源管理器的空格键下面安静等着你。
       </p>
 
       <blockquote class="closing" data-i18n-html="closingQuote">
-        「最好的轨迹工具，是让你<em>不用打开</em>的那个。」
+        「最好<wbr>的<wbr>轨迹<wbr>工具，<wbr>是<wbr>让<wbr>你<em>不用<wbr>打开</em><wbr>的<wbr>那个。」
       </blockquote>
 
-      <h2 data-i18n="installHeading">一分钟安装</h2>
+      <h2 data-i18n-html="installHeading">一<wbr>分钟<wbr>安装</h2>
       <div class="install-box">
         <ol class="install-steps">
           <li data-i18n-html="step1">先安装宿主软件 <strong>QuickLook</strong>（已安装可跳过），在终端运行下方命令，或从 Microsoft Store 安装。</li>
@@ -839,7 +839,7 @@
     </div>
   </div>
 
-  <script src="topo-data.js?v=20261208c"></script>
-  <script src="app.js?v=20261208c"></script>
+  <script src="topo-data.js?v=20261209"></script>
+  <script src="app.js?v=20261209"></script>
 </body>
 </html>

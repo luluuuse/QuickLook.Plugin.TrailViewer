@@ -79,6 +79,92 @@ kbd {
   vertical-align: 1px;
 }
 
+/* ---------- Global Typography Polish (Progressive Enhancement, Rules 1-10) ---------- */
+/* 1. Headings break into even lines */
+h1,
+h2,
+h3,
+.hero-sub,
+.cap-title,
+.tagline,
+.closing,
+.wf-m-title,
+.series-head strong {
+  text-wrap: balance;
+}
+
+/* 2. Paragraphs, descriptions and list items avoid lone trailing words */
+p,
+li,
+figcaption {
+  text-wrap: pretty;
+}
+
+/* 3. Tabular numerals for counters, stats, tables, versions and survey coords */
+.kpi strong,
+table.booktabs,
+.series-head span,
+.topo-caption,
+.hero-meta,
+.case-tag {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* 4. Buttons and flex-row labels stay on one line */
+button,
+.res-link,
+.series-btn,
+.copy-btn,
+.lang-toggle button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 5. Flex truncation guard + ellipsis for single-line constrained labels */
+.truncate {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 6. Chinese long-form body paragraphs: justified on a whole-character measure */
+:lang(zh) :is(#why p, #install > p) {
+  text-align: justify;
+  max-width: 38em;
+}
+
+:lang(zh) .case-cap {
+  text-align: justify;
+  max-width: 52em;
+}
+
+/* 7 & 8. Chinese-Latin auto-spacing & flush leading opening brackets */
+:lang(zh) body {
+  text-autospace: normal;
+  text-spacing-trim: trim-start;
+}
+
+code,
+pre,
+kbd,
+input,
+textarea,
+.case-tag,
+.topo-caption,
+.kpi-code,
+.hero-meta,
+.series-head span {
+  text-autospace: no-autospace;
+}
+
+/* 9. Chinese headings break between BudouX <wbr> word boundaries */
+:lang(zh) :is(h1, h2, h3, .closing, .cap-title, .tagline, .wf-m-title, .series-head strong) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
 /* ---------- Left Margin Natural Scroll Trail (Scheme 1) ---------- */
 .trail-rail {
   position: fixed;
@@ -286,6 +372,7 @@ html[lang="en"] .brand-sub {
 
 .series-item p {
   margin: 0;
+  min-width: 0;
   font-size: 13.5px;
   line-height: 1.4;
   color: var(--muted);
@@ -293,6 +380,10 @@ html[lang="en"] .brand-sub {
 
 .series-item strong {
   display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 14px;
   color: var(--ink);
   font-weight: 600;
@@ -932,7 +1023,7 @@ h2 {
 
 .case-head {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px 16px;
@@ -944,6 +1035,7 @@ h2 {
   font-size: clamp(26px, 3.2vw, 34px);
   font-weight: 700;
   margin: 0;
+  min-width: 0;
   line-height: 1.18;
 }
 
@@ -955,6 +1047,11 @@ h2 {
   border: 1px solid var(--hair);
   border-radius: 6px;
   padding: 3px 9px;
+  min-width: 0;
+  max-width: 44%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .case-frame {
@@ -1397,7 +1494,6 @@ table.booktabs tbody tr.hl-row td:first-child {
   .case-tag {
     font-size: 11.5px;
     max-width: 100%;
-    white-space: normal;
   }
 
   .cmd-row {

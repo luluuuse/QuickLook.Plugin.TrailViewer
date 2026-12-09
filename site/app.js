@@ -6,26 +6,26 @@
       pageTitle: '一瞥山 · TrailViewer — 按一下空格，山野即现',
       brandName: '一瞥山',
       barBrand: '一瞥山',
-      navFormats: 'v1.40.2 · 6 种格式',
-      popTitle: '支持的轨迹格式',
+      navFormats: 'v1.40.2 · 6\u00A0种格式',
+      popTitle: '支持<wbr>的<wbr>轨迹<wbr>格式',
       popGpx: '轨迹、航点、心率扩展、外链照片与原地覆写',
       popKml: '折线、gx:Track、闭合多边形与逐点心率',
-      popKmz: '最高 1088 MB 离线图文包，内置与外链照片直览',
-      popFit: '运动手表 GPS 记录、压缩时间戳、海拔与心率',
+      popKmz: '最高1088\u00A0MB离线图文包，内置与外链照片直览',
+      popFit: '运动手表GPS记录、压缩时间戳、海拔与心率',
       popTcx: '训练轨迹、海拔、心率与航点按需解析',
       popGeo: '轨迹线、点位与多边形区域即时渲染',
       popRelease: '下载最新版 ↗',
       popUsage: '完整手册 ↗',
       heroTitle:
-        '按一下空格，别再打开 <span class="circled">笨重软件<svg viewBox="0 0 240 84" fill="none" aria-hidden="true"><ellipse cx="120" cy="43" rx="112" ry="34" stroke="#e34234" stroke-width="4.2" stroke-linecap="round" filter="url(#rough2)"/></svg></span>',
+        '按<wbr>一下<wbr>空格，<wbr>别再<wbr>打开 <span class="circled">笨重软件<svg viewBox="0 0 240 84" fill="none" aria-hidden="true"><ellipse cx="120" cy="43" rx="112" ry="34" stroke="#e34234" stroke-width="4.2" stroke-linecap="round" filter="url(#rough2)"/></svg></span>',
       heroSub:
-        '一瞥山（QuickLook.Plugin.TrailViewer）— 在 Windows 资源管理器中按一下空格，即时浏览、分析与轻编辑户外轨迹。',
-      heroMetaLocal: '100% 本地解析 · MIT 开源',
+        '一瞥山（QuickLook.Plugin.TrailViewer）—\u00A0在Windows资源管理器中按一下空格，即时浏览、分析与轻编辑户外轨迹。',
+      heroMetaLocal: '100%本地解析 · MIT开源',
       linkDownload: '下载插件',
-      linkCode: 'GitHub 源码',
+      linkCode: 'GitHub源码',
       linkInstall: '快速安装',
-      scrollCue: '向下滑动，看 5 幕手绘故事 ↓',
-      comicHeading: '一图看懂',
+      scrollCue: '向下滑动，看5幕手绘故事 ↓',
+      comicHeading: '一图<wbr>看懂',
       pinHint: '继续向下滚动 ↓',
       svgHeavyLid: '启动大型软件 · 上传云端 · 手动导入 · 切换图层',
       svgHeavyNote: '只是想看一眼，却要绕 4 步',
@@ -52,90 +52,90 @@
       svgTool4Sub: 'PNG / SVG · 视频直出',
       stages: [
         {
-          title: '1. 文件夹里的盲盒轨迹',
-          sub: '几十上百个 .gpx、.kmz、.fit 躺在同一目录下，长着一模一样的图标，根本分不清哪条是哪条。',
+          title: '1. <wbr>文件<wbr>夹里<wbr>的<wbr>盲盒<wbr>轨迹',
+          sub: '几十上百个.gpx、.kmz、.fit躺在同一目录下，长着一模一样的图标，根本分不清哪条是哪条。',
         },
         {
-          title: '2. 只是想看一眼，却要绕一大圈',
-          sub: '打开桌面 GIS 软件太重，传到在线地图又要登录上传，切一条路线就得重复四五步。',
+          title: '2. <wbr>只是<wbr>想<wbr>看<wbr>一眼，<wbr>却要<wbr>绕<wbr>一<wbr>大圈',
+          sub: '打开桌面GIS软件太重，传到在线地图又要登录上传，切一条路线就得重复四五步。',
         },
         {
-          title: '3. 选中文件，轻按一下 Space',
-          sub: '不用离开资源管理器，QuickLook 窗口毫秒级展开整条轨迹、坡度着彩与里程爬升。',
+          title: '3. <wbr>选中<wbr>文件，<wbr>轻按<wbr>一下<wbr>Space',
+          sub: '不用离开资源管理器，QuickLook窗口毫秒级展开整条轨迹、坡度着彩与里程爬升。',
         },
         {
-          title: '4. 行前研判，一屏看透',
-          sub: 'ClimbPro 与日照带、按需 3D 地形、瑞士路书航点相册、多图源叠层与每公里心率分段全在手边。',
+          title: '4. <wbr>行前<wbr>研判，<wbr>一屏<wbr>看透',
+          sub: 'ClimbPro与日照带、按需3D地形、瑞士路书航点相册、多图源叠层与每公里心率分段全在手边。',
         },
         {
-          title: '5. 一瞥山：预览即轻量工作台',
-          sub: '无损剪辑与 DEM 补海拔、多段吸附测距、参考轨迹叠入对比、透明 PNG/SVG 叠加导出——不切软件，一屏闭环。',
+          title: '5. <wbr>一瞥山：<wbr>预览<wbr>即轻量<wbr>工作<wbr>台',
+          sub: '无损剪辑与DEM补海拔、多段吸附测距、参考轨迹叠入对比、透明PNG/SVG叠加导出——不切软件，一屏闭环。',
           accent: true,
         },
       ],
-      whyHeading: '为什么做它',
+      whyHeading: '为什么<wbr>做<wbr>它',
       whyP1:
-        '走过几条线之后，电脑里总会攒下几十上百个 GPX、KML、KMZ 或手表导出的 FIT 文件。很多时候你并不是要精修整趟行程，只是想确认「这是不是上次武功山反穿那条」、「营地水源标在哪」、或者「总爬升到底有多虐」。',
+        '走过几条线之后，电脑里总会攒下几十上百个GPX、KML、KMZ或手表导出的FIT文件。很多时候你并不是要精修整趟行程，只是想确认「这是不是上次武功山反穿那条」、「营地水源标在哪」、或者「总爬升到底有多虐」。',
       whyP2:
-        '为此专门打开笨重的桌面地图软件，或是把私人轨迹上传到网页端，都太打断节奏了。一瞥山把完整的户外地形浏览、海拔心率分析、照片灯箱与无损轻量编辑直接装进 Windows QuickLook——选中文件，按一下 Space，看完即走。',
-      tagline: '按一下空格，山野即现！',
-      pillarsHeading: '只留真正好用的',
-      p1Title: '按空格就能看',
-      p1Desc: '不离开文件资源管理器，按 Space 秒开预览，方向键切换相邻轨迹文件，高频操作全键盘可达。',
-      p2Title: '常见格式直接开',
-      p2Desc: '直接兼容 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，大体积图文包与多轨赛事合集即选即看，告别来回转格式。',
-      p3Title: '看完顺手就能改',
-      p3Desc: '不止于「看」：内置 ClimbPro、按需 3D 地形、无损剪辑与 DEM 补高程、透明 PNG / SVG 叠加图导出。',
-      wfOldTitle: '传统方式：看一条轨迹绕四步',
+        '为此专门打开笨重的桌面地图软件，或是把私人轨迹上传到网页端，都太打断节奏了。一瞥山把完整的户外地形浏览、海拔心率分析、照片灯箱与无损轻量编辑直接装进Windows QuickLook——选中文件，按一下Space，看完即走。',
+      tagline: '按<wbr>一下<wbr>空格，<wbr>山野<wbr>即现！',
+      pillarsHeading: '只留<wbr>真正<wbr>好用<wbr>的',
+      p1Title: '按<wbr>空格<wbr>就能<wbr>看',
+      p1Desc: '不离开文件资源管理器，按Space秒开预览，方向键切换相邻轨迹文件，高频操作全键盘可达。',
+      p2Title: '常<wbr>见格式<wbr>直接开',
+      p2Desc: '直接兼容GPX、KML、KMZ、FIT、TCX与GeoJSON，大体积图文包与多轨赛事合集即选即看，告别来回转格式。',
+      p3Title: '看完顺手<wbr>就能<wbr>改',
+      p3Desc: '不止于「看」：内置ClimbPro、按需3D地形、无损剪辑与DEM补高程、透明PNG/SVG叠加图导出。',
+      wfOldTitle: '传统<wbr>方式：<wbr>看<wbr>一条<wbr>轨<wbr>迹绕<wbr>四步',
       wfOld1: '1. 打开桌面/网页工具',
       wfOld2: '2. 拖入或上传轨迹',
       wfOld3: '3. 手动切底图与剖面',
       wfOld4: '4. 换条轨迹再来一遍…',
-      wfNewTitle: '一瞥山：一步空格，全部就位',
-      wfNew1: '选中文件 + 按 Space',
-      wfNew2: '地图 + 3D 地形 + ClimbPro 剖面 + 航点照片 + 测距 + 无损编辑 + 叠加图导出',
-      wfCaption: '把重复的文件切换成本压缩为一次按键，把 80% 常用的户外路线整理留在预览窗口内完成。',
-      figHeading: '轻量壳里的硬核能力',
+      wfNewTitle: '一瞥<wbr>山：<wbr>一步<wbr>空格，<wbr>全部<wbr>就位',
+      wfNew1: '选中文件+按Space',
+      wfNew2: '地图+3D地形+ClimbPro剖面+航点照片+测距+无损编辑+叠加图导出',
+      wfCaption: '把重复的文件切换成本压缩为一次按键，把80%常用的户外路线整理留在预览窗口内完成。',
+      figHeading: '轻量<wbr>壳里<wbr>的<wbr>硬核<wbr>能<wbr>力',
       figLead: '不靠云端服务器，单靠本地离线引擎与按需懒加载，覆盖户外路线整理全链路。',
       kpi1Label: '格式',
       kpi1Code: 'FORMAT',
       kpi1: 'GPX · KML · KMZ · FIT · TCX · GeoJSON',
       kpi2Label: '图源',
       kpi2Code: 'MAPS',
-      kpi2: '10 套内置 + 21 套预设 + 3 套叠层',
+      kpi2: '10\u00A0套内置+21\u00A0套预设+3\u00A0套叠层',
       kpi3Label: '图文',
       kpi3Code: 'KMZ',
-      kpi3: '最高 1000 张内嵌照片离线直览',
+      kpi3: '最高1000\u00A0张内嵌照片离线直览',
       kpi4Label: '地形',
       kpi4Code: 'RELIEF',
-      kpi4: '全球 DEM 按需加载，退出释显存',
-      c1Title: '查看单条轨迹的操作步数',
+      kpi4: '全球DEM按需加载，退出释显存',
+      c1Title: '查看单条<wbr>轨迹<wbr>的<wbr>操作<wbr>步数',
       c1Sub: '越少越顺手（从文件夹选中到看到地图与海拔剖面）',
       c1Bar1: '网页上传',
       c1Bar2: '桌面软件',
-      c2Title: '内置户外分析与编辑能力项',
+      c2Title: '内置户<wbr>外分析<wbr>与<wbr>编辑能<wbr>力项',
       c2Sub: '涵盖格式解析、ClimbPro、3D、照片灯箱、测距、无损编辑与导出',
       c2Bar1: '默认文本预览',
       c2Bar2: '基础轨迹查看',
-      casesHeading: '四个场景，近看细节',
-      casesLead: '以下均为 Windows 实机预览截图，点击任意图片可放大查看全分辨率细节。',
-      case1Title: '主坡段一眼看穿，不必猜哪里最虐',
+      casesHeading: '四个<wbr>场景，<wbr>近<wbr>看细节',
+      casesLead: '以下均为Windows实机预览截图，点击任意图片可放大查看全分辨率细节。',
+      case1Title: '主坡<wbr>段<wbr>一眼<wbr>看穿，<wbr>不必猜<wbr>哪里<wbr>最虐',
       case1Tag: 'ClimbPro · 坡度着彩 · 多日行程 D1/D2',
       case1Cap:
-        '海拔剖面自动识别 ClimbPro 主爬坡段并按坡度着彩，支持区间拖拽刷选统计、日照/暮光带与重装多日分段；搭配每公里分段表与逐点心率虚线叠加，出发前就能把难点路段摸透。',
-      case2Title: '航点相册与语义筛选，补给下撤不漏看',
+        '海拔剖面自动识别ClimbPro主爬坡段并按坡度着彩，支持区间拖拽刷选统计、日照/暮光带与重装多日分段；搭配每公里分段表与逐点心率虚线叠加，出发前就能把难点路段摸透。',
+      case2Title: '航<wbr>点<wbr>相册与<wbr>语义<wbr>筛选，<wbr>补给<wbr>下撤<wbr>不漏<wbr>看',
       case2Tag: '竖幅 4:3 照片卡 · 800% 灯箱 · 语义提示',
       case2Cap:
-        '按路线顺序浏览航点图钉与竖幅照片卡片，点击进入最高 800% 缩放的全览灯箱；自动识别水源、营地、危险与下撤点语义，整理老轨迹或行前做功课都省心。',
-      case3Title: '原地无损编辑，告别为剪一段线开专业软件',
+        '按路线顺序浏览航点图钉与竖幅照片卡片，点击进入最高800%缩放的全览灯箱；自动识别水源、营地、危险与下撤点语义，整理老轨迹或行前做功课都省心。',
+      case3Title: '原<wbr>地<wbr>无损<wbr>编辑，<wbr>告别<wbr>为<wbr>剪<wbr>一段<wbr>线开<wbr>专业<wbr>软件',
       case3Tag: '裁剪拆分 · DEM 补海拔 · 自动留存 .bak',
       case3Cap:
-        '工具箱一键切入编辑器：支持剖面裁剪、点击拆分、外部轨迹拼接、漂移清洗、AWS Terrarium DEM 一键补全海拔、手绘补线与航点重排，全程撤销重做，覆写原文件自动留存 .bak 备份。',
-      case4Title: '多图源、户外专题叠加与按需 3D 地形',
+        '工具箱一键切入编辑器：支持剖面裁剪、点击拆分、外部轨迹拼接、漂移清洗、AWS Terrarium DEM一键补全海拔、手绘补线与航点重排，全程撤销重做，覆写原文件自动留存.bak备份。',
+      case4Title: '多<wbr>图源、<wbr>户外<wbr>专题<wbr>叠<wbr>加<wbr>与<wbr>按需<wbr>3D<wbr>地<wbr>形',
       case4Tag: '10 套底图 · 3 套叠加层 · 7 套主题',
       case4Cap:
-        '内置路网、地形、卫星三类底图与徒步/骑行/雪道透明叠加层，支持多节点真实网络测速与本地瓦片缓存；按 3 懒加载 3D 立体地形（退出即释放显存），并可在经典深灰、瑞士纸境与液态玻璃等 7 套主题间即时切换。',
-      tableHeading: '格式与能力全览',
+        '内置路网、地形、卫星三类底图与徒步/骑行/雪道透明叠加层，支持多节点真实网络测速与本地瓦片缓存；按3懒加载3D立体地形（退出即释放显存），并可在经典深灰、瑞士纸境与液态玻璃等7套主题间即时切换。',
+      tableHeading: '格式<wbr>与能力<wbr>全览',
       tableLead: '主流户外与运动记录格式即选即看，并支持跨格式无损导出。',
       tableSwipe: '← 左右滑动查看完整能力 →',
       thFmt: '格式',
@@ -143,30 +143,30 @@
       thTrack: '轨迹与海拔',
       thHr: '逐点心率',
       thPhoto: '航点与照片',
-      thSave: '编辑导出 / 原地覆写',
-      tdGpxPhoto: '航点 + 外链照片',
-      tdKmlPhoto: '航点 + 外链照片',
-      tdKmzPhoto: '内嵌 (1000 张) + 外链',
-      tdFitPhoto: '路线点 / 压缩时间',
-      tdTcxPhoto: '航点 (CoursePoint)',
-      tdGeoHr: '✓ (扩展属性)',
+      thSave: '编辑导出/原地覆写',
+      tdGpxPhoto: '航点+外链照片',
+      tdKmlPhoto: '航点+外链照片',
+      tdKmzPhoto: '内嵌(1000\u00A0张)+外链',
+      tdFitPhoto: '路线点/压缩时间',
+      tdTcxPhoto: '航点(CoursePoint)',
+      tdGeoHr: '✓(扩展属性)',
       tdGeoPhoto: '点位与多边形区域',
-      tdOverwrite: '导出 + 原地覆写 (.bak)',
-      tdKmzSave: '离线打包覆写 (.bak)',
-      tdExportOther: '另存为 GPX / KML 等',
-      tdExportSelf: '另存为 TCX（需含时间戳）',
-      tdExportGeo: '另存为 GeoJSON',
-      closingHeading: '出发之前',
+      tdOverwrite: '导出+原地覆写(.bak)',
+      tdKmzSave: '离线打包覆写(.bak)',
+      tdExportOther: '另存为GPX/KML等',
+      tdExportSelf: '另存为TCX（需含时间戳）',
+      tdExportGeo: '另存为GeoJSON',
+      closingHeading: '出发<wbr>之前',
       closingP:
-        '好工具不该抢戏。当你整理周末的重装计划、回看去年翻过的垭口，或者筛选比赛提供的多组 GPX 文件包时，它就在资源管理器的空格键下面安静等着你。',
-      closingQuote: '「最好的轨迹工具，是让你<em>不用打开</em>的那个。」',
-      installHeading: '一分钟安装',
+        '好工具不该抢戏。当你整理周末的重装计划、回看去年翻过的垭口，或者筛选比赛提供的多组GPX文件包时，它就在资源管理器的空格键下面安静等着你。',
+      closingQuote: '「最好<wbr>的<wbr>轨迹<wbr>工具，<wbr>是<wbr>让<wbr>你<em>不用<wbr>打开</em><wbr>的<wbr>那个。」',
+      installHeading: '一<wbr>分钟<wbr>安装',
       step1:
-        '先安装宿主软件 <strong>QuickLook</strong>（已安装可跳过），在终端运行下方命令，或从 Microsoft Store 安装。',
+        '先安装宿主软件<strong>QuickLook</strong>（已安装可跳过），在终端运行下方命令，或从Microsoft Store安装。',
       step2:
-        '前往 <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener">GitHub Releases</a> 下载最新 <code>.qlplugin</code> 安装包。',
+        '前往<a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>下载最新<code>.qlplugin</code>安装包。',
       step3:
-        '选中 <code>.qlplugin</code> 按 <kbd>Space</kbd> 安装并重启 QuickLook，之后选中任意轨迹文件按 <kbd>Space</kbd> 即可预览。',
+        '选中<code>.qlplugin</code>按<kbd>Space</kbd>安装并重启QuickLook，之后选中任意轨迹文件按<kbd>Space</kbd>即可预览。',
       copyBtn: '复制命令',
       copiedBtn: '已复制 ✓',
       footLeft: '一瞥山 · QuickLook.Plugin.TrailViewer · MIT 开源协议',
@@ -377,6 +377,7 @@
     langEnBtn.classList.toggle('active', currentLang === 'en');
     renderStageCaption(activeStage, false);
     updateTopoLabels();
+    syncTruncationTooltips();
 
     try {
       localStorage.setItem('tv_site_lang', currentLang);
@@ -461,7 +462,7 @@
     const info = STRINGS[currentLang].stages[stageIdx];
     if (!info) return;
     const update = () => {
-      capTitle.textContent = info.title;
+      capTitle.innerHTML = info.title;
       capTitle.classList.toggle('accent', Boolean(info.accent));
       capSub.textContent = info.sub;
     };
@@ -842,6 +843,35 @@
     });
     updateTopoLabels();
   }
+
+  // ---------- Truncation Hover Tooltips (Rule 5: show full text ONLY when scrollWidth > clientWidth) ----------
+  const TRUNCATE_SELECTOR = '.case-tag, .series-item strong, .truncate';
+
+  function syncTruncationTooltips() {
+    document.querySelectorAll(TRUNCATE_SELECTOR).forEach((el) => {
+      if (el.scrollWidth > el.clientWidth + 1) {
+        el.setAttribute('title', el.textContent.trim());
+      } else {
+        el.removeAttribute('title');
+      }
+    });
+  }
+
+  document.addEventListener(
+    'mouseenter',
+    (e) => {
+      const target = e.target instanceof Element ? e.target.closest(TRUNCATE_SELECTOR) : null;
+      if (!target) return;
+      if (target.scrollWidth > target.clientWidth + 1) {
+        target.setAttribute('title', target.textContent.trim());
+      } else {
+        target.removeAttribute('title');
+      }
+    },
+    true
+  );
+
+  window.addEventListener('resize', syncTruncationTooltips, { passive: true });
 
   // ---------- Initial Boot ----------
   mountTopoBackgrounds();
