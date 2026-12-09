@@ -2965,8 +2965,7 @@ body.failed #map {
 
 body.is-3d #map .leaflet-pane,
 body.is-3d #map .leaflet-control-scale,
-body.is-3d #map .leaflet-control-attribution,
-body.is-3d #map .map-attrib-pill {
+body.is-3d #map .leaflet-control-attribution {
   visibility: hidden;
   pointer-events: none;
 }

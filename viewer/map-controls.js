@@ -1030,7 +1030,7 @@ export function createMap3DControl({ L, map, el, t, onToggle }) {
   };
 }
 
-/** @typedef {'expanded' | 'pinned' | 'collapsed'} AttributionState */
+/** @typedef {'expanded' | 'hover' | 'pinned' | 'collapsed'} AttributionState */
 
 /**
  * Pure state machine for the auto-collapsing bottom-right map attribution pill.
@@ -1043,11 +1043,11 @@ export function transitionAttributionState(state, event) {
     case 'reveal':
       return state === 'pinned' ? 'pinned' : 'expanded';
     case 'autoCollapse':
-      return state === 'expanded' ? 'collapsed' : state;
+      return (state === 'expanded' || state === 'hover') ? 'collapsed' : state;
     case 'enter':
-      return state === 'collapsed' ? 'expanded' : state;
+      return state === 'collapsed' ? 'hover' : state;
     case 'toggle':
-      return state === 'collapsed' ? 'pinned' : 'collapsed';
+      return (state === 'collapsed' || state === 'hover') ? 'pinned' : 'collapsed';
     case 'outsideClick':
       return state === 'pinned' ? 'collapsed' : state;
     default:
@@ -1105,7 +1105,7 @@ export function createCollapsibleAttribution({
 
   function scheduleCollapse(delayMs) {
     clearTimer();
-    if (state !== 'expanded' || hovered || focused) return;
+    if ((state !== 'expanded' && state !== 'hover') || hovered || focused) return;
     if (delayMs <= 0) {
       state = transitionAttributionState(state, 'autoCollapse');
       render();
@@ -1161,7 +1161,6 @@ export function createCollapsibleAttribution({
     clearTimer();
     state = transitionAttributionState(state, 'toggle');
     render();
-    if (state === 'expanded') scheduleCollapse(hoverCollapseMs);
   }, { signal: lifecycle.signal });
 
   document.addEventListener('pointerdown', (event) => {

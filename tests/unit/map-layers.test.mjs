@@ -231,25 +231,30 @@ test('resolveMapTone classifies dark road sources as dark while keeping standard
 });
 
 test('transitionAttributionState handles reveal, auto-collapse, hover expand, pin toggle, and outside click', () => {
-  let state = /** @type {'expanded' | 'pinned' | 'collapsed'} */ ('expanded');
+  let state = /** @type {'expanded' | 'hover' | 'pinned' | 'collapsed'} */ ('expanded');
   state = transitionAttributionState(state, 'autoCollapse');
   assert.equal(state, 'collapsed');
 
-  // Hover/focus expands collapsed pill; autoCollapse folds it back.
+  // Hover/focus enters hover state; autoCollapse folds it back when mouse leaves.
   state = transitionAttributionState(state, 'enter');
-  assert.equal(state, 'expanded');
+  assert.equal(state, 'hover');
   state = transitionAttributionState(state, 'autoCollapse');
   assert.equal(state, 'collapsed');
 
-  // Clicking the info icon pins it open; autoCollapse does not dismiss a pinned pill.
+  // Desktop pointer flow: hover expands to 'hover', then clicking the info icon pins it open.
+  state = transitionAttributionState(state, 'enter');
+  assert.equal(state, 'hover');
   state = transitionAttributionState(state, 'toggle');
   assert.equal(state, 'pinned');
   assert.equal(transitionAttributionState(state, 'autoCollapse'), 'pinned');
   assert.equal(transitionAttributionState(state, 'reveal'), 'pinned');
 
-  // Clicking outside unpins and collapses; clicking toggle while expanded also collapses.
+  // Clicking outside unpins and collapses; direct toggle from collapsed also pins.
   state = transitionAttributionState(state, 'outsideClick');
   assert.equal(state, 'collapsed');
+  assert.equal(transitionAttributionState('collapsed', 'toggle'), 'pinned');
+
+  // Clicking toggle during initial timed reveal collapses immediately.
   state = transitionAttributionState(state, 'reveal');
   assert.equal(state, 'expanded');
   state = transitionAttributionState(state, 'toggle');

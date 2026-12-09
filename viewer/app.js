@@ -301,11 +301,14 @@ let trackViewController = null;
 let updatePhotoAttachments = null;
 let activeProfile = null;
 let activeHighlightSegments = null;
+function clearActiveHighlight() {
+  activeHighlightSegments = null;
+  activeTrackLayer?.clearSplitHighlight?.();
+  active3D()?.setHighlightRange?.(null);
+}
 function focusSplit(split) {
   if (!split) {
-    activeHighlightSegments = null;
-    activeTrackLayer?.clearSplitHighlight();
-    active3D()?.setHighlightRange?.(null);
+    clearActiveHighlight();
     activeProfile?.clearSplitFocus();
     return;
   }
@@ -321,9 +324,7 @@ function focusSplit(split) {
 }
 function focusProfileRange(range) {
   if (!range) {
-    activeHighlightSegments = null;
-    activeTrackLayer?.clearSplitHighlight();
-    active3D()?.setHighlightRange?.(null);
+    clearActiveHighlight();
     return;
   }
   splitController.clearSelection?.();
@@ -909,6 +910,7 @@ async function ensureEditorLoaded() {
               trackViewController?.syncSource(committed, nextModel);
               updatePhotoAttachments?.(committed);
               syncHostTitleMeta(nextSummary, nextElevations);
+              clearActiveHighlight();
               activeTrackLayer?.destroy?.();
               waypointController.destroy();
               const newTracks = trackLayer.draw(ctx.map, committed, nextModel);
@@ -1012,7 +1014,7 @@ async function openTrackEditor({ initialTool = 'crop', cropRange = null } = {}) 
     activeScrub?.clearRange?.();
     activeScrub?.unpin?.();
     activeProfile?.clearSplitFocus?.();
-    activeTrackLayer?.clearSplitHighlight?.();
+    clearActiveHighlight();
     toolboxController?.close();
     layerSwitch?.close();
     savedColorModeBeforeEdit = trackColorControl?.mode() || null;
@@ -1478,6 +1480,7 @@ async function main() {
       });
       if (editorContext) editorContext.elevations = viewElevations;
       splitData = null;
+      clearActiveHighlight();
       updatePhotoAttachments?.(viewGpx);
       syncHostTitleMeta(viewSummary, viewElevations);
     },

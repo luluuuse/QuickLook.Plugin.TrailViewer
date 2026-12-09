@@ -642,6 +642,7 @@ export function createProfileChart({
       setDaysOpen = (next, { notify = true } = {}) => {
         const target = Boolean(next);
         if (target === daysVisible) return;
+        if (target && collapsed) setCollapsed(false, { instant: true });
         if (target && climbsOpen) setClimbsOpen?.(false, { notify: false });
         daysVisible = target;
         dayStrip.hidden = !daysVisible;
@@ -908,6 +909,7 @@ export function createProfileChart({
       setClimbsOpen = (next, { notify = true } = {}) => {
         const target = Boolean(next);
         if (target === climbsOpen) return;
+        if (target && collapsed) setCollapsed(false, { instant: true });
         if (target && daysVisible) setDaysOpen?.(false, { notify: false });
         climbsOpen = target;
         climbDrawer.hidden = !climbsOpen;
