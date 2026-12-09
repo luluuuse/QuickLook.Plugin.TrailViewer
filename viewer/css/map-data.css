@@ -51,7 +51,8 @@
     border-color var(--motion-panel);
 }
 
-body:not(.with-profile) .map-attrib-pill {
+body:not(.with-profile) .map-attrib-pill,
+body.chrome-hidden .map-attrib-pill {
   bottom: 10px;
 }
 
@@ -103,7 +104,6 @@ body:not(.with-profile) .map-attrib-pill {
   pointer-events: none;
 }
 
-body.chrome-hidden .map-attrib-pill,
 body.is-3d .map-attrib-pill[data-attrib="2d"] {
   display: none;
 }

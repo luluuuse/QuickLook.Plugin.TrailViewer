@@ -11,14 +11,26 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+### English
+
+## 1.50.0 — 2026-12-09
+
+### 中文
+
 #### 变更
 
-- **精简 3D 视口并统一 2D/3D 右下角自动收起图源署名**：移除 3D 底部倍率与操作提示浮条（默认保持真实 `1×` 地形比例），将 2D 与 3D 图源署名统一至右下角同一基线（与海拔剖面右缘齐平并同步随动），初始展示或切底图 4 秒后自动收起为 `24×24px` 紧凑 `i` 图标，悬停展开、移开即收、点击可钉住。
+- **海拔剖面图全面视觉与交互重构**：
+  - 重新设计「主坡段」与「行程」按钮，采用定制山峰与行程日历图标、独立计数胶囊、旋转展开箭头与完整五态交互，并固定置左、右侧精简为 `最陡 N%` 单指标；移除冗余「海拔」标题与坡度色阶条。
+  - 「主坡段」抽屉默认精简为 Top 5 核心坡段（末尾支持一键展开其余），单行精简卡片内嵌相对爬升坡度彩条与**最高 / 最长 / 最陡**极值角标；「行程」重构为同款互斥卡片抽屉（下降显著占主导时优先冷色展示下降值），未展开时隐藏按天分界线，展开时自动退让画布内日出/日落竖虚线避免重影。
+  - 选区与坡段详情二合一移至标题栏右侧，零值爬升/下降自动省略，窄窗按优先级分级退让防碰撞；剖面图升级为整五/整十友好距离刻度、纵轴整百/整千海拔参考虚线及无遮罩纵向渐隐填充。
+- **3D 视口精简、3D 区间高亮与统一自动收起图源署名**：移除 3D 底部倍率与操作提示浮条（默认保持真实 `1×` 地形比例）；3D 模式全面补齐主坡段、行程按天、每公里分段与剖面框选的亮青色轨迹高亮，支持 2D ↔ 3D 无缝延续；将 2D 与 3D 图源署名统一至右下角同一基线，4 秒后自动收起为 `24×24px` 紧凑 `i` 图标，悬停展开、移开即收、点击可钉住。
 - **OpenTopoMap 默认切换至 OpenMaps.fr 镜像节点**：提升默认山地等高线加载稳定性，并将原生缩放上限提升至 `18` 级。
-- **核心交互状态机化与工程门禁加固**：将图层菜单/天地图密钥/节点测速/3D 按钮、2D/3D/编辑视图模式、地图镜头与调度、C# 宿主生命周期与按键护栏重构为显式状态机，补齐协议契约、金标准快照、确定性模糊测试与运行时结构化诊断。
+- **核心交互状态机化与工程门禁加固**：将图层菜单/天地图密钥/节点测速/3D 按钮、2D/3D/编辑视图模式、地图镜头与调度、C# 宿主生命周期与按键护栏重构为显式状态机，补齐统一 `npm run verify` 门禁、协议契约、金标准快照、确定性模糊测试与运行时结构化诊断。
 
 #### 修复
 
+- **轨迹编辑器分段高亮与密集公里标签防撞**：裁剪子页同步支持点击/悬停分段列表在地图上高亮对应分段并支持二次点击取消；多段轨迹剖面分界公里标签在间距不足时自动隐藏防叠字，聚焦、悬停或吸附时置顶亮出并在极短段自动翻转防撞。
+- **修复 3D 幽灵高亮、桌面端钉住署名与收起态剖面联动**：切轨、进入编辑器与编辑提交重建图层时统一清理 2D/3D 高亮缓存；拆分图源署名定时展开与悬停态以修复桌面端悬停点击 `i` 无法钉住的问题；剖面图收起状态下点击「主坡段 / 行程」按钮自动即时展开面板。
 - **优化海拔剖面折叠/展开动画**：改用独立隔离的高度过渡并延迟展开布局通知，彻底消除折叠时填满底部 `10px` 悬浮缝隙、末帧闪跳及两侧阴影/亚像素边框抖动的问题。
 - **主坡段与行程高亮支持拖动地图与二次点击取消**：区分地图空白轻点与拖动/控件点击，选中主坡段或某一天后拖动地图、缩放、切底图或切 3D 不再打断高亮；再次点击当前坡段/行程按钮或收起总开关时同步清除剖面与地图着色。
 - **修复 3D 过期会话清理竞态与暗色路网底图明暗判定**：防止旧 3D 加载失败/中止误关新 3D 会话 DOM 或加载态；修复 `road.esriDark` 在液态玻璃主题下被误判为浅色底图的问题。
@@ -27,12 +39,18 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Changed
 
-- **Cleaner 3D viewport with unified auto-collapsing 2D/3D attribution**: Removed the 3D bottom exaggeration/hint toolbar (keeping true `1×` terrain scale) and unified 2D and 3D map attribution onto one fixed bottom-right baseline aligned with the elevation profile (riding smoothly with profile collapse/expand). Attribution auto-collapses into a compact `24×24px` `i` badge 4 s after load or layer change, expands on hover, collapses immediately on leave, and pins on click.
+- **Comprehensive elevation profile visual & interaction overhaul**:
+  - Redesigned the **Climbs** and **Stages** controls with custom mountain-peak and stage-calendar icons, count badges, rotating chevrons, and full five-state interaction, pinned to the far left while streamlining the right summary to a single concise `Max N%` readout and removing the redundant title and slope-scale strip.
+  - Streamlined **Climbs** to Top-5 core climbs by default (with one-click expansion for the rest), compact single-row cards with relative ascent grade bars and **Top / Longest / Steepest** peak badges; rebuilt **Stages** as a matching mutually exclusive card drawer (showing cool-toned descent when descent dominates), hiding day dividers when closed and yielding solar vertical lines when open to prevent double-dashed overlap.
+  - Unified range/climb focus stats into a single header pill to the right of the controls with zero-ascent/descent omission and tiered narrow-window priority shedding; upgraded the chart with round distance ticks, horizontal elevation reference lines, and a zero-mask vertical fade.
+- **Cleaner 3D viewport, 3D range highlighting & unified auto-collapsing attribution**: Removed the 3D bottom exaggeration/hint toolbar (keeping true `1×` terrain scale); added matching cyan range highlight layers in 3D for climbs, multi-day stages, per-km splits, and brush selections with seamless 2D ↔ 3D persistence; unified 2D and 3D attribution onto one bottom-right baseline that auto-collapses into a compact `24×24px` `i` badge after 4 s, expands on hover, collapses on leave, and pins on click.
 - **OpenTopoMap defaults to OpenMaps.fr mirror**: Improved default contour tile reliability with `maxNativeZoom` raised to `18`.
 - **Explicit state machines and verification hardening**: Refactored layer controls, 2D/3D/editor view modes, map camera/schedulers, and C# host lifecycle/key guards into explicit state machines backed by unified `npm run verify`, protocol contract tests, golden snapshots, deterministic fuzzing, and structured runtime diagnostics.
 
 #### Fixed
 
+- **Editor crop-tab segment highlighting & crowded split KM tag avoidance**: Extended map segment highlighting and click-to-deselect to the Crop tab's segment list; automatically hid colliding split KM divider tags on dense multi-segment tracks while surfacing focused/hovered/snapped boundaries on top with short-segment flip-left avoidance.
+- **Stale 3D range highlights, desktop attribution pinning & collapsed profile drawers**: Centralized 2D/3D highlight clearing across track switches, editor entry, and editor commits; split timed reveal from hover state so clicking `i` after hovering reliably pins attribution on desktop; auto-expanded the collapsed elevation profile when clicking **Climbs** or **Stages**.
 - **Smoother elevation-profile collapse/expand animation**: Switched to isolated container height animation with deferred post-expand layout refresh, eliminating bottom `10px` gap fill, final-frame pop, and side border/shadow jitter.
 - **Drag-friendly climb/day highlights and synchronized re-click toggle**: Distinguished blank-map taps from map drags and control clicks so panning, zooming, switching basemaps, or entering 3D preserves active climb/day highlights; clicking an active climb/day chip again or closing its toggle clears both profile and map highlights.
 - **Stale 3D session cleanup race and dark road map tone**: Guarded stale 3D abort/error paths from clearing an active newer 3D session, and classified `road.esriDark` as dark in Liquid Glass theme.
