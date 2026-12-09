@@ -2,6 +2,23 @@
  * One paper look by choice: the survey grid, ink, and vermilion contour lines only read on white.
  */
 
+/* Self-hosted display subsets (zero overseas font requests, zero FOUT flash) */
+@font-face {
+  font-family: "Ma Shan Zheng";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: block;
+  src: url("assets/fonts/ma-shan-zheng-subset.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Caveat";
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: block;
+  src: url("assets/fonts/caveat-700-subset.woff2") format("woff2");
+}
+
 :root {
   --bg: #ffffff;
   --grid: #e3ebf6;
@@ -19,8 +36,8 @@
   --hand-en: "Caveat", "Bradley Hand", "Comic Sans MS", cursive;
   --hand-zh: "Ma Shan Zheng", "Kaiti SC", "STKaiti", "KaiTi", "Caveat", cursive;
   --hand: var(--hand-zh);
-  --ui-en: "Newsreader", "Iowan Old Style", Georgia, serif;
-  --ui-zh: "Newsreader", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  --ui-en: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --ui-zh: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, serif;
   --ui: var(--ui-zh);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
