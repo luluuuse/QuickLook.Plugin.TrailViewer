@@ -21,13 +21,19 @@ dotnet build tools/Harness/TrailViewer.Harness.csproj -c Release
 
 ## 本地验证
 
+日常改动统一运行单一并行总检命令（覆盖 ESLint、常规与严格空值双配置类型检查、文档/主题/品牌/密钥检查、全部单元测试与 C# 宿主构建自检）：
+
 ```powershell
-npm run check
-npm test
-npm run test:host
+npm run verify
 ```
 
-浏览器测试需要 Edge/Chromium：
+仅校验前端与脚本时可跳过宿主构建：
+
+```powershell
+npm run verify -- --no-host
+```
+
+浏览器端到端测试需要 Edge/Chromium：
 
 ```powershell
 $env:CHROMIUM = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'

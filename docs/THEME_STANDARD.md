@@ -54,8 +54,8 @@
 1. **固定深色**（如 `slate`、`classic`）：始终使用深色前景与 QuickLook 深色标题栏。
 2. **固定浅色**（如 `swiss`）：始终使用深墨前景、浅色图标校准与 QuickLook 浅色标题栏。
 3. **随底图自适应**（如 `ios`）：由 `map-controls.js` 实时同步 `data-map-tone="dark" | "light"`：
-   - **卫星图 / 无底图 / 暗色自定义图源**：走深态样式 + QuickLook 深色标题栏。
-   - **路网 / 地形 / 浅色自定义图源**：走浅态样式 + QuickLook 浅色标题栏。
+   - **卫星图 / 无底图 / 暗色路网（如 `road.esriDark`） / 暗色自定义图源**：走深态样式 + QuickLook 深色标题栏。
+   - **常规路网 / 地形 / 浅色自定义图源**：走浅态样式 + QuickLook 浅色标题栏。
 
 宿主标题栏联动要求：
 - 仅切换 QuickLook 原生 `Themes.Light` / `Themes.Dark`，保留宿主默认标题栏底色遮罩，禁止关闭 `TitlebarColourVisibility` 导致浅色标题栏发黑。

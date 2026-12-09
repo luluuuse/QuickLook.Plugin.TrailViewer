@@ -14,6 +14,8 @@
 ## 命令
 
 ```powershell
+npm run verify
+npm run verify -- --no-host
 npm run check
 npm run test:unit
 $env:CHROMIUM = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
@@ -24,6 +26,8 @@ npm run test:host
 npm run test:version
 npm run test:live
 ```
+
+`npm run verify` 是本地与 CI 共享的统一并行总检入口（约 8–10 秒），一次覆盖 ESLint、常规与 `strictNullChecks` 双配置类型检查（`jsconfig.json` + `jsconfig.strict.json`）、文档/官网版本同步检查（`docs:check`）、主题/品牌/密钥检查、全部单元测试（含协议契约、金标准快照与确定性模糊测试）以及 C# Release 构建与宿主自检；传 `--no-host` 可仅跑前端与脚本门禁。
 
 `npm test` 先跑所有纯单元测试，再逐个执行浏览器套件。失败时 `tests/support/artifacts.cjs` 写入截图、
 `result.json` 和 Playwright `trace.zip` 到 `test-results/<suite>/`。
@@ -37,7 +41,7 @@ npm run test:live
 
 ## 按改动选择测试
 
-日常迭代不必每次运行全部 25+ 个浏览器套件。先运行 `npm run test:quick`，再按改动选择专项；正式发布、
+日常迭代不必每次运行全部 25+ 个浏览器套件。每次改动后先运行 `npm run verify`，再按改动选择专项；正式发布、
 修改共享样式或事件链时仍运行全量测试。
 
 | 改动范围 | 建议专项 |
@@ -85,11 +89,12 @@ Build workflow 使用声明的最低 Node 20，Release workflow 使用 Node 22�
 - `tests/unit/copy-coordinates.test.mjs`：摘要字段降级、路网摘要和坐标目标计算。
 - `tests/unit/attachments.test.mjs`：内置/Data URI/外链分类、URL 去重、外链 3 路并发、清单续传和纯内置
   导出跳过外链。
-- `tools/Harness/SelfTests.cs`：消息路由分发、宿主消息格式、失败布尔值、剪贴板占用重试、关闭取消、DNS/SSRF 范围、
+- `tools/Harness/SelfTests.cs`：消息路由分发与未知前缀告警、宿主消息格式、面板编辑态/输入法状态机跃迁、结构化日志格式、失败布尔值、剪贴板占用重试、关闭取消、DNS/SSRF 范围、
   TUN 假地址例外、图片文件头、异步附件路径、共享原子文本/字节写入、清单续传、本地回退路径，以及双源更新校验与 SHA256 核对。
 - `tests/editor-test.cjs`：四区无损轨迹编辑器、剖面剪与点击拆、清洗/拓扑、手绘补线、外部拼接、航点增删改与批量工具、`Ctrl+Z` / `Ctrl+S` 多格式导出、窄窗顶栏集成图层/航点图标与缩放避让、右键航点菜单边界及覆盖保存刷新。
 - `tests/unit/track-ops.test.mjs`、`tests/unit/track-editor-store.test.mjs`、`tests/unit/gpx-serializer.test.mjs`、`tests/unit/track-serializers.test.mjs`、`tests/unit/climb-analysis.test.mjs`、`tests/unit/day-analysis.test.mjs`、`tests/unit/sun-times.test.mjs`、`tests/unit/layer-nodes.test.mjs` 与 `tests/unit/track-color.test.mjs`：裁剪/拆分/拼接/平滑/清洗/拓扑纯函数、编辑状态撤销重做栈、GPX/KML/KMZ/GeoJSON/TCX/CSV 多格式序列化（含时间与心率回环）、ClimbPro 爬坡识别、重装多日行程拆分、跨时区日照计算、图源多节点解析与热力着彩单元测试。
-- `tests/unit/pbt-profile-splits.test.mjs` 与 `tests/unit/pbt-editor-roundtrip.test.mjs`：基于 `fast-check` 的 P0 属性测试，覆盖高程去噪与断点隔离、非零起点分桶、公英制分段里程守恒、编辑随机操作序列撤销重做可逆性与多格式序列化回环。
+- `tests/unit/protocol-contract.test.mjs`、`tests/unit/golden-tracks.test.mjs`、`tests/unit/pbt-parsers.test.mjs`、`tests/unit/pbt-profile-splits.test.mjs` 与 `tests/unit/pbt-editor-roundtrip.test.mjs`：C# ↔ 前端双向消息协议契约测试、金标准轨迹解析快照，以及基于 `fast-check` 的确定性解析/高程分段/编辑器撤销重做与多格式回环模糊测试。
+- `tests/unit/view-mode.test.mjs`、`tests/unit/diagnostics.test.mjs`、`tests/unit/map-layers.test.mjs` 与 `tests/unit/map-view.test.mjs`：2D/3D/编辑互斥视图模式状态机、有界结构化诊断与不变量断言、图层菜单/天地图密钥/节点测速/3D 按钮/图源署名折叠状态机、暗色路网明暗判定，以及地图镜头与排帧调度不变量单测。
 - `tests/profile-test.cjs`：单路径/单渐变填充、无遮罩合成层、摘要两行六项（里程/上升/下降 + 总用时/运动均速/
   点数）与里程、总用时的蓝色竖线、可选心率开关/双轴/缺口、
   变换式悬停读数和窄窗布局。
