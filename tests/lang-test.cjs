@@ -49,7 +49,7 @@ async function main() {
       langTitle: document.querySelector('.toolbox-lang[data-lang="switch"]')?.title || '',
       langGlobe: Boolean(document.querySelector('.toolbox-lang[data-lang="switch"] [data-icon="globe"]')),
       langLabel: document.querySelector('.toolbox-lang[data-lang="switch"]')?.getAttribute('aria-label') || '',
-      profile: text('#profile .range'),
+      profile: document.querySelector('#profile .profile-collapse-toggle')?.title || '',
       axis: Array.from(document.querySelectorAll('#profile .axis')).map((n) => n.textContent),
       legend: document.querySelector('#profile .profile-grade-item')?.title || '',
       readout: (() => {
@@ -94,7 +94,7 @@ async function main() {
   check('the tooltips name the keys in Chinese',
     /Q \/ E 切换/.test(s.tips) && /（W）/.test(s.tips) && /（C）/.test(s.tips) && !/⇧X/.test(s.tips), s.tips);
   check('the layer buttons are translated', s.layers.join('/') === '路网/地形/卫星/定制', s.layers.join('/'));
-  check('the profile title is translated', s.profile === '海拔', s.profile);
+  check('the profile collapse tooltip is translated', s.profile === '收起海拔剖面图（P）', s.profile);
   check('the profile axis is translated but keeps its unit', s.axis.length === 2 && s.axis.every((a) => /^-?\d+ m$/.test(a)), s.axis.join(' / '));
   check('the profile legend is translated', /^(陡坡|无陡坡)\s*.*·\s*最陡\s*\d+%/.test(s.legend.replace(/\s+/g, ' ')), s.legend);
   // The tooltip names what the click gives you, in that language's own words: "English" on a Chinese page.
@@ -128,7 +128,7 @@ async function main() {
     /Q \/ E switch/.test(s.tips) && /\(W\)/.test(s.tips) && /\(C\)/.test(s.tips)
       && !/Shift\+X/.test(s.tips), s.tips);
   check('the layer buttons follow', s.layers.join('/') === 'Road/Terrain/Satellite/Custom', s.layers.join('/'));
-  check('the profile follows', s.profile === 'Elevation', s.profile);
+  check('the profile follows', s.profile === 'Hide elevation profile (P)', s.profile);
   check('and so does its axis', s.axis.every((a) => /^-?\d+ m$/.test(a)), s.axis.join(' / '));
   check('and its legend', /^(Steep|No steep ground)\s*.*·\s*max\s*\d+%/.test(s.legend.replace(/\s+/g, ' ')), s.legend);
   // The zoom buttons are pinned to the card's right edge, and the card is wider in one language than the other,

@@ -204,19 +204,17 @@ async function main() {
   //    five counts it used to carry went with the five-colour fill -- they pointed at blocks that no longer
   //    exist, and repeated the ascent already in the summary.
   // The gaps between the spans are flex gaps, not characters, so the text runs together.
-  check('the legend reads as two numbers', /^\u2197\s*\d+(\.\d{1,2})?\s*(km|m)\s*\u00b7\s*\d+%$/.test(s.legend.text),
+  check('the legend reads as concise max slope', /^(Max|最陡)\s*\d+%$/.test(s.legend.text),
     s.legend.text);
   check('a legend entry says what the numbers mean', /10 % or steeper/.test(s.legend.title), s.legend.title);
-  // The row and the picture have to come from the same cells, or "18 %" names a gradient the fill does not
-  // show anywhere. The text is the rounded form of the number the page worked out.
-  const shownKm = s.legend.values[0];
   const expectedKm = s.legend.steep.metres >= 1000
     ? `${(s.legend.steep.metres / 1000).toFixed(2)} km`
     : `${Math.round(s.legend.steep.metres)} m`;
-  check('the steep distance is the one that was measured', shownKm === expectedKm, `${shownKm} vs ${expectedKm}`);
+  check('the steep distance is carried in the legend tooltip',
+    s.legend.title.includes(expectedKm), `${s.legend.title} vs ${expectedKm}`);
   check('the worst gradient is the one that was measured',
-    s.legend.values[1] === `${Math.round(s.legend.steep.maxSlope * 100)}%`,
-    `${s.legend.values[1]} vs ${s.legend.steep.maxSlope}`);
+    s.legend.values[0] === `${Math.round(s.legend.steep.maxSlope * 100)}%`,
+    `${s.legend.values[0]} vs ${s.legend.steep.maxSlope}`);
   check('some of the route is steep, but not all of it',
     s.legend.steep.metres > 0 && s.legend.steep.metres < s.profile.total,
     `${Math.round(s.legend.steep.metres)} of ${Math.round(s.profile.total)}`);
@@ -318,8 +316,8 @@ async function main() {
   });
   check('short alternating runs collapse in one linear pass',
     tidied.length === 1 && tidied[0][0] === 0 && tidied[0][1] === 2000, JSON.stringify(tidied));
-  check('the legend carries the scale it refers to',
-    /^linear-gradient/.test(s.scaleBar || '') && /rgb\(64, 128, 102\)/.test(s.scaleBar || ''), s.scaleBar);
+  check('the header omits the redundant slope colour scale strip',
+    s.scaleBar === null, String(s.scaleBar));
 
   // 4b. The top and bottom of the route are written where they happen, not only as the ends of the axis.
   const high = s.extremes.find((e) => e.kind === 'high');
@@ -432,15 +430,17 @@ async function main() {
     heartPlacements.push(await page.evaluate((measuredWidth) => {
       const rect = (node) => node.getBoundingClientRect();
       const profile = rect(document.getElementById('profile'));
-      const prev = rect(document.querySelector('#profile .label .profile-grade-item')
-        || document.querySelector('#profile .label .range'));
+      const label = rect(document.querySelector('#profile .label'));
+      const prevToggle = document.querySelector('#profile .profile-days-toggle')
+        || document.querySelector('#profile .profile-climbs-toggle');
+      const prev = prevToggle ? rect(prevToggle) : null;
       const button = rect(document.querySelector('#profile .profile-heart-toggle'));
       const icon = rect(document.querySelector('#profile .profile-heart-icon'));
       const text = rect(document.querySelector('#profile .profile-heart-toggle > span'));
       const axis = [...document.querySelectorAll('#profile .heart-axis span')].map(rect);
       return {
         width: measuredWidth,
-        gap: button.left - prev.right,
+        aligned: prev ? Math.abs((button.left - prev.right) - 8) <= 0.5 : Math.abs(button.left - label.left) <= 0.5,
         button: { left: button.left, right: button.right, height: button.height },
         icon: { width: icon.width, height: icon.height },
         textInside: text.left >= button.left && text.right <= button.right,
@@ -456,8 +456,8 @@ async function main() {
     heartPlacements.every((item) => item.textInside && item.buttonInside
       && item.button.height === 16 && item.axisInside),
     JSON.stringify(heartPlacements));
-  check('the heart-rate pill stays beside the profile title across layouts',
-    heartPlacements.every((item) => Math.abs(item.gap - 8) <= 0.5),
+  check('the heart-rate pill stays pinned in the left control group across layouts',
+    heartPlacements.every((item) => item.aligned),
     JSON.stringify(heartPlacements));
   await page.setViewportSize({ width: 1200, height: 800 });
 

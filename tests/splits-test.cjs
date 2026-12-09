@@ -491,7 +491,8 @@ async function main() {
       && brushed.mapHighlight > 0
       && !brushed.pinned
       && /km/.test(brushed.statsText)
-      && /%/.test(brushed.statsText),
+      && /%/.test(brushed.statsText)
+      && !/\+0\s*\/|\/\s*-0/.test(brushed.statsText),
     JSON.stringify(brushed));
 
   await page.keyboard.press('Escape');
@@ -645,9 +646,10 @@ async function main() {
     ticks: [...document.querySelectorAll('#profile .distance-tick')].map((node) => node.textContent),
     gridLines: document.querySelectorAll('#profile .distance-grid-line').length,
   }));
-  check('elevation profile displays three quartile distance ticks and dashed reference lines',
-    quartileState.ticks.length === 3
-      && quartileState.gridLines === 3
+  check('elevation profile displays round distance ticks and matching dashed reference lines',
+    quartileState.ticks.length >= 2
+      && quartileState.ticks.length <= 5
+      && quartileState.gridLines === quartileState.ticks.length
       && quartileState.ticks.every((label) => /\d/.test(label)),
     JSON.stringify(quartileState));
 

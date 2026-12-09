@@ -1387,6 +1387,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
+  min-width: 0;
   color: var(--muted);
   min-height: 18px;
   margin-bottom: 4px;
@@ -1403,9 +1404,9 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 
 #profile .profile-grade-item {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: baseline;
   gap: 4px;
-  min-width: 0;
   color: var(--muted);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
@@ -1426,23 +1427,6 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   flex: 0 0 auto;
 }
 
-#profile .profile-grade-scale {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: auto;
-}
-
-#profile .profile-grade-scale .scale-bar {
-  width: 44px;
-  height: 4px;
-  border-radius: 999px;
-}
-
 /* How far the drawing is stretched vertically. Unsaid, a flat route's profile looks like a mountain range
    and a 40 % climb looks like a gentle rise; said, the reader can convert what they see back to the ground.
    Only shown when the stretch leaves the readable band, which is most files never. */
@@ -1458,8 +1442,27 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   display: none;
 }
 
+@media (max-width: 960px) {
+  #profile.has-range-focus .profile-grade-item,
+  #profile.has-range-focus .label .scale {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  #profile.has-range-focus .label {
+    gap: 6px;
+  }
+}
+
 @media (max-width: 680px) {
-  #profile .profile-grade-scale {
+  #profile.has-range-focus .brush-stats-tag {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  #profile .label:has(.profile-climbs-toggle) .profile-grade-item {
     display: none;
   }
 }
@@ -1755,6 +1758,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 }
 
 #profile .gutter {
+  position: relative;
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
@@ -1767,6 +1771,17 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   user-select: none;
+}
+
+#profile .axis-mid {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  color: var(--muted);
+  opacity: 0.72;
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 #profile .chart {
@@ -1805,6 +1820,26 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   opacity: var(--profile-area-opacity);
 }
 
+#profile .area-fade {
+  stroke: none;
+  pointer-events: none;
+}
+
+#profile .area-fade-top {
+  stop-color: var(--panel-solid);
+  stop-opacity: 0;
+}
+
+#profile .area-fade-mid {
+  stop-color: var(--panel-solid);
+  stop-opacity: 0.28;
+}
+
+#profile .area-fade-bottom {
+  stop-color: var(--panel-solid);
+  stop-opacity: 0.80;
+}
+
 #profile .line {
   fill: none;
   stroke: var(--profile-line);
@@ -1821,12 +1856,17 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   pointer-events: none;
 }
 
-#profile .distance-grid-line {
+#profile .distance-grid-line,
+#profile .elevation-grid-line {
   stroke: var(--profile-grid);
   stroke-width: 1;
   stroke-dasharray: 2 3;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
+}
+
+#profile .elevation-grid-line {
+  stroke-opacity: 0.85;
 }
 
 #profile .distance-axis {
@@ -1873,6 +1913,12 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   border-radius: 50%;
   transform: translate(-50%, -50%);
   border: 1px solid var(--panel-solid);
+  cursor: help;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+#profile .solar-band-dot:hover {
+  transform: translate(-50%, -50%) scale(1.45);
 }
 
 #profile .solar-band-dot.is-sunrise {
@@ -1967,57 +2013,25 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   opacity: 0.88;
 }
 
-#profile .profile-day-strip {
-  position: absolute;
-  top: 2px;
-  left: 0;
-  right: 0;
-  z-index: 4;
-  height: 17px;
-  pointer-events: none;
-}
-
-#profile .profile-day-strip[hidden] {
-  display: none;
-}
-
-#profile .profile-day-pill {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  height: 17px;
-  padding: 0 7px;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-pill);
-  background: var(--panel);
-  backdrop-filter: blur(4px);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  line-height: 15px;
-  white-space: nowrap;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-
-#profile .profile-day-pill:hover {
-  border-color: var(--border-muted);
-  background: var(--surface-hover);
-  color: var(--text-bright);
-}
-
-#profile .profile-day-pill.active,
-#profile .profile-day-pill.active:hover {
-  border-color: var(--accent);
-  background: var(--icon-active-background);
-  color: var(--icon-active);
-  font-weight: 600;
-}
-
 #profile.collapsed .profile-day-strip {
   display: none;
+}
+
+#profile .day-chip-camp {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+#profile .climb-chip.active .day-chip-camp {
+  color: var(--highlight-fg);
+  opacity: 0.82;
+}
+
+#profile .climb-chip-bar-fill.is-day {
+  background: var(--highlight-fg);
 }
 
 :root[data-theme="swiss"] #profile .distance-axis,
@@ -2143,25 +2157,124 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  height: 18px;
-  padding: 0 7px;
-  border: 1px solid var(--border-strong);
+  gap: 5px;
+  height: 23px;
+  padding: 0 7px 0 8px;
+  border: 1px solid var(--border-control);
   border-radius: var(--control-radius);
   background: var(--surface-control);
-  color: var(--muted);
+  color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
+  font-weight: 500;
   line-height: 1;
+  white-space: nowrap;
+  user-select: none;
   cursor: pointer;
   pointer-events: auto;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease, box-shadow 120ms ease;
 }
 
-#profile .profile-climbs-toggle:hover,
+#profile .profile-climbs-toggle:not(:disabled):hover {
+  border-color: var(--border-muted);
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+#profile .profile-climbs-toggle:not(:disabled):active {
+  transform: scale(0.965);
+}
+
+#profile .profile-climbs-toggle:focus-visible {
+  outline: 2px solid var(--highlight-fg);
+  outline-offset: 1px;
+}
+
 #profile .profile-climbs-toggle.active {
   border-color: var(--highlight-border);
   background: var(--highlight-tint);
   color: var(--highlight-fg);
+  font-weight: 600;
+}
+
+#profile .profile-climbs-toggle.active:not(:disabled):hover {
+  border-color: var(--highlight-fg);
+  background: color-mix(in srgb, var(--highlight-fg) 22%, var(--highlight-tint));
+  color: var(--highlight-fg);
+}
+
+#profile .profile-climbs-toggle:disabled {
+  color: var(--icon-disabled);
+  opacity: 0.55;
+  cursor: default;
+}
+
+#profile .profile-toggle-icon {
+  display: block;
+  flex: none;
+  opacity: 0.85;
+  transition: opacity 120ms ease;
+}
+
+#profile .profile-climbs-toggle:not(:disabled):hover .profile-toggle-icon,
+#profile .profile-climbs-toggle.active .profile-toggle-icon {
+  opacity: 1;
+}
+
+#profile .profile-toggle-chevron {
+  display: block;
+  flex: none;
+  opacity: 0.72;
+  transition: transform 160ms ease, opacity 120ms ease;
+}
+
+#profile .profile-climbs-toggle.active .profile-toggle-chevron {
+  transform: rotate(180deg);
+  opacity: 1;
+}
+
+#profile .profile-toggle-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+#profile .profile-climbs-toggle:not(:disabled):hover .profile-toggle-badge {
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+  color: var(--text-bright);
+}
+
+#profile .profile-climbs-toggle.active .profile-toggle-badge {
+  background: color-mix(in srgb, var(--highlight-fg) 20%, transparent);
+  color: var(--highlight-fg);
+}
+
+#profile .profile-climbs-toggle.active:not(:disabled):hover .profile-toggle-badge {
+  background: color-mix(in srgb, var(--highlight-fg) 28%, transparent);
+  color: var(--highlight-fg);
+}
+
+@keyframes climb-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 #profile .climb-drawer {
@@ -2178,6 +2291,22 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   border-radius: var(--radius-sm);
   background: var(--surface-inset);
   pointer-events: auto;
+  animation: climb-drawer-in 140ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #profile .profile-climbs-toggle,
+  #profile .profile-toggle-icon,
+  #profile .profile-toggle-chevron,
+  #profile .profile-toggle-badge {
+    transition: none;
+  }
+  #profile .profile-climbs-toggle:not(:disabled):active {
+    transform: none;
+  }
+  #profile .climb-drawer {
+    animation: none;
+  }
 }
 
 #profile .climb-drawer.dragging,
@@ -2195,26 +2324,45 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 }
 
 #profile .climb-chip {
+  position: relative;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--space-1);
-  padding: 3px 8px;
-  border: 1px solid var(--border-strong);
+  gap: 5px;
+  height: 25px;
+  padding: 0 8px 3px;
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background: var(--surface-control);
   color: var(--text);
   font: inherit;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  line-height: 1;
   white-space: nowrap;
+  overflow: hidden;
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease;
 }
 
-#profile .climb-chip:hover {
+#profile .climb-chip[hidden] {
+  display: none;
+}
+
+#profile .climb-chip:not(:disabled):hover {
   border-color: var(--border-muted);
+  background: var(--surface-hover);
   color: var(--text-bright);
+}
+
+#profile .climb-chip:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+#profile .climb-chip:focus-visible,
+#profile .climb-more-toggle:focus-visible {
+  outline: 2px solid var(--highlight-fg);
+  outline-offset: 1px;
 }
 
 #profile .climb-chip.active {
@@ -2223,30 +2371,134 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   color: var(--highlight-fg);
 }
 
+#profile .climb-chip.active:not(:disabled):hover {
+  border-color: var(--highlight-fg);
+  background: color-mix(in srgb, var(--highlight-fg) 22%, var(--highlight-tint));
+}
+
 #profile .climb-chip-index {
   color: var(--highlight-fg);
+  font-weight: 700;
+}
+
+#profile .climb-chip-ascent {
+  color: var(--text-bright);
   font-weight: 600;
 }
 
-#profile .brush-stats {
+#profile .climb-chip.active .climb-chip-ascent {
+  color: var(--highlight-fg);
+}
+
+#profile .climb-chip-dist {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+#profile .climb-chip-dist.is-descent {
+  color: var(--profile-extremum-low);
+  opacity: 0.92;
+}
+
+#profile .climb-chip.active .climb-chip-dist {
+  color: var(--highlight-fg);
+  opacity: 0.85;
+}
+
+#profile .climb-chip-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+#profile .climb-chip-tag.is-ascent {
+  background: color-mix(in srgb, var(--profile-extremum-high) 18%, transparent);
+  color: var(--profile-extremum-high);
+}
+
+#profile .climb-chip-tag.is-dist {
+  background: color-mix(in srgb, var(--highlight-fg) 18%, transparent);
+  color: var(--highlight-fg);
+}
+
+#profile .climb-chip-tag.is-steep {
+  background: color-mix(in srgb, var(--heart-fg) 18%, transparent);
+  color: var(--heart-fg);
+}
+
+#profile .climb-chip-bar {
   position: absolute;
-  top: 0;
   left: 0;
-  z-index: 4;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  pointer-events: none;
+}
+
+#profile .climb-chip-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 2px 2px 0;
+}
+
+#profile .climb-more-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: 25px;
+  padding: 0 9px;
+  border: 1px dashed var(--border-control);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+#profile .climb-more-toggle:not(:disabled):hover {
+  border-color: var(--border-muted);
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #profile .climb-chip,
+  #profile .climb-more-toggle {
+    transition: none;
+  }
+  #profile .climb-chip:not(:disabled):active {
+    transform: none;
+  }
+}
+
+#profile .brush-stats {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: calc(100% - 8px);
-  padding: 3px 7px;
+  min-width: 0;
+  flex: 0 1 auto;
+  height: 22px;
+  padding: 0 5px 0 8px;
   border: 1px solid var(--brush-bar-border);
   border-radius: var(--control-radius);
   background: var(--brush-bar-bg);
   color: var(--brush-bar-text);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  line-height: 1;
   white-space: nowrap;
-  box-shadow: var(--brush-bar-shadow);
   pointer-events: auto;
 }
 
@@ -2259,7 +2511,19 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   display: none;
 }
 
+#profile .brush-stats-tag {
+  flex: none;
+  color: var(--highlight-fg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#profile .brush-stats-tag[hidden] {
+  display: none;
+}
+
 #profile .brush-stats-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -2267,8 +2531,8 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 #profile .brush-stats-crop {
   display: inline-grid;
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   place-items: center;
   border: 1px solid var(--brush-crop-border);

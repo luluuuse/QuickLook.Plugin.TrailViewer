@@ -264,11 +264,13 @@ export function createEditorDrawers(ctx) {
         info.append(nameSpan, distSpan);
         main.append(swatch, info);
         main.addEventListener('click', () => {
-          state.setSelectedSegIndex?.(idx);
+          const currentSelected = state.getSelectedSegIndex ? state.getSelectedSegIndex() : -1;
+          const nextIdx = currentSelected === idx ? -1 : idx;
+          state.setSelectedSegIndex?.(nextIdx);
           for (const item of segList.querySelectorAll('.editor-list-row')) {
-            item.classList.toggle('is-selected', Number(item.dataset.segIndex) === idx);
+            item.classList.toggle('is-selected', Number(item.dataset.segIndex) === nextIdx);
           }
-          overlay.focusTrackSegment?.(idx);
+          if (nextIdx >= 0) overlay.focusTrackSegment?.(nextIdx);
         });
         row.addEventListener('pointerenter', () => {
           state.setHoveredSegIndex?.(idx);

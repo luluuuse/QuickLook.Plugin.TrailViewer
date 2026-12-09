@@ -622,6 +622,7 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
     ...raster.sources,
     'tv-ref-tracks': { type: 'geojson', data: geojson.references },
     'tv-tracks': { type: 'geojson', data: geojson.tracks },
+    'tv-range-highlight': { type: 'geojson', data: EMPTY_FC },
     'tv-endpoints': { type: 'geojson', data: geojson.endpoints },
     'tv-waypoints': { type: 'geojson', data: geojson.waypoints },
     'tv-highlight': { type: 'geojson', data: EMPTY_FC },
@@ -678,6 +679,28 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
         'line-color': ['coalesce', ['get', 'color'], '#df2b1d'],
         'line-width': 4,
         'line-opacity': 0.96,
+      },
+    },
+    {
+      id: 'tv-range-highlight-casing',
+      type: 'line',
+      source: 'tv-range-highlight',
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#07141a',
+        'line-width': 10,
+        'line-opacity': 0.88,
+      },
+    },
+    {
+      id: 'tv-range-highlight-line',
+      type: 'line',
+      source: 'tv-range-highlight',
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#72e7ff',
+        'line-width': 6,
+        'line-opacity': 1,
       },
     },
     {
@@ -1137,6 +1160,35 @@ export function createMap3D() {
     });
   }
 
+  function setHighlightRange(segments) {
+    runWhenReady(() => {
+      const source = map?.getSource('tv-range-highlight');
+      if (!source || typeof source.setData !== 'function') return;
+      if (!Array.isArray(segments) || segments.length === 0) {
+        source.setData(EMPTY_FC);
+        return;
+      }
+      const features = [];
+      for (const pts of segments) {
+        if (!Array.isArray(pts) || pts.length < 2) continue;
+        const coords = [];
+        for (const p of pts) {
+          if (Number.isFinite(p?.lon) && Number.isFinite(p?.lat)) {
+            coords.push([p.lon, p.lat]);
+          }
+        }
+        if (coords.length >= 2) {
+          features.push({
+            type: 'Feature',
+            properties: {},
+            geometry: { type: 'LineString', coordinates: coords },
+          });
+        }
+      }
+      source.setData(features.length > 0 ? { type: 'FeatureCollection', features } : EMPTY_FC);
+    });
+  }
+
   function updateBaseLayer(layerSpec) {
     runWhenReady(() => {
       if (!map) return;
@@ -1299,6 +1351,7 @@ export function createMap3D() {
     zoomOut,
     fitBounds,
     setHighlightPoint,
+    setHighlightRange,
     updateBaseLayer,
     updateTracks,
     setWaypointsVisible,

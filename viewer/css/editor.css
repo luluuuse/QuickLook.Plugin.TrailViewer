@@ -1419,12 +1419,33 @@ body.is-editing #map.editor-cursor-grabbing {
   white-space: nowrap;
 }
 
+.editor-split-divider.is-crowded .editor-split-divider-tag {
+  display: none;
+}
+
+.editor-split-divider.is-focused {
+  z-index: 4;
+}
+
+.editor-split-divider.is-focused .editor-split-divider-tag {
+  display: inline-flex;
+  border: 1px solid var(--highlight-border);
+  color: var(--highlight-fg);
+}
+
+.editor-split-divider.is-flip-left .editor-split-divider-tag {
+  left: auto;
+  right: 4px;
+}
+
 .editor-split-divider.is-snapped {
+  z-index: 5;
   border-left-color: #fbbf24;
   filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.85));
 }
 
 .editor-split-divider.is-snapped .editor-split-divider-tag {
+  display: inline-flex;
   background: rgba(251, 191, 36, 0.95);
   color: #0f172a;
 }

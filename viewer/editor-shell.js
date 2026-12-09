@@ -279,6 +279,22 @@ export function createEditorShell({
       node.classList.toggle('is-dimmed', hasActive && !isHit);
       if (isHit) activeBand = node;
     }
+    const focusedDividers = [];
+    for (const div of splitBandsLayer.querySelectorAll('.editor-split-divider')) {
+      const leftSeg = Number(div.dataset.leftSeg);
+      const rightSeg = Number(div.dataset.rightSeg);
+      const isFocused = hasActive && (leftSeg === activeIdx || rightSeg === activeIdx);
+      div.classList.toggle('is-focused', isFocused);
+      div.classList.remove('is-flip-left');
+      if (isFocused) focusedDividers.push(div);
+    }
+    if (focusedDividers.length === 2) {
+      const px0 = Number(focusedDividers[0].dataset.px);
+      const px1 = Number(focusedDividers[1].dataset.px);
+      if (Math.abs(px1 - px0) < 54) {
+        focusedDividers[0].classList.add('is-flip-left');
+      }
+    }
     if (splitFocusLine) {
       if (activeBand) {
         splitFocusLine.style.left = `${activeBand.dataset.midPx || '0'}px`;
@@ -308,6 +324,8 @@ export function createEditorShell({
     if (!(total > 0) || width <= 0) return;
 
     const colors = segmentColorResolver.resolve(tracks);
+    const MIN_DIVIDER_TAG_GAP_PX = 54;
+    let lastTagPx = -Infinity;
     let acc = 0;
     tracks.forEach((trk, idx) => {
       const len = trackTotalDistance({ name: '', tracks: [trk], routes: [], waypoints: [] });
@@ -331,6 +349,15 @@ export function createEditorShell({
         const divider = el('div', 'editor-split-divider');
         divider.style.left = `${startPx.toFixed(1)}px`;
         divider.dataset.meters = String(acc);
+        divider.dataset.px = startPx.toFixed(1);
+        divider.dataset.leftSeg = String(idx - 1);
+        divider.dataset.rightSeg = String(idx);
+        const crowded = (startPx - lastTagPx < MIN_DIVIDER_TAG_GAP_PX) || (width - startPx < 48);
+        if (crowded) {
+          divider.classList.add('is-crowded');
+        } else {
+          lastTagPx = startPx;
+        }
         const tag = el('span', 'editor-split-divider-tag', formatDistance(acc));
         divider.append(tag);
         splitBandsLayer.append(divider);
@@ -657,7 +684,7 @@ export function createEditorShell({
       getSubMode: () => activeSubMode,
       setSubMode: (mode) => {
         activeSubMode = mode;
-        if (mode !== 'split') {
+        if (mode !== 'split' && mode !== 'crop') {
           selectedSegIndex = -1;
           hoveredSegIndex = -1;
           syncSegmentHighlight();

@@ -66,6 +66,10 @@ const UI_ICONS = Object.freeze({
   stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
   route: '<path d="M4 19c4-8 7 2 11-6 1.3-2.7 3-4 5-4"/>'
     + '<circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="9" r="1.5"/>',
+  'climb-peak': '<path d="M3 19 9.5 7l4.5 6.5L17 9.5 21 19Z"/>'
+    + '<path d="M3 19h18"/>',
+  'stage-calendar': '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/>'
+    + '<path d="M8 2.5v4M16 2.5v4M3 9.5h18"/><path d="M8 14h3M13.5 14h2.5"/>',
   'multi-track': '<path d="M4 12h4.5c3 0 4-5.5 7.5-5.5h4"/>'
     + '<path d="M8.5 12c3 0 4 5.5 7.5 5.5h4"/>',
   filter: '<path d="M4 5h16l-6 7v6l-4 2v-8Z"/>',

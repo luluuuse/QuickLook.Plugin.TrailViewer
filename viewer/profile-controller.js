@@ -306,7 +306,11 @@ function attachScrub({
     if (stats.ascent !== null && stats.descent !== null) {
       const eleUnit = t(isImperial() ? 'unit.ft' : 'unit.m');
       const toEle = (meters) => Math.round(isImperial() ? meters * FEET_PER_METER : meters);
-      parts.push(`+${toEle(stats.ascent)} / -${toEle(stats.descent)} ${eleUnit}`);
+      const ascentVal = toEle(stats.ascent);
+      const descentVal = toEle(stats.descent);
+      if (ascentVal > 0 && descentVal > 0) parts.push(`+${ascentVal} / -${descentVal} ${eleUnit}`);
+      else if (ascentVal > 0) parts.push(`+${ascentVal} ${eleUnit}`);
+      else if (descentVal > 0) parts.push(`-${descentVal} ${eleUnit}`);
     }
     if (stats.avgGrade !== null) {
       const sign = stats.avgGrade > 0 ? '+' : '';

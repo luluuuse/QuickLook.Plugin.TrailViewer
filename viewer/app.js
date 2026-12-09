@@ -300,13 +300,18 @@ let activeTrackLayer = null;
 let trackViewController = null;
 let updatePhotoAttachments = null;
 let activeProfile = null;
+let activeHighlightSegments = null;
 function focusSplit(split) {
   if (!split) {
+    activeHighlightSegments = null;
     activeTrackLayer?.clearSplitHighlight();
+    active3D()?.setHighlightRange?.(null);
     activeProfile?.clearSplitFocus();
     return;
   }
   const highlight = activeTrackLayer?.highlightRange(split.fromMeters, split.toMeters);
+  activeHighlightSegments = highlight?.segments || null;
+  active3D()?.setHighlightRange?.(activeHighlightSegments);
   activeProfile?.setSplitFocus(split);
   if (highlight?.bounds.isValid()) {
     const ctrl3d = active3D();
@@ -316,11 +321,15 @@ function focusSplit(split) {
 }
 function focusProfileRange(range) {
   if (!range) {
+    activeHighlightSegments = null;
     activeTrackLayer?.clearSplitHighlight();
+    active3D()?.setHighlightRange?.(null);
     return;
   }
   splitController.clearSelection?.();
   const highlight = activeTrackLayer?.highlightRange(range.fromMeters, range.toMeters);
+  activeHighlightSegments = highlight?.segments || null;
+  active3D()?.setHighlightRange?.(activeHighlightSegments);
   if (range.focusMap && highlight?.bounds.isValid()) {
     const ctrl3d = active3D();
     if (ctrl3d) ctrl3d.fitBounds?.(highlight.bounds, { animate: true });
@@ -2004,6 +2013,7 @@ async function main() {
       pendingController = null;
       viewMode = committed.state;
       map3dControl?.setActive(true);
+      if (activeHighlightSegments) controller.setHighlightRange?.(activeHighlightSegments);
       reveal3dFallback = setTimeout(reveal3D, 650);
     } catch (err) {
       pendingController?.destroy?.();

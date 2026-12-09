@@ -787,25 +787,64 @@ export function createEditorOverlay({
       const tracks = normalizedTracks(currentParsed);
       if (tracks.length > 1) {
         const colors = resolveColors(tracks);
+        const hasHighlight = highlightedSegIndex >= 0 && highlightedSegIndex < tracks.length;
+        const trackSlices = [];
         let trackOffset = 0;
         tracks.forEach((track, idx) => {
           const trackSegs = (track.segments || []).filter((s) => s.length >= 2);
           const trackLen = trackTotalDistance({ name: '', tracks: [track], routes: [], waypoints: [] });
           const overlapFrom = Math.max(from, trackOffset) - trackOffset;
           const overlapTo = Math.min(to, trackOffset + trackLen) - trackOffset;
-          if (overlapTo > overlapFrom && trackSegs.length > 0) {
-            const color = colors[idx] || SPLIT_COLORS[idx % SPLIT_COLORS.length];
-            for (const seg of sliceRouteByDistance(trackSegs, { from: overlapFrom, to: overlapTo })) {
-              L.polyline(seg.map((p) => [p.lat, p.lon]), {
-                color,
-                weight: 5,
-                opacity: 0.96,
+          const visibleSegs = overlapTo > overlapFrom && trackSegs.length > 0
+            ? sliceRouteByDistance(trackSegs, { from: overlapFrom, to: overlapTo })
+            : [];
+          trackSlices.push({ idx, color: colors[idx] || SPLIT_COLORS[idx % SPLIT_COLORS.length], visibleSegs });
+          trackOffset += trackLen;
+        });
+        const drawCropTrack = ({ color, visibleSegs }, isFocused) => {
+          if (visibleSegs.length === 0) return;
+          for (const seg of visibleSegs) {
+            const latlngs = seg.map((p) => [p.lat, p.lon]);
+            if (isFocused) {
+              L.polyline(latlngs, {
+                color: '#ffffff',
+                weight: 9,
+                opacity: 0.8,
+                interactive: false,
+              }).addTo(trackGroup);
+            }
+            L.polyline(latlngs, {
+              color,
+              weight: isFocused ? 5.5 : (hasHighlight ? 3.5 : 5),
+              opacity: isFocused ? 1 : (hasHighlight ? 0.28 : 0.96),
+              interactive: false,
+            }).addTo(trackGroup);
+          }
+          if (isFocused) {
+            const firstPt = visibleSegs[0][0];
+            const lastSeg = visibleSegs[visibleSegs.length - 1];
+            const lastPt = lastSeg[lastSeg.length - 1];
+            for (const endPt of [firstPt, lastPt]) {
+              if (!endPt) continue;
+              L.circleMarker([endPt.lat, endPt.lon], {
+                radius: 6.5,
+                color: '#ffffff',
+                weight: 2,
+                fillColor: color,
+                fillOpacity: 1,
                 interactive: false,
               }).addTo(trackGroup);
             }
           }
-          trackOffset += trackLen;
-        });
+        };
+        for (const item of trackSlices) {
+          if (hasHighlight && item.idx === highlightedSegIndex) continue;
+          drawCropTrack(item, false);
+        }
+        if (hasHighlight) {
+          const focused = trackSlices[highlightedSegIndex];
+          if (focused) drawCropTrack(focused, true);
+        }
       } else {
         for (const seg of sliceRouteByDistance(paths, { from, to })) {
           L.polyline(seg.map((p) => [p.lat, p.lon]), {
@@ -1692,7 +1731,9 @@ export function createEditorOverlay({
       handleSplitHover(null);
       activeTool = tool;
       activeSubMode = subMode;
-      if (activeTool !== 'crop' || activeSubMode !== 'split') highlightedSegIndex = -1;
+      if (activeTool !== 'crop' || (activeSubMode !== 'split' && activeSubMode !== 'crop')) {
+        highlightedSegIndex = -1;
+      }
       if (activeTool !== 'waypoint') clearPendingWaypoint();
       render();
     },

@@ -917,7 +917,12 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             }).addTo(splitHighlightLayer);
             for (const point of points) bounds.extend([point.lat, point.lon]);
           }
-          return { bounds, paths: paths.length, points: paths.reduce((sum, points) => sum + points.length, 0) };
+          return {
+            bounds,
+            segments: paths,
+            paths: paths.length,
+            points: paths.reduce((sum, points) => sum + points.length, 0),
+          };
         },
         clearSplitHighlight() {
           splitHighlightLayer.clearLayers();

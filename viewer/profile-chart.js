@@ -4,18 +4,75 @@ import {
   sliceCurveByDistance,
   SLOPE_FULL,
   slopeColor,
-  slopeScale,
 } from './profile.js';
 import { createPointIndex } from './spatial.js';
 import { iconElement } from './icons.js';
 import { analyseSolarProfile, formatSunClock, formatSunTzLabel } from './sun-times.js';
 import { detectJourneyDays } from './day-analysis.js';
 import {
+  FEET_PER_METER,
   formatElevation,
   formatTimer,
   isImperial,
   METERS_PER_MILE,
 } from './format.js';
+
+function niceDistanceTicks(totalMeters, imperial) {
+  if (!Number.isFinite(totalMeters) || totalMeters <= 0) return [];
+  const unitMeters = imperial ? METERS_PER_MILE : 1000;
+  const useSmallUnit = imperial ? totalMeters < METERS_PER_MILE * 0.5 : totalMeters < 1000;
+  const displayUnitMeters = useSmallUnit ? (imperial ? 1 / FEET_PER_METER : 1) : unitMeters;
+  const totalDisplay = totalMeters / displayUnitMeters;
+  const candidates = useSmallUnit
+    ? [10, 20, 25, 50, 100, 200, 250, 500, 1000]
+    : [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500];
+
+  let best = [];
+  let bestScore = Infinity;
+  for (const step of candidates) {
+    const ticks = [];
+    for (let v = step; v < totalDisplay; v += step) {
+      const ratio = v / totalDisplay;
+      if (ratio >= 0.08 && ratio <= 0.92) {
+        ticks.push({ value: v, meters: v * displayUnitMeters, ratio, useSmallUnit });
+      }
+    }
+    if (ticks.length < 2 || ticks.length > 5) continue;
+    const score = Math.abs(ticks.length - 3.5);
+    if (score < bestScore) {
+      bestScore = score;
+      best = ticks;
+    }
+  }
+  if (best.length > 0) return best;
+  return [0.25, 0.5, 0.75].map((ratio) => ({
+    value: (totalMeters * ratio) / displayUnitMeters,
+    meters: totalMeters * ratio,
+    ratio,
+    useSmallUnit,
+  }));
+}
+
+function niceElevationTicks(minMeters, maxMeters, imperial) {
+  const span = maxMeters - minMeters;
+  if (!Number.isFinite(span) || span <= 0) return [];
+  const factor = imperial ? FEET_PER_METER : 1;
+  const minDisp = minMeters * factor;
+  const maxDisp = maxMeters * factor;
+  const lowBound = minDisp + (maxDisp - minDisp) * 0.22;
+  const highBound = maxDisp - (maxDisp - minDisp) * 0.22;
+  const candidates = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500];
+
+  for (const step of candidates) {
+    const first = Math.ceil(lowBound / step) * step;
+    const ticks = [];
+    for (let v = first; v <= highBound + 1e-6; v += step) {
+      ticks.push({ displayValue: Math.round(v), meters: v / factor });
+    }
+    if (ticks.length >= 1 && ticks.length <= 2) return ticks;
+  }
+  return [];
+}
 
 function formatKmMark(meters) {
   const unitValue = isImperial() ? meters / METERS_PER_MILE : meters / 1000;
@@ -40,14 +97,10 @@ export function createProfileChart({
 }) {
   function gradeLegend(steep) {
     const item = el('span', 'profile-grade-item');
-    item.append(el('span', 'key', '\u2197'));
-    if (steep.metres >= 20) {
-      item.append(
-        localized(el('span', 'value'), () => formatDistance(steep.metres)),
-        el('span', 'sep', '\u00b7'),
-      );
-    }
-    item.append(el('span', 'value', `${Math.round(steep.maxSlope * 100)}%`));
+    item.append(
+      localized(el('span', 'key'), () => t('grade.maxShort')),
+      el('span', 'value', `${Math.round(steep.maxSlope * 100)}%`),
+    );
     localized(item, () => {
       const steepPart = steep.metres >= 20
         ? `${t('grade.steep')} ${formatDistance(steep.metres)}`
@@ -55,14 +108,7 @@ export function createProfileChart({
       const maxPart = `${t('grade.steepest')} ${Math.round(steep.maxSlope * 100)}%`;
       return `${steepPart} · ${maxPart} — ${t('grade.steepHint')}`;
     }, 'title');
-
-    const strip = el('span', 'profile-grade-scale');
-    const bar = el('span', 'scale-bar');
-    bar.style.background = `linear-gradient(to right, ${slopeScale()
-      .map(([offset, colour]) => `${colour} ${(offset * 100).toFixed(1)}%`).join(', ')})`;
-    strip.append(el('span', 'scale-end', '0'), bar, el('span', 'scale-end', '25%'));
-    localized(strip, () => t('profile.scaleHint'), 'title');
-    return { item, strip };
+    return item;
   }
 
   /** @param {import('./types.js').ParsedTrack} gpx @param {import('./types.js').ProfileData} data */
@@ -151,6 +197,29 @@ export function createProfileChart({
     area.setAttribute('class', 'area');
     area.setAttribute('fill', 'url(#slope-fill)');
     area.setAttribute('d', areaParts.join(' '));
+
+    const areaFadeGrad = document.createElementNS(ns, 'linearGradient');
+    areaFadeGrad.setAttribute('id', 'profile-area-fade');
+    areaFadeGrad.setAttribute('x1', '0');
+    areaFadeGrad.setAttribute('y1', '0');
+    areaFadeGrad.setAttribute('x2', '0');
+    areaFadeGrad.setAttribute('y2', '1');
+    for (const [offset, cls] of [
+      ['8%', 'area-fade-top'],
+      ['58%', 'area-fade-mid'],
+      ['100%', 'area-fade-bottom'],
+    ]) {
+      const stop = document.createElementNS(ns, 'stop');
+      stop.setAttribute('offset', offset);
+      stop.setAttribute('class', cls);
+      areaFadeGrad.append(stop);
+    }
+    defs.append(areaFadeGrad);
+
+    const areaFade = document.createElementNS(ns, 'path');
+    areaFade.setAttribute('class', 'area-fade');
+    areaFade.setAttribute('fill', 'url(#profile-area-fade)');
+    areaFade.setAttribute('d', areaParts.join(' '));
     if (showSolar) {
       const addVerticalGrad = (id, stops) => {
         const grad = document.createElementNS(ns, 'linearGradient');
@@ -194,24 +263,39 @@ export function createProfileChart({
       }
       svg.append(backdropGroup);
     }
-    svg.append(area);
+    svg.append(area, areaFade);
+
+    const imperialNow = isImperial();
+    const distTicks = niceDistanceTicks(total, imperialNow);
+    const eleTicks = niceElevationTicks(min, max, imperialNow);
 
     const gridGroup = document.createElementNS(ns, 'g');
     gridGroup.setAttribute('class', 'distance-grid');
-    for (const fraction of [0.25, 0.5, 0.75]) {
+    for (const tick of distTicks) {
       const tickLine = document.createElementNS(ns, 'line');
       tickLine.setAttribute('class', 'distance-grid-line');
-      tickLine.setAttribute('x1', (width * fraction).toFixed(1));
-      tickLine.setAttribute('x2', (width * fraction).toFixed(1));
+      tickLine.setAttribute('x1', (width * tick.ratio).toFixed(1));
+      tickLine.setAttribute('x2', (width * tick.ratio).toFixed(1));
       tickLine.setAttribute('y1', '0');
       tickLine.setAttribute('y2', String(height));
       gridGroup.append(tickLine);
     }
+    for (const tick of eleTicks) {
+      const y = yOf(tick.meters).toFixed(1);
+      const eleLine = document.createElementNS(ns, 'line');
+      eleLine.setAttribute('class', 'elevation-grid-line');
+      eleLine.setAttribute('x1', '0');
+      eleLine.setAttribute('x2', String(width));
+      eleLine.setAttribute('y1', y);
+      eleLine.setAttribute('y2', y);
+      gridGroup.append(eleLine);
+    }
     svg.append(gridGroup);
 
+    let solarLinesGroup = null;
     if (showSolar && solar.events.length > 0) {
-      const solarLines = document.createElementNS(ns, 'g');
-      solarLines.setAttribute('class', 'profile-solar-lines');
+      solarLinesGroup = document.createElementNS(ns, 'g');
+      solarLinesGroup.setAttribute('class', 'profile-solar-lines');
       let lastRatio = -1;
       for (const ev of solar.events) {
         if (ev.kind === 'dawn') continue;
@@ -224,9 +308,9 @@ export function createProfileChart({
         evLine.setAttribute('x2', x);
         evLine.setAttribute('y1', '4');
         evLine.setAttribute('y2', String(height));
-        solarLines.append(evLine);
+        solarLinesGroup.append(evLine);
       }
-      svg.append(solarLines);
+      svg.append(solarLinesGroup);
     }
 
     const line = document.createElementNS(ns, 'path');
@@ -238,6 +322,7 @@ export function createProfileChart({
     if (days.length >= 2) {
       dayDividersGroup = document.createElementNS(ns, 'g');
       dayDividersGroup.setAttribute('class', 'profile-day-dividers');
+      dayDividersGroup.style.display = 'none';
       for (const day of days) {
         if (day.boundaryRatio === null) continue;
         const x = (day.boundaryRatio * width).toFixed(1);
@@ -316,6 +401,8 @@ export function createProfileChart({
     splitFocus.append(splitDimLeft, splitDimRight, splitBand);
     const brushStats = el('div', 'brush-stats');
     brushStats.hidden = true;
+    const brushStatsTag = el('span', 'brush-stats-tag');
+    brushStatsTag.hidden = true;
     const brushStatsText = el('span', 'brush-stats-text');
     let brushCropHandler = null;
     const brushStatsCrop = el('button', 'brush-stats-crop');
@@ -333,7 +420,7 @@ export function createProfileChart({
     brushStatsClose.append(iconElement('close', { size: 11 }));
     localized(brushStatsClose, () => t('profile.brushClear'), 'title');
     localized(brushStatsClose, () => t('profile.brushClear'), 'aria-label');
-    brushStats.append(brushStatsText, brushStatsCrop, brushStatsClose);
+    brushStats.append(brushStatsTag, brushStatsText, brushStatsCrop, brushStatsClose);
     brushStats.addEventListener('pointerdown', (event) => event.stopPropagation());
     let brushClearHandler = null;
     brushStatsClose.addEventListener('click', (event) => {
@@ -364,6 +451,11 @@ export function createProfileChart({
       localized(el('span', 'axis top'), () => formatElevation(max)),
       localized(el('span', 'axis bottom'), () => formatElevation(min)),
     );
+    for (const tick of eleTicks) {
+      const mid = localized(el('span', 'axis-mid'), () => formatElevation(tick.meters));
+      mid.style.top = `${((yOf(tick.meters) / height) * 100).toFixed(2)}%`;
+      gutter.append(mid);
+    }
     const plot = el('div', 'plot');
     plot.append(gutter, chart);
 
@@ -419,8 +511,7 @@ export function createProfileChart({
     chart.append(readout);
 
     const label = el('div', 'label');
-    const { item: gradeItem, strip: gradeScale } = gradeLegend(steep);
-    label.append(localized(el('span', 'range'), () => t('profile.title')), gradeItem);
+    const gradeItem = gradeLegend(steep);
     let heartEnabled = false;
     let heartToggle = null;
     if (heartRate) {
@@ -435,7 +526,6 @@ export function createProfileChart({
         iconElement('heart', { size: 12, className: 'profile-heart-icon' }),
         localized(el('span'), () => t('profile.heartRate')),
       );
-      label.append(heartToggle);
     }
     function focusBadgeText() {
       if (!splitFocusData) return '';
@@ -449,7 +539,7 @@ export function createProfileChart({
     }
     const splitBadge = localized(el('span', 'split-focus-badge'), focusBadgeText);
     splitBadge.hidden = true;
-    label.append(splitBadge);
+    localized(brushStatsTag, focusBadgeText);
 
     let climbsOpen = false;
     let activeClimbIndex = null;
@@ -457,12 +547,15 @@ export function createProfileChart({
     let climbToggle = null;
     let climbDrawer = null;
     const climbChips = new Map();
-    let daysVisible = true;
+    let daysVisible = false;
     let activeDayIndex = null;
     let daySelectHandler = null;
     let daysToggle = null;
     let dayStrip = null;
     const dayPills = new Map();
+    let setClimbsOpen = null;
+    let setDaysOpen = null;
+
     if (climbs.length > 0) {
       climbToggle = el('button', 'profile-climbs-toggle');
       climbToggle.type = 'button';
@@ -471,39 +564,38 @@ export function createProfileChart({
       localized(climbToggle, () => t('profile.climbsTitle'), 'title');
       localized(climbToggle, () => t('profile.climbsTitle'), 'aria-label');
       climbToggle.append(
-        iconElement('route', { size: 12 }),
-        localized(el('span'), () => t('profile.climbs', { count: climbs.length })),
+        iconElement('climb-peak', { size: 13, className: 'profile-toggle-icon' }),
+        localized(el('span', 'profile-toggle-label'), () => t('profile.climbsLabel')),
+        el('span', 'profile-toggle-badge', String(climbs.length)),
+        iconElement('chevron-down', { size: 11, className: 'profile-toggle-chevron' }),
       );
       label.append(climbToggle);
     }
 
     if (days.length >= 2) {
-      daysToggle = el('button', 'profile-climbs-toggle profile-days-toggle active');
+      daysToggle = el('button', 'profile-climbs-toggle profile-days-toggle');
       daysToggle.type = 'button';
       daysToggle.dataset.profileDays = 'toggle';
-      daysToggle.setAttribute('aria-expanded', 'true');
+      daysToggle.setAttribute('aria-expanded', 'false');
       const daysTitle = () => t(daysVisible ? 'profile.daysHide' : 'profile.daysShow', { count: days.length });
       localized(daysToggle, daysTitle, 'title');
       localized(daysToggle, daysTitle, 'aria-label');
       daysToggle.append(
-        iconElement('layers', { size: 12 }),
-        localized(el('span'), () => t('profile.days', { count: days.length })),
+        iconElement('stage-calendar', { size: 13, className: 'profile-toggle-icon' }),
+        localized(el('span', 'profile-toggle-label'), () => t('profile.daysLabel')),
+        localized(el('span', 'profile-toggle-badge'), () => t('profile.daysBadge', { count: days.length })),
+        iconElement('chevron-down', { size: 11, className: 'profile-toggle-chevron' }),
       );
       label.append(daysToggle);
 
-      dayStrip = el('div', 'profile-day-strip');
+      const maxDayDist = Math.max(...days.map((d) => d.distanceMeters), 1);
+      dayStrip = el('div', 'climb-drawer profile-day-strip');
+      dayStrip.hidden = true;
       for (const day of days) {
-        const pill = el('button', 'profile-day-pill');
+        const pill = el('button', 'climb-chip day-chip');
         pill.type = 'button';
         pill.dataset.dayIndex = String(day.index);
         pill.setAttribute('aria-pressed', 'false');
-        const midPct = ((day.fromRatio + day.toRatio) * 50).toFixed(2);
-        const spanRatio = day.toRatio - day.fromRatio;
-        pill.style.left = `${midPct}%`;
-        const compact = spanRatio < 0.14 || days.length > 6;
-        localized(pill, () => (compact
-          ? `D${day.index}`
-          : `D${day.index} · ${formatDistance(day.distanceMeters)}`));
         const buildDayTip = () => {
           const parts = [
             t('profile.dayLabel', { index: day.index }) + (day.dateLabel ? ` (${day.dateLabel})` : ''),
@@ -517,6 +609,28 @@ export function createProfileChart({
         };
         localized(pill, buildDayTip, 'title');
         localized(pill, buildDayTip, 'aria-label');
+        pill.append(
+          el('span', 'climb-chip-index', `D${day.index}`),
+          localized(el('span', 'climb-chip-ascent'), () => formatDistance(day.distanceMeters)),
+        );
+        const descentDominates = day.descentMeters >= 150 && day.descentMeters >= day.ascentMeters * 1.5;
+        if (descentDominates) {
+          pill.append(localized(el('span', 'climb-chip-dist is-descent'), () => `-${formatElevation(day.descentMeters)}`));
+        } else if (day.ascentMeters > 0) {
+          pill.append(localized(el('span', 'climb-chip-dist'), () => `+${formatElevation(day.ascentMeters)}`));
+        } else if (day.descentMeters > 0) {
+          pill.append(localized(el('span', 'climb-chip-dist is-descent'), () => `-${formatElevation(day.descentMeters)}`));
+        }
+        if (day.endCampName) {
+          pill.append(el('span', 'day-chip-camp', day.endCampName));
+        }
+        const barTrack = el('span', 'climb-chip-bar');
+        barTrack.setAttribute('aria-hidden', 'true');
+        const barFill = el('span', 'climb-chip-bar-fill is-day');
+        barFill.style.width = `${Math.max(12, Math.round((day.distanceMeters / maxDayDist) * 100))}%`;
+        barTrack.append(barFill);
+        pill.append(barTrack);
+
         pill.addEventListener('click', () => {
           const next = activeDayIndex === day.index ? null : day;
           daySelectHandler?.(next);
@@ -525,10 +639,14 @@ export function createProfileChart({
         dayStrip.append(pill);
       }
 
-      daysToggle.addEventListener('click', () => {
-        daysVisible = !daysVisible;
+      setDaysOpen = (next, { notify = true } = {}) => {
+        const target = Boolean(next);
+        if (target === daysVisible) return;
+        if (target && climbsOpen) setClimbsOpen?.(false, { notify: false });
+        daysVisible = target;
         dayStrip.hidden = !daysVisible;
         if (dayDividersGroup) dayDividersGroup.style.display = daysVisible ? '' : 'none';
+        if (solarLinesGroup) solarLinesGroup.style.display = daysVisible ? 'none' : '';
         daysToggle.classList.toggle('active', daysVisible);
         daysToggle.setAttribute('aria-expanded', String(daysVisible));
         const nextTitle = daysTitle();
@@ -537,9 +655,13 @@ export function createProfileChart({
         if (!daysVisible && activeDayIndex !== null) {
           daySelectHandler?.(null);
         }
-        document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
-        onLayoutChange?.();
-      });
+        if (notify) {
+          document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
+          onLayoutChange?.();
+        }
+      };
+
+      daysToggle.addEventListener('click', () => setDaysOpen(!daysVisible));
     }
 
     let noteOff = false;
@@ -558,8 +680,9 @@ export function createProfileChart({
     localized(collapseButton, collapseTitle, 'aria-label');
     collapseButton.append(iconElement('chevron-down', { size: 12, className: 'profile-collapse-icon' }));
     const headRight = el('span', 'profile-head-right');
-    headRight.append(gradeScale, scaleNote, collapseButton);
-    label.append(headRight);
+    headRight.append(gradeItem, scaleNote, collapseButton);
+    if (heartToggle) label.append(heartToggle);
+    label.append(splitBadge, brushStats, headRight);
 
     function setHeartEnabled(enabled) {
       if (!heartRate || !heartGroup || !heartAxis || !heartToggle) return;
@@ -580,8 +703,13 @@ export function createProfileChart({
       heartToggle.addEventListener('click', () => setHeartEnabled(!heartEnabled));
     }
 
-    const formatQuarterDistance = (meters) => {
-      return formatDistance(meters);
+    const formatNiceDistanceTick = (tick) => {
+      if (isImperial() !== imperialNow) return formatDistance(tick.meters);
+      const num = Math.abs(tick.value - Math.round(tick.value)) < 0.005
+        ? String(Math.round(tick.value))
+        : tick.value.toFixed(2).replace(/\.?0+$/, '');
+      if (tick.useSmallUnit) return `${num} ${t(imperialNow ? 'unit.ft' : 'unit.m')}`;
+      return `${num} ${t(imperialNow ? 'unit.mi' : 'unit.km')}`;
     };
     const distanceAxis = el('div', 'distance-axis');
     distanceAxis.setAttribute('aria-hidden', 'true');
@@ -627,35 +755,32 @@ export function createProfileChart({
       }
       distanceAxis.append(solarBand);
     }
-    for (const fraction of [0.25, 0.5, 0.75]) {
-      const tick = localized(el('span', 'distance-tick'), () => formatQuarterDistance(total * fraction));
-      tick.style.left = `${fraction * 100}%`;
-      distanceAxis.append(tick);
+    for (const tick of distTicks) {
+      const node = localized(el('span', 'distance-tick'), () => formatNiceDistanceTick(tick));
+      node.style.left = `${(tick.ratio * 100).toFixed(2)}%`;
+      distanceAxis.append(node);
     }
 
-    const box = document.getElementById('profile');
-    if (climbs.length > 0) {
-      climbDrawer = el('div', 'climb-drawer');
-      climbDrawer.hidden = true;
-      climbDrawer.addEventListener('wheel', (event) => {
-        if (climbDrawer.scrollWidth <= climbDrawer.clientWidth) return;
+    const attachDrawerScroll = (drawer) => {
+      drawer.addEventListener('wheel', (event) => {
+        if (drawer.scrollWidth <= drawer.clientWidth) return;
         const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
         if (!delta) return;
         event.preventDefault();
         event.stopPropagation();
-        climbDrawer.scrollLeft += delta;
+        drawer.scrollLeft += delta;
       }, { passive: false });
       let dragPointerId = null;
       let dragStartX = 0;
       let dragStartScroll = 0;
       let dragged = false;
       let suppressClick = false;
-      climbDrawer.addEventListener('pointerdown', (event) => {
+      drawer.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 || event.pointerType === 'touch') return;
         event.stopPropagation();
         dragPointerId = event.pointerId;
         dragStartX = event.clientX;
-        dragStartScroll = climbDrawer.scrollLeft;
+        dragStartScroll = drawer.scrollLeft;
         dragged = false;
         suppressClick = false;
       });
@@ -665,14 +790,14 @@ export function createProfileChart({
         if (!dragged && Math.abs(dx) < 4) return;
         if (!dragged) {
           dragged = true;
-          climbDrawer.classList.add('dragging');
+          drawer.classList.add('dragging');
         }
-        climbDrawer.scrollLeft = dragStartScroll - dx;
+        drawer.scrollLeft = dragStartScroll - dx;
       }, { signal: chartLifecycle.signal });
       const finishDrawerDrag = (event) => {
         if (event.pointerId !== dragPointerId) return;
         dragPointerId = null;
-        climbDrawer.classList.remove('dragging');
+        drawer.classList.remove('dragging');
         if (dragged) {
           suppressClick = true;
           dragged = false;
@@ -681,17 +806,41 @@ export function createProfileChart({
       };
       window.addEventListener('pointerup', finishDrawerDrag, { signal: chartLifecycle.signal });
       window.addEventListener('pointercancel', finishDrawerDrag, { signal: chartLifecycle.signal });
-      climbDrawer.addEventListener('click', (event) => {
+      drawer.addEventListener('click', (event) => {
         if (!suppressClick) return;
         suppressClick = false;
         event.preventDefault();
         event.stopPropagation();
       }, true);
+    };
+
+    const box = document.getElementById('profile');
+    if (dayStrip) attachDrawerScroll(dayStrip);
+    if (climbs.length > 0) {
+      climbDrawer = el('div', 'climb-drawer');
+      climbDrawer.hidden = true;
+      attachDrawerScroll(climbDrawer);
+      const TOP_CLIMBS_LIMIT = 5;
+      const maxClimbAscent = Math.max(...climbs.map((c) => c.ascent), 1);
+      const maxClimbDist = Math.max(...climbs.map((c) => c.lengthMeters), 1);
+      const maxClimbGrade = Math.max(...climbs.map((c) => c.avgGrade), 0);
+      const coreClimbIds = climbs.length > TOP_CLIMBS_LIMIT
+        ? new Set(
+          [...climbs]
+            .sort((a, b) => (b.ascent - a.ascent) || (b.lengthMeters - a.lengthMeters) || (a.index - b.index))
+            .slice(0, TOP_CLIMBS_LIMIT)
+            .map((c) => c.index),
+        )
+        : new Set(climbs.map((c) => c.index));
+      let showAllClimbs = climbs.length <= TOP_CLIMBS_LIMIT;
+
       for (const climb of climbs) {
         const chip = el('button', 'climb-chip');
         chip.type = 'button';
         chip.dataset.climbIndex = String(climb.index);
+        chip.dataset.climbCore = coreClimbIds.has(climb.index) ? 'true' : 'false';
         chip.setAttribute('aria-pressed', 'false');
+        if (!showAllClimbs && !coreClimbIds.has(climb.index)) chip.hidden = true;
         const chipParams = () => ({
           index: climb.index,
           length: formatDistance(climb.lengthMeters),
@@ -703,8 +852,28 @@ export function createProfileChart({
         localized(chip, () => t('profile.climbTooltip', chipParams()), 'aria-label');
         chip.append(
           el('span', 'climb-chip-index', `#${climb.index}`),
-          localized(el('span', 'climb-chip-meta'), () => t('profile.climbMeta', chipParams())),
+          localized(el('span', 'climb-chip-ascent'), () => `+${formatElevation(climb.ascent)}`),
+          localized(el('span', 'climb-chip-dist'), () => formatDistance(climb.lengthMeters)),
         );
+        if (climbs.length >= 2) {
+          if (climb.ascent === maxClimbAscent) {
+            chip.append(localized(el('span', 'climb-chip-tag is-ascent'), () => t('profile.climbPeakAscent')));
+          }
+          if (climb.lengthMeters === maxClimbDist) {
+            chip.append(localized(el('span', 'climb-chip-tag is-dist'), () => t('profile.climbPeakDistance')));
+          }
+          if (climb.avgGrade === maxClimbGrade && maxClimbGrade > 0) {
+            chip.append(localized(el('span', 'climb-chip-tag is-steep'), () => t('profile.climbPeakGrade')));
+          }
+        }
+        const barTrack = el('span', 'climb-chip-bar');
+        barTrack.setAttribute('aria-hidden', 'true');
+        const barFill = el('span', 'climb-chip-bar-fill');
+        barFill.style.width = `${Math.max(12, Math.round((climb.ascent / maxClimbAscent) * 100))}%`;
+        barFill.style.background = slopeColor(climb.avgGrade);
+        barTrack.append(barFill);
+        chip.append(barTrack);
+
         chip.addEventListener('click', () => {
           const next = activeClimbIndex === climb.index ? null : climb;
           climbSelectHandler?.(next);
@@ -712,24 +881,55 @@ export function createProfileChart({
         climbChips.set(climb.index, chip);
         climbDrawer.append(chip);
       }
-      climbToggle.addEventListener('click', () => {
-        climbsOpen = !climbsOpen;
+
+      if (climbs.length > TOP_CLIMBS_LIMIT) {
+        const moreBtn = el('button', 'climb-more-toggle');
+        moreBtn.type = 'button';
+        moreBtn.dataset.profileClimbsMore = 'toggle';
+        moreBtn.setAttribute('aria-expanded', 'false');
+        const hiddenCount = climbs.length - coreClimbIds.size;
+        const moreText = () => (showAllClimbs
+          ? t('profile.climbsTopOnly', { count: coreClimbIds.size })
+          : t('profile.climbsMore', { count: hiddenCount }));
+        localized(moreBtn, moreText);
+        moreBtn.addEventListener('click', () => {
+          showAllClimbs = !showAllClimbs;
+          for (const [candidate, chip] of climbChips.entries()) {
+            chip.hidden = !showAllClimbs && !coreClimbIds.has(candidate);
+          }
+          if (!showAllClimbs && activeClimbIndex !== null && !coreClimbIds.has(activeClimbIndex)) {
+            climbSelectHandler?.(null);
+          }
+          moreBtn.textContent = moreText();
+          moreBtn.setAttribute('aria-expanded', String(showAllClimbs));
+        });
+        climbDrawer.append(moreBtn);
+      }
+      setClimbsOpen = (next, { notify = true } = {}) => {
+        const target = Boolean(next);
+        if (target === climbsOpen) return;
+        if (target && daysVisible) setDaysOpen?.(false, { notify: false });
+        climbsOpen = target;
         climbDrawer.hidden = !climbsOpen;
         climbToggle.classList.toggle('active', climbsOpen);
         climbToggle.setAttribute('aria-expanded', String(climbsOpen));
         if (!climbsOpen && activeClimbIndex !== null) {
           climbSelectHandler?.(null);
         }
-        document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
-        onLayoutChange?.();
-      });
-      if (dayStrip) chart.append(dayStrip);
-      box.append(label, climbDrawer, plot, distanceAxis);
+        if (notify) {
+          document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
+          onLayoutChange?.();
+        }
+      };
+      climbToggle.addEventListener('click', () => setClimbsOpen(!climbsOpen));
+      box.append(label, climbDrawer);
+      if (dayStrip) box.append(dayStrip);
+      box.append(plot, distanceAxis);
     } else {
-      if (dayStrip) chart.append(dayStrip);
-      box.append(label, plot, distanceAxis);
+      box.append(label);
+      if (dayStrip) box.append(dayStrip);
+      box.append(plot, distanceAxis);
     }
-    box.append(brushStats);
     box.classList.remove('collapsed');
     box.hidden = false;
     document.body.classList.add('with-profile');
@@ -771,8 +971,10 @@ export function createProfileChart({
       collapseButton.setAttribute('aria-label', title);
       if (collapsed) {
         brushStats.hidden = true;
+        box.classList.remove('has-range-focus');
       } else if (brushStatsText.textContent) {
         brushStats.hidden = false;
+        box.classList.add('has-range-focus');
       }
       if (collapsed && box.offsetHeight > 0) {
         lastCollapsedHeight = box.offsetHeight;
@@ -898,15 +1100,6 @@ export function createProfileChart({
         splitDimRight.style.left = `${bandRight.toFixed(2)}px`;
         splitBand.style.left = `${bandLeft.toFixed(2)}px`;
         splitBand.style.width = `${bandWidth.toFixed(2)}px`;
-        if (!brushStats.hidden) {
-          const boxRect = box.getBoundingClientRect();
-          const chartRect = chart.getBoundingClientRect();
-          const statsWidth = brushStats.offsetWidth;
-          const localX = Math.max(4, Math.min(chartWidth - statsWidth - 4, center - statsWidth / 2));
-          const x = (chartRect.left - boxRect.left) + localX;
-          const y = (chartRect.top - boxRect.top) + 4;
-          brushStats.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-        }
       } else {
         splitDimLeft.style.width = `${(startRatio * 100).toFixed(4)}%`;
         splitDimRight.style.left = `${(endRatio * 100).toFixed(4)}%`;
@@ -917,8 +1110,12 @@ export function createProfileChart({
 
     function clearBrushStats() {
       brushStats.hidden = true;
+      brushStatsTag.hidden = true;
+      brushStatsTag.textContent = '';
       brushStatsText.textContent = '';
+      brushStats.title = '';
       brushClearHandler = null;
+      box.classList.remove('has-range-focus');
     }
 
     function clearSplitFocus() {
@@ -956,15 +1153,21 @@ export function createProfileChart({
       splitFocusCasing.style.display = '';
       splitFocusLine.style.display = '';
       const badgeText = focusBadgeText();
-      splitBadge.textContent = badgeText;
-      splitBadge.hidden = !badgeText;
       splitFocus.hidden = false;
       if (statsText) {
+        splitBadge.textContent = '';
+        splitBadge.hidden = true;
+        brushStatsTag.textContent = badgeText;
+        brushStatsTag.hidden = !badgeText;
         brushStatsText.textContent = statsText;
+        brushStats.title = badgeText ? `${badgeText} · ${statsText}` : statsText;
         brushClearHandler = onClear;
         brushStatsCrop.hidden = !(splitFocusData.kind === 'brush' && brushCropHandler);
         brushStats.hidden = collapsed;
+        box.classList.toggle('has-range-focus', !collapsed);
       } else {
+        splitBadge.textContent = badgeText;
+        splitBadge.hidden = !badgeText;
         clearBrushStats();
       }
       positionSplitFocus();
