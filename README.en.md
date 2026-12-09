@@ -15,16 +15,16 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
     <th width="50%" align="center">Waypoint photos &amp; semantic overview</th>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-climbpro.png" alt="ClimbPro major climb highlighting and multi-day elevation profile in Swiss Paper theme" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-waypoints.png" alt="Portrait waypoint photo card and supply-filtered waypoint overview on satellite imagery" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/screenshot-climbpro.png" alt="ClimbPro major climb highlighting and multi-day elevation profile in Swiss Paper theme" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/screenshot-waypoints.png" alt="Portrait waypoint photo card and supply-filtered waypoint overview on satellite imagery" width="100%"></td>
   </tr>
   <tr>
     <th width="50%" align="center">Non-destructive track editor</th>
     <th width="50%" align="center">On-demand 3D terrain &amp; unified toolbox</th>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-editor.png" alt="Non-destructive track editor with trim/split panel, segment list and profile crop" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-layers.png" alt="On-demand 3D terrain, unified toolbox, weather &amp; offline solar times in Slate Dark theme" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/screenshot-editor.png" alt="Non-destructive track editor with trim/split panel, segment list and profile crop" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/screenshot-layers.png" alt="On-demand 3D terrain, unified toolbox, weather &amp; offline solar times in Slate Dark theme" width="100%"></td>
   </tr>
 </table>
 

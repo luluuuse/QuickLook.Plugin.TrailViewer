@@ -15,16 +15,16 @@
     <th width="50%" align="center">航点照片卡片与语义速览</th>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-climbpro.png" alt="瑞士纸境主题下的地形底图、ClimbPro 主坡段识别与多日行程海拔剖面" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-waypoints.png" alt="卫星底图下的航点竖幅照片卡片与补给语义筛选列表" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/screenshot-climbpro.png" alt="瑞士纸境主题下的地形底图、ClimbPro 主坡段识别与多日行程海拔剖面" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/screenshot-waypoints.png" alt="卫星底图下的航点竖幅照片卡片与补给语义筛选列表" width="100%"></td>
   </tr>
   <tr>
     <th width="50%" align="center">无损轨迹编辑器</th>
     <th width="50%" align="center">3D 立体地形与统一工具箱</th>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshot-editor.png" alt="无损轨迹编辑器的剪辑拼接面板、分段列表与海拔剖面裁剪" width="100%"></td>
-    <td width="50%" align="center"><img src="docs/screenshot-layers.png" alt="冷岩墨主题下的按需 3D 立体地形、统一工具箱与离线日照时刻" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/screenshot-editor.png" alt="无损轨迹编辑器的剪辑拼接面板、分段列表与海拔剖面裁剪" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/screenshot-layers.png" alt="冷岩墨主题下的按需 3D 立体地形、统一工具箱与离线日照时刻" width="100%"></td>
   </tr>
 </table>
 
