@@ -1,12 +1,111 @@
 /* Map controls, attachments, pins and measurement graphics. */
 
-.leaflet-container .leaflet-control-attribution {
-  background: var(--attrib-bg);
+.leaflet-container .leaflet-control-attribution,
+.map-attrib-pill .leaflet-control-attribution {
+  background: transparent;
   color: var(--muted);
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  box-shadow: none;
+  float: none;
+  clear: none;
 }
 
-.leaflet-container .leaflet-control-attribution a {
+.leaflet-container .leaflet-control-attribution a,
+.map-attrib-pill .leaflet-control-attribution a {
   color: var(--text);
+  text-decoration: none;
+}
+
+.map-attrib-pill .leaflet-control-attribution a:hover {
+  text-decoration: underline;
+}
+
+.map-attrib-pill {
+  position: fixed;
+  right: 10px;
+  bottom: calc(var(--profile-height, 0px) + 18px);
+  z-index: var(--z-floating-panel);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: min(68vw, 460px);
+  height: 24px;
+  padding: 0 2px 0 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--control-radius);
+  background: var(--attrib-bg);
+  -webkit-backdrop-filter: var(--toolbar-blur);
+  backdrop-filter: var(--toolbar-blur);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  user-select: none;
+  pointer-events: auto;
+  transition:
+    padding 180ms cubic-bezier(0.32, 0.72, 0, 1),
+    background var(--motion-panel),
+    border-color var(--motion-panel);
+}
+
+body:not(.with-profile) .map-attrib-pill {
+  bottom: 10px;
+}
+
+.map-attrib-content {
+  overflow: hidden;
+  max-width: 440px;
+  opacity: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-right: 4px;
+  transition:
+    max-width 200ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 140ms ease,
+    margin-right 180ms ease;
+}
+
+.map-attrib-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: calc(var(--control-radius) - 2px);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background var(--motion-panel), color var(--motion-panel);
+}
+
+.map-attrib-toggle:hover,
+.map-attrib-toggle:focus-visible {
+  background: var(--toolbar-hover-tint);
+  color: var(--text-bright);
+}
+
+.map-attrib-pill.is-collapsed {
+  width: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+.map-attrib-pill.is-collapsed .map-attrib-content {
+  max-width: 0;
+  opacity: 0;
+  margin-right: 0;
+  pointer-events: none;
+}
+
+body.chrome-hidden .map-attrib-pill,
+body.is-3d .map-attrib-pill[data-attrib="2d"] {
+  display: none;
 }
 
 .leaflet-control-scale-line {

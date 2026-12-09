@@ -18,6 +18,7 @@ import {
   resolveMapTone,
   savedTileCache,
   startNodeProbe,
+  transitionAttributionState,
   transitionLayerMenu,
   transitionMap3DControl,
 } from '../../viewer/map-controls.js';
@@ -227,4 +228,30 @@ test('resolveMapTone classifies dark road sources as dark while keeping standard
     resolveMapTone({ category: 'custom', provider: { name: 'Clean Light Map' } }, 'custom.light'),
     'light',
   );
+});
+
+test('transitionAttributionState handles reveal, auto-collapse, hover expand, pin toggle, and outside click', () => {
+  let state = /** @type {'expanded' | 'pinned' | 'collapsed'} */ ('expanded');
+  state = transitionAttributionState(state, 'autoCollapse');
+  assert.equal(state, 'collapsed');
+
+  // Hover/focus expands collapsed pill; autoCollapse folds it back.
+  state = transitionAttributionState(state, 'enter');
+  assert.equal(state, 'expanded');
+  state = transitionAttributionState(state, 'autoCollapse');
+  assert.equal(state, 'collapsed');
+
+  // Clicking the info icon pins it open; autoCollapse does not dismiss a pinned pill.
+  state = transitionAttributionState(state, 'toggle');
+  assert.equal(state, 'pinned');
+  assert.equal(transitionAttributionState(state, 'autoCollapse'), 'pinned');
+  assert.equal(transitionAttributionState(state, 'reveal'), 'pinned');
+
+  // Clicking outside unpins and collapses; clicking toggle while expanded also collapses.
+  state = transitionAttributionState(state, 'outsideClick');
+  assert.equal(state, 'collapsed');
+  state = transitionAttributionState(state, 'reveal');
+  assert.equal(state, 'expanded');
+  state = transitionAttributionState(state, 'toggle');
+  assert.equal(state, 'collapsed');
 });

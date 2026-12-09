@@ -534,6 +534,9 @@ export function createProfileChart({
         const nextTitle = daysTitle();
         daysToggle.title = nextTitle;
         daysToggle.setAttribute('aria-label', nextTitle);
+        if (!daysVisible && activeDayIndex !== null) {
+          daySelectHandler?.(null);
+        }
         document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
         onLayoutChange?.();
       });
@@ -714,6 +717,9 @@ export function createProfileChart({
         climbDrawer.hidden = !climbsOpen;
         climbToggle.classList.toggle('active', climbsOpen);
         climbToggle.setAttribute('aria-expanded', String(climbsOpen));
+        if (!climbsOpen && activeClimbIndex !== null) {
+          climbSelectHandler?.(null);
+        }
         document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
         onLayoutChange?.();
       });
@@ -743,7 +749,7 @@ export function createProfileChart({
     function profileRiderNodes() {
       const nodes = [];
       for (const node of document.querySelectorAll(
-        '#map .leaflet-bottom, .map3d-controls, .map3d-hud-left, .editor-mode-hint, .coordinate-pick-hint',
+        '#map .leaflet-bottom, .map-attrib-pill, .map3d-hud-left, .editor-mode-hint, .coordinate-pick-hint',
       )) {
         if (node instanceof HTMLElement && !node.hidden) nodes.push(node);
       }
@@ -756,7 +762,7 @@ export function createProfileChart({
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
 
-    function applyCollapsedState(next) {
+    function applyCollapsedState(next, { notifyLayout = true } = {}) {
       collapsed = Boolean(next);
       box.classList.toggle('collapsed', collapsed);
       collapseButton.setAttribute('aria-expanded', String(!collapsed));
@@ -773,7 +779,17 @@ export function createProfileChart({
       }
       document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
       if (!collapsed) fit();
-      onLayoutChange?.();
+      if (notifyLayout) onLayoutChange?.();
+    }
+
+    function measureCollapsedHeight() {
+      if (lastCollapsedHeight > 0) return lastCollapsedHeight;
+      const style = getComputedStyle(box);
+      const borderY = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+      const padTop = parseFloat(style.paddingTop) || 0;
+      const padBottom = document.documentElement.dataset.theme === 'ios' ? 8 : 7;
+      const labelH = label.offsetHeight || 18;
+      return Math.round(borderY + padTop + padBottom + labelH);
     }
 
     function setCollapsed(next, { instant = false } = {}) {
@@ -787,29 +803,35 @@ export function createProfileChart({
         return;
       }
       if (!wantCollapsed) {
-        const prevH = box.offsetHeight || lastCollapsedHeight;
-        applyCollapsedState(false);
-        const dy = Math.max(0, box.offsetHeight - prevH);
+        const prevH = box.offsetHeight || measureCollapsedHeight();
+        applyCollapsedState(false, { notifyLayout: false });
+        const fullH = box.offsetHeight;
+        const dy = Math.max(0, fullH - prevH);
         if (dy > 4) {
           box.classList.add('is-profile-expanding');
           /** @type {KeyframeAnimationOptions} */
           const opts = { duration: 160, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'none' };
-          const keyframes = [{ translate: `0 ${dy}px` }, { translate: '0 0px' }];
-          const lead = box.animate(keyframes, opts);
-          const riders = profileRiderNodes().map((node) => node.animate(keyframes, opts));
+          const boxKeyframes = [{ height: `${prevH}px` }, { height: `${fullH}px` }];
+          const riderKeyframes = [{ translate: `0 ${dy}px` }, { translate: '0 0px' }];
+          const lead = box.animate(boxKeyframes, opts);
+          const riders = profileRiderNodes().map((node) => node.animate(riderKeyframes, opts));
           const group = [lead, ...riders];
           collapseAnims = group;
           const done = () => {
             if (collapseAnims[0] === lead) collapseAnims = [];
             box.classList.remove('is-profile-expanding');
+            onLayoutChange?.();
           };
           lead.addEventListener('finish', done, { once: true });
           lead.addEventListener('cancel', done, { once: true });
+        } else {
+          onLayoutChange?.();
         }
         return;
       }
       const prevH = box.offsetHeight;
-      const dy = Math.max(0, prevH - Math.min(prevH, lastCollapsedHeight || 34));
+      const targetH = Math.min(prevH, measureCollapsedHeight());
+      const dy = Math.max(0, prevH - targetH);
       if (dy <= 4) {
         applyCollapsedState(true);
         return;
@@ -822,9 +844,10 @@ export function createProfileChart({
       box.classList.add('is-profile-collapsing');
       /** @type {KeyframeAnimationOptions} */
       const opts = { duration: 130, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' };
-      const keyframes = [{ translate: '0 0px' }, { translate: `0 ${dy}px` }];
-      const lead = box.animate(keyframes, opts);
-      const riders = profileRiderNodes().map((node) => node.animate(keyframes, opts));
+      const boxKeyframes = [{ height: `${prevH}px` }, { height: `${targetH}px` }];
+      const riderKeyframes = [{ translate: '0 0px' }, { translate: `0 ${dy}px` }];
+      const lead = box.animate(boxKeyframes, opts);
+      const riders = profileRiderNodes().map((node) => node.animate(riderKeyframes, opts));
       collapseAnims = [lead, ...riders];
       lead.addEventListener('finish', () => {
         if (collapseAnims[0] !== lead) return;

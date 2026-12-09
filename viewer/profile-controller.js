@@ -407,11 +407,50 @@ function attachScrub({
     plot.classList.toggle('pinned', pinned);
   };
 
+  const OUTSIDE_CONTROL_SELECTOR = [
+    '.leaflet-control',
+    '.leaflet-popup',
+    '.map-attrib-pill',
+    '.toolbox-panel',
+    '.layer-source-menu',
+    '.waypoint-overview',
+    '#info',
+    '#splits',
+    '#track-selector',
+    '.photo-viewer',
+    '.map3d-popup',
+    '.compare-banner',
+  ].join(', ');
+  const OUTSIDE_TAP_MAX_PX = 5;
+  let outsideTap = null;
+
   const onDocumentPointerDown = (event) => {
-    if (!state.hasActiveRange?.()) return;
-    if (box && event.target instanceof Node && !box.contains(event.target)) {
+    outsideTap = null;
+    if (event.button !== 0 || !state.hasActiveRange?.()) return;
+    if (!(event.target instanceof Node)) return;
+    if (box && box.contains(event.target)) return;
+    if (event.target instanceof Element && event.target.closest(OUTSIDE_CONTROL_SELECTOR)) return;
+    outsideTap = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+  };
+
+  const onDocumentPointerMove = (event) => {
+    if (!outsideTap || event.pointerId !== outsideTap.pointerId) return;
+    if (Math.hypot(event.clientX - outsideTap.x, event.clientY - outsideTap.y) >= OUTSIDE_TAP_MAX_PX) {
+      outsideTap = null;
+    }
+  };
+
+  const onDocumentPointerUp = (event) => {
+    if (!outsideTap || event.pointerId !== outsideTap.pointerId) return;
+    const dist = Math.hypot(event.clientX - outsideTap.x, event.clientY - outsideTap.y);
+    outsideTap = null;
+    if (dist < OUTSIDE_TAP_MAX_PX && state.hasActiveRange?.()) {
       clearRange();
     }
+  };
+
+  const onDocumentPointerCancel = (event) => {
+    if (outsideTap && event.pointerId === outsideTap.pointerId) outsideTap = null;
   };
 
   const onDocumentKeyDown = (event) => {
@@ -422,6 +461,9 @@ function attachScrub({
   };
 
   document.addEventListener('pointerdown', onDocumentPointerDown);
+  document.addEventListener('pointermove', onDocumentPointerMove);
+  document.addEventListener('pointerup', onDocumentPointerUp);
+  document.addEventListener('pointercancel', onDocumentPointerCancel);
   document.addEventListener('keydown', onDocumentKeyDown);
 
   svg.addEventListener('pointermove', (event) => {
@@ -479,6 +521,9 @@ function attachScrub({
       removeEventListener('pointerup', onWindowPointerUp);
       removeEventListener('pointercancel', onWindowPointerUp);
       document.removeEventListener('pointerdown', onDocumentPointerDown);
+      document.removeEventListener('pointermove', onDocumentPointerMove);
+      document.removeEventListener('pointerup', onDocumentPointerUp);
+      document.removeEventListener('pointercancel', onDocumentPointerCancel);
       document.removeEventListener('keydown', onDocumentKeyDown);
     },
   };

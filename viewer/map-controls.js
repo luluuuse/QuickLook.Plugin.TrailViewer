@@ -1029,3 +1029,177 @@ export function createMap3DControl({ L, map, el, t, onToggle }) {
     },
   };
 }
+
+/** @typedef {'expanded' | 'pinned' | 'collapsed'} AttributionState */
+
+/**
+ * Pure state machine for the auto-collapsing bottom-right map attribution pill.
+ * @param {AttributionState} state
+ * @param {'reveal' | 'autoCollapse' | 'enter' | 'toggle' | 'outsideClick'} event
+ * @returns {AttributionState}
+ */
+export function transitionAttributionState(state, event) {
+  switch (event) {
+    case 'reveal':
+      return state === 'pinned' ? 'pinned' : 'expanded';
+    case 'autoCollapse':
+      return state === 'expanded' ? 'collapsed' : state;
+    case 'enter':
+      return state === 'collapsed' ? 'expanded' : state;
+    case 'toggle':
+      return state === 'collapsed' ? 'pinned' : 'collapsed';
+    case 'outsideClick':
+      return state === 'pinned' ? 'collapsed' : state;
+    default:
+      return state;
+  }
+}
+
+/**
+ * Attaches auto-collapse behavior (4s initial/change reveal -> compact `i` icon,
+ * expand on hover/focus/click, collapse immediately on leave) to a bottom-right attribution pill.
+ */
+export function createCollapsibleAttribution({
+  pill, contentNode, el, t, mode = '2d',
+  autoCollapseMs = 4000, hoverCollapseMs = 0,
+}) {
+  const lifecycle = new AbortController();
+  pill.classList.add('map-attrib-pill');
+  pill.dataset.attrib = mode;
+
+  const contentWrap = el('div', 'map-attrib-content');
+  contentWrap.append(contentNode);
+
+  const toggle = el('button', 'map-attrib-toggle');
+  toggle.type = 'button';
+  toggle.dataset.attribToggle = mode;
+  toggle.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" '
+    + 'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<circle cx="8" cy="4.4" r="0.7" fill="currentColor" stroke="none"/>'
+    + '<path d="M8 7.2v4.6"/>'
+    + '</svg>';
+
+  pill.append(contentWrap, toggle);
+
+  /** @type {AttributionState} */
+  let state = 'expanded';
+  let timer = 0;
+  let hovered = false;
+  let focused = false;
+
+  function clearTimer() {
+    if (!timer) return;
+    clearTimeout(timer);
+    timer = 0;
+  }
+
+  function render() {
+    const collapsed = state === 'collapsed';
+    pill.classList.toggle('is-collapsed', collapsed);
+    pill.classList.toggle('is-pinned', state === 'pinned');
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    const label = t('attrib.toggleTitle');
+    toggle.title = label;
+    toggle.setAttribute('aria-label', label);
+  }
+
+  function scheduleCollapse(delayMs) {
+    clearTimer();
+    if (state !== 'expanded' || hovered || focused) return;
+    if (delayMs <= 0) {
+      state = transitionAttributionState(state, 'autoCollapse');
+      render();
+      return;
+    }
+    timer = setTimeout(() => {
+      timer = 0;
+      if (hovered || focused) return;
+      state = transitionAttributionState(state, 'autoCollapse');
+      render();
+    }, delayMs);
+  }
+
+  function reveal(delayMs = autoCollapseMs) {
+    state = transitionAttributionState(state, 'reveal');
+    render();
+    scheduleCollapse(delayMs);
+  }
+
+  function collapse() {
+    clearTimer();
+    state = 'collapsed';
+    render();
+  }
+
+  pill.addEventListener('pointerenter', () => {
+    hovered = true;
+    clearTimer();
+    state = transitionAttributionState(state, 'enter');
+    render();
+  }, { signal: lifecycle.signal });
+
+  pill.addEventListener('pointerleave', () => {
+    hovered = false;
+    scheduleCollapse(hoverCollapseMs);
+  }, { signal: lifecycle.signal });
+
+  pill.addEventListener('focusin', () => {
+    focused = true;
+    clearTimer();
+    state = transitionAttributionState(state, 'enter');
+    render();
+  }, { signal: lifecycle.signal });
+
+  pill.addEventListener('focusout', (event) => {
+    if (event.relatedTarget && pill.contains(event.relatedTarget)) return;
+    focused = false;
+    scheduleCollapse(hoverCollapseMs);
+  }, { signal: lifecycle.signal });
+
+  toggle.addEventListener('click', (event) => {
+    event.stopPropagation();
+    clearTimer();
+    state = transitionAttributionState(state, 'toggle');
+    render();
+    if (state === 'expanded') scheduleCollapse(hoverCollapseMs);
+  }, { signal: lifecycle.signal });
+
+  document.addEventListener('pointerdown', (event) => {
+    if (state !== 'pinned') return;
+    if (event.target instanceof Node && pill.contains(event.target)) return;
+    clearTimer();
+    state = transitionAttributionState(state, 'outsideClick');
+    render();
+  }, { signal: lifecycle.signal });
+
+  reveal(autoCollapseMs);
+
+  return {
+    node: pill,
+    reveal,
+    collapse,
+    relabel: render,
+    state: () => state,
+    destroy() {
+      clearTimer();
+      lifecycle.abort();
+    },
+  };
+}
+
+/** Wraps Leaflet's attribution control in the unified fixed bottom-right auto-collapsing pill. */
+export function attachMapAttribution({ L, map, el, t }) {
+  const attribEl = map.attributionControl?.getContainer?.();
+  if (!attribEl || !attribEl.parentNode) return null;
+  const pill = el('div', 'map2d-attrib');
+  document.body.append(pill);
+  L.DomEvent.disableClickPropagation(pill);
+  L.DomEvent.disableScrollPropagation(pill);
+  const controller = createCollapsibleAttribution({ pill, contentNode: attribEl, el, t, mode: '2d' });
+  const baseDestroy = controller.destroy;
+  controller.destroy = () => {
+    baseDestroy();
+    pill.remove();
+  };
+  return controller;
+}

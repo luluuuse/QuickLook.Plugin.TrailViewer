@@ -11,11 +11,31 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
-- 暂无。
+#### 变更
+
+- **精简 3D 视口并统一 2D/3D 右下角自动收起图源署名**：移除 3D 底部倍率与操作提示浮条（默认保持真实 `1×` 地形比例），将 2D 与 3D 图源署名统一至右下角同一基线（与海拔剖面右缘齐平并同步随动），初始展示或切底图 4 秒后自动收起为 `24×24px` 紧凑 `i` 图标，悬停展开、移开即收、点击可钉住。
+- **OpenTopoMap 默认切换至 OpenMaps.fr 镜像节点**：提升默认山地等高线加载稳定性，并将原生缩放上限提升至 `18` 级。
+- **核心交互状态机化与工程门禁加固**：将图层菜单/天地图密钥/节点测速/3D 按钮、2D/3D/编辑视图模式、地图镜头与调度、C# 宿主生命周期与按键护栏重构为显式状态机，补齐协议契约、金标准快照、确定性模糊测试与运行时结构化诊断。
+
+#### 修复
+
+- **优化海拔剖面折叠/展开动画**：改用独立隔离的高度过渡并延迟展开布局通知，彻底消除折叠时填满底部 `10px` 悬浮缝隙、末帧闪跳及两侧阴影/亚像素边框抖动的问题。
+- **主坡段与行程高亮支持拖动地图与二次点击取消**：区分地图空白轻点与拖动/控件点击，选中主坡段或某一天后拖动地图、缩放、切底图或切 3D 不再打断高亮；再次点击当前坡段/行程按钮或收起总开关时同步清除剖面与地图着色。
+- **修复 3D 过期会话清理竞态与暗色路网底图明暗判定**：防止旧 3D 加载失败/中止误关新 3D 会话 DOM 或加载态；修复 `road.esriDark` 在液态玻璃主题下被误判为浅色底图的问题。
 
 ### English
 
-- None yet.
+#### Changed
+
+- **Cleaner 3D viewport with unified auto-collapsing 2D/3D attribution**: Removed the 3D bottom exaggeration/hint toolbar (keeping true `1×` terrain scale) and unified 2D and 3D map attribution onto one fixed bottom-right baseline aligned with the elevation profile (riding smoothly with profile collapse/expand). Attribution auto-collapses into a compact `24×24px` `i` badge 4 s after load or layer change, expands on hover, collapses immediately on leave, and pins on click.
+- **OpenTopoMap defaults to OpenMaps.fr mirror**: Improved default contour tile reliability with `maxNativeZoom` raised to `18`.
+- **Explicit state machines and verification hardening**: Refactored layer controls, 2D/3D/editor view modes, map camera/schedulers, and C# host lifecycle/key guards into explicit state machines backed by unified `npm run verify`, protocol contract tests, golden snapshots, deterministic fuzzing, and structured runtime diagnostics.
+
+#### Fixed
+
+- **Smoother elevation-profile collapse/expand animation**: Switched to isolated container height animation with deferred post-expand layout refresh, eliminating bottom `10px` gap fill, final-frame pop, and side border/shadow jitter.
+- **Drag-friendly climb/day highlights and synchronized re-click toggle**: Distinguished blank-map taps from map drags and control clicks so panning, zooming, switching basemaps, or entering 3D preserves active climb/day highlights; clicking an active climb/day chip again or closing its toggle clears both profile and map highlights.
+- **Stale 3D session cleanup race and dark road map tone**: Guarded stale 3D abort/error paths from clearing an active newer 3D session, and classified `road.esriDark` as dark in Liquid Glass theme.
 
 ## 1.40.2 — 2026-12-06
 

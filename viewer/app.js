@@ -13,6 +13,8 @@ import { installSpaceGuard } from './focus.js';
 import { createProfileController } from './profile-controller.js';
 import {
   LAYERS,
+  attachMapAttribution,
+  createCollapsibleAttribution,
   createLayerSwitcher,
   loadCustomProviders,
   createLocateControl,
@@ -698,9 +700,8 @@ let viewMode = createViewModeState();
 const active3D = () => get3DController(viewMode);
 let map3dModulePromise = null;
 let map3dControl = null;
-let map3dControlsBar = null;
 let map3dHudLeft = null;
-let map3dExaggeration = 1.0;
+let map3dAttrib = null;
 let exit3DView = (/** @type {{ syncCamera?: boolean, animate?: boolean }} */ _opts = {}) => {};
 let toggle3DView = () => {};
 let sync3DTracks = () => {};
@@ -1258,6 +1259,7 @@ async function main() {
   map.getContainer().tabIndex = -1;
   installLeafletIcons(map, { closeLabel: () => t('tool.close') });
   map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank">Leaflet</a>');
+  const mapAttrib2D = attachMapAttribution({ L, map, el, t });
   let scaleControl = L.control.scale({
     metric: !isImperial(),
     imperial: isImperial(),
@@ -1654,7 +1656,10 @@ async function main() {
     t,
     initial: savedLayer(params),
     onRemember: syncPreferences,
-    onLayerChange: () => sync3DBaseLayer(),
+    onLayerChange: () => {
+      if (is3DActive(viewMode)) sync3DBaseLayer();
+      else mapAttrib2D?.reveal();
+    },
     tiandituDirectKey: initialDirectTiandituKey,
     onTiandituDirectError: () => queueMicrotask(warnTiandituTemporarily),
     onCustomError: () => showToast(t('layer.customError'), 5000),
@@ -1734,8 +1739,7 @@ async function main() {
     scaleRatio.hidden = true;
     scaleBox.append(scaleLine, scaleRatio);
 
-    const attrib = el('div', 'map3d-attrib');
-    wrap.append(scaleBox, attrib);
+    wrap.append(scaleBox);
     document.body.append(wrap);
 
     map3dHudLeft = {
@@ -1751,21 +1755,51 @@ async function main() {
         scaleRatio.textContent = metrics.ratioText || '';
         scaleRatio.hidden = !metrics.ratioText;
       },
-      updateAttrib() {
-        const info = describe3DBaseLayer(switcher.getLayerSpec());
-        attrib.textContent = `${info.shortName} \u00b7 ${t('map3d.terrainTag')}`;
-        attrib.title = info.fullAttrib;
+    };
+    return map3dHudLeft;
+  }
+
+  function ensure3DAttrib() {
+    if (map3dAttrib) return map3dAttrib;
+    const pill = el('div', 'map3d-attrib');
+    pill.hidden = true;
+    const text = el('span', 'map3d-attrib-text');
+    document.body.append(pill);
+    const collapsible = createCollapsibleAttribution({
+      pill,
+      contentNode: text,
+      el,
+      t,
+      mode: '3d',
+    });
+    const update = () => {
+      const info = describe3DBaseLayer(switcher.getLayerSpec());
+      text.textContent = `${info.shortName} \u00b7 ${t('map3d.terrainTag')}`;
+      text.title = info.fullAttrib;
+    };
+    map3dAttrib = {
+      node: pill,
+      update,
+      reveal: () => collapsible.reveal(),
+      relabel() {
+        update();
+        collapsible.relabel();
+      },
+      destroy() {
+        collapsible.destroy();
+        pill.remove();
       },
     };
-    map3dHudLeft.updateAttrib();
-    return map3dHudLeft;
+    update();
+    return map3dAttrib;
   }
 
   function sync3DBaseLayer() {
     const ctrl3d = active3D();
     if (!ctrl3d) return;
     ctrl3d.updateBaseLayer(build3DLayerSpec());
-    map3dHudLeft?.updateAttrib();
+    map3dAttrib?.update();
+    map3dAttrib?.reveal();
   }
 
   sync3DTracks = () => {
@@ -1790,68 +1824,6 @@ async function main() {
       : renderPointPopup(point, point.name || t('label.waypoint'), el, closePopup);
     ctrl3d.showWaypointPopup(point.lat, point.lon, card, { focus });
   };
-
-  function ensure3DControlsBar() {
-    if (map3dControlsBar) return map3dControlsBar;
-    const bar = el('div', 'map3d-controls');
-    bar.hidden = true;
-    bar.setAttribute('role', 'toolbar');
-
-    const exagGroup = el('div', 'map3d-exag-group');
-    exagGroup.setAttribute('role', 'group');
-    const levels = [1.0, 1.3, 1.8];
-    const exagButtons = levels.map((val) => {
-      const btn = el('button', 'map3d-exag-btn', `${val === 1 ? '1' : val}\u00d7`);
-      btn.type = 'button';
-      btn.dataset.exaggeration = String(val);
-      btn.setAttribute('aria-pressed', String(val === map3dExaggeration));
-      btn.addEventListener('click', () => {
-        map3dExaggeration = val;
-        active3D()?.setExaggeration?.(val);
-        for (const item of exagButtons) {
-          item.setAttribute('aria-pressed', String(Number(item.dataset.exaggeration) === map3dExaggeration));
-        }
-      });
-      exagGroup.append(btn);
-      return btn;
-    });
-
-    const hint = el('div', 'map3d-hint');
-    const hintPan = el('span', 'map3d-hint-item');
-    const hintRotate = el('span', 'map3d-hint-item');
-    const hintZoom = el('span', 'map3d-hint-item');
-    hint.append(hintPan, hintRotate, hintZoom);
-
-    bar.append(exagGroup, hint);
-    document.body.append(bar);
-    map3dControlsBar = {
-      node: bar,
-      exagGroup,
-      exagButtons,
-      hintPan,
-      hintRotate,
-      hintZoom,
-      relabel() {
-        bar.setAttribute('aria-label', t('map3d.controlsLabel'));
-        exagGroup.setAttribute('aria-label', t('map3d.exaggerationLabel'));
-        for (const btn of exagButtons) {
-          const v = btn.dataset.exaggeration;
-          const key = v === '1'
-            ? 'map3d.exaggerationHint1'
-            : v === '1.3'
-              ? 'map3d.exaggerationHint13'
-              : 'map3d.exaggerationHint18';
-          btn.title = t(key);
-          btn.setAttribute('aria-label', btn.title);
-        }
-        hintPan.innerHTML = `<kbd class="control-key">${t('map3d.hintLeftKey')}</kbd><span>${t('map3d.hintPan')}</span>`;
-        hintRotate.innerHTML = `<kbd class="control-key">${t('map3d.hintRightKey')}</kbd><span>${t('map3d.hintRotate')}</span>`;
-        hintZoom.innerHTML = `<kbd class="control-key">${t('map3d.hintWheelKey')}</kbd><span>${t('map3d.hintZoom')}</span>`;
-      },
-    };
-    map3dControlsBar.relabel();
-    return map3dControlsBar;
-  }
 
   let map3dFadeTimer = 0;
   let map3dClosingController = null;
@@ -1889,8 +1861,8 @@ async function main() {
     }
     const ctrl = exited.controller;
     const cam = syncCamera ? ctrl?.getCamera?.() : null;
-    if (map3dControlsBar) map3dControlsBar.node.hidden = true;
     if (map3dHudLeft) map3dHudLeft.node.hidden = true;
+    if (map3dAttrib) map3dAttrib.node.hidden = true;
     compassCtrl.setVisible(false);
     document.body.classList.remove('is-3d');
     map3dControl?.setActive(false);
@@ -1953,8 +1925,8 @@ async function main() {
       container3d.classList.add('is-fading');
       container3d.hidden = false;
       const hudLeft = ensure3DHudLeft();
-      hudLeft.updateAttrib();
-      const controls = ensure3DControlsBar();
+      const attrib3d = ensure3DAttrib();
+      attrib3d.update();
       const drawOptions = trackViewController?.getDrawOptions?.() || {};
       let revealed3d = false;
       let reveal3dFallback = 0;
@@ -1966,8 +1938,9 @@ async function main() {
           reveal3dFallback = 0;
         }
         if (!is3DSessionActive(viewMode, session)) return;
-        controls.node.hidden = false;
         hudLeft.node.hidden = false;
+        attrib3d.node.hidden = false;
+        attrib3d.reveal();
         compassCtrl.setVisible(true);
         if (animateIn) {
           requestAnimationFrame(() => {
@@ -1994,7 +1967,7 @@ async function main() {
         colorMode: trackColorControl?.activeMode?.() || 'single',
         trackColorStartIndex: drawOptions.trackColorStartIndex || 0,
         referenceTracks: [...(drawOptions.referenceTracks || []), ...comparisonRefEntries()],
-        exaggeration: map3dExaggeration,
+        exaggeration: 1.0,
         waypointsVisible: waypointController.visible(),
         onWaypointClick: (hit) => {
           if (hit.kind === 'start' || hit.kind === 'end') {
@@ -2151,8 +2124,8 @@ async function main() {
     locateCtrl.relabel();
     compassCtrl.relabel();
     map3dControl?.relabel();
-    map3dControlsBar?.relabel();
-    map3dHudLeft?.updateAttrib();
+    mapAttrib2D?.relabel();
+    map3dAttrib?.relabel();
     measurement.relabel();
     toolboxController.relabel();
     trackColorControl?.relabel();
@@ -2278,7 +2251,8 @@ async function main() {
     exit3DView({ syncCamera: false });
     map3dControl?.destroy?.();
     compassCtrl.destroy();
-    map3dControlsBar?.node?.remove?.();
+    mapAttrib2D?.destroy?.();
+    map3dAttrib?.destroy?.();
     map3dHudLeft?.node?.remove?.();
     toolboxController?.destroy();
     layerSwitch?.destroy();
