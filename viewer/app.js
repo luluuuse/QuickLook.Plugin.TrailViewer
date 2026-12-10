@@ -64,6 +64,14 @@ import { createTrackViewController } from './track-view-controller.js';
 import { createTrackColorControl, savedTrackColor } from './track-color-control.js';
 import { createWaypointController } from './waypoint-controller.js';
 import { createKeyboardController } from './keyboard-controller.js';
+import { createCommandPalette } from './command-palette.js';
+import { MAP_OVERLAYS } from './layer-registry.js';
+import { customEntryDisplayName } from './custom-layers.js';
+import {
+  dismissRegionalPreset,
+  loadDismissedRegionalPresets,
+  matchRegionalPreset,
+} from './regional-presets.js';
 import { createMapView } from './map-view.js';
 import { createUiFeedback } from './ui-feedback.js';
 import { createMeasurement } from './measure.js';
@@ -151,7 +159,29 @@ function el(tag, className, text) {
 function showError(text) {
   document.body.classList.add('failed');
   const box = document.getElementById('message');
-  box.replaceChildren(el('h1', null, t('error.title')), el('p', 'file', fileName), el('p', 'detail', text));
+  const copyBtn = /** @type {HTMLButtonElement} */ (el('button', 'error-copy-btn', t('error.copyDetail')));
+  copyBtn.type = 'button';
+  copyBtn.addEventListener('click', async () => {
+    const payload = `File: ${fileName}\nError: ${text}`;
+    try {
+      await copyText(payload);
+      copyBtn.textContent = t('error.copied');
+      setTimeout(() => {
+        if (copyBtn.isConnected) copyBtn.textContent = t('error.copyDetail');
+      }, 2000);
+    } catch {
+      // Ignore clipboard failures on error screen.
+    }
+  });
+  const actions = el('div', 'error-actions');
+  actions.append(copyBtn);
+  box.replaceChildren(
+    el('h1', null, t('error.title')),
+    el('p', 'file', fileName),
+    el('p', 'detail', text),
+    el('p', 'error-hint', t('error.supportedHint')),
+    actions,
+  );
   box.hidden = false;
   post(`error:${text}`);
 }
@@ -278,6 +308,15 @@ const renderInfo = createSummaryView({
   photosOf,
   onCopySummary: copySummaryText,
   onLayoutChange: () => mapViewController?.refreshControls(),
+  onRepairIntent: (kind) => {
+    if (kind === 'anomalies') {
+      void openTrackEditor({ initialTool: 'clean', initialSubMode: 'clean' });
+    } else if (kind === 'elevation') {
+      void openTrackEditor({ initialTool: 'clean', initialSubMode: 'smooth-ele' });
+    } else if (kind === 'timeline') {
+      void openTrackEditor({ initialTool: 'time', initialSubMode: '' });
+    }
+  },
 });
 
 // There used to be a bar of key hints across the top of the map. It took the widest part of the window and
@@ -594,19 +633,47 @@ function syncComparisonLayer() {
   }
 }
 
-function clearComparisonTrack() {
+function clearComparisonTrack({ silent = false } = {}) {
   if (comparisonTracks.length === 0) return;
+  const snapshot = comparisonTracks.slice();
+  const prevExpanded = compareBannerExpanded;
   comparisonTracks = [];
   compareBannerExpanded = false;
   syncComparisonLayer();
+  if (!silent) {
+    const label = snapshot.length === 1
+      ? t('toast.compareRemoved', { name: snapshot[0].name })
+      : t('toast.compareCleared', { count: snapshot.length });
+    showToast(label, 5000, 'info', {
+      actionLabel: t('toast.undo'),
+      onAction: () => {
+        if (editorStore?.isActive()) return;
+        comparisonTracks = snapshot;
+        compareBannerExpanded = prevExpanded;
+        syncComparisonLayer();
+      },
+    });
+  }
 }
 
 function removeComparisonTrack(id) {
-  const next = comparisonTracks.filter((item) => item.id !== id);
-  if (next.length === comparisonTracks.length) return;
-  comparisonTracks = next;
+  const index = comparisonTracks.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  const removed = comparisonTracks[index];
+  comparisonTracks = comparisonTracks.filter((item) => item.id !== id);
   if (comparisonTracks.length <= 1) compareBannerExpanded = false;
   syncComparisonLayer();
+  showToast(t('toast.compareRemoved', { name: removed.name }), 5000, 'info', {
+    actionLabel: t('toast.undo'),
+    onAction: () => {
+      if (editorStore?.isActive()) return;
+      if (comparisonTracks.some((item) => item.id === removed.id)) return;
+      const next = comparisonTracks.slice();
+      next.splice(Math.max(0, Math.min(index, next.length)), 0, removed);
+      comparisonTracks = next;
+      syncComparisonLayer();
+    },
+  });
 }
 
 async function addComparisonItems(entries) {
@@ -996,8 +1063,8 @@ async function ensureEditorLoaded() {
   await editorLoadPromise;
 }
 
-async function openTrackEditor({ initialTool = 'crop', cropRange = null } = {}) {
-  clearComparisonTrack();
+async function openTrackEditor({ initialTool = 'crop', initialSubMode = null, cropRange = null } = {}) {
+  clearComparisonTrack({ silent: true });
   const source = currentEditedGpx;
   if (!source || source.network || isEditorBusy(viewMode) || editorStore?.isActive()) return;
   exit3DView({ syncCamera: true });
@@ -1029,8 +1096,10 @@ async function openTrackEditor({ initialTool = 'crop', cropRange = null } = {}) 
     if (!nextMode) return;
     viewMode = nextMode;
     committed = true;
-    editorShell.open({ parsed: source, initialTool, cropRange });
-    mapViewController?.refreshControls({ refitHome: false, revealFocus: false });
+    editorShell.open({ parsed: source, initialTool, initialSubMode, cropRange });
+    requestAnimationFrame(() => {
+      mapViewController?.refreshControls({ refitHome: true, revealFocus: false });
+    });
   } finally {
     if (!committed) {
       viewMode = abortEnterEditor(viewMode, session);
@@ -1044,6 +1113,7 @@ const uiFeedback = createUiFeedback({
 });
 const showToast = uiFeedback.showToast;
 const toggleChrome = uiFeedback.toggle;
+let commandPalette = null;
 const keyboardController = createKeyboardController({
   LAYERS,
   photoViewer,
@@ -1053,11 +1123,14 @@ const keyboardController = createKeyboardController({
   toolbox: () => toolboxController,
   trackColor: () => trackColorControl,
   profile: () => activeProfile,
+  commandPalette: () => commandPalette,
   editor: () => ({
     isActive: () => Boolean(editorStore?.isActive()),
     undo: () => editorStore?.undo(),
     redo: () => editorStore?.redo(),
     save: () => editorShell?.triggerSave(),
+    selectToolByIndex: (index) => editorShell?.selectToolByIndex?.(index),
+    toggleDrawer: () => editorShell?.toggleDrawer?.(),
   }),
   fit: () => {
     const ctrl3d = active3D();
@@ -1699,6 +1772,7 @@ async function main() {
       else showToast(t('layer.cacheHostOnlyToast'), 4000);
     },
     onProbeNode: hasQuickLookHost ? hostBridge.probeNode : null,
+    showToast,
   }); // after the view is set: the grid needs the map bounds
   layerSwitch = switcher;
 
@@ -2092,12 +2166,24 @@ async function main() {
     return true;
   };
   document.addEventListener('keydown', (event) => {
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (mod && !event.altKey && !event.shiftKey && key === 'k') {
+      event.preventDefault();
+      if (!event.repeat) pressKey('ctrl+k');
+      return;
+    }
+    if (commandPalette?.isOpen?.()) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        commandPalette.close();
+      }
+      return;
+    }
     if (editorStore?.isActive()) {
       if (!textFieldOf(event.target) && editorShell?.handleKeyDown?.(event)) {
         return;
       }
-      const mod = event.ctrlKey || event.metaKey;
-      const key = event.key.toLowerCase();
       if (mod && key === 'z') {
         if (textFieldOf(event.target)) return;
         event.preventDefault();
@@ -2134,6 +2220,7 @@ async function main() {
     trackViewController?.relabel();
     syncHostTitleMeta(liveState.summary, liveState.elevations);
     switcher.relabel();
+    commandPalette?.relabel?.();
     locateCtrl.relabel();
     compassCtrl.relabel();
     map3dControl?.relabel();
@@ -2198,6 +2285,368 @@ async function main() {
     waypointController?.refreshMapMarks?.();
     document.body.classList.add('revealed');
   }
+  function buildPaletteCommands() {
+    const items = [];
+    const editing = Boolean(editorStore?.isActive());
+
+    if (editing && editorShell) {
+      const group = t('palette.group.editor');
+      const tools = editorShell.listTools?.() || [];
+      for (const tool of tools) {
+        items.push({
+          id: `editor.tool.${tool.id}`,
+          group,
+          label: tool.label,
+          keywords: `editor ${tool.id} ${tool.index + 1}`,
+          shortcut: String(tool.index + 1),
+          badge: tool.active ? t('palette.active') : '',
+          active: tool.active,
+          run: () => editorShell.selectToolByIndex?.(tool.index),
+        });
+      }
+      items.push(
+        {
+          id: 'editor.drawer',
+          group,
+          label: t('editor.shortcut.drawer'),
+          keywords: 'drawer sidebar collapse expand',
+          shortcut: '[',
+          run: () => editorShell.toggleDrawer?.(),
+        },
+        {
+          id: 'editor.undo',
+          group,
+          label: t('editor.undo'),
+          keywords: 'undo back',
+          shortcut: 'Ctrl+Z',
+          run: () => editorStore?.undo(),
+        },
+        {
+          id: 'editor.redo',
+          group,
+          label: t('editor.redo'),
+          keywords: 'redo',
+          shortcut: 'Ctrl+Shift+Z',
+          run: () => editorStore?.redo(),
+        },
+        {
+          id: 'editor.save',
+          group,
+          label: t('editor.save'),
+          keywords: 'save export gpx kml kmz',
+          shortcut: 'Ctrl+S',
+          run: () => editorShell?.triggerSave(),
+        },
+      );
+    } else {
+      const group = t('palette.group.actions');
+      items.push(
+        {
+          id: 'action.fit',
+          group,
+          label: t('palette.action.fit'),
+          keywords: 'fit center zoom reset view',
+          shortcut: 'C',
+          run: () => pressKey('c'),
+        },
+        {
+          id: 'action.toggle3d',
+          group,
+          label: t('palette.action.toggle3d'),
+          keywords: '3d terrain elevation maplibre',
+          shortcut: '3',
+          badge: is3DActive(viewMode) ? t('palette.active') : '',
+          active: is3DActive(viewMode),
+          run: () => { void toggle3DView(); },
+        },
+        {
+          id: 'action.noMap',
+          group,
+          label: t('palette.action.noMap'),
+          keywords: 'nomap grid offline blank',
+          shortcut: 'X',
+          badge: switcher.current() === 'none' ? t('palette.active') : '',
+          active: switcher.current() === 'none',
+          run: () => switcher.toggleNoMap(),
+        },
+        {
+          id: 'action.colorMode',
+          group,
+          label: t('palette.action.colorMode'),
+          keywords: 'color heatmap pace elevation heart rate',
+          shortcut: 'L',
+          run: () => trackColorControl?.cycle?.(),
+        },
+      );
+      if (activeProfile) {
+        items.push({
+          id: 'action.profile',
+          group,
+          label: t('palette.action.profile'),
+          keywords: 'profile elevation chart climb',
+          shortcut: 'P',
+          run: () => activeProfile?.toggleCollapsed?.(),
+        });
+      }
+      if (waypointController.hasControl()) {
+        items.push({
+          id: 'action.waypoints',
+          group,
+          label: t('palette.action.waypoints'),
+          keywords: 'waypoints pins markers toggle',
+          shortcut: 'W',
+          run: () => waypointController.toggle(),
+        });
+      }
+      if (waypointController.hasOverview()) {
+        items.push({
+          id: 'action.waypointList',
+          group,
+          label: t('palette.action.waypointList'),
+          keywords: 'waypoints list overview filter',
+          run: () => waypointController.openOverview(),
+        });
+      }
+      items.push(
+        {
+          id: 'action.measure',
+          group,
+          label: t('palette.action.measure'),
+          keywords: 'measure ruler distance',
+          shortcut: 'M',
+          run: () => pressKey('m'),
+        },
+        {
+          id: 'action.coordinates',
+          group,
+          label: t('palette.action.coordinates'),
+          keywords: 'coordinates lat lon gps wgs84 gcj02',
+          run: () => toolboxController?.openView?.('coordinate'),
+        },
+      );
+      if (liveState.gpx && !liveState.gpx.network) {
+        items.push({
+          id: 'action.edit',
+          group,
+          label: t('palette.action.edit'),
+          keywords: 'edit track crop split clean dem',
+          run: () => { void openTrackEditor({ initialTool: 'crop' }); },
+        });
+      }
+      items.push(
+        {
+          id: 'action.compare',
+          group,
+          label: t('palette.action.compare'),
+          keywords: 'compare reference overlay track',
+          run: () => { void pickComparisonTrack(); },
+        },
+        {
+          id: 'action.export',
+          group,
+          label: t('palette.action.export'),
+          keywords: 'export png overlay transparent',
+          run: () => toolboxController?.openView?.('export'),
+        },
+        {
+          id: 'action.attachments',
+          group,
+          label: t('palette.action.attachments'),
+          keywords: 'attachments photos images export',
+          run: () => toolboxController?.openView?.('attachments'),
+        },
+        {
+          id: 'action.copySummary',
+          group,
+          label: t('palette.action.copySummary'),
+          keywords: 'copy summary stats text',
+          run: () => { void copySummaryText(trackSummaryText(liveState.gpx, liveState.summary, liveState.elevations, fileName)); },
+        },
+        {
+          id: 'action.chrome',
+          group,
+          label: t('palette.action.chrome'),
+          keywords: 'hide show ui chrome clean',
+          shortcut: 'S',
+          run: () => toggleChrome(),
+        },
+        {
+          id: 'action.toggleUnits',
+          group,
+          label: t('palette.action.toggleUnits'),
+          keywords: 'units metric imperial km mi ft',
+          badge: t(isImperial() ? 'units.imperial' : 'units.metric'),
+          run: () => {
+            const next = isImperial() ? 'metric' : 'imperial';
+            setUnitSystem(next);
+            applyUnitSystemChange();
+            showToast(t('units.switched', { mode: t(`units.${next}`) }), 2500);
+          },
+        },
+        {
+          id: 'action.toggleLang',
+          group,
+          label: t('palette.action.toggleLang'),
+          keywords: 'language english chinese 中文 英文',
+          badge: getLang() === 'zh' ? '中文' : 'EN',
+          run: () => { setLang(getLang() === 'zh' ? 'en' : 'zh'); },
+        },
+      );
+    }
+
+    // Basemaps & overlays (available in both preview and editor)
+    const layerGroup = t('palette.group.layers');
+    const activeLayerKey = switcher.current();
+    for (const entry of switcher.listProviders?.() || []) {
+      const label = entry.provider.custom
+        ? customEntryDisplayName(entry.provider.custom, t)
+        : t(entry.provider.label);
+      const isActive = entry.key === activeLayerKey;
+      items.push({
+        id: `layer.${entry.key}`,
+        group: layerGroup,
+        label,
+        keywords: `map basemap layer ${entry.category} ${entry.key}`,
+        badge: isActive ? t('palette.active') : '',
+        active: isActive,
+        run: () => switcher.select(entry.key, true),
+      });
+    }
+    const activeOverlays = switcher.activeOverlays?.() || new Set();
+    for (const overlay of MAP_OVERLAYS) {
+      const isOn = activeOverlays.has(overlay.id);
+      items.push({
+        id: `overlay.${overlay.id}`,
+        group: layerGroup,
+        label: t(overlay.labelKey),
+        keywords: `overlay trail ${overlay.id}`,
+        badge: t(isOn ? 'palette.overlayOn' : 'palette.overlayOff'),
+        active: isOn,
+        run: () => switcher.toggleOverlay?.(overlay.id),
+      });
+    }
+
+    // Themes
+    const themeGroup = t('palette.group.themes');
+    const currentTheme = getTheme();
+    for (const mode of THEMES) {
+      const isActive = mode === currentTheme;
+      items.push({
+        id: `theme.${mode}`,
+        group: themeGroup,
+        label: t(`theme.${mode}`),
+        keywords: `theme appearance color ${mode}`,
+        badge: isActive ? t('palette.active') : '',
+        active: isActive,
+        run: () => { setTheme(mode); },
+      });
+    }
+
+    // Waypoints (preview only, cap at 50 for snappy scrolling)
+    if (!editing) {
+      const wptGroup = t('palette.group.waypoints');
+      const stops = waypointController.stops?.() || [];
+      for (let i = 0; i < stops.length && i < 50; i += 1) {
+        const stop = stops[i];
+        const name = stop.point?.name || `${t('label.waypoint')} #${i + 1}`;
+        const distBadge = Number.isFinite(stop.along) ? formatDistance(stop.along) : '';
+        items.push({
+          id: `waypoint.${i}`,
+          group: wptGroup,
+          label: name,
+          keywords: `waypoint pin ${stop.point?.description || ''}`,
+          badge: distBadge,
+          run: () => {
+            if (!waypointController.visible()) waypointController.show();
+            waypointController.select(i);
+          },
+        });
+      }
+    }
+
+    return items;
+  }
+
+  commandPalette = createCommandPalette({
+    el,
+    t,
+    onOpen: () => {
+      switcher.close();
+      toolboxController?.close?.();
+      waypointController.closeOverview(false);
+    },
+    getCommands: buildPaletteCommands,
+  });
+
+  function trackCentroid(parsed) {
+    let latSum = 0;
+    let lonSum = 0;
+    let count = 0;
+    const add = (pt) => {
+      if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return;
+      latSum += pt.lat;
+      lonSum += pt.lon;
+      count += 1;
+    };
+    for (const trk of parsed?.tracks || []) {
+      for (const seg of trk.segments || []) {
+        const step = Math.max(1, Math.floor(seg.length / 20));
+        for (let i = 0; i < seg.length; i += step) add(seg[i]);
+      }
+    }
+    if (count === 0) {
+      for (const r of parsed?.routes || []) {
+        for (const pt of r.points || []) add(pt);
+      }
+    }
+    if (count === 0) {
+      for (const w of parsed?.waypoints || []) add(w);
+    }
+    return count > 0 ? { lat: latSum / count, lon: lonSum / count } : null;
+  }
+
+  let regionalSuggestTimer = 0;
+  function maybeSuggestRegionalPreset() {
+    if (params.get('suggestRegion') === '0') return;
+    if (switcher.current() === 'none' || editorStore?.isActive()) return;
+    const center = trackCentroid(liveState.gpx);
+    if (!center) return;
+    const match = matchRegionalPreset(center.lat, center.lon);
+    if (!match) return;
+    const { preset, regionKey } = match;
+    if (loadDismissedRegionalPresets().has(preset.id)) return;
+    const activeSpec = switcher.getLayerSpec?.();
+    if (activeSpec?.provider?.custom?.presetId === preset.id) return;
+    const toastNode = document.getElementById('toast');
+    if (toastNode && !toastNode.hidden) return;
+    const presetName = t(preset.labelKey);
+    showToast(
+      t('region.suggest', { region: t(regionKey), name: presetName }),
+      8000,
+      'info',
+      {
+        actionLabel: t('region.switch'),
+        onAction: () => {
+          const activated = switcher.activateCustomPreset?.({
+            presetId: preset.id,
+            name: presetName,
+            url: preset.url,
+            tileSize: preset.tileSize,
+            minZoom: preset.minZoom,
+            maxZoom: preset.maxZoom,
+            subdomains: preset.subdomains,
+            attribution: preset.attribution,
+            tms: preset.tms,
+          });
+          if (activated) showToast(t('region.switched', { name: presetName }), 2400, 'success');
+        },
+        secondaryLabel: t('region.dismiss'),
+        onSecondary: () => { dismissRegionalPreset(preset.id); },
+      },
+    );
+  }
+  regionalSuggestTimer = setTimeout(maybeSuggestRegionalPreset, 650);
+
   api.revealViewer = revealViewer;
   api.hostAction = (action) => {
     if (editorStore?.isActive?.()) {
@@ -2259,6 +2708,10 @@ async function main() {
     if (revealFallbackTimer) {
       clearTimeout(revealFallbackTimer);
       revealFallbackTimer = 0;
+    }
+    if (regionalSuggestTimer) {
+      clearTimeout(regionalSuggestTimer);
+      regionalSuggestTimer = 0;
     }
     swissScaleRatio?.destroy?.();
     exit3DView({ syncCamera: false });

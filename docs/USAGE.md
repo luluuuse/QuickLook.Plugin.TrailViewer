@@ -141,6 +141,11 @@
 - **QuickLook 顶栏快捷能力**：窗口标题栏自动追加当前路线里程与累计爬升（`▲`），编辑未保存时显示 `* ` 标记；点击标题栏右侧 `···` 可直接触发 **复制轨迹摘要**、**导出透明叠加图** 与 **导出轨迹附件**。
 - **界面语言**：点击工具箱标题栏的地球按钮（`中` / `EN`）就地切换中英文，不重载预览并自动记住选择（未手动选择时跟随系统语言）。
 - **快捷键速查**：点击工具箱标题栏右侧 **?** 查看两列快捷键表（`W / S / A D / Q E / C / M / T / P / L / X`），文本框获焦时自动暂停全局快捷键。
+- **全局指令面板**：按 <kbd>Ctrl</kbd>+<kbd>K</kbd> 唤起居中面板，模糊搜索底图、叠加层、主题、航点与常用操作（编辑态改为列出编辑工具）；预览未获焦时同样可唤起。
+- **撤销优于确认**：删除定制图源、移除或清空参考轨迹、清空测距、编辑器删除分段/航点均直接执行，底部轻提示带 5 秒 **撤销** 按钮（悬停暂停倒计时）。
+- **编辑器工具快捷键**：编辑态按 <kbd>1</kbd>–<kbd>6</kbd> 切换左侧六大工具、<kbd>[</kbd> 折叠/展开抽屉；保存按钮直显目标格式（如 `保存 KML` / `覆盖 GPX`）。
+- **上下文直达**：轨迹落在日本、台湾、香港、瑞士、法国、美国等区域时轻提示推荐对应免 Key 区域底图（可忽略并记住）；摘要卡检测到漂移点、缺失海拔或缺失时间戳时提供「一键清洗 / DEM 补全海拔 / 生成时间轴」直达编辑抽屉。
+- **底图失败兜底**：在线底图连续加载失败时轻提示一键切换 **无底图模式** 或 **切换底图**；文件解析失败页提供 **复制诊断详情** 与支持格式说明。
 - **内置检查更新**：工具箱底部显示当前版本与 **检查更新** 入口，后台每 24 小时最多静默竞速检测一次 **GitHub Releases + GitCode 国内镜像**（自动回退）。发现正式新版时，顶部显示柔和青蓝微光提示点、底部显示翠绿胶囊（`↑ vX.Y.Z`）；支持查看双语日志、忽略此版本，以及一键下载安装包（核对 **SHA256 哈希** 与插件清单完整性）并调起 QuickLook 原生安装。
 - **隐私边界**：轨迹文件只在本地读取，从不上传服务器。在线底图仅向所选瓦片服务请求地图，气象与山景入口仅把选定点坐标（及 PeakFinder 可选海拔）随外链发送给当前所选平台（Windy / Ventusky / Zoom Earth / PeakFinder / ShadeMap），检查更新仅从 GitHub / GitCode 拉取版本信息与安装包。
 
@@ -280,5 +285,10 @@ Listed in Toolbox menu order:
 - **QuickLook titlebar shortcuts:** the native titlebar appends live route distance and ascent (`▲`) with a `* ` dirty marker while editing; click `···` in the titlebar to run **Copy track summary**, **Export overlay PNG**, or **Export attachments** directly.
 - **Interface language:** click the globe button (`中` / `EN`) in the Toolbox header to switch in place without reloading; saved automatically (defaults to system language).
 - **Keyboard reference:** click **?** in the Toolbox header to open the two-column shortcut table (`W / S / A D / Q E / C / M / T / P / L / X`); global shortcuts pause automatically while typing in text inputs.
+- **Command palette:** press <kbd>Ctrl</kbd>+<kbd>K</kbd> for a centered fuzzy-search palette covering basemaps, overlays, themes, waypoints and common actions (editor tools while editing); it also works before the preview has focus.
+- **Undo over confirm:** removing a custom source, reference tracks, clearing a measurement, and deleting editor segments/waypoints run immediately with a 5-second **Undo** toast (hover pauses the countdown).
+- **Editor hotkeys:** while editing, <kbd>1</kbd>–<kbd>6</kbd> switch the six rail tools and <kbd>[</kbd> collapses the drawer; the save button shows its target format (e.g. `Save KML` / `Overwrite GPX`).
+- **Context-aware shortcuts:** tracks in Japan, Taiwan, Hong Kong, Switzerland, France, the US and more get a dismissible regional key-free basemap suggestion; the summary card offers one-click **Clean spikes / Fill elevation (DEM) / Estimate timeline** that open the matching editor drawer.
+- **Map failure recovery:** repeated tile failures offer one-click **No-map grid** or **Switch map**; parse-error pages add **Copy diagnostics** and supported-format limits.
 - **Built-in update checker:** the Toolbox footer displays the installed version and **Check updates**, quietly racing **GitHub Releases + GitCode mirror** at most once every 24 hours with automatic failover. New stable releases show a subtle cyan glow dot on the Toolbox toggle and an emerald footer pill (`↑ vX.Y.Z`), with bilingual release notes, version muting, **SHA256 checksum & manifest verification**, and native QuickLook installer handoff.
 - **Privacy:** track files are read locally and never uploaded. Online basemaps contact only their tile providers, Weather & sun sends only the chosen point coordinate (and optional elevation for PeakFinder) to the selected site (Windy, Ventusky, Zoom Earth, PeakFinder, or ShadeMap), and update checks contact GitHub / GitCode solely for release metadata and verified packages.

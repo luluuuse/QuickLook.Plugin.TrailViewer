@@ -169,6 +169,7 @@ export function createToolbox({
     formatDistance,
     measurement,
     map,
+    showToast,
     // Returning to the main toolbox ends the active measurement session by default.
     onBack: () => {
       if (measurement.active()) measurement.stop();
@@ -446,6 +447,7 @@ export function createToolbox({
       const shortcutList = el('div', 'toolbox-shortcut-list');
       shortcutList.setAttribute('role', 'list');
       for (const [keys, labelKey] of [
+        ['Ctrl+K', 'palette.shortcut'],
         ['W', 'toolbox.shortcutMarkers'],
         ['S', 'toolbox.shortcutChrome'],
         ['A / D', 'toolbox.shortcutNav'],
@@ -456,6 +458,7 @@ export function createToolbox({
         ['P', 'toolbox.shortcutProfile'],
         ['L', 'toolbox.shortcutColor'],
         ['X', 'toolbox.shortcutNoMap'],
+        ['1 – 6', 'editor.shortcut.tools'],
       ]) {
         const row = el('div', 'toolbox-shortcut-row');
         row.setAttribute('role', 'listitem');

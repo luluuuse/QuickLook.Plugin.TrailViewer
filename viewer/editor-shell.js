@@ -88,7 +88,7 @@ export function createEditorShell({
   };
   /** @type {() => void} */
   const handleLayoutChange = onLayoutChange;
-  /** @type {(msg: string, ms?: number, tone?: string) => void} */
+  /** @type {(msg: string, ms?: number, tone?: string, options?: any) => void} */
   const notifyToast = showToast;
   let root = null;
   let topbar = null;
@@ -856,6 +856,20 @@ export function createEditorShell({
     requestAnimationFrame(() => nameInput.focus({ preventScroll: true }));
   }
 
+  function syncSaveButtonLabel() {
+    if (!saveBtn) return;
+    const fmtMeta = EXPORT_FORMATS.find((item) => item.id === exportFormat) || EXPORT_FORMATS[0];
+    const shortFormat = fmtMeta.id === 'geojson' ? 'GeoJSON' : fmtMeta.id.toUpperCase();
+    const srcFmt = resolveSourceFormat();
+    const isOverwrite = Boolean(overwriteOriginal && (srcFmt === 'gpx' || srcFmt === 'kml' || srcFmt === 'kmz') && fmtMeta.id === srcFmt);
+    const label = t(isOverwrite ? 'editor.overwriteFormat' : 'editor.saveFormat', { format: shortFormat });
+    const span = saveBtn.querySelector('.editor-btn-label');
+    if (span) span.textContent = label;
+    saveBtn.classList.toggle('is-overwrite', isOverwrite);
+    saveBtn.title = `${label} (Ctrl+S)`;
+    saveBtn.setAttribute('aria-label', label);
+  }
+
   function buildSavePopoverContent() {
     if (!savePopover) return;
     savePopover.textContent = '';
@@ -925,6 +939,7 @@ export function createEditorShell({
 
       kmzRemoteRow.hidden = !isKmzFmt;
       kmzRemoteCheck.checked = packRemoteImages;
+      syncSaveButtonLabel();
     };
 
     owCheck.addEventListener('change', () => {
@@ -1198,7 +1213,7 @@ export function createEditorShell({
     rail.id = 'editor-rail';
     rail.setAttribute('role', 'toolbar');
     let lastGroup = null;
-    for (const tool of RAIL_TOOLS) {
+    RAIL_TOOLS.forEach((tool, index) => {
       if (lastGroup && tool.group !== lastGroup) {
         const sep = el('div', 'editor-rail-sep');
         sep.setAttribute('role', 'separator');
@@ -1208,8 +1223,9 @@ export function createEditorShell({
       const btn = el('button', 'editor-rail-btn');
       btn.type = 'button';
       btn.dataset.editorTool = tool.id;
-      btn.title = t(tool.labelKey);
-      btn.setAttribute('aria-label', t(tool.labelKey));
+      const toolTitle = `${t(tool.labelKey)} (${index + 1})`;
+      btn.title = toolTitle;
+      btn.setAttribute('aria-label', toolTitle);
       btn.setAttribute('aria-pressed', 'false');
       btn.append(iconElement(tool.icon, { size: 16 }));
       btn.addEventListener('click', () => {
@@ -1231,7 +1247,7 @@ export function createEditorShell({
       });
       railButtons.set(tool.id, btn);
       rail.append(btn);
-    }
+    });
 
     drawer = el('aside', 'editor-drawer');
     drawer.id = 'editor-drawer';
@@ -1339,6 +1355,10 @@ export function createEditorShell({
         selectedWptIndex = -1;
         overlay.setSelectedWaypoint(-1);
         store.apply('delete-waypoint', next);
+        notifyToast(t('toast.editorWaypointDeleted'), 5000, 'info', {
+          actionLabel: t('toast.undo'),
+          onAction: () => store.undo(),
+        });
       });
       contextMenu.append(delItem);
     }
@@ -1368,7 +1388,7 @@ export function createEditorShell({
     setBtnLabel(undoBtn, t('editor.undo'));
     setBtnLabel(redoBtn, t('editor.redo'));
     setBtnLabel(resetBtn, t('editor.reset'));
-    setBtnLabel(saveBtn, t('editor.save'));
+    syncSaveButtonLabel();
     setBtnLabel(exitBtn, t('editor.exit'));
     if (layersBtn) {
       layersBtn.title = t('layer.menuTitle');
@@ -1378,13 +1398,14 @@ export function createEditorShell({
       pinsBtn.title = t('pins.label');
       pinsBtn.setAttribute('aria-label', t('pins.label'));
     }
-    for (const tool of RAIL_TOOLS) {
+    RAIL_TOOLS.forEach((tool, index) => {
       const btn = railButtons.get(tool.id);
       if (btn) {
-        btn.title = t(tool.labelKey);
-        btn.setAttribute('aria-label', t(tool.labelKey));
+        const toolTitle = `${t(tool.labelKey)} (${index + 1})`;
+        btn.title = toolTitle;
+        btn.setAttribute('aria-label', toolTitle);
       }
-    }
+    });
     if (exitGuard) {
       const guardSpan = exitGuard.querySelector(':scope > span');
       if (guardSpan) guardSpan.textContent = t('editor.exitGuard');
@@ -1395,8 +1416,8 @@ export function createEditorShell({
     }
   }
 
-  /** @param {{ parsed: any, initialTool?: string, cropRange?: [number, number] | null }} opts */
-  function open({ parsed, initialTool = 'crop', cropRange = null }) {
+  /** @param {{ parsed: any, initialTool?: string, initialSubMode?: string | null, cropRange?: [number, number] | null }} opts */
+  function open({ parsed, initialTool = 'crop', initialSubMode = null, cropRange = null }) {
     buildDom();
     relabelStaticDom();
     if (shellLifecycle) shellLifecycle.abort();
@@ -1413,7 +1434,9 @@ export function createEditorShell({
     }
     const initialMeta = RAIL_TOOLS.find((item) => item.id === initialTool) || RAIL_TOOLS[0];
     activeTool = initialMeta.id;
-    activeSubMode = initialMeta.defaultSubMode ?? '';
+    activeSubMode = initialSubMode !== null && initialSubMode !== undefined
+      ? initialSubMode
+      : (initialMeta.defaultSubMode ?? '');
     drawerOpen = true;
     selectedSegIndex = -1;
     hoveredSegIndex = -1;
@@ -1427,6 +1450,7 @@ export function createEditorShell({
     if (saveBtn) saveBtn.disabled = false;
     exportFormat = resolveSourceFormat() || 'gpx';
     overwriteOriginal = false;
+    syncSaveButtonLabel();
     packRemoteImages = false;
     sessionOverwroteOriginal = false;
     lastOverwrittenTrack = null;
@@ -1643,6 +1667,45 @@ export function createEditorShell({
     },
     refreshDrawStatus() {
       if (activeTool === 'draw' && (activeSubMode === 'draw' || activeSubMode === '') && drawerOpen) renderDrawer();
+    },
+    selectToolByIndex(index) {
+      if (!store.isActive()) return false;
+      const tool = RAIL_TOOLS[index];
+      if (!tool) return false;
+      if (activeTool === tool.id) {
+        if (!drawerOpen) {
+          drawerOpen = true;
+          overlay.setTool(activeTool, activeSubMode);
+        }
+      } else {
+        if (tool.id !== 'waypoint') setPendingWaypointCoords(null);
+        activeTool = tool.id;
+        activeSubMode = tool.defaultSubMode ?? '';
+        drawerOpen = true;
+        ensureWaypointSelection();
+        overlay.setTool(activeTool, activeSubMode);
+        ensureWaypointVisibility();
+      }
+      mountCropOverlay();
+      updateRail();
+      renderDrawer();
+      return true;
+    },
+    toggleDrawer() {
+      if (!store.isActive()) return false;
+      drawerOpen = !drawerOpen;
+      overlay.setTool(activeTool, activeSubMode);
+      mountCropOverlay();
+      updateRail();
+      return true;
+    },
+    listTools() {
+      return RAIL_TOOLS.map((tool, index) => ({
+        id: tool.id,
+        index,
+        label: t(tool.labelKey),
+        active: activeTool === tool.id,
+      }));
     },
     handleKeyDown(event) {
       if (!store.isActive() || activeTool !== 'draw' || (activeSubMode !== 'draw' && activeSubMode !== '')) {

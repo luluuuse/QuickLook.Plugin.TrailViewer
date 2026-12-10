@@ -69,7 +69,7 @@ export function trackSummaryText(gpx, summary, elevations, fileName) {
 }
 
 export function createSummaryView({
-  el, fileName, photosOf, onCopySummary, onLayoutChange,
+  el, fileName, photosOf, onCopySummary, onLayoutChange, onRepairIntent = null,
 }) {
   let detailsMode = savedDetailsMode();
   let descriptionExpanded = false;
@@ -271,6 +271,44 @@ export function createSummaryView({
       : null;
     statRow([timePair, speedPair, pointsPair].filter(Boolean));
     if (stats.childElementCount > 0) box.append(stats);
+
+    if (typeof onRepairIntent === 'function' && !summary.network && summary.points >= 2) {
+      const intentActions = [];
+      if (summary.anomalies > 0) {
+        intentActions.push({
+          kind: 'anomalies',
+          label: t('intent.fixAnomalies'),
+          title: t('intent.fixAnomaliesTitle'),
+        });
+      }
+      if (!summary.elevation) {
+        intentActions.push({
+          kind: 'elevation',
+          label: t('intent.fillElevation'),
+          title: t('intent.fillElevationTitle'),
+        });
+      }
+      if (summary.durationSeconds === null) {
+        intentActions.push({
+          kind: 'timeline',
+          label: t('intent.addTimeline'),
+          title: t('intent.addTimelineTitle'),
+        });
+      }
+      if (intentActions.length > 0) {
+        const intentBar = el('div', 'info-intent-bar');
+        for (const action of intentActions) {
+          const btn = el('button', 'info-intent-chip', action.label);
+          btn.type = 'button';
+          btn.dataset.intentRepair = action.kind;
+          btn.title = action.title;
+          btn.setAttribute('aria-label', action.title);
+          btn.addEventListener('click', () => onRepairIntent(action.kind));
+          intentBar.append(btn);
+        }
+        box.append(intentBar);
+      }
+    }
 
     if (detailsMode !== 'full') {
       activeSyncDescLimit = null;

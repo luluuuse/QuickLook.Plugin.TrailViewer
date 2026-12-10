@@ -8,12 +8,12 @@ export function createCustomSourceManager({
   registerProvider, unregisterProvider, getCurrent, getCurrentCategory,
   getNoMapReturn, setNoMapReturn, select, renderMenu, getMenuOpen,
   updateMenuButton, showCustomView, onCustomSave, onCustomError,
+  showToast = null,
 }) {
   let entries = initialEntries || [];
   const errors = new Set();
   const states = new Map();
   let editingId = null;
-  let pendingDelete = null;
   let ui = null;
 
   function bind(next) {
@@ -142,13 +142,26 @@ export function createCustomSourceManager({
   function edit(id) {
     const entry = entries.find((candidate) => candidate.id === id);
     if (!entry || !ui?.form) return;
-    pendingDelete = null;
     editingId = id;
     ui.formView.setEntry({ ...entry, name: customEntryDisplayName(entry, t) });
     openForm();
   }
 
-  function remove(id) {
+  function restoreEntry(entry, index, wasCurrent) {
+    if (!entry || entries.some((item) => item.id === entry.id)) return;
+    const next = entries.slice();
+    const insertAt = Math.max(0, Math.min(index, next.length));
+    next.splice(insertAt, 0, entry);
+    entries = next;
+    persist();
+    renderList();
+    if (wasCurrent) select(entry.id, true, { keepMenu: getMenuOpen() });
+    if (getMenuOpen()) renderMenu();
+  }
+
+  function remove(id, { silent = false } = {}) {
+    const removedIndex = entries.findIndex((entry) => entry.id === id);
+    const removedEntry = removedIndex >= 0 ? entries[removedIndex] : null;
     const current = getCurrent();
     const wasCurrent = current === id;
     const remaining = entries.filter((entry) => entry.id !== id);
@@ -159,11 +172,36 @@ export function createCustomSourceManager({
     delete layers[id];
     errors.delete(id);
     states.delete(id);
-    if (pendingDelete === id) pendingDelete = null;
     entries = remaining;
     persist();
     renderList();
     if (getMenuOpen()) renderMenu();
+    if (!silent && removedEntry && typeof showToast === 'function') {
+      const displayName = customEntryDisplayName(removedEntry, t);
+      showToast(t('toast.customRemoved', { name: displayName }), 5000, 'info', {
+        actionLabel: t('toast.undo'),
+        onAction: () => restoreEntry(removedEntry, removedIndex, wasCurrent),
+      });
+    }
+  }
+
+  function ensurePresetActive(preset) {
+    if (!preset) return null;
+    const existing = entries.find((entry) => (preset.presetId && entry.presetId === preset.presetId)
+      || (preset.url && entry.url === preset.url));
+    if (existing) {
+      select(existing.id, true);
+      return existing;
+    }
+    if (entries.length >= CUSTOM_LIMITS.maxEntries) return null;
+    const saved = normalizeEntry(preset, entries.length);
+    if (!saved) return null;
+    entries = [...entries, saved];
+    persist();
+    renderList();
+    select(saved.id, true);
+    if (getMenuOpen()) renderMenu();
+    return saved;
   }
 
   function renderProviderList() {
@@ -199,7 +237,6 @@ export function createCustomSourceManager({
 
   function add() {
     editingId = null;
-    pendingDelete = null;
     clearForm();
     // The add button is also reachable from the layer list. Opening the form there used to leave it inside the
     // hidden custom page: the click looked dead because nothing visible changed.
@@ -266,7 +303,6 @@ export function createCustomSourceManager({
       choose.append(copy);
       choose.addEventListener('click', (event) => {
         event.stopPropagation();
-        pendingDelete = null;
         select(entry.id, true, { keepMenu: true });
         renderList();
       });
@@ -278,20 +314,14 @@ export function createCustomSourceManager({
       editButton.title = t('layer.customEdit');
       editButton.setAttribute('aria-label', editButton.title);
       editButton.addEventListener('click', () => edit(entry.id));
-      const removeButton = el('button', `layer-custom-action danger${pendingDelete === entry.id ? ' confirm' : ''}`);
+      const removeButton = el('button', 'layer-custom-action danger');
       removeButton.type = 'button';
       removeButton.dataset.customRemove = entry.id;
-      setIcon(removeButton, pendingDelete === entry.id ? 'check' : 'clear', { size: 12 });
-      removeButton.title = t(pendingDelete === entry.id
-        ? 'layer.customRemoveConfirm' : 'layer.customRemove');
+      setIcon(removeButton, 'clear', { size: 12 });
+      removeButton.title = t('layer.customRemove');
       removeButton.setAttribute('aria-label', removeButton.title);
       removeButton.addEventListener('click', (event) => {
         event.stopPropagation();
-        if (pendingDelete !== entry.id) {
-          pendingDelete = entry.id;
-          renderList();
-          return;
-        }
         remove(entry.id);
       });
       actions.append(editButton, removeButton);
@@ -315,6 +345,7 @@ export function createCustomSourceManager({
     submit,
     edit,
     remove,
+    ensurePresetActive,
     renderProviderList,
     add,
     renderList,

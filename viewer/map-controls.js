@@ -248,6 +248,7 @@ export function createLayerSwitcher({
   hasHost = false, tileCacheConfig = null,
   onTileCacheChange = () => {}, onRequestTileCacheStats = () => {}, onClearTileCache = () => {},
   onProbeNode = null,
+  showToast = null,
 }) {
   const lifecycle = new AbortController();
   let keyState = createTiandituKeyState(tiandituDirectKey);
@@ -453,6 +454,7 @@ export function createLayerSwitcher({
     showCustomView,
     onCustomSave,
     onCustomError,
+    showToast,
   });
   function updateMenuButton() {
     menuIcon = renderMenuButton({
@@ -460,6 +462,85 @@ export function createLayerSwitcher({
       providers: PROVIDERS, layers: LAYERS, categoryIcons: CATEGORY_ICONS, t,
     });
   }
+  let tileErrorCount = 0;
+  let tileErrorNotifiedKey = '';
+  let pendingSwapCleanup = null;
+
+  function flushPendingSwap() {
+    if (!pendingSwapCleanup) return;
+    const cleanup = pendingSwapCleanup;
+    pendingSwapCleanup = null;
+    cleanup();
+  }
+
+  function attachTileHealth(layer, key) {
+    if (!layer || layer._tvHealthBound || key === 'none') return;
+    layer._tvHealthBound = true;
+    const bindTarget = (target) => {
+      if (!target || typeof target.on !== 'function') return;
+      target.on('tileload', () => {
+        if (current !== key) return;
+        tileErrorCount = 0;
+        if (tileErrorNotifiedKey === key) tileErrorNotifiedKey = '';
+      });
+      target.on('tileerror', () => {
+        if (current !== key) return;
+        tileErrorCount += 1;
+        if (tileErrorCount >= 4 && tileErrorNotifiedKey !== key && typeof showToast === 'function') {
+          tileErrorNotifiedKey = key;
+          showToast(t('layer.tileErrorToast'), 7000, 'warn', {
+            actionLabel: t('layer.switchNoMapAction'),
+            onAction: () => toggleNoMap(true),
+            secondaryLabel: t('layer.switchSourceAction'),
+            onSecondary: () => openMenu({ focus: true }),
+          });
+        }
+      });
+    };
+    if (typeof layer.eachLayer === 'function') {
+      layer.eachLayer(bindTarget);
+    } else {
+      bindTarget(layer);
+    }
+  }
+
+  function swapBaseLayer(prevLayer, nextLayer, prevKey, nextKey) {
+    flushPendingSwap();
+    attachTileHealth(nextLayer, nextKey);
+    if (!prevLayer || prevKey === 'none' || nextKey === 'none' || typeof nextLayer.once !== 'function') {
+      if (prevLayer && map.hasLayer(prevLayer)) map.removeLayer(prevLayer);
+      nextLayer.addTo(map);
+      return;
+    }
+    nextLayer.addTo(map);
+    if (typeof nextLayer.bringToFront === 'function') nextLayer.bringToFront();
+    let done = false;
+    let settleTimer = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(fallbackTimer);
+      clearTimeout(settleTimer);
+      if (typeof nextLayer.off === 'function') {
+        nextLayer.off('load', onLoad);
+        nextLayer.off('tileload', onFirstTile);
+      }
+      if (pendingSwapCleanup === finish) pendingSwapCleanup = null;
+      if (prevLayer !== layers[current] && map.hasLayer(prevLayer)) {
+        map.removeLayer(prevLayer);
+      }
+    };
+    const onLoad = () => finish();
+    const onFirstTile = () => {
+      if (settleTimer) return;
+      settleTimer = setTimeout(finish, 260);
+    };
+    const fallbackTimer = setTimeout(finish, 1800);
+    nextLayer.once('load', onLoad);
+    nextLayer.once('tileload', onFirstTile);
+    pendingSwapCleanup = finish;
+  }
+
   function select(value, remember, { keepMenu = false, restoreFocus = false } = {}) {
     const category = typeof value === 'string' && Object.hasOwn(LAYERS, value) ? value : null;
     const cachedKey = category ? lastProvider[category] : null;
@@ -479,8 +560,11 @@ export function createLayerSwitcher({
     if (changed) {
       if (target.category === 'custom') customManager.ensureLayer(key);
       if (!layers[key]) return false;
-      if (current && layers[current]) map.removeLayer(layers[current]);
-      layers[key].addTo(map);
+      const prevKey = current;
+      const prevLayer = prevKey ? layers[prevKey] : null;
+      tileErrorCount = 0;
+      tileErrorNotifiedKey = '';
+      swapBaseLayer(prevLayer, layers[key], prevKey, key);
       document.body.classList.toggle('no-map', key === 'none');
       if (key !== 'none') noMapReturn = key;
     }
@@ -801,6 +885,20 @@ export function createLayerSwitcher({
     isOpen: () => isLayerMenuOpen(menuState),
     resumeMap: () => select(noMapReturn || 'road.osm', true),
     toggleNoMap: () => toggleNoMap(current !== 'none'),
+    toggleOverlay,
+    activeOverlays: () => new Set(activeOverlays),
+    listProviders() {
+      const items = [];
+      for (const [category, definition] of Object.entries(LAYERS)) {
+        if (definition.settingsOnly) continue;
+        for (const provider of Object.values(definition.providers)) {
+          items.push({ key: provider.key, category, provider });
+        }
+      }
+      return items;
+    },
+    activateCustomPreset: (preset) => customManager.ensurePresetActive(preset),
+    customEntries: () => customManager.entries(),
     setDirectKey,
     keyRejected() {
       keyState = rejectTiandituKey();
@@ -844,6 +942,7 @@ export function createLayerSwitcher({
       clearArmed: tileCacheState.clearArmed,
     }),
     destroy() {
+      flushPendingSwap();
       lifecycle.abort();
       closeMenu();
       menu?.remove();

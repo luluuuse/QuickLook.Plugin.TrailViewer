@@ -11,7 +11,35 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+#### 新增
+
+- **全局指令面板（`Ctrl+K`）**：居中模糊搜索底图、叠加层、7 套主题、航点与常用操作，编辑态改为列出编辑工具；宿主键钩同步放行，预览未获焦时同样可唤起。
+- **编辑器工具快捷键**：编辑态 `1–6` 切换左侧六大工具、`[` 折叠/展开抽屉，工具图标悬停显示对应数字键。
+- **区域底图轻推荐与问题一键修复**：按轨迹位置推荐 13 个免 Key 区域地形预设（可忽略并记住）；摘要卡对漂移点、缺失海拔、缺失时间戳提供直达编辑抽屉的快捷入口。
+- **底图失败兜底与可操作报错页**：底图连续加载失败时轻提示一键切换无底图模式或换底图；文件解析失败页新增「复制诊断详情」与支持格式说明。
+
+#### 变更
+
+- **撤销优于确认**：删除定制图源、移除/清空参考轨迹、清空测距、编辑器删除分段/航点改为直接执行并提供 5 秒内联「撤销」按钮。
+- **保存按钮自解释**：编辑器保存按钮直显目标格式（`保存 KML` / `覆盖 GPX`），覆盖态红色警示。
+- **气象卡渐进披露**：点位与平台选择默认折叠为摘要胶囊，离线日照时刻外显为独立胶囊；各平台氛围背景铺满整卡，悬停整卡一致提亮，并补齐浅色主题校准。
+- **切换连续性**：切换底图保留旧层直至新瓦片就绪以消除灰屏；进入编辑器按侧栏安全区重居中；工具箱与图层子页统一 120ms 纯淡入，避免返回时滚动条闪现。
+
 ### English
+
+#### Added
+
+- **Global command palette (`Ctrl+K`)**: centered fuzzy search for basemaps, overlays, all 7 themes, waypoints and common actions (editor tools while editing); the host key hook passes it through so it works before the preview has focus.
+- **Editor tool hotkeys**: `1–6` switch the six rail tools and `[` collapses the drawer; rail tooltips show the matching digit.
+- **Regional basemap suggestion & one-click repair**: suggests 13 key-free regional topo presets by track location (dismissible, remembered); the summary card links spikes, missing elevation and missing timestamps straight to the matching editor drawer.
+- **Tile-failure recovery & actionable error page**: repeated tile failures offer one-click no-map grid or basemap switch; parse-error pages add **Copy diagnostics** and supported-format limits.
+
+#### Changed
+
+- **Undo over confirm**: removing custom sources, reference tracks, measurements, and deleting editor segments/waypoints now run immediately with a 5-second inline **Undo** toast.
+- **Self-explanatory save button**: shows the target format (`Save KML` / `Overwrite GPX`) with a danger style when overwriting.
+- **Progressive weather card**: point/source pickers collapse into a summary pill, offline sun times get their own pill; provider backdrops now fill the whole card with uniform hover and light-theme calibration.
+- **Transition continuity**: basemap switches keep the old layer until new tiles are ready, entering the editor re-centers inside the sidebar safe area, and Toolbox/layer subpages use a 120 ms opacity-only fade so no scrollbar flashes on return.
 
 ## 1.50.0 — 2026-12-09
 

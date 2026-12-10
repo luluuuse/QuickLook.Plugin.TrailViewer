@@ -45,7 +45,9 @@
 | **航点与测距** | 切换航点 / 显示或隐藏航点 | <kbd>←</kbd> <kbd>→</kbd>（或 <kbd>A</kbd> <kbd>D</kbd>） / <kbd>W</kbd> |
 | | 开始或结束测距 | <kbd>M</kbd> |
 | | 撤销 / 重做（测距与编辑通用） | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> |
+| **指令面板** | 搜索底图 / 主题 / 航点 / 常用操作 | <kbd>Ctrl</kbd>+<kbd>K</kbd> |
 | **工具箱与编辑** | 打开或关闭工具箱 | <kbd>T</kbd> |
+| | 编辑器内切换六大工具 / 折叠抽屉 | <kbd>1</kbd>–<kbd>6</kbd> / <kbd>[</kbd> |
 | | 无损轨迹编辑 / 保存导出 | 工具箱 → 编辑轨迹 / <kbd>Ctrl</kbd>+<kbd>S</kbd> |
 | | 叠加图导出 / 气象与山景 | 工具箱 → 叠加图导出 / 气象与山景 |
 

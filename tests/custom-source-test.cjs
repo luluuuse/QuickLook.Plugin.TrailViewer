@@ -220,25 +220,15 @@ async function main() {
     await page.locator('.layer-custom-view').evaluate((node) => !node.hidden)
       && await page.locator('[data-custom-select]').getAttribute('aria-checked') === 'true');
   await page.locator('[data-custom-remove]').click();
-  const deleteConfirmation = await page.evaluate(() => {
-    const menu = document.querySelector('#layer-source-menu');
-    const view = document.querySelector('.layer-custom-view');
-    const button = document.querySelector('[data-custom-remove]');
-    const rect = button?.getBoundingClientRect();
-    return {
-      menuHidden: menu?.hidden,
-      viewHidden: view?.hidden,
-      buttonHidden: button?.hidden,
-      rect: rect && { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-      display: button && getComputedStyle(button).display,
-      visibility: button && getComputedStyle(button).visibility,
-    };
-  });
-  check('deleting a source requires a second confirmation click',
-    await page.locator('[data-custom-remove].confirm').count() === 1
-      && !deleteConfirmation.menuHidden && !deleteConfirmation.viewHidden
-      && !deleteConfirmation.buttonHidden,
-    JSON.stringify(deleteConfirmation));
+  await page.waitForFunction(() => window.trailViewer.layer() === 'road.osm');
+  check('deleting a custom source executes immediately and offers an inline undo toast',
+    await page.locator('#toast.has-action [data-toast-action="primary"]').count() === 1
+      && await page.evaluate(() => JSON.parse(localStorage.getItem('trailviewer.customLayers')).length === 0));
+  await page.locator('#toast [data-toast-action="primary"]').click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('trailviewer.customLayers') || '[]').length === 1);
+  check('clicking undo in the toast restores the deleted custom source and re-activates it',
+    await page.evaluate(() => JSON.parse(localStorage.getItem('trailviewer.customLayers')).length === 1)
+      && await page.locator('[data-custom-select]').getAttribute('aria-checked') === 'true');
   await page.locator('[data-custom-remove]').click();
   await page.waitForFunction(() => window.trailViewer.layer() === 'road.osm');
   check('removing the active custom source falls back to a map source',

@@ -36,9 +36,14 @@ export function createToolboxMain({
   let weatherButton;
   let weatherCard;
   let sunToggle;
+  let sunPill;
   let sunDrawer;
   let sunBar;
   let sunExpanded = false;
+  let weatherOptsExpanded = false;
+  let weatherMetaBar;
+  let weatherOptsToggle;
+  let weatherOptionsWrap;
   let weatherTabs;
   let weatherPicker;
   let weatherProviderPicker;
@@ -250,9 +255,35 @@ export function createToolboxMain({
     sunBar = el('div', 'toolbox-sun-bar');
     sunDrawer.append(sunBar);
 
+    weatherMetaBar = el('div', 'toolbox-weather-meta-bar');
+    sunPill = el('button', 'toolbox-weather-meta-pill toolbox-weather-sun-pill');
+    sunPill.type = 'button';
+    sunPill.dataset.weatherSunPill = '';
+    sunPill.setAttribute('aria-expanded', 'false');
+    sunPill.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (sunPill.disabled) return;
+      sunExpanded = !sunExpanded;
+      renderSunBar();
+    });
+
+    weatherOptsToggle = el('button', 'toolbox-weather-meta-pill toolbox-weather-opts-toggle');
+    weatherOptsToggle.type = 'button';
+    weatherOptsToggle.dataset.weatherOptsToggle = '';
+    weatherOptsToggle.setAttribute('aria-expanded', 'false');
+    weatherOptsToggle.addEventListener('click', () => {
+      weatherOptsExpanded = !weatherOptsExpanded;
+      syncWeatherOptionsVisibility();
+    });
+    weatherMetaBar.append(sunPill, weatherOptsToggle);
+
+    weatherOptionsWrap = el('div', 'toolbox-weather-options');
+    weatherOptionsWrap.hidden = true;
+    weatherOptionsWrap.append(weatherPicker, weatherProviderPicker);
+
     weatherCard = el('div', 'toolbox-weather-card');
     weatherCard.dataset.activeProvider = activeWeatherProvider();
-    weatherCard.append(weatherHead, sunDrawer, weatherPicker, weatherProviderPicker);
+    weatherCard.append(weatherHead, weatherMetaBar, sunDrawer, weatherOptionsWrap);
     quickGrid.append(measureButton, coordinateButton, exportButton, attachmentButton, editButton, compareButton);
 
     themePick = el('div', 'toolbox-theme-pick');
@@ -308,6 +339,25 @@ export function createToolboxMain({
     dusk: '<svg class="toolbox-sun-icon is-dusk" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M11.6 10.2A4.8 4.8 0 0 1 5.8 4.4a4.9 4.9 0 1 0 5.8 5.8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
 
+  function syncWeatherOptionsVisibility() {
+    if (!weatherOptionsWrap || !weatherOptsToggle) return;
+    const available = weatherAvailable();
+    const hasChoices = available && (weatherModes.length > 0 || (weatherProvidersByCategory[weatherCategory] || []).length > 0);
+    weatherOptsToggle.hidden = !hasChoices;
+    const modeLabel = t(`weather.mode.${weatherMode}`);
+    const providerLabel = t(`weather.provider.${activeWeatherProvider()}`);
+    const caret = weatherOptsExpanded ? '\u25b4' : '\u25be';
+    weatherOptsToggle.textContent = `${modeLabel} · ${providerLabel} ${caret}`;
+    weatherOptsToggle.title = t('toolbox.weatherOptions');
+    weatherOptsToggle.setAttribute('aria-label', `${t('toolbox.weatherOptions')}: ${modeLabel} · ${providerLabel}`);
+    weatherOptsToggle.setAttribute('aria-expanded', String(weatherOptsExpanded));
+    weatherOptsToggle.classList.toggle('is-active', weatherOptsExpanded);
+    weatherOptionsWrap.hidden = !hasChoices || !weatherOptsExpanded;
+    if (weatherMetaBar) {
+      weatherMetaBar.hidden = (sunPill?.hidden !== false) && weatherOptsToggle.hidden;
+    }
+  }
+
   function renderSunBar() {
     if (!sunBar || !sunDrawer || !sunToggle) return;
     const info = sunTimes?.();
@@ -316,18 +366,23 @@ export function createToolboxMain({
       sunToggle.disabled = true;
       sunToggle.classList.remove('is-active');
       if (sunDot) sunDot.hidden = true;
+      if (sunPill) sunPill.hidden = true;
       sunDrawer.classList.remove('is-open');
       sunDrawer.hidden = true;
       sunBar.replaceChildren();
+      syncWeatherOptionsVisibility();
       return;
     }
     const { times, dateLabel, isToday } = info;
     const shortDate = isToday ? t('sun.today') : (dateLabel.length === 10 ? dateLabel.slice(5) : dateLabel);
     const items = el('span', 'toolbox-sun-items');
+    let pillSummary = t('toolbox.sunLabel');
     if (times.polarState === 'polar-day') {
       items.textContent = t('sun.polarDay');
+      pillSummary = t('sun.polarDay');
     } else if (times.polarState === 'polar-night') {
       items.textContent = t('sun.polarNight');
+      pillSummary = t('sun.polarNight');
     } else if (times.sunrise || times.sunset) {
       const makeChip = (kind, clockText, labelText) => {
         const chip = el('span', 'toolbox-sun-chip');
@@ -341,6 +396,7 @@ export function createToolboxMain({
       const withTz = (label) => (tzLabel ? `${label} (${tzLabel})` : label);
       const riseClock = formatSunClock(times.sunrise, lon, lat);
       const setClock = formatSunClock(times.sunset, lon, lat);
+      pillSummary = `${riseClock}–${setClock}`;
       items.append(
         makeChip('sunrise', riseClock, withTz(t('sun.sunrise', { time: riseClock }))),
         makeChip('sunset', setClock, withTz(t('sun.sunset', { time: setClock }))),
@@ -353,8 +409,10 @@ export function createToolboxMain({
       sunToggle.disabled = true;
       sunToggle.classList.remove('is-active');
       if (sunDot) sunDot.hidden = true;
+      if (sunPill) sunPill.hidden = true;
       sunDrawer.classList.remove('is-open');
       sunDrawer.hidden = true;
+      syncWeatherOptionsVisibility();
       return;
     }
     sunToggle.disabled = false;
@@ -363,11 +421,21 @@ export function createToolboxMain({
     sunToggle.classList.toggle('is-active', sunExpanded);
     sunToggle.title = t('sun.toggleHint');
     sunToggle.setAttribute('aria-label', sunToggle.title);
+    if (sunPill) {
+      sunPill.hidden = false;
+      sunPill.disabled = false;
+      sunPill.innerHTML = `${SUN_ICONS.sunrise}<span>${pillSummary}</span>`;
+      sunPill.classList.toggle('is-active', sunExpanded);
+      sunPill.setAttribute('aria-expanded', String(sunExpanded));
+      sunPill.title = t('sun.toggleHint');
+      sunPill.setAttribute('aria-label', `${t('toolbox.sunLabel')}: ${pillSummary}`);
+    }
     sunDrawer.hidden = false;
     sunDrawer.classList.toggle('is-open', sunExpanded);
     const badgeEl = el('span', 'toolbox-sun-date', shortDate);
     sunBar.replaceChildren(items, badgeEl);
     sunBar.title = isToday ? t('sun.hintToday') : t('sun.hintTrackDate', { date: dateLabel });
+    syncWeatherOptionsVisibility();
   }
 
   function render({ active, summary, attachmentCounts, updateState = null }) {
@@ -418,6 +486,7 @@ export function createToolboxMain({
     }
     const activeProviders = weatherProvidersByCategory[weatherCategory] || [];
     weatherProviderPicker.hidden = !available || activeProviders.length === 0;
+    syncWeatherOptionsVisibility();
     weatherButton.disabled = !available;
     syncWeatherButton();
     renderSunBar();

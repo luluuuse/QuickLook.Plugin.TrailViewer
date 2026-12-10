@@ -41,6 +41,11 @@ async function main() {
   check('the toolbox contains distance measurement and overlay export',
     await page.locator('.toolbox-action[data-tool="measure"]').count() === 1
       && await page.locator('.toolbox-action[data-tool="export"]').count() === 1);
+  check('the toolbox weather card collapses point/source pickers by default and exposes sun pill',
+    await page.locator('.toolbox-weather-options').evaluate((node) => node.hidden)
+      && await page.locator('[data-weather-opts-toggle]').count() === 1
+      && await page.locator('[data-weather-sun-pill]').count() === 1);
+  await page.locator('[data-weather-opts-toggle]').click();
   check('the toolbox contains the route weather card',
     await page.locator('.toolbox-action[data-tool="weather"]').count() === 1
       && (await page.$$eval('[data-weather-mode]', (nodes) => nodes.map((node) => node.textContent)))

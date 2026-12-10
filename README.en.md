@@ -45,7 +45,9 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
 | **Waypoints & measure** | Move between waypoints / Show or hide waypoints | <kbd>←</kbd> <kbd>→</kbd> (or <kbd>A</kbd> <kbd>D</kbd>) / <kbd>W</kbd> |
 | | Start or finish measuring | <kbd>M</kbd> |
 | | Undo / Redo (measure & editor) | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> |
+| **Command palette** | Search basemaps / themes / waypoints / actions | <kbd>Ctrl</kbd>+<kbd>K</kbd> |
 | **Toolbox & editor** | Open or close toolbox | <kbd>T</kbd> |
+| | Switch editor tools / collapse drawer | <kbd>1</kbd>–<kbd>6</kbd> / <kbd>[</kbd> |
 | | Non-destructive track editor / Save or export | Toolbox → Edit track / <kbd>Ctrl</kbd>+<kbd>S</kbd> |
 | | Export overlay image / Weather & sun | Toolbox → Export overlay / Weather & sun |
 

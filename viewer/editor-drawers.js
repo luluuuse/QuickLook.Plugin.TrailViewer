@@ -284,6 +284,10 @@ export function createEditorDrawers(ctx) {
             state.setHoveredSegIndex?.(-1);
             state.setSelectedSegIndex?.(-1);
             store.apply('delete-segment', deleteTrackSegment(store.getCurrent(), idx));
+            notifyToast(t('toast.editorSegmentDeleted'), 5000, 'info', {
+              actionLabel: t('toast.undo'),
+              onAction: () => store.undo(),
+            });
           });
           row.append(del);
         }
@@ -1064,6 +1068,10 @@ export function createEditorDrawers(ctx) {
         state.setSelectedWptIndex(-1);
         overlay.setSelectedWaypoint(-1);
         store.apply('delete-waypoint', next);
+        notifyToast(t('toast.editorWaypointDeleted'), 5000, 'info', {
+          actionLabel: t('toast.undo'),
+          onAction: () => store.undo(),
+        });
       }));
     } else if (pendingWptCoords) {
       actions.append(makeBtn('editor-btn editor-btn-success', null, t('editor.wpt.add'), () => {
@@ -1166,6 +1174,10 @@ export function createEditorDrawers(ctx) {
           else if (curSel > idx) state.setSelectedWptIndex(curSel - 1);
           overlay.setSelectedWaypoint(state.getSelectedWptIndex());
           store.apply('delete-waypoint', next);
+          notifyToast(t('toast.editorWaypointDeleted'), 5000, 'info', {
+            actionLabel: t('toast.undo'),
+            onAction: () => store.undo(),
+          });
         }));
         row.append(left, right);
         if (isSelected) selectedRow = row;

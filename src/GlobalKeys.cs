@@ -211,15 +211,25 @@ internal sealed class GlobalKeys : IDisposable
             var alt = Down(VkMenu);
             var win = Down(VkLWin) || Down(VkRWin);
             var plain = !control && !shift && !alt && !win;
-            var plainAction = plain && name != "z";
+            var editorOnlyKey = name == "1" || name == "2" || name == "4" || name == "5" || name == "6" || name == "[";
+            var plainAction = plain && name != "z" && name != "k";
             var measureHistory = control && !alt && !win && name == "z";
             var editorSave = control && !shift && !alt && !win && name == "s";
+            var commandPalette = control && !shift && !alt && !win && name == "k";
 
-            if ((!plainAction && !measureHistory && !editorSave) || !SafeOnScreen() || !HostIsForeground())
+            var canHandle = commandPalette
+                ? (IsOnScreen() && HostIsForeground())
+                : ((plainAction || measureHistory || editorSave) && SafeOnScreen() && HostIsForeground());
+            if (!canHandle)
             {
-                Reason = !plainAction && !measureHistory && !editorSave ? "modifier"
+                Reason = !plainAction && !measureHistory && !editorSave && !commandPalette ? "modifier"
                     : TextInputActive() ? "text-input"
-                    : !SafeOnScreen() ? "off-screen" : "foreground=" + ForegroundName();
+                    : !IsOnScreen() ? "off-screen" : "foreground=" + ForegroundName();
+                return Next(code, wParam, lParam);
+            }
+            if (editorOnlyKey && !_editorActive())
+            {
+                Reason = "editor-inactive";
                 return Next(code, wParam, lParam);
             }
             if (measureHistory && !_measureActive() && !_editorActive())
@@ -237,7 +247,9 @@ internal sealed class GlobalKeys : IDisposable
             if (!_held.Add((int)info.vkCode))
                 return (IntPtr)1; // a held key: swallowed, but it already did its job
 
-            var payload = editorSave ? "ctrl+s" : (measureHistory && shift ? "Z" : name);
+            var payload = commandPalette ? "ctrl+k"
+                : editorSave ? "ctrl+s"
+                : (measureHistory && shift ? "Z" : name);
             _onKey(payload);
 
             Reason = "swallowed";
@@ -321,8 +333,13 @@ internal sealed class GlobalKeys : IDisposable
             return false;
         }
 
-        if (_guardedHeld.Add(vk) && dirtyEdit)
-            _onKey("edit-guard-blocked");
+        if (_guardedHeld.Add(vk))
+        {
+            if (dirtyEdit)
+                _onKey("edit-guard-blocked");
+            else if (inText)
+                _onKey("escape");
+        }
         Reason = dirtyEdit ? "edit-guard-blocked" : "esc-text-input-blocked";
         result = (IntPtr)1;
         return true;
@@ -622,7 +639,13 @@ internal sealed class GlobalKeys : IDisposable
 
     private static string? NameOf(int vk) => vk switch
     {
+        0x31 => "1",
+        0x32 => "2",
         0x33 => "3",
+        0x34 => "4",
+        0x35 => "5",
+        0x36 => "6",
+        0x4B => "k",
         0x57 => "w",
         0x51 => "q",
         0x45 => "e",
@@ -631,6 +654,7 @@ internal sealed class GlobalKeys : IDisposable
         0x4D => "m",
         0x54 => "t",
         0x5A => "z",
+        0xDB => "[",
         _ => null,
     };
 

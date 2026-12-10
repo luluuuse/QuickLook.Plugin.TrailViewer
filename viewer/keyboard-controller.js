@@ -11,6 +11,7 @@ export function createKeyboardController({
   trackColor: getTrackColor,
   profile: getProfile,
   editor: getEditor,
+  commandPalette: getCommandPalette,
   fit,
   toggleChrome,
   toggle3d,
@@ -46,6 +47,16 @@ export function createKeyboardController({
       return;
     }
     if (photoViewer.isOpen()) return;
+    const palette = getCommandPalette?.();
+    if (name === 'ctrl+k') {
+      palette?.toggle?.();
+      return;
+    }
+    if (name === 'escape') {
+      if (palette?.isOpen?.()) palette.close();
+      return;
+    }
+    if (palette?.isOpen?.()) return;
     const editor = getEditor?.();
     if (editor?.isActive?.()) {
       if (name === 'z') {
@@ -58,6 +69,14 @@ export function createKeyboardController({
       }
       if (name === 'ctrl+s') {
         editor.save();
+        return;
+      }
+      if (name >= '1' && name <= '6') {
+        editor.selectToolByIndex?.(Number(name) - 1);
+        return;
+      }
+      if (name === '[') {
+        editor.toggleDrawer?.();
         return;
       }
       if (name === 'l' || name === 'm' || name === 't' || name === 's' || name === '3') {
@@ -116,10 +135,24 @@ export function createKeyboardController({
   }
 
   function onKeyDown(event) {
-    const target = event.target;
-    if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
     const key = event.key.toLowerCase();
     const photoOpen = photoViewer.isOpen();
+    if (!photoOpen && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === 'k') {
+      event.preventDefault();
+      if (event.repeat) return;
+      pressKey('ctrl+k');
+      return;
+    }
+    const palette = getCommandPalette?.();
+    if (palette?.isOpen?.()) {
+      if (key === 'escape') {
+        event.preventDefault();
+        palette.close();
+      }
+      return;
+    }
+    const target = event.target;
+    if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
     const measurement = getMeasurement?.();
     if (!photoOpen && event.ctrlKey && !event.altKey && !event.metaKey
       && key === 'z' && measurement?.active()) {
@@ -130,6 +163,15 @@ export function createKeyboardController({
       return;
     }
     if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const editorActive = Boolean(getEditor?.()?.isActive?.());
+    const editorShortcut = editorActive && !event.shiftKey
+      && ((key >= '1' && key <= '6') || key === '[');
+    if (!photoOpen && editorShortcut) {
+      if (event.repeat) return;
+      event.preventDefault();
+      pressKey(key);
+      return;
+    }
     const plainShortcut = !event.shiftKey
       && (key === 'w' || key === 's' || key === 'c' || key === 'm' || key === 't'
         || key === 'p' || key === 'l' || key === 'x' || key === '3' || LAYER_KEYS[key]);

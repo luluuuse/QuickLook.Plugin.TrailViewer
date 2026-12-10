@@ -485,11 +485,19 @@
 /* Weather is one control, not an action plus a detached switch: the card owns the border and the three point
    segments sit inside it, divided by hairlines rather than by a gap. */
 .toolbox-weather-card {
+  position: relative;
   display: grid;
   overflow: hidden;
+  isolation: isolate;
   border: 1px solid var(--border-subtle);
   border-radius: var(--control-radius);
   background: var(--surface-card);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.toolbox-weather-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 .toolbox-weather-sun-trigger {
@@ -673,12 +681,9 @@
   background: transparent;
 }
 
-.toolbox-weather-card .toolbox-action:hover:not(:disabled) {
+.toolbox-weather-card .toolbox-action:hover:not(:disabled),
+:root[data-theme] .toolbox-weather-card .toolbox-action:hover:not(:disabled) {
   border-color: transparent;
-  background: transparent;
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card .toolbox-action:hover:not(:disabled) {
   background: transparent;
 }
 
@@ -688,18 +693,18 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   overflow: hidden;
-  isolation: isolate;
-  transition: background-color 180ms ease;
 }
 
-.toolbox-weather-head:has(.toolbox-weather-link:hover:not(:disabled)) {
-  background: rgba(255, 255, 255, 0.045);
+.toolbox-weather-card:has(.toolbox-weather-link:hover:not(:disabled)) {
+  border-color: var(--border-control);
+  box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.045);
 }
 
-:root[data-theme="swiss"] .toolbox-weather-head:has(.toolbox-weather-link:hover:not(:disabled)),
-:root[data-theme="nordic"] .toolbox-weather-head:has(.toolbox-weather-link:hover:not(:disabled)),
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-head:has(.toolbox-weather-link:hover:not(:disabled)) {
-  background: rgba(24, 34, 46, 0.035);
+:root[data-theme="swiss"] .toolbox-weather-card:has(.toolbox-weather-link:hover:not(:disabled)),
+:root[data-theme="nordic"] .toolbox-weather-card:has(.toolbox-weather-link:hover:not(:disabled)),
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card:has(.toolbox-weather-link:hover:not(:disabled)) {
+  border-color: var(--border-control);
+  box-shadow: inset 0 0 0 999px rgba(24, 34, 46, 0.035);
 }
 
 .toolbox-weather-head .toolbox-weather-link {
@@ -707,8 +712,8 @@
   padding: 8px 9px;
 }
 
-.toolbox-weather-head::before,
-.toolbox-weather-head::after {
+.toolbox-weather-card::before,
+.toolbox-weather-card::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -717,11 +722,11 @@
   transition: opacity 240ms ease, background 240ms ease;
 }
 
-.toolbox-weather-head::after {
+.toolbox-weather-card::after {
   opacity: 0.48;
 }
 
-.toolbox-weather-head:hover::after {
+.toolbox-weather-card:hover::after {
   opacity: 0.96;
 }
 
@@ -773,11 +778,11 @@
 }
 
 /* Provider-specific atmospheric tints & hover micro-animations (dark themes default, Swiss parchment below). */
-.toolbox-weather-card[data-active-provider="windy"] .toolbox-weather-head::before {
+.toolbox-weather-card[data-active-provider="windy"]::before {
   background: radial-gradient(125% 110% at 88% 12%, rgba(56, 189, 248, 0.22), rgba(56, 189, 248, 0.04) 58%, transparent 82%);
 }
 
-.toolbox-weather-card[data-active-provider="windy"] .toolbox-weather-head::after {
+.toolbox-weather-card[data-active-provider="windy"]::after {
   background-image: repeating-linear-gradient(
     -14deg,
     transparent 0 10px,
@@ -787,7 +792,7 @@
   background-size: 64px 64px;
 }
 
-.toolbox-weather-card[data-active-provider="windy"] .toolbox-weather-head:hover::after {
+.toolbox-weather-card[data-active-provider="windy"]:hover::after {
   animation: weather-wind-drift 1.8s linear infinite;
 }
 
@@ -796,11 +801,11 @@
   background: rgba(56, 189, 248, 0.14);
 }
 
-.toolbox-weather-card[data-active-provider="ventusky"] .toolbox-weather-head::before {
+.toolbox-weather-card[data-active-provider="ventusky"]::before {
   background: radial-gradient(125% 110% at 86% 12%, rgba(99, 132, 241, 0.24), rgba(99, 132, 241, 0.05) 58%, transparent 82%);
 }
 
-.toolbox-weather-card[data-active-provider="ventusky"] .toolbox-weather-head::after {
+.toolbox-weather-card[data-active-provider="ventusky"]::after {
   background-image: repeating-linear-gradient(
     112deg,
     transparent 0 9px,
@@ -810,7 +815,7 @@
   background-size: 28px 36px;
 }
 
-.toolbox-weather-card[data-active-provider="ventusky"] .toolbox-weather-head:hover::after {
+.toolbox-weather-card[data-active-provider="ventusky"]:hover::after {
   animation: weather-rain-fall 1.15s linear infinite;
 }
 
@@ -819,13 +824,13 @@
   background: rgba(129, 140, 248, 0.15);
 }
 
-.toolbox-weather-card[data-active-provider="zoomearth"] .toolbox-weather-head::before {
+.toolbox-weather-card[data-active-provider="zoomearth"]::before {
   background:
     radial-gradient(95% 110% at 88% 15%, rgba(139, 92, 246, 0.22), transparent 64%),
     radial-gradient(85% 95% at 18% 90%, rgba(56, 189, 248, 0.14), transparent 68%);
 }
 
-.toolbox-weather-card[data-active-provider="zoomearth"] .toolbox-weather-head::after {
+.toolbox-weather-card[data-active-provider="zoomearth"]::after {
   background-image:
     radial-gradient(circle at 76% 32%, rgba(216, 180, 254, 0.38) 0 1.2px, transparent 1.6px),
     radial-gradient(circle at 62% 68%, rgba(125, 211, 252, 0.32) 0 1px, transparent 1.5px),
@@ -834,7 +839,7 @@
   background-size: 100% 100%, 100% 100%, 100% 100%, 220% 100%;
 }
 
-.toolbox-weather-card[data-active-provider="zoomearth"] .toolbox-weather-head:hover::after {
+.toolbox-weather-card[data-active-provider="zoomearth"]:hover::after {
   animation: weather-orbit-sweep 2.8s ease-in-out infinite;
 }
 
@@ -843,16 +848,16 @@
   background: rgba(167, 139, 250, 0.15);
 }
 
-.toolbox-weather-card[data-active-provider="peakfinder"] .toolbox-weather-head::before {
+.toolbox-weather-card[data-active-provider="peakfinder"]::before {
   background: radial-gradient(115% 120% at 84% 12%, rgba(245, 158, 11, 0.25), rgba(251, 146, 60, 0.06) 56%, transparent 82%);
 }
 
-.toolbox-weather-card[data-active-provider="peakfinder"] .toolbox-weather-head::after {
+.toolbox-weather-card[data-active-provider="peakfinder"]::after {
   background: linear-gradient(180deg, rgba(251, 191, 36, 0.16), rgba(245, 158, 11, 0.05));
   clip-path: polygon(0% 100%, 0% 84%, 16% 62%, 31% 78%, 48% 48%, 63% 72%, 79% 54%, 93% 74%, 100% 66%, 100% 100%);
 }
 
-.toolbox-weather-card[data-active-provider="peakfinder"] .toolbox-weather-head:hover::before {
+.toolbox-weather-card[data-active-provider="peakfinder"]:hover::before {
   animation: weather-sun-breathe 2.4s ease-in-out infinite;
 }
 
@@ -861,7 +866,7 @@
   background: rgba(245, 158, 11, 0.15);
 }
 
-.toolbox-weather-card[data-active-provider="shademap"] .toolbox-weather-head::before {
+.toolbox-weather-card[data-active-provider="shademap"]::before {
   background: linear-gradient(
     128deg,
     rgba(251, 191, 36, 0.22) 0%,
@@ -871,7 +876,7 @@
   );
 }
 
-.toolbox-weather-card[data-active-provider="shademap"] .toolbox-weather-head::after {
+.toolbox-weather-card[data-active-provider="shademap"]::after {
   background: linear-gradient(
     128deg,
     transparent 28%,
@@ -882,7 +887,7 @@
   background-size: 180% 100%;
 }
 
-.toolbox-weather-card[data-active-provider="shademap"] .toolbox-weather-head:hover::after {
+.toolbox-weather-card[data-active-provider="shademap"]:hover::after {
   animation: weather-shade-shift 2.4s ease-in-out infinite alternate;
 }
 
@@ -891,12 +896,16 @@
   background: rgba(251, 191, 36, 0.15);
 }
 
-/* Swiss parchment light-theme ink & wash calibration. */
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="windy"] .toolbox-weather-head::before {
+/* Light-theme (Swiss, Nordic, iOS light) ink & wash calibration. */
+:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="windy"]::before,
+:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="windy"]::before,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="windy"]::before {
   background: radial-gradient(125% 110% at 88% 12%, rgba(2, 132, 199, 0.15), rgba(2, 132, 199, 0.03) 58%, transparent 82%);
 }
 
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="windy"] .toolbox-weather-head::after {
+:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="windy"]::after,
+:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="windy"]::after,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="windy"]::after {
   background-image: repeating-linear-gradient(
     -14deg,
     transparent 0 11px,
@@ -912,11 +921,15 @@
   background: rgba(2, 132, 199, 0.12);
 }
 
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="ventusky"] .toolbox-weather-head::before {
+:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="ventusky"]::before,
+:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="ventusky"]::before,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="ventusky"]::before {
   background: radial-gradient(125% 110% at 86% 12%, rgba(79, 70, 229, 0.14), rgba(79, 70, 229, 0.03) 58%, transparent 82%);
 }
 
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="ventusky"] .toolbox-weather-head::after {
+:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="ventusky"]::after,
+:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="ventusky"]::after,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="ventusky"]::after {
   background-image: repeating-linear-gradient(
     112deg,
     transparent 0 9px,
@@ -932,7 +945,9 @@
   background: rgba(79, 70, 229, 0.11);
 }
 
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="zoomearth"] .toolbox-weather-head::before {
+:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="zoomearth"]::before,
+:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="zoomearth"]::before,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="zoomearth"]::before {
   background:
     radial-gradient(95% 110% at 88% 15%, rgba(109, 40, 217, 0.14), transparent 64%),
     radial-gradient(85% 95% at 18% 90%, rgba(2, 132, 199, 0.10), transparent 68%);
@@ -945,11 +960,15 @@
   background: rgba(109, 40, 217, 0.11);
 }
 
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="peakfinder"] .toolbox-weather-head::before {
+:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="peakfinder"]::before,
+:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="peakfinder"]::before,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="peakfinder"]::before {
   background: radial-gradient(115% 120% at 84% 12%, rgba(217, 119, 6, 0.17), rgba(234, 88, 12, 0.04) 56%, transparent 82%);
 }
 
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="peakfinder"] .toolbox-weather-head::after {
+:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="peakfinder"]::after,
+:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="peakfinder"]::after,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="peakfinder"]::after {
   background: linear-gradient(180deg, rgba(217, 119, 6, 0.16), rgba(217, 119, 6, 0.04));
 }
 
@@ -960,7 +979,9 @@
   background: rgba(217, 119, 6, 0.12);
 }
 
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="shademap"] .toolbox-weather-head::before {
+:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="shademap"]::before,
+:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="shademap"]::before,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="shademap"]::before {
   background: linear-gradient(
     128deg,
     rgba(217, 119, 6, 0.16) 0%,
@@ -1003,8 +1024,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toolbox-weather-head:hover::before,
-  .toolbox-weather-head:hover::after {
+  .toolbox-weather-card:hover::before,
+  .toolbox-weather-card:hover::after {
     animation: none;
   }
 }
@@ -2595,4 +2616,94 @@
   min-width: 30px;
   padding-inline: 7px;
   font-variant-numeric: tabular-nums;
+}
+
+.toolbox-weather-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 9px 8px;
+}
+
+.toolbox-weather-meta-bar[hidden],
+.toolbox-weather-options[hidden] {
+  display: none;
+}
+
+.toolbox-weather-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--control-radius);
+  background: var(--surface-control);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+
+.toolbox-weather-meta-pill:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text-bright);
+}
+
+.toolbox-weather-meta-pill.is-active {
+  background: var(--accent-tint);
+  border-color: var(--accent-muted);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.toolbox-weather-meta-pill.is-active:hover:not(:disabled) {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+}
+
+.toolbox-weather-meta-pill:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.toolbox-weather-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* Subview fade transition without vertical shift (prevents 1-frame scrollbar flash) */
+@keyframes subviewFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.toolbox-main:not([hidden]),
+.toolbox-subview:not([hidden]),
+.toolbox-measure:not([hidden]),
+.toolbox-coordinates:not([hidden]),
+.toolbox-attachments:not([hidden]),
+.toolbox-update:not([hidden]) {
+  animation: subviewFadeIn 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbox-main:not([hidden]),
+  .toolbox-subview:not([hidden]),
+  .toolbox-measure:not([hidden]),
+  .toolbox-coordinates:not([hidden]),
+  .toolbox-attachments:not([hidden]),
+  .toolbox-update:not([hidden]) {
+    animation: none;
+  }
 }

@@ -1,7 +1,7 @@
 import { iconElement } from './icons.js';
 
 /** Distance-measurement subview and its section summary. */
-export function createMeasureTool({ el, t, formatDistance, measurement, map, onBack }) {
+export function createMeasureTool({ el, t, formatDistance, measurement, map, onBack, showToast }) {
   const view = el('section', 'toolbox-measure');
   view.hidden = true;
   const back = el('button', 'toolbox-back');
@@ -33,7 +33,14 @@ export function createMeasureTool({ el, t, formatDistance, measurement, map, onB
   const redo = actionButton('redo', 'measure.redo', 'redo');
   redo.addEventListener('click', () => measurement.redo());
   const clear = actionButton('clear', 'measure.clear', 'clear', 'danger');
-  clear.addEventListener('click', () => measurement.clear());
+  clear.addEventListener('click', () => {
+    if (measurement.clear()) {
+      showToast?.(t('toast.measureCleared'), 5000, 'info', {
+        actionLabel: t('toast.undo'),
+        onAction: () => measurement.undo(),
+      });
+    }
+  });
   const stop = actionButton('stop', 'measure.stop', 'stop', 'primary');
   stop.addEventListener('click', () => {
     if (measurement.active()) measurement.stop();

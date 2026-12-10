@@ -1831,6 +1831,16 @@ body:not(.with-profile) .editor-mode-hint {
   }
 }
 
+.editor-btn-primary.is-overwrite {
+  background: var(--editor-danger);
+  border-color: var(--danger-border);
+  color: var(--btn-primary-text);
+}
+
+.editor-btn-primary.is-overwrite:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .editor-btn,
   .editor-rail-btn,
