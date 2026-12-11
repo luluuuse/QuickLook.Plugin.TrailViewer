@@ -28,13 +28,16 @@ test('legacy layer categories map to the new grouped providers', () => {
   assert.equal(normalizeLayer('terrain'), 'terrain.cyclosm');
   assert.equal(normalizeLayer('satellite'), 'satellite.esri');
   assert.equal(normalizeLayer('none'), 'none');
+  assert.equal(normalizeLayer('road.esriLight'), 'road.osm');
+  assert.equal(normalizeLayer('road.esriDark'), 'road.osm');
+  assert.equal(normalizeLayer('terrain.esriTopo'), 'terrain.esriNatGeo');
 });
 
-test('terrain offers CyclOSM, OpenHikingMap, OpenTopoMap and Esri Topo', () => {
-  assert.deepEqual(Object.keys(LAYERS.terrain.providers), ['cyclosm', 'openHiking', 'openTopo', 'esriTopo']);
+test('terrain offers CyclOSM, OpenHikingMap, OpenTopoMap and Esri NatGeo', () => {
+  assert.deepEqual(Object.keys(LAYERS.terrain.providers), ['cyclosm', 'openHiking', 'openTopo', 'esriNatGeo']);
   assert.equal(normalizeLayer('terrain.openHiking'), 'terrain.openHiking');
   assert.equal(normalizeLayer('terrain.openTopo'), 'terrain.openTopo');
-  assert.equal(normalizeLayer('terrain.esriTopo'), 'terrain.esriTopo');
+  assert.equal(normalizeLayer('terrain.esriNatGeo'), 'terrain.esriNatGeo');
   assert.equal(
     LAYERS.terrain.providers.openHiking.url,
     'https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png',
@@ -52,8 +55,8 @@ test('the former map category now belongs to the road group', () => {
 });
 
 test('Tianditu sources describe official WMTS layer pairs without embedded keys', () => {
-  assert.deepEqual(Object.keys(LAYERS.road.providers), ['osm', 'tianditu', 'esriLight', 'esriDark']);
-  assert.deepEqual(Object.keys(LAYERS.satellite.providers), ['esri', 'tianditu']);
+  assert.deepEqual(Object.keys(LAYERS.road.providers), ['osm', 'tianditu']);
+  assert.deepEqual(Object.keys(LAYERS.satellite.providers), ['esri', 'esriClarity', 'eoxS2', 'tianditu']);
   assert.deepEqual(LAYERS.road.providers.tianditu.layers.map((layer) => layer.layer), ['vec', 'cva']);
   assert.deepEqual(LAYERS.satellite.providers.tianditu.layers.map((layer) => layer.layer), ['img', 'cia']);
   const specs = [
@@ -199,9 +202,13 @@ test('Map3DControlState keeps inactive, loading, and active mutually exclusive',
   assert.equal(state, 'inactive');
 });
 
-test('resolveMapTone classifies dark road sources as dark while keeping standard road/terrain light', () => {
+test('resolveMapTone classifies dark/aerial sources as dark while keeping standard road/terrain light', () => {
   assert.equal(
-    resolveMapTone({ category: 'road', provider: LAYERS.road.providers.esriDark }, 'road.esriDark'),
+    resolveMapTone({ category: 'custom', provider: { name: '日本 · 国土地理院航拍' } }, 'custom.gsiphoto'),
+    'dark',
+  );
+  assert.equal(
+    resolveMapTone({ category: 'custom', provider: { name: 'Dark Vector' } }, 'custom.dark'),
     'dark',
   );
   assert.equal(

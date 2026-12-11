@@ -12,7 +12,7 @@ const MULTI_NODE_PROVIDERS = [
 export function createLayerSettingsView({
   el, t, layers, categoryIcons,
   onToggle, onBack, onSettings, onNoMap, onClose, onCategory,
-  onCustomAdd, onClearCustom, onSubmitCustom,
+  onCustomAdd, onClearCustom, onSubmitCustom, onQuickAddCustom, getSavedPresetIds,
   onConfigureTianditu, onRemoveTianditu,
   onToggleTileCache, onSelectTileCacheMaxMb, onSelectTileCacheDays, onClearTileCache,
   onSelectProviderNode, onCheckProviderNodes, onToggleOverlay, onSelectSettingsTab,
@@ -343,6 +343,8 @@ export function createLayerSettingsView({
     t,
     onCancel: onClearCustom,
     onSubmit: onSubmitCustom,
+    onQuickAdd: onQuickAddCustom,
+    getSavedPresetIds,
   });
   customSection.append(customEmpty, customList, customForm.form);
   customView.append(customHeader, customSection);

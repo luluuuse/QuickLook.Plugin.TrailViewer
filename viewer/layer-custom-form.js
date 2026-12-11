@@ -23,6 +23,18 @@ export const REGIONAL_PRESETS = Object.freeze([
     tms: false,
   },
   {
+    id: 'gsi-photo',
+    region: 'eastAsia',
+    labelKey: 'layer.preset.gsiPhoto',
+    url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',
+    tileSize: 256,
+    minZoom: 2,
+    maxZoom: 18,
+    subdomains: '',
+    attribution: 'GSI Japan',
+    tms: false,
+  },
+  {
     id: 'rudy',
     region: 'eastAsia',
     labelKey: 'layer.preset.rudy',
@@ -143,6 +155,18 @@ export const REGIONAL_PRESETS = Object.freeze([
     tms: false,
   },
   {
+    id: 'de-bkg',
+    region: 'europe',
+    labelKey: 'layer.preset.deBkg',
+    url: 'https://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/web/default/WEBMERCATOR/{z}/{y}/{x}.png',
+    tileSize: 256,
+    minZoom: 1,
+    maxZoom: 18,
+    subdomains: '',
+    attribution: 'BKG / dl-de/by-2-0',
+    tms: false,
+  },
+  {
     id: 'usgs',
     region: 'northAmerica',
     labelKey: 'layer.preset.usgs',
@@ -203,6 +227,18 @@ export const REGIONAL_PRESETS = Object.freeze([
     tms: false,
   },
   {
+    id: 'google-hybrid',
+    region: 'global',
+    labelKey: 'layer.preset.googleHybrid',
+    url: 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+    tileSize: 256,
+    minZoom: 1,
+    maxZoom: 20,
+    subdomains: '0123',
+    attribution: 'Google',
+    tms: false,
+  },
+  {
     id: 'google-terrain',
     region: 'global',
     labelKey: 'layer.preset.googleTerrain',
@@ -251,6 +287,17 @@ export const KEYED_PRESETS = Object.freeze([
     tms: false,
   },
   {
+    id: 'stadia-outdoors',
+    labelKey: 'layer.preset.stadiaOutdoors',
+    url: 'https://tiles.stadiamaps.com/tiles/outdoors/{z}/{x}/{y}@2x.png?api_key=YOUR_KEY',
+    tileSize: 512,
+    minZoom: 1,
+    maxZoom: 20,
+    subdomains: '',
+    attribution: 'Stadia Maps / OpenStreetMap',
+    tms: false,
+  },
+  {
     id: 'maptiler',
     labelKey: 'layer.preset.maptiler',
     url: 'https://api.maptiler.com/maps/outdoor/{z}/{x}/{y}.png?key=YOUR_KEY',
@@ -261,76 +308,215 @@ export const KEYED_PRESETS = Object.freeze([
     attribution: 'MapTiler / OpenStreetMap',
     tms: false,
   },
+  {
+    id: 'mapy-outdoor',
+    labelKey: 'layer.preset.mapyOutdoor',
+    url: 'https://api.mapy.com/v1/maptiles/outdoor/256/{z}/{x}/{y}?apikey=YOUR_KEY',
+    tileSize: 256,
+    minZoom: 1,
+    maxZoom: 19,
+    subdomains: '',
+    attribution: 'Mapy.com / Seznam.cz',
+    tms: false,
+  },
+  {
+    id: 'nz-linz',
+    labelKey: 'layer.preset.nzLinz',
+    url: 'https://tiles-a.data-cdn.linz.govt.nz/services;key=YOUR_KEY/tiles/v4/layer=50767/EPSG:3857/{z}/{x}/{y}.png',
+    tileSize: 256,
+    minZoom: 5,
+    maxZoom: 16,
+    subdomains: '',
+    attribution: 'LINZ',
+    tms: false,
+  },
 ]);
 
 /** Custom tile-source form. Keeps field normalisation and validation separate from layer selection state. */
-export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
+export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd = null, getSavedPresetIds = null }) {
   const form = el('form', 'layer-custom-form');
   form.hidden = true;
 
   let activePresetId = '';
   let activeRegion = 'all';
+  let activeMode = 'regional';
+  let activeKeyedPreset = KEYED_PRESETS[0];
 
-  const presetsWrap = el('div', 'layer-custom-presets');
-  const buildPresetGroup = (labelKey, list, { selectKeyPlaceholder = false, regionalFilter = false } = {}) => {
-    const heading = el('span', 'layer-custom-presets-label', t(labelKey));
-    heading.dataset.labelKey = labelKey;
-    const chipRow = el('div', `layer-custom-preset-list${regionalFilter ? ' is-regional' : ''}`);
-    const chips = [];
-    for (const preset of list) {
-      const chip = el('button', 'layer-custom-preset-chip', t(preset.labelKey));
-      chip.type = 'button';
-      chip.dataset.customPreset = preset.id;
-      chip.dataset.labelKey = preset.labelKey;
-      if (preset.region) chip.dataset.region = preset.region;
-      chip.addEventListener('click', () => {
+  const modeBar = el('div', 'layer-custom-mode-tabs');
+  modeBar.setAttribute('role', 'tablist');
+  const modeButtons = {};
+  for (const [id, labelKey] of [
+    ['regional', 'layer.customModeRegional'],
+    ['keyed', 'layer.customModeKeyed'],
+    ['manual', 'layer.customModeManual'],
+  ]) {
+    const btn = el('button', `layer-custom-mode-tab${id === activeMode ? ' active' : ''}`, t(labelKey));
+    btn.type = 'button';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', String(id === activeMode));
+    btn.dataset.customMode = id;
+    btn.dataset.labelKey = labelKey;
+    btn.addEventListener('click', () => setMode(id));
+    modeButtons[id] = btn;
+    modeBar.append(btn);
+  }
+  form.append(modeBar);
+
+  // --- Mode 1: Regional key-free presets (search + region tabs + 1-click quick add) ---
+  const regionalPane = el('div', 'layer-custom-mode-pane');
+  regionalPane.dataset.customPane = 'regional';
+
+  const searchInput = /** @type {HTMLInputElement} */ (el('input', 'layer-custom-search'));
+  searchInput.type = 'search';
+  searchInput.placeholder = t('layer.customSearchPlaceholder');
+  searchInput.setAttribute('aria-label', t('layer.customSearchPlaceholder'));
+  searchInput.dataset.customPresetSearch = '';
+
+  const regionBar = el('div', 'layer-custom-region-tabs');
+  regionBar.setAttribute('role', 'tablist');
+  const regionButtons = [];
+  for (const region of PRESET_REGIONS) {
+    const tab = el('button', `layer-custom-region-tab${region.id === activeRegion ? ' active' : ''}`, t(region.labelKey));
+    tab.type = 'button';
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(region.id === activeRegion));
+    tab.dataset.regionTab = region.id;
+    tab.dataset.labelKey = region.labelKey;
+    tab.addEventListener('click', () => {
+      activeRegion = region.id;
+      filterRegionalRows();
+    });
+    regionButtons.push(tab);
+    regionBar.append(tab);
+  }
+
+  const regionalList = el('div', 'layer-custom-preset-rows');
+  const regionalEmpty = el('p', 'layer-custom-preset-empty', t('layer.customSearchEmpty'));
+  regionalEmpty.dataset.labelKey = 'layer.customSearchEmpty';
+  regionalEmpty.hidden = true;
+  const regionalRows = [];
+  for (const preset of REGIONAL_PRESETS) {
+    const row = el('div', 'layer-custom-preset-row');
+    row.dataset.region = preset.region;
+    row.dataset.presetId = preset.id;
+    const labelEl = el('span', 'layer-custom-preset-row-name', t(preset.labelKey));
+    labelEl.dataset.labelKey = preset.labelKey;
+    const addBtn = /** @type {HTMLButtonElement} */ (el('button', 'layer-custom-preset-add', t('layer.customQuickAdd')));
+    addBtn.type = 'button';
+    addBtn.dataset.presetQuickAdd = preset.id;
+    addBtn.addEventListener('click', () => {
+      if (addBtn.disabled) return;
+      if (typeof onQuickAdd === 'function') {
+        const ok = onQuickAdd({ ...preset, presetId: preset.id, name: t(preset.labelKey) });
+        if (ok === false) showError('limit');
+      } else {
         fillEntry({ ...preset, presetId: preset.id, name: t(preset.labelKey) });
-        error.hidden = true;
-        if (selectKeyPlaceholder) {
-          const idx = urlField.input.value.indexOf('YOUR_KEY');
-          if (idx >= 0) {
-            urlField.input.focus();
-            urlField.input.setSelectionRange(idx, idx + 'YOUR_KEY'.length);
-          }
-        }
-      });
-      chips.push(chip);
-      chipRow.append(chip);
-    }
-    if (regionalFilter) {
-      const regionBar = el('div', 'layer-custom-region-tabs');
-      regionBar.setAttribute('role', 'tablist');
-      const regionButtons = [];
-      const applyRegion = (nextRegion) => {
-        activeRegion = nextRegion;
-        for (const btn of regionButtons) {
-          const isCurrent = btn.dataset.regionTab === activeRegion;
-          btn.classList.toggle('active', isCurrent);
-          btn.setAttribute('aria-selected', String(isCurrent));
-        }
-        for (const chip of chips) {
-          chip.hidden = activeRegion !== 'all' && chip.dataset.region !== activeRegion;
-        }
-      };
-      for (const region of PRESET_REGIONS) {
-        const tab = el('button', `layer-custom-region-tab${region.id === activeRegion ? ' active' : ''}`, t(region.labelKey));
-        tab.type = 'button';
-        tab.setAttribute('role', 'tab');
-        tab.setAttribute('aria-selected', String(region.id === activeRegion));
-        tab.dataset.regionTab = region.id;
-        tab.dataset.labelKey = region.labelKey;
-        tab.addEventListener('click', () => applyRegion(region.id));
-        regionButtons.push(tab);
-        regionBar.append(tab);
+        setMode('manual');
       }
-      presetsWrap.append(heading, regionBar, chipRow);
-      return;
+    });
+    row.append(labelEl, addBtn);
+    regionalRows.push({ row, preset, labelEl, addBtn });
+    regionalList.append(row);
+  }
+  searchInput.addEventListener('input', () => filterRegionalRows());
+  regionalPane.append(searchInput, regionBar, regionalList, regionalEmpty);
+  form.append(regionalPane);
+
+  function refreshQuickAddStates() {
+    const saved = getSavedPresetIds?.() || new Set();
+    for (const item of regionalRows) {
+      const exists = saved.has(item.preset.id);
+      item.addBtn.disabled = exists;
+      item.addBtn.textContent = t(exists ? 'layer.customQuickAdded' : 'layer.customQuickAdd');
+      item.addBtn.classList.toggle('is-added', exists);
     }
-    presetsWrap.append(heading, chipRow);
-  };
-  buildPresetGroup('layer.customPresets', REGIONAL_PRESETS, { regionalFilter: true });
-  buildPresetGroup('layer.customKeyPresets', KEYED_PRESETS, { selectKeyPlaceholder: true });
-  form.append(presetsWrap);
+  }
+
+  function filterRegionalRows() {
+    const query = searchInput.value.trim().toLocaleLowerCase();
+    for (const btn of regionButtons) {
+      const isCurrent = btn.dataset.regionTab === activeRegion;
+      btn.classList.toggle('active', isCurrent);
+      btn.setAttribute('aria-selected', String(isCurrent));
+    }
+    let visibleCount = 0;
+    for (const item of regionalRows) {
+      const regionMatch = activeRegion === 'all' || item.preset.region === activeRegion;
+      const text = `${item.labelEl.textContent || ''} ${item.preset.id} ${item.preset.attribution || ''}`.toLocaleLowerCase();
+      const queryMatch = !query || text.includes(query);
+      const show = regionMatch && queryMatch;
+      item.row.hidden = !show;
+      if (show) visibleCount += 1;
+    }
+    regionalEmpty.hidden = visibleCount > 0;
+  }
+
+  // --- Mode 2: Keyed professional API presets (pick preset + paste single API key) ---
+  const keyedPane = el('div', 'layer-custom-mode-pane');
+  keyedPane.dataset.customPane = 'keyed';
+  keyedPane.hidden = true;
+
+  const keyedChipRow = el('div', 'layer-custom-preset-list');
+  const keyedChips = [];
+  for (const preset of KEYED_PRESETS) {
+    const chip = el('button', 'layer-custom-preset-chip', t(preset.labelKey));
+    chip.type = 'button';
+    chip.dataset.customPreset = preset.id;
+    chip.dataset.labelKey = preset.labelKey;
+    chip.addEventListener('click', () => {
+      selectKeyedPreset(preset);
+      apiKeyInput.focus({ preventScroll: true });
+    });
+    keyedChips.push({ chip, preset });
+    keyedChipRow.append(chip);
+  }
+
+  const apiKeyWrap = el('label', 'layer-custom-field');
+  const apiKeyLabel = el('span', null, t('layer.customApiKeyLabel'));
+  apiKeyLabel.dataset.labelKey = 'layer.customApiKeyLabel';
+  const apiKeyInput = /** @type {HTMLInputElement} */ (el('input'));
+  apiKeyInput.type = 'text';
+  apiKeyInput.autocomplete = 'off';
+  apiKeyInput.spellcheck = false;
+  apiKeyInput.dataset.customApiKey = '';
+  apiKeyInput.placeholder = t('layer.customApiKeyPlaceholder');
+  apiKeyWrap.append(apiKeyLabel, apiKeyInput);
+  const keyedHint = el('p', 'layer-setting-note', t('layer.customApiKeyHint'));
+  keyedHint.dataset.labelKey = 'layer.customApiKeyHint';
+  keyedPane.append(keyedChipRow, apiKeyWrap, keyedHint);
+  form.append(keyedPane);
+
+  function syncKeyedUrl() {
+    if (!activeKeyedPreset) return;
+    const rawKey = apiKeyInput.value.trim();
+    const resolvedUrl = rawKey
+      ? activeKeyedPreset.url.replace('YOUR_KEY', encodeURIComponent(rawKey))
+      : activeKeyedPreset.url;
+    fillEntry({
+      ...activeKeyedPreset,
+      presetId: activeKeyedPreset.id,
+      name: t(activeKeyedPreset.labelKey),
+      url: resolvedUrl,
+    });
+    error.hidden = true;
+  }
+
+  function selectKeyedPreset(preset) {
+    activeKeyedPreset = preset;
+    for (const item of keyedChips) {
+      const selected = item.preset.id === preset.id;
+      item.chip.classList.toggle('active', selected);
+      item.chip.setAttribute('aria-pressed', String(selected));
+    }
+    syncKeyedUrl();
+  }
+  apiKeyInput.addEventListener('input', syncKeyedUrl);
+
+  // --- Mode 3: Manual custom URL configuration ---
+  const manualPane = el('div', 'layer-custom-mode-pane');
+  manualPane.dataset.customPane = 'manual';
+  manualPane.hidden = true;
+
   const buildField = (name, labelKey, type = 'text', extra = {}) => {
     const wrap = el('label', 'layer-custom-field');
     const label = el('span', null, t(labelKey));
@@ -351,15 +537,16 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
     placeholder: 'https://host/{z}/{x}/{y}.png',
     required: '',
   });
-  form.append(nameField.wrap, urlField.wrap);
+  manualPane.append(nameField.wrap, urlField.wrap);
   const urlHint = el('p', 'layer-setting-note', t('layer.customUrlHint'));
   urlHint.dataset.labelKey = 'layer.customUrlHint';
-  form.append(urlHint);
+  manualPane.append(urlHint);
 
   const urlStatus = el('p', 'layer-custom-url-status');
   urlStatus.dataset.customUrlStatus = '';
   urlStatus.hidden = true;
-  form.append(urlStatus);
+  manualPane.append(urlStatus);
+  form.append(manualPane);
   const error = el('p', 'layer-custom-error', '');
   error.hidden = true;
   error.dataset.customError = '';
@@ -455,7 +642,8 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
 
   const basics = el('div', 'layer-custom-basics');
   basics.append(sizeWrap, zoomWrap);
-  form.append(basics, advanced, error);
+  manualPane.append(basics, advanced);
+  form.append(error);
 
   const formActions = el('div', 'layer-custom-form-actions');
   const saveButton = el('button', 'layer-custom-save', t('layer.customSave'));
@@ -470,8 +658,36 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
   form.append(formActions);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (activeMode === 'keyed') {
+      if (!apiKeyInput.value.trim()) {
+        showError('apikey');
+        apiKeyInput.focus({ preventScroll: true });
+        return;
+      }
+      syncKeyedUrl();
+    }
     onSubmit();
   });
+
+  function setMode(nextMode) {
+    activeMode = nextMode;
+    for (const [id, btn] of Object.entries(modeButtons)) {
+      const selected = id === activeMode;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-selected', String(selected));
+    }
+    regionalPane.hidden = activeMode !== 'regional';
+    keyedPane.hidden = activeMode !== 'keyed';
+    manualPane.hidden = activeMode !== 'manual';
+    saveButton.hidden = activeMode === 'regional';
+    error.hidden = true;
+    if (activeMode === 'regional') {
+      refreshQuickAddStates();
+      filterRegionalRows();
+    } else if (activeMode === 'keyed') {
+      selectKeyedPreset(activeKeyedPreset || KEYED_PRESETS[0]);
+    }
+  }
 
   function value(name) {
     return form.querySelector(`[name="${name}"]`)?.value ?? '';
@@ -479,6 +695,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
 
   function reset() {
     activePresetId = '';
+    activeRegion = 'all';
     for (const field of form.querySelectorAll('input')) {
       if (field.type === 'checkbox') field.checked = false;
       else if (field.type === 'radio') field.checked = field.value === '256';
@@ -489,7 +706,8 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
     urlStatus.hidden = true;
     urlField.input.removeAttribute('data-invalid');
     error.hidden = true;
-    presetsWrap.hidden = false;
+    modeBar.hidden = false;
+    setMode('regional');
   }
 
   function fillEntry(entry) {
@@ -512,7 +730,8 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
   }
 
   function setEntry(entry) {
-    presetsWrap.hidden = true;
+    modeBar.hidden = true;
+    setMode('manual');
     fillEntry(entry);
   }
 
@@ -542,9 +761,17 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
       duplicate: 'layer.customDuplicate',
       name: 'layer.customInvalidName',
       limit: 'layer.customLimit',
+      apikey: 'layer.customApiKeyRequired',
     }[code] || 'layer.customInvalidToken';
     error.textContent = t(key);
     error.hidden = false;
+  }
+
+  function relabel() {
+    searchInput.placeholder = t('layer.customSearchPlaceholder');
+    searchInput.setAttribute('aria-label', t('layer.customSearchPlaceholder'));
+    apiKeyInput.placeholder = t('layer.customApiKeyPlaceholder');
+    refreshQuickAddStates();
   }
 
   return {
@@ -554,8 +781,15 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit }) {
     reset,
     read,
     setEntry,
+    setMode,
     showError,
+    relabel,
+    refreshQuickAddStates,
     check: checkUrl,
-    focusName: () => nameField.input.focus({ preventScroll: true }),
+    focusName: () => {
+      if (activeMode === 'regional') searchInput.focus({ preventScroll: true });
+      else if (activeMode === 'keyed') apiKeyInput.focus({ preventScroll: true });
+      else nameField.input.focus({ preventScroll: true });
+    },
   };
 }

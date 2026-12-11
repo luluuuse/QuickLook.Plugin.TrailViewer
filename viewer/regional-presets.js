@@ -13,6 +13,7 @@ const REGIONAL_BOUNDS = Object.freeze([
   { presetId: 'swisstopo', regionKey: 'region.name.ch', minLat: 45.8, maxLat: 47.85, minLon: 5.95, maxLon: 10.55 },
   { presetId: 'at-basemap', regionKey: 'region.name.at', minLat: 46.35, maxLat: 49.05, minLon: 9.5, maxLon: 17.2 },
   { presetId: 'nl-pdok', regionKey: 'region.name.nl', minLat: 50.75, maxLat: 53.6, minLon: 3.3, maxLon: 7.25 },
+  { presetId: 'de-bkg', regionKey: 'region.name.de', minLat: 47.27, maxLat: 55.06, minLon: 5.87, maxLon: 15.04 },
   { presetId: 'eu-freemap', regionKey: 'region.name.euCentral', minLat: 47.7, maxLat: 49.65, minLon: 16.8, maxLon: 22.6 },
   { presetId: 'gsi', regionKey: 'region.name.jp', minLat: 24.0, maxLat: 45.6, minLon: 122.9, maxLon: 146.0 },
   { presetId: 'fr-ign', regionKey: 'region.name.fr', minLat: 42.3, maxLat: 51.1, minLon: -5.2, maxLon: 8.3 },

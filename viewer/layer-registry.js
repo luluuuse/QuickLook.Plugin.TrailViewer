@@ -35,28 +35,6 @@ export const LAYERS = {
           },
         ],
       },
-      esriLight: {
-        key: 'road.esriLight',
-        label: 'layer.esriLight',
-        nodeGroup: 'satellite.esri',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-        options: {
-          maxZoom: 19,
-          maxNativeZoom: 16,
-          attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-        },
-      },
-      esriDark: {
-        key: 'road.esriDark',
-        label: 'layer.esriDark',
-        nodeGroup: 'satellite.esri',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-        options: {
-          maxZoom: 19,
-          maxNativeZoom: 16,
-          attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-        },
-      },
     },
   },
   terrain: {
@@ -104,15 +82,15 @@ export const LAYERS = {
             + 'mirror <a href="https://openmaps.fr/" target="_blank">OpenMaps.fr</a>',
         },
       },
-      esriTopo: {
-        key: 'terrain.esriTopo',
-        label: 'layer.esriTopo',
+      esriNatGeo: {
+        key: 'terrain.esriNatGeo',
+        label: 'layer.esriNatGeo',
         nodeGroup: 'satellite.esri',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}',
         options: {
           maxZoom: 19,
-          maxNativeZoom: 18,
-          attribution: 'Tiles &copy; Esri &mdash; Esri, USGS, NOAA',
+          maxNativeZoom: 16,
+          attribution: 'National Geographic / Esri',
         },
       },
     },
@@ -129,6 +107,26 @@ export const LAYERS = {
         options: {
           maxZoom: 19,
           attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics and the GIS User Community',
+        },
+      },
+      esriClarity: {
+        key: 'satellite.esriClarity',
+        label: 'layer.esriClarity',
+        url: 'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        options: {
+          maxZoom: 19,
+          maxNativeZoom: 18,
+          attribution: 'Esri World Imagery Clarity',
+        },
+      },
+      eoxS2: {
+        key: 'satellite.eoxS2',
+        label: 'layer.eoxS2',
+        url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg',
+        options: {
+          maxZoom: 19,
+          maxNativeZoom: 16,
+          attribution: 'Sentinel-2 cloudless by EOX',
         },
       },
       tianditu: {
@@ -185,6 +183,9 @@ const LEGACY_LAYERS = {
   terrain: 'terrain.cyclosm',
   satellite: 'satellite.esri',
   none: 'none',
+  'road.esriLight': 'road.osm',
+  'road.esriDark': 'road.osm',
+  'terrain.esriTopo': 'terrain.esriNatGeo',
 };
 
 export const PROVIDERS = Object.fromEntries(Object.entries(LAYERS).flatMap(([category, definition]) =>
@@ -347,6 +348,8 @@ export const MAP_OVERLAYS = Object.freeze([
 export const SINGLE_NODE_SOURCES = Object.freeze([
   { id: 'terrain.cyclosm', labelKey: 'layer.cyclosm', url: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png' },
   { id: 'terrain.openHiking', labelKey: 'layer.openHiking', url: 'https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png' },
+  { id: 'satellite.esriClarity', labelKey: 'layer.esriClarity', url: 'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}' },
+  { id: 'satellite.eoxS2', labelKey: 'layer.eoxS2', url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg' },
   { id: 'overlay.waymarked', labelKey: 'layer.overlay.hiking', url: 'https://tile.waymarkedtrails.org/hiking/10/534/359.png' },
   { id: 'overlay.pistes', labelKey: 'layer.overlay.pistes', url: 'https://tiles.opensnowmap.org/pistes/10/534/359.png' },
   { id: 'tianditu', labelKey: 'layer.tiandituRoad', requiresKey: 'tianditu' },

@@ -18,9 +18,9 @@
 #### 内置底图与透明叠加层
 
 - **四大底图分类**：顶部图层入口按 **路网 / 地形 / 卫星 / 定制** 分组，按 <kbd>Q</kbd> / <kbd>E</kbd> 循环切换分类，切回某分类时自动恢复上次所选图源：
-  - **路网**：OpenStreetMap、Esri 浅灰、Esri 深灰、天地图
-  - **地形**：CyclOSM、OpenHikingMap、OpenTopoMap、Esri 世界地形图
-  - **卫星**：Esri 世界影像、天地图
+  - **路网**：OpenStreetMap、天地图
+  - **地形**：CyclOSM、OpenHikingMap、OpenTopoMap、Esri 国家地理
+  - **卫星**：Esri 世界影像、Esri Clarity、EOX Sentinel-2、天地图
 - **户外专题叠加层**：图层面板底部可自由开关 3 套透明叠加层（**徒步路网**、**骑行路网**、**滑雪雪道**），可叠加于任意底图并共用本地瓦片缓存。
 - **无底图网格模式**：点击图层标题栏中的网格图标或按 <kbd>X</kbd> 一键开关，仅在本地网格上显示轨迹与测距，不请求在线瓦片；再次点击、再按 <kbd>X</kbd> 或切换底图分类即恢复原底图。
 - **3D 立体地形模式**：点击右上角 **3D** 按钮或按 <kbd>3</kbd> 按需开启（首次点击才加载本地 3D 引擎，退出立即释放显存），自动复用当前底图与叠加层贴合全球高程山体（高程瓦片共用本地磁盘缓存，保持真实 `1×` 高程比例），无底图模式下自动叠加自然海拔分层设色与四向山体阴影；左上角环标指北针实时显示方位角并支持单击回正，左键平移、右键旋转/俯仰、滚轮缩放，并与底部海拔剖面悬停游标联动；2D/3D 图源署名统一位于右下角并在 4 秒后自动收起为 `i` 图标（悬停展开、移开即收、点击可钉住）；进入编辑、测距或点位坐标时自动切回 2D 并同步视野。
@@ -37,7 +37,7 @@
 #### 定制图源
 
 - 最多保存 **20 个** HTTPS 定制图源，持久保存在本机应用数据目录（覆盖升级不丢失）。首次点击 **定制** 会直接跳入 **地图设置 → 图源管理**；已有图源时主面板展示选择列表，通过右上角齿轮进入 **地图设置 → 图源管理** 进行增删改（删除需二次确认，删除后保持面板打开便于连续操作）。
-- **21 套一键预设与大区筛选**：新增表单内置 17 套免 Key 区域/全球预设（按 **全部 / 东亚 / 欧洲 / 北美 / 大洋洲 / 全球** 筛选，涵盖日本 GSI、台湾鲁地图、香港地政总署、瑞士 swisstopo 地形与航拍、法国 IGN、挪威 Kartverket、西班牙 IGN、奥地利 basemap.at、中欧 Freemap、荷兰 PDOK、美国 USGS 新版与经典、加拿大 NRCan、澳大利亚新州地形、Google 卫星与地形）及 4 套专业户外预设（Tracestrack、Thunderforest、Stadia Stamen 512 px、MapTiler，填入个人 API Key 即可使用）；未手动改名的预设图源会随中英文切换自动显示对应地区标准名称。
+- **27 套一键预设与三标签添加**：添加表单按 **区域预设 / 专业 Key / 手动配置** 组织：内置 20 套免 Key 区域/全球预设（支持搜索与按 **全部 / 东亚 / 欧洲 / 北美 / 大洋洲 / 全球** 筛选一键添加，涵盖日本 GSI 地形与航拍、台湾鲁地图、香港地政总署、瑞士 swisstopo 地形与航拍、法国 IGN、挪威 Kartverket、西班牙 IGN、奥地利 basemap.at、中欧 Freemap、荷兰 PDOK、德国 BKG、美国 USGS 新版与经典、加拿大 NRCan、澳大利亚新州地形、Google 卫星/混合/地形）及 7 套专业户外预设（Tracestrack、Thunderforest、Stadia Stamen / Outdoors 512 px、MapTiler、Mapy.com Outdoor、新西兰 LINZ，直接填入个人 API Key 即可一键添加）；未手动改名的预设图源会随中英文切换自动显示对应地区标准名称。
 - **配置字段**：
   - **瓦片地址**：仅接受 HTTPS，须包含 `{z}`、`{x}`、`{y}`（可选 `{s}`）；直接粘贴两步路 `{$x}`、`{$y}`、`{$z}` 会自动转换。
   - **瓦片大小**：`256` 或 `512`（地址含 `@2x` / `%402x` 自动选 512）。
@@ -165,9 +165,9 @@
 #### Built-in basemaps & outdoor overlays
 
 - **Four basemap categories:** the top layer menu groups sources into **Road**, **Terrain**, **Satellite** and **Custom** (<kbd>Q</kbd> / <kbd>E</kbd> cycles categories and restores each category's last selected provider):
-  - **Road:** OpenStreetMap, Esri Light Gray, Esri Dark Gray, Tianditu
-  - **Terrain:** CyclOSM, OpenHikingMap, OpenTopoMap, Esri World Topo
-  - **Satellite:** Esri World Imagery, Tianditu
+  - **Road:** OpenStreetMap, Tianditu
+  - **Terrain:** CyclOSM, OpenHikingMap, OpenTopoMap, Esri NatGeo
+  - **Satellite:** Esri World Imagery, Esri Clarity, EOX Sentinel-2, Tianditu
 - **Transparent outdoor overlays:** toggle 3 overlays at the bottom of the layer panel (**Waymarked Hiking**, **Waymarked Cycling**, **OpenSnowMap Pistes**) over any basemap, backed by the local tile cache.
 - **No-map Grid mode:** click the grid icon in the layer header or press <kbd>X</kbd> to toggle local coordinate-grid mode without fetching online tiles; click again, press <kbd>X</kbd>, or switch categories to restore the previous basemap.
 - **3D terrain preview:** click the **3D** button in the top-right controls or press <kbd>3</kbd> to launch on-demand 3D terrain (loaded lazily on first click and destroyed on exit to free GPU memory), draping the active basemap and overlays over global DEM tiles (cached locally, true `1×` elevation scale), with elevation color-relief and 4-direction hillshade in no-map mode; use the top-left ring compass to read heading or click to reset north, with left-drag pan, right-drag rotate/tilt, wheel zoom, and live elevation-profile hover sync; unified bottom-right 2D/3D map attribution auto-collapses to a compact `i` badge after 4 s (hover to expand, instant collapse on leave, click to pin); entering edit, measure or coordinates automatically exits 3D and preserves the viewport.
@@ -184,7 +184,7 @@ Click the gear icon in the layer panel header to open **Map settings**:
 #### Custom sources
 
 - Stores up to **20** HTTPS custom raster sources in local application data (preserved across upgrades). Selecting an empty **Custom** category jumps straight to **Map settings → Sources**; once sources exist, open **Map settings → Sources** via the gear icon to add, edit or delete entries (deletion requires a second confirmation and keeps the panel open for consecutive edits).
-- **21 one-click presets with region filters:** the Add form includes 17 free regional/global presets filterable by **All / East Asia / Europe / N. America / Oceania / Global** (Japan GSI, Taiwan RudyMap, Hong Kong LandsD, Switzerland swisstopo Topo & Imagery, France IGN Plan v2, Norway Kartverket, Spain IGN MTN, Austria basemap.at, Central Europe Freemap, Netherlands PDOK, US USGS & Classic, Canada NRCan, Australia NSW, Google Satellite & Terrain) plus 4 pro outdoor presets (Tracestrack, Thunderforest, Stadia Stamen 512 px, MapTiler—supply your own API key). Unrenamed preset sources automatically follow the active UI language.
+- **27 presets in a 3-tab add flow:** organized into **Regional / Pro API Key / Manual**—20 free regional/global presets with search, region filters (**All / East Asia / Europe / N. America / Oceania / Global**), and one-click add (Japan GSI Topo & Imagery, Taiwan RudyMap, Hong Kong LandsD, Switzerland swisstopo Topo & Imagery, France IGN Plan v2, Norway Kartverket, Spain IGN MTN, Austria basemap.at, Central Europe Freemap, Netherlands PDOK, Germany BKG TopPlusOpen, US USGS & Classic, Canada NRCan, Australia NSW, Google Satellite / Hybrid / Terrain) plus 7 pro outdoor presets (Tracestrack, Thunderforest, Stadia Stamen & Outdoors 512 px, MapTiler, Mapy.com Outdoor, NZ LINZ—paste your API key and add in one click). Unrenamed preset sources automatically follow the active UI language.
 - **Fields:** HTTPS URL with `{z}`, `{x}`, `{y}` (optional `{s}`; 2bulu `{$x}`/`{$y}`/`{$z}` placeholders convert automatically), tile size `256` or `512` (`@2x`/`%402x` auto-selects 512), zoom range (`1–19` default), plus optional subdomains, attribution and Flip Y for TMS sources.
 - Status reads **Loading / Ready / Partially available / Unavailable**; failures warn without silently falling back to another basemap.
 

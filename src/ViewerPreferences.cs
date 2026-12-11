@@ -77,8 +77,8 @@ internal static class ViewerPreferences
             // Legacy category values remain readable so an upgrade keeps the user's selected background.
             "map", "terrain", "satellite", "none",
             "road.osm", "road.tianditu",
-            "terrain.cyclosm", "terrain.openHiking", "terrain.openTopo",
-            "satellite.esri", "satellite.tianditu",
+            "terrain.cyclosm", "terrain.openHiking", "terrain.openTopo", "terrain.esriNatGeo",
+            "satellite.esri", "satellite.esriClarity", "satellite.eoxS2", "satellite.tianditu",
         },
         ["pins"] = new[] { "0", "1" },
         ["exportSize"] = new[] { "1:1", "9:16", "4:3" },

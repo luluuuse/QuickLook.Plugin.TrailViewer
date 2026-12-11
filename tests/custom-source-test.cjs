@@ -66,6 +66,12 @@ async function main() {
 
   await page.locator('[data-custom-add]').click();
   await waitForLayout(page);
+  check('add source opens the 3-tab mode bar with regional presets default',
+    await page.locator('[data-custom-mode]').count() === 3
+      && await page.locator('[data-custom-pane="regional"]').evaluate((node) => !node.hidden)
+      && await page.locator('[data-preset-quick-add="gsi-photo"]').count() === 1);
+  await page.locator('[data-custom-mode="manual"]').click();
+  await waitForLayout(page);
   const formActions = await page.evaluate(() => {
     const read = (selector) => {
       const node = document.querySelector(selector);

@@ -88,7 +88,7 @@ export function createTestApi({
     tileCacheStats: (totalBytes, tileCount) => switcher.setTileCacheStats(totalBytes, tileCount),
     tileCacheCleared: (totalBytes, tileCount) => {
       switcher.setTileCacheStats(totalBytes, tileCount);
-      showToast(t('layer.cacheCleared'), 3000);
+      showToast(t('layer.cacheCleared'), 2400, 'success');
     },
     updateStatus: (info) => toolboxController?.applyUpdateStatus?.(info),
     updateProgress: (downloaded, total) => toolboxController?.applyUpdateProgress?.(downloaded, total),

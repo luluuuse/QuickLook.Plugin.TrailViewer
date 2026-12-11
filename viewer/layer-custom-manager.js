@@ -185,6 +185,32 @@ export function createCustomSourceManager({
     }
   }
 
+  function savedPresetIds() {
+    return new Set(entries.map((entry) => entry.presetId).filter(Boolean));
+  }
+
+  function quickAdd(preset) {
+    if (!preset) return false;
+    const existing = entries.find((entry) => (preset.presetId && entry.presetId === preset.presetId)
+      || (preset.url && entry.url === preset.url));
+    if (existing) {
+      clearForm();
+      select(existing.id, true, { keepMenu: true });
+      showCustomView({ focus: false });
+      return true;
+    }
+    if (entries.length >= CUSTOM_LIMITS.maxEntries) return false;
+    const saved = normalizeEntry(preset, entries.length);
+    if (!saved) return false;
+    entries = [...entries, saved];
+    persist();
+    clearForm();
+    select(saved.id, true, { keepMenu: true });
+    showCustomView({ focus: false });
+    ui?.addButton?.focus({ preventScroll: true });
+    return true;
+  }
+
   function ensurePresetActive(preset) {
     if (!preset) return null;
     const existing = entries.find((entry) => (preset.presetId && entry.presetId === preset.presetId)
@@ -332,12 +358,15 @@ export function createCustomSourceManager({
 
   function relabel() {
     renderList();
+    ui?.formView?.relabel?.();
   }
 
   return {
     bind,
     refreshProviders,
     entries: () => entries,
+    savedPresetIds,
+    quickAdd,
     providerLayer,
     ensureLayer,
     persist,

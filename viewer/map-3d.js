@@ -431,74 +431,135 @@ export function computeScaleMetrics(metersPerPixel, maxWidthPx = 100) {
   return { widthPx, label, ratioText };
 }
 
-function createPinImageData({ withPhoto = false, fillColor = '#297bb8', strokeColor = '#1b1b1b' } = {}) {
+function createPinImageData({
+  withPhoto = false,
+  fillColor = '#f5c400',
+  strokeColor = '#1b1b1b',
+  coreColor = '#1b1b1b',
+} = {}) {
   if (typeof document === 'undefined') return null;
   const width = 56;
-  const height = 62;
+  const height = 60;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
+  // Match 2D DATA_SYMBOLS.waypoint (viewBox 0 0 24 32 scaled into 24x27, centered at x=14, tip at y=28.5).
   ctx.save();
   ctx.scale(2, 2);
-  // Subtle drop shadow for depth over 3D terrain.
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
-  ctx.shadowBlur = 3;
-  ctx.shadowOffsetY = 1.5;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
+  ctx.shadowBlur = 2.5;
+  ctx.shadowOffsetY = 1.2;
 
-  // Slender diamond survey pin anchored at bottom center (14, 29).
   ctx.beginPath();
-  ctx.moveTo(14, 29);
-  ctx.lineTo(5.5, 14.5);
-  ctx.lineTo(14, 3.5);
-  ctx.lineTo(22.5, 14.5);
+  ctx.moveTo(14, 2.8);
+  ctx.lineTo(21.2, 11.2);
+  ctx.lineTo(14, 28.1);
+  ctx.lineTo(6.8, 11.2);
   ctx.closePath();
-  ctx.fillStyle = withPhoto ? '#e5243b' : fillColor;
+  ctx.fillStyle = fillColor;
   ctx.fill();
 
   ctx.shadowColor = 'transparent';
-  ctx.lineWidth = 1.8;
-  ctx.strokeStyle = withPhoto ? '#ffffff' : strokeColor;
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = strokeColor;
   ctx.stroke();
 
-  // Inner survey dot contrasts against both light and dark theme pin fills.
+  // Inner survey core dot matching 2D --pin-core across all themes.
   ctx.beginPath();
-  ctx.arc(14, 14, 3, 0, Math.PI * 2);
-  ctx.fillStyle = withPhoto ? '#ffffff' : strokeColor;
+  ctx.arc(14, 11.2, 2.9, 0, Math.PI * 2);
+  ctx.fillStyle = coreColor;
   ctx.fill();
 
   if (withPhoto) {
-    // Crisp camera badge in top-right corner matching 2D photo pins.
+    // Crisp white top-right camera glyph matching 2D .pin-camera.
+    ctx.save();
+    ctx.translate(16.2, 0.8);
+    ctx.scale(11 / 24, 11 / 24);
     ctx.beginPath();
-    ctx.arc(21.5, 7.5, 5.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#1b1b1b';
+    ctx.moveTo(4, 7);
+    ctx.lineTo(8, 7);
+    ctx.lineTo(9.5, 5);
+    ctx.lineTo(14.5, 5);
+    ctx.lineTo(16, 7);
+    ctx.lineTo(20, 7);
+    ctx.lineTo(20, 19);
+    ctx.lineTo(4, 19);
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = strokeColor;
     ctx.stroke();
 
-    // Camera body + lens.
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(18.5, 6, 6, 3.8);
-    ctx.fillRect(20.3, 4.9, 2.4, 1.3);
     ctx.beginPath();
-    ctx.arc(21.5, 7.9, 1.25, 0, Math.PI * 2);
-    ctx.fillStyle = '#1b1b1b';
-    ctx.fill();
+    ctx.arc(12, 13, 3, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = strokeColor;
+    ctx.stroke();
+    ctx.restore();
   }
   ctx.restore();
 
   return ctx.getImageData(0, 0, width, height);
 }
 
+function createSelectedReticleImageData({
+  accentColor = '#72e7ff',
+  casingColor = '#ffffff',
+} = {}) {
+  if (typeof document === 'undefined') return null;
+  const size = 44;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  // Match 2D snap-marker diamond reticle centered on the pin anchor coordinate.
+  ctx.save();
+  ctx.scale(2, 2);
+  ctx.beginPath();
+  ctx.moveTo(11, 3.2);
+  ctx.lineTo(18.8, 11);
+  ctx.lineTo(11, 18.8);
+  ctx.lineTo(3.2, 11);
+  ctx.closePath();
+  ctx.lineWidth = 3.4;
+  ctx.lineJoin = 'miter';
+  ctx.strokeStyle = casingColor;
+  ctx.stroke();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = accentColor;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(11, 11, 1.6, 0, Math.PI * 2);
+  ctx.fillStyle = accentColor;
+  ctx.fill();
+  ctx.lineWidth = 0.9;
+  ctx.strokeStyle = casingColor;
+  ctx.stroke();
+  ctx.restore();
+
+  return ctx.getImageData(0, 0, size, size);
+}
+
 function registerPinIcons(mapInstance) {
   if (!mapInstance || typeof mapInstance.addImage !== 'function') return;
-  const fillColor = readCssVar('--pin-fill', '#297bb8');
+  const fillColor = readCssVar('--pin-fill', '#f5c400');
   const strokeColor = readCssVar('--pin-stroke', '#1b1b1b');
-  const plain = createPinImageData({ withPhoto: false, fillColor, strokeColor });
-  const photo = createPinImageData({ withPhoto: true, fillColor, strokeColor });
+  const coreColor = readCssVar('--pin-core', strokeColor);
+  const accentColor = readCssVar('--snap-accent', '#72e7ff');
+  const casingColor = readCssVar('--snap-casing', '#ffffff');
+  const plain = createPinImageData({ withPhoto: false, fillColor, strokeColor, coreColor });
+  const photo = createPinImageData({ withPhoto: true, fillColor, strokeColor, coreColor });
+  const reticle = createSelectedReticleImageData({ accentColor, casingColor });
   if (plain) {
     if (mapInstance.hasImage?.('tv-pin')) mapInstance.removeImage('tv-pin');
     mapInstance.addImage('tv-pin', plain, { pixelRatio: 2 });
@@ -506,6 +567,10 @@ function registerPinIcons(mapInstance) {
   if (photo) {
     if (mapInstance.hasImage?.('tv-pin-photo')) mapInstance.removeImage('tv-pin-photo');
     mapInstance.addImage('tv-pin-photo', photo, { pixelRatio: 2 });
+  }
+  if (reticle) {
+    if (mapInstance.hasImage?.('tv-pin-selected')) mapInstance.removeImage('tv-pin-selected');
+    mapInstance.addImage('tv-pin-selected', reticle, { pixelRatio: 2 });
   }
 }
 
@@ -625,6 +690,7 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
     'tv-range-highlight': { type: 'geojson', data: EMPTY_FC },
     'tv-endpoints': { type: 'geojson', data: geojson.endpoints },
     'tv-waypoints': { type: 'geojson', data: geojson.waypoints },
+    'tv-waypoint-selected': { type: 'geojson', data: EMPTY_FC },
     'tv-highlight': { type: 'geojson', data: EMPTY_FC },
   };
 
@@ -736,8 +802,9 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
         visibility: waypointsVisible ? 'visible' : 'none',
         'icon-image': 'tv-pin',
         'icon-anchor': 'bottom',
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
+        'icon-allow-overlap': false,
+        'icon-ignore-placement': false,
+        'icon-padding': 4,
       },
     },
     {
@@ -749,21 +816,21 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
         visibility: waypointsVisible ? 'visible' : 'none',
         'icon-image': 'tv-pin-photo',
         'icon-anchor': 'bottom',
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
+        'icon-allow-overlap': false,
+        'icon-ignore-placement': false,
+        'icon-padding': 4,
       },
     },
     {
-      id: 'tv-waypoints-hit',
-      type: 'circle',
-      source: 'tv-waypoints',
+      id: 'tv-waypoint-selected-reticle',
+      type: 'symbol',
+      source: 'tv-waypoint-selected',
       layout: {
         visibility: waypointsVisible ? 'visible' : 'none',
-      },
-      paint: {
-        'circle-radius': 16,
-        'circle-color': '#000000',
-        'circle-opacity': 0,
+        'icon-image': 'tv-pin-selected',
+        'icon-anchor': 'center',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
       },
     },
     {
@@ -965,7 +1032,7 @@ export function createMap3D() {
     map.on('error', () => {});
 
     const interactiveLayers = [
-      'tv-waypoints-photo', 'tv-waypoints-plain', 'tv-waypoints-hit',
+      'tv-waypoints-photo', 'tv-waypoints-plain',
       'tv-endpoints-start', 'tv-endpoints-end',
     ];
     for (const layerId of interactiveLayers) {
@@ -978,10 +1045,14 @@ export function createMap3D() {
     }
 
     map.on('click', (event) => {
-      const photoHits = map?.queryRenderedFeatures?.(event.point, { layers: ['tv-waypoints-photo'] }) || [];
+      const hitBox = [
+        [event.point.x - 8, event.point.y - 8],
+        [event.point.x + 8, event.point.y + 8],
+      ];
+      const photoHits = map?.queryRenderedFeatures?.(hitBox, { layers: ['tv-waypoints-photo'] }) || [];
       const wptHits = photoHits.length > 0
         ? photoHits
-        : (map?.queryRenderedFeatures?.(event.point, { layers: ['tv-waypoints-plain', 'tv-waypoints-hit'] }) || []);
+        : (map?.queryRenderedFeatures?.(hitBox, { layers: ['tv-waypoints-plain'] }) || []);
       if (wptHits.length > 0) {
         const feature = wptHits[0];
         const index = Number(feature.properties?.index);
@@ -1278,10 +1349,27 @@ export function createMap3D() {
     runWhenReady(() => {
       if (!map) return;
       const value = visible ? 'visible' : 'none';
-      for (const layerId of ['tv-waypoints-plain', 'tv-waypoints-photo', 'tv-waypoints-hit']) {
+      for (const layerId of ['tv-waypoints-plain', 'tv-waypoints-photo', 'tv-waypoint-selected-reticle']) {
         if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', value);
       }
       if (!visible) closePopup();
+    });
+  }
+
+  function setSelectedWaypointMarker(lat, lon) {
+    const source = map?.getSource('tv-waypoint-selected');
+    if (!source || typeof source.setData !== 'function') return;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      source.setData(EMPTY_FC);
+      return;
+    }
+    source.setData({
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Point', coordinates: [lon, lat] },
+      }],
     });
   }
 
@@ -1290,11 +1378,13 @@ export function createMap3D() {
       try { activePopup.remove(); } catch {}
       activePopup = null;
     }
+    setSelectedWaypointMarker(NaN, NaN);
   }
 
   function showWaypointPopup(lat, lon, contentNode, { focus = true } = {}) {
     if (!map || !maplibreLib || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
     closePopup();
+    setSelectedWaypointMarker(lat, lon);
     activePopup = new maplibreLib.Popup({
       closeButton: false,
       closeOnClick: false,

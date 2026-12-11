@@ -307,7 +307,10 @@ const renderInfo = createSummaryView({
   fileName,
   photosOf,
   onCopySummary: copySummaryText,
-  onLayoutChange: () => mapViewController?.refreshControls(),
+  onLayoutChange: () => {
+    mapViewController?.refreshControls();
+    layoutCompareBanner();
+  },
   onRepairIntent: (kind) => {
     if (kind === 'anomalies') {
       void openTrackEditor({ initialTool: 'clean', initialSubMode: 'clean' });
@@ -546,13 +549,14 @@ function renderCompareBanner() {
 
   if (comparisonTracks.length === 1) {
     const item = comparisonTracks[0];
+    const metrics = comparisonMetricsText(item);
     const head = el('div', 'compare-banner-head');
     const swatch = el('span', 'compare-banner-swatch');
     swatch.style.setProperty('--compare-color', item.color);
     swatch.setAttribute('aria-hidden', 'true');
     const nameEl = el('span', 'compare-banner-name', t('compare.label', { name: item.name }));
-    nameEl.title = item.name;
-    const metricsEl = el('span', 'compare-banner-metrics', comparisonMetricsText(item));
+    nameEl.title = metrics ? `${item.name} · ${metrics}` : item.name;
+    const metricsEl = el('span', 'compare-banner-metrics', metrics);
     const clearBtn = el('button', 'compare-banner-clear');
     clearBtn.type = 'button';
     clearBtn.innerHTML = COMPARE_CLOSE_ICON;
@@ -562,6 +566,7 @@ function renderCompareBanner() {
     head.append(swatch, nameEl, metricsEl, clearBtn);
     compareBanner.replaceChildren(head);
     compareBanner.hidden = false;
+    layoutCompareBanner();
     return;
   }
 
@@ -573,13 +578,18 @@ function renderCompareBanner() {
     dot.style.setProperty('--compare-color', item.color);
     swatches.append(dot);
   }
-  const titleEl = el('span', 'compare-banner-name', t('compare.multiLabel', { count: comparisonTracks.length }));
+  const fullLabel = t('compare.multiLabel', { count: comparisonTracks.length });
+  const titleEl = el('span', 'compare-banner-name', fullLabel);
+  titleEl.title = fullLabel;
+  const compactCountEl = el('span', 'compare-banner-count', String(comparisonTracks.length));
+  compactCountEl.title = fullLabel;
   const sep = el('span', 'compare-banner-sep');
   sep.setAttribute('aria-hidden', 'true');
   const toggleBtn = el('button', 'compare-banner-toggle');
   toggleBtn.type = 'button';
   toggleBtn.setAttribute('aria-expanded', String(compareBannerExpanded));
-  toggleBtn.innerHTML = `<span>${t(compareBannerExpanded ? 'compare.collapse' : 'compare.expand')}</span>`
+  toggleBtn.title = t(compareBannerExpanded ? 'compare.collapse' : 'compare.expand');
+  toggleBtn.innerHTML = `<span class="compare-banner-toggle-label">${t(compareBannerExpanded ? 'compare.collapse' : 'compare.expand')}</span>`
     + `<span class="compare-banner-caret" aria-hidden="true">${compareBannerExpanded ? '▴' : '▾'}</span>`;
   toggleBtn.addEventListener('click', () => {
     compareBannerExpanded = !compareBannerExpanded;
@@ -591,7 +601,7 @@ function renderCompareBanner() {
   clearAllBtn.title = t('compare.clearAll');
   clearAllBtn.setAttribute('aria-label', t('compare.clearAll'));
   clearAllBtn.addEventListener('click', () => clearComparisonTrack());
-  head.append(swatches, titleEl, sep, toggleBtn, clearAllBtn);
+  head.append(swatches, titleEl, compactCountEl, sep, toggleBtn, clearAllBtn);
 
   const listEl = el('div', 'compare-banner-list');
   listEl.hidden = !compareBannerExpanded;
@@ -615,6 +625,57 @@ function renderCompareBanner() {
 
   compareBanner.replaceChildren(head, listEl);
   compareBanner.hidden = false;
+  layoutCompareBanner();
+}
+
+function layoutCompareBanner() {
+  if (!compareBanner || compareBanner.hidden) return;
+  const vw = window.innerWidth;
+  if (!vw) return;
+  const infoEl = document.getElementById('info');
+  const rightBar = document.querySelector('.leaflet-top.leaflet-right');
+  const infoRect = infoEl && !infoEl.hidden ? infoEl.getBoundingClientRect() : null;
+  let rightMinLeft = vw - 12;
+  let rightMaxBottom = 46;
+  if (rightBar) {
+    for (const child of rightBar.children) {
+      const r = child.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (r.top < 56) {
+        if (r.left < rightMinLeft) rightMinLeft = r.left;
+        if (r.bottom > rightMaxBottom) rightMaxBottom = r.bottom;
+      }
+    }
+  }
+  const leftEdge = infoRect && infoRect.width > 0 ? infoRect.right + 10 : 12;
+  const rightEdge = rightMinLeft - 10;
+  const centeredAvail = Math.max(0, 2 * Math.min(vw / 2 - leftEdge, rightEdge - vw / 2));
+
+  compareBanner.classList.remove('is-compact', 'is-stacked');
+  const fullWidth = compareBanner.getBoundingClientRect().width;
+  if (fullWidth <= centeredAvail) {
+    compareBanner.style.removeProperty('--compare-stacked-top');
+    return;
+  }
+
+  // Stage 2: first collapse to minimal pill on the top row when space is tight.
+  if (!compareBannerExpanded) {
+    compareBanner.classList.add('is-compact');
+    const compactWidth = compareBanner.getBoundingClientRect().width;
+    if (compactWidth <= centeredAvail) {
+      compareBanner.style.removeProperty('--compare-stacked-top');
+      return;
+    }
+    compareBanner.classList.remove('is-compact');
+  }
+
+  // Stage 3: even minimal pill collides with left/right chrome -> drop cleanly below top controls.
+  const topRowBottom = Math.max(
+    rightMaxBottom,
+    infoRect && infoRect.height <= 56 ? infoRect.bottom : 44,
+  );
+  compareBanner.style.setProperty('--compare-stacked-top', `${Math.round(topRowBottom + 8)}px`);
+  compareBanner.classList.add('is-stacked');
 }
 
 function syncComparisonLayer() {
@@ -1716,7 +1777,10 @@ async function main() {
     t,
     onReset: () => active3D()?.resetNorth?.(),
   });
+  let regionalSuggestDone = false;
+  let regionalSuggestSuppressed = false;
   const warnTiandituTemporarily = () => {
+    regionalSuggestSuppressed = true;
     if (tiandituTransientShown) return;
     tiandituTransientShown = true;
     showToast(t('layer.tiandituUnavailable'), 5000);
@@ -1773,6 +1837,9 @@ async function main() {
     },
     onProbeNode: hasQuickLookHost ? hostBridge.probeNode : null,
     showToast,
+    onFirstTileLoad: () => maybeSuggestRegionalPreset(),
+    onTileErrorAlert: () => { regionalSuggestSuppressed = true; },
+    getRegionalSuggestion: () => resolveRegionalSuggestion(),
   }); // after the view is set: the grid needs the map bounds
   layerSwitch = switcher;
 
@@ -1905,9 +1972,28 @@ async function main() {
     if (!ctrl3d || !point) return;
     const closePopup = () => active3D()?.closePopup?.();
     const photos = photosOf(point);
-    const card = photos.length > 0
-      ? photoPreview(photos, point, closePopup)
-      : renderPointPopup(point, point.name || t('label.waypoint'), el, closePopup);
+    let card;
+    if (photos.length > 0) {
+      const photoStops = waypointController.photoStops();
+      const at = photoStops.findIndex((stop) => stop.point === point);
+      const step3DPhoto = (delta) => {
+        if (photoStops.length < 2) return;
+        const base = at >= 0 ? at : 0;
+        const neighbour = photoStops[(base + delta + photoStops.length) % photoStops.length];
+        if (!neighbour) return;
+        const stopIdx = waypointController.stops().indexOf(neighbour);
+        if (stopIdx >= 0) waypointController.focus(stopIdx);
+        open3DWaypointCard(neighbour.point, { focus: true });
+      };
+      card = photoPreview(photos, point, closePopup, {
+        onPrev: photoStops.length > 1 ? () => step3DPhoto(-1) : null,
+        onNext: photoStops.length > 1 ? () => step3DPhoto(1) : null,
+        position: at >= 0 ? at + 1 : 0,
+        total: photoStops.length,
+      });
+    } else {
+      card = renderPointPopup(point, point.name || t('label.waypoint'), el, closePopup);
+    }
     ctrl3d.showWaypointPopup(point.lat, point.lon, card, { focus });
   };
 
@@ -2067,7 +2153,11 @@ async function main() {
             return;
           }
           const wpt = liveState.gpx?.waypoints?.[hit.index];
-          if (wpt) open3DWaypointCard(wpt, { focus: true });
+          if (wpt) {
+            const stopIdx = waypointController.stops().findIndex((stop) => stop.point === wpt);
+            if (stopIdx >= 0) waypointController.focus(stopIdx);
+            open3DWaypointCard(wpt, { focus: true });
+          }
         },
         onScaleChange: (metrics) => hudLeft.updateScale(metrics),
         onCompassChange: (state) => compassCtrl.update(state),
@@ -2605,47 +2695,59 @@ async function main() {
     return count > 0 ? { lat: latSum / count, lon: lonSum / count } : null;
   }
 
-  let regionalSuggestTimer = 0;
-  function maybeSuggestRegionalPreset() {
-    if (params.get('suggestRegion') === '0') return;
-    if (switcher.current() === 'none' || editorStore?.isActive()) return;
+  function resolveRegionalSuggestion() {
+    if (params.get('suggestRegion') === '0') return null;
+    if (switcher.current() === 'none' || editorStore?.isActive()) return null;
     const center = trackCentroid(liveState.gpx);
-    if (!center) return;
+    if (!center) return null;
     const match = matchRegionalPreset(center.lat, center.lon);
-    if (!match) return;
+    if (!match) return null;
     const { preset, regionKey } = match;
-    if (loadDismissedRegionalPresets().has(preset.id)) return;
+    if (loadDismissedRegionalPresets().has(preset.id)) return null;
     const activeSpec = switcher.getLayerSpec?.();
-    if (activeSpec?.provider?.custom?.presetId === preset.id) return;
+    if (activeSpec?.provider?.custom?.presetId === preset.id) return null;
+    const presetName = t(preset.labelKey);
+    return {
+      preset,
+      regionKey,
+      name: presetName,
+      activate: () => {
+        regionalSuggestDone = true;
+        const activated = switcher.activateCustomPreset?.({
+          presetId: preset.id,
+          name: presetName,
+          url: preset.url,
+          tileSize: preset.tileSize,
+          minZoom: preset.minZoom,
+          maxZoom: preset.maxZoom,
+          subdomains: preset.subdomains,
+          attribution: preset.attribution,
+          tms: preset.tms,
+        });
+        if (activated) showToast(t('region.switched', { name: presetName }), 2400, 'success');
+      },
+    };
+  }
+
+  function maybeSuggestRegionalPreset() {
+    if (regionalSuggestDone || regionalSuggestSuppressed) return;
+    const suggestion = resolveRegionalSuggestion();
+    if (!suggestion) return;
     const toastNode = document.getElementById('toast');
     if (toastNode && !toastNode.hidden) return;
-    const presetName = t(preset.labelKey);
+    regionalSuggestDone = true;
     showToast(
-      t('region.suggest', { region: t(regionKey), name: presetName }),
+      t('region.suggest', { region: t(suggestion.regionKey), name: suggestion.name }),
       8000,
       'info',
       {
         actionLabel: t('region.switch'),
-        onAction: () => {
-          const activated = switcher.activateCustomPreset?.({
-            presetId: preset.id,
-            name: presetName,
-            url: preset.url,
-            tileSize: preset.tileSize,
-            minZoom: preset.minZoom,
-            maxZoom: preset.maxZoom,
-            subdomains: preset.subdomains,
-            attribution: preset.attribution,
-            tms: preset.tms,
-          });
-          if (activated) showToast(t('region.switched', { name: presetName }), 2400, 'success');
-        },
+        onAction: suggestion.activate,
         secondaryLabel: t('region.dismiss'),
-        onSecondary: () => { dismissRegionalPreset(preset.id); },
+        onSecondary: () => { dismissRegionalPreset(suggestion.preset.id); },
       },
     );
   }
-  regionalSuggestTimer = setTimeout(maybeSuggestRegionalPreset, 650);
 
   api.revealViewer = revealViewer;
   api.hostAction = (action) => {
@@ -2676,10 +2778,12 @@ async function main() {
     lastViewportWidth = nextWidth;
     lastViewportHeight = nextHeight;
     document.documentElement.classList.add('is-window-resizing');
+    layoutCompareBanner();
     if (resizeMotionTimer) clearTimeout(resizeMotionTimer);
     resizeMotionTimer = setTimeout(() => {
       resizeMotionTimer = 0;
       document.documentElement.classList.remove('is-window-resizing');
+      layoutCompareBanner();
     }, 140);
   }
   window.addEventListener('error', (event) => {
@@ -2708,10 +2812,6 @@ async function main() {
     if (revealFallbackTimer) {
       clearTimeout(revealFallbackTimer);
       revealFallbackTimer = 0;
-    }
-    if (regionalSuggestTimer) {
-      clearTimeout(regionalSuggestTimer);
-      regionalSuggestTimer = 0;
     }
     swissScaleRatio?.destroy?.();
     exit3DView({ syncCamera: false });

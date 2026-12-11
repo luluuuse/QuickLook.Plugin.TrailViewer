@@ -161,6 +161,8 @@ internal sealed class TileCache
         "https://tiles.opensnowmap.org/*",
         "https://server.arcgisonline.com/ArcGIS/rest/services/*",
         "https://services.arcgisonline.com/ArcGIS/rest/services/*",
+        "https://clarity.maptiles.arcgis.com/arcgis/rest/services/*",
+        "https://tiles.maps.eox.at/wmts/*",
         "https://tianditu.gov.cn/*",
         "https://*.tianditu.gov.cn/*",
         "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/*",
@@ -290,6 +292,9 @@ internal sealed class TileCache
                     "/ArcGIS/rest/services/World_Imagery/MapServer/tile/",
                     StringComparison.OrdinalIgnoreCase)
                 || uri.AbsolutePath.StartsWith(
+                    "/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/",
+                    StringComparison.OrdinalIgnoreCase)
+                || uri.AbsolutePath.StartsWith(
                     "/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/",
                     StringComparison.OrdinalIgnoreCase)
                 || uri.AbsolutePath.StartsWith(
@@ -299,6 +304,16 @@ internal sealed class TileCache
                     "/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/",
                     StringComparison.OrdinalIgnoreCase)))
             canonicalHost = "server.arcgisonline.com";
+        else if (string.Equals(host, "clarity.maptiles.arcgis.com", StringComparison.OrdinalIgnoreCase)
+            && uri.AbsolutePath.StartsWith(
+                "/arcgis/rest/services/World_Imagery/MapServer/tile/",
+                StringComparison.OrdinalIgnoreCase))
+            canonicalHost = "clarity.maptiles.arcgis.com";
+        else if (string.Equals(host, "tiles.maps.eox.at", StringComparison.OrdinalIgnoreCase)
+            && uri.AbsolutePath.StartsWith(
+                "/wmts/",
+                StringComparison.OrdinalIgnoreCase))
+            canonicalHost = "tiles.maps.eox.at";
         else if (MatchesSuffixHost(host, "tianditu.gov.cn"))
         {
             canonicalHost = "t.tianditu.gov.cn";

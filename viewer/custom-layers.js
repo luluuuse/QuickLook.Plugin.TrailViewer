@@ -19,8 +19,14 @@ const KNOWN_PRESETS = Object.freeze([
   {
     id: 'gsi',
     labelKey: 'layer.preset.gsi',
-    urlMatch: 'cyberjapandata.gsi.go.jp/',
+    urlMatch: 'cyberjapandata.gsi.go.jp/xyz/std/',
     defaultNames: ['Japan GSI', 'Japan · GSI Topo', '日本 GSI 地形', '日本 · 国土地理院 (GSI)'],
+  },
+  {
+    id: 'gsi-photo',
+    labelKey: 'layer.preset.gsiPhoto',
+    urlMatch: 'cyberjapandata.gsi.go.jp/xyz/seamlessphoto/',
+    defaultNames: ['Japan · GSI Imagery', '日本 · 国土地理院航拍'],
   },
   {
     id: 'rudy',
@@ -71,6 +77,12 @@ const KNOWN_PRESETS = Object.freeze([
     defaultNames: ['Netherlands · PDOK BRT', '荷兰 · PDOK 地形'],
   },
   {
+    id: 'de-bkg',
+    labelKey: 'layer.preset.deBkg',
+    urlMatch: 'sgx.geodatenzentrum.de/wmts_topplus_open/',
+    defaultNames: ['Germany · BKG TopPlusOpen', '德国 · BKG 地形'],
+  },
+  {
     id: 'usgs',
     labelKey: 'layer.preset.usgs',
     urlMatch: 'basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/',
@@ -113,10 +125,34 @@ const KNOWN_PRESETS = Object.freeze([
     defaultNames: ['Google Satellite', 'Global · Google Satellite', 'Google 卫星', '全球 · Google 卫星'],
   },
   {
+    id: 'google-hybrid',
+    labelKey: 'layer.preset.googleHybrid',
+    urlMatch: 'google.com/vt/lyrs=y',
+    defaultNames: ['Global · Google Hybrid', '全球 · Google 卫星混合'],
+  },
+  {
     id: 'google-terrain',
     labelKey: 'layer.preset.googleTerrain',
     urlMatch: 'google.com/vt/lyrs=p',
     defaultNames: ['Global · Google Terrain', '全球 · Google 地形'],
+  },
+  {
+    id: 'esri-clarity',
+    labelKey: 'layer.preset.esriClarity',
+    urlMatch: 'clarity.maptiles.arcgis.com/arcgis/rest/services/world_imagery/',
+    defaultNames: ['Global · Esri Clarity Imagery', '全球 · Esri 无云卫星'],
+  },
+  {
+    id: 'eox-s2',
+    labelKey: 'layer.preset.eoxS2',
+    urlMatch: 'tiles.maps.eox.at/wmts/1.0.0/s2cloudless',
+    defaultNames: ['Global · Sentinel-2 Cloudless', '全球 · Sentinel-2 无云卫星'],
+  },
+  {
+    id: 'esri-natgeo',
+    labelKey: 'layer.preset.esriNatGeo',
+    urlMatch: 'server.arcgisonline.com/arcgis/rest/services/natgeo_world_map/',
+    defaultNames: ['Global · Esri NatGeo', '全球 · Esri 国家地理'],
   },
   {
     id: 'tracestrack',
@@ -133,14 +169,32 @@ const KNOWN_PRESETS = Object.freeze([
   {
     id: 'stadia',
     labelKey: 'layer.preset.stadia',
-    urlMatch: 'tiles.stadiamaps.com/',
+    urlMatch: 'tiles.stadiamaps.com/tiles/stamen_terrain/',
     defaultNames: ['Stadia Stamen Terrain'],
+  },
+  {
+    id: 'stadia-outdoors',
+    labelKey: 'layer.preset.stadiaOutdoors',
+    urlMatch: 'tiles.stadiamaps.com/tiles/outdoors/',
+    defaultNames: ['Stadia Outdoors', 'Stadia 户外'],
   },
   {
     id: 'maptiler',
     labelKey: 'layer.preset.maptiler',
     urlMatch: 'api.maptiler.com/',
     defaultNames: ['MapTiler Outdoor'],
+  },
+  {
+    id: 'mapy-outdoor',
+    labelKey: 'layer.preset.mapyOutdoor',
+    urlMatch: 'api.mapy.com/v1/maptiles/outdoor/',
+    defaultNames: ['Mapy.com Outdoor', 'Mapy.com 户外'],
+  },
+  {
+    id: 'nz-linz',
+    labelKey: 'layer.preset.nzLinz',
+    urlMatch: 'data-cdn.linz.govt.nz/',
+    defaultNames: ['New Zealand · LINZ Topo50', '新西兰 · LINZ 地形'],
   },
 ]);
 

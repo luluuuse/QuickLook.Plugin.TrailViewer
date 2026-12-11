@@ -11,7 +11,43 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+#### 新增
+
+- **定制图源三标签菜单与 9 套新预设**：添加定制图源重组为 **区域预设 / 专业 Key / 手动配置**，新增日本 GSI 航拍、德国 BKG、Google 卫星混合等免 Key 预设（支持搜索与大区筛选一键添加）以及 Stadia Outdoors、Mapy.com Outdoor、新西兰 LINZ 等单框填 Key 即用预设。
+- **3D 航点照片卡片左右切换与选中态**：3D 航点照片卡片补齐与 2D 一致的左右切换按钮和 `1 / N` 序号，并与航点列表及键盘导航同步；点击航点时同步显示菱形选中准星。
+
+#### 变更
+
+- **内置全球底图重构**：路网精简为 OpenStreetMap 与天地图；地形以 **Esri 国家地理** 替代旧 Esri 地形；卫星新增 **Esri Clarity** 与 **EOX Sentinel-2 无云卫星**，并同步补齐图源节点连通性检测与本地瓦片缓存域名白名单。
+- **轻提示视觉改版**：移除左侧弧形彩条，改用细全周描边磨砂底面与 `6px` 语义微光圆点；修复清空本地瓦片缓存提示为绿色成功态，清理过程中新增「清理中…」状态反馈。
+- **GPS 漂移高亮与高程处理层级优化**：清洗优化中的异常段改用与浏览模式统一的青蓝色虚线，仅在悬停列表项时临时预览绿色拉直连线；高程处理抽屉补齐双列对齐并按海拔缺失情况自动调整主次操作顺序。
+- **3D 航点视觉对齐与自动避让**：3D 标钉对齐 2D 细长菱形比例、全主题三色配置与右上角白色相机角标，并开启符号自动避让（带图航点优先）。
+- **窄窗叠加轨迹条自适应防遮挡**：参考轨迹叠加条空间不足时先折叠为最简胶囊，仍与左右控件碰撞时自动下移到顶部控件下方一行居中展示。
+
+#### 修复
+
+- **底图失败提示与区域推荐冲突**：区域底图推荐改为等待首张瓦片成功加载后触发；底图连续加载失败时抑制独立推荐条，并将区域预设一键切换按钮融合进失败警示轻提示中。
+- **定制图源搜索框双焦环**：修复添加定制图源搜索输入区的异常双层焦点着色。
+
 ### English
+
+#### Added
+
+- **3-tab custom source menu & 9 new presets:** Reorganized Add Custom Source into **Regional / Pro API Key / Manual** tabs with search, region filters, and one-click add; added Japan GSI Imagery, Germany BKG, Google Hybrid, Stadia Outdoors, Mapy.com Outdoor, and NZ LINZ.
+- **3D waypoint photo navigation & selection reticle:** Added prev/next photo-stop arrows and `1 / N` counter to 3D waypoint photo cards with full waypoint-list and keyboard sync, plus a 2D-matched diamond selection reticle on click.
+
+#### Changed
+
+- **Refactored built-in global basemaps:** Streamlined Road to OSM & Tianditu, replaced Esri World Topo with **Esri NatGeo**, added **Esri Clarity** and **EOX Sentinel-2** cloudless imagery, and synced node connectivity probes, local tile cache host allowlists, and docs.
+- **Toast redesign & cache-clear progress:** Replaced the curved left toast bar with a full-perimeter thin border, frosted surface, and `6px` glowing semantic dots; added clearing-in-progress state and fixed cache-cleared tone to success.
+- **GPS drift highlight & elevation drawer hierarchy:** Switched drift anomaly segments to the unified cyan-blue dashed style with hover-only green repair preview; fixed 2-column tab alignment and context-aware primary/secondary ordering in Elevation tools.
+- **3D waypoint visual parity & collision avoidance:** Aligned 3D pin geometry, theme colors (`--pin-fill` / `--pin-stroke` / `--pin-core`), and camera badge with 2D, and enabled symbol collision avoidance prioritizing photo pins.
+- **Responsive compare banner on narrow windows:** Progressively compacts the reference-track banner into a minimal pill when top space is tight, and stacks it cleanly below top controls if it would still collide.
+
+#### Fixed
+
+- **Tile-failure toast vs regional suggestion collision:** Deferred regional basemap suggestions until the first tile loads and fused regional switching into the tile-failure warning toast when basemap tiles fail repeatedly.
+- **Double focus ring on custom source search:** Removed duplicate focus outline styling on the custom preset search field.
 
 ## 1.51.0 — 2026-12-11
 

@@ -120,6 +120,8 @@ export function renderTileCacheSettings({
   if (tileCacheStatus) {
     if (!hasHost) {
       tileCacheStatus.textContent = t('layer.cacheHostOnly');
+    } else if (state.clearing) {
+      tileCacheStatus.textContent = t('layer.cacheClearingStatus');
     } else if (!state.statsLoaded) {
       tileCacheStatus.textContent = t('layer.cacheLoading');
     } else if (state.stats.tileCount <= 0) {
@@ -132,13 +134,19 @@ export function renderTileCacheSettings({
     }
   }
   if (tileCacheClearButton && tileCacheClearLabel) {
-    const armed = Boolean(state.clearArmed);
+    const clearing = Boolean(state.clearing);
+    const armed = !clearing && Boolean(state.clearArmed);
     tileCacheClearButton.classList.toggle('confirm', armed);
-    tileCacheClearLabel.textContent = t(armed ? 'layer.cacheClearConfirm' : 'layer.cacheClear');
-    tileCacheClearButton.title = t(armed ? 'layer.cacheClearConfirm' : 'layer.cacheClearTitle');
+    tileCacheClearButton.classList.toggle('is-clearing', clearing);
+    tileCacheClearLabel.textContent = t(clearing
+      ? 'layer.cacheClearing'
+      : (armed ? 'layer.cacheClearConfirm' : 'layer.cacheClear'));
+    tileCacheClearButton.title = t(clearing
+      ? 'layer.cacheClearingStatus'
+      : (armed ? 'layer.cacheClearConfirm' : 'layer.cacheClearTitle'));
     tileCacheClearButton.setAttribute('aria-label', tileCacheClearButton.title);
-    const canClear = !hasHost || !state.statsLoaded || state.stats.tileCount > 0;
-    tileCacheClearButton.disabled = hasHost && state.statsLoaded && state.stats.tileCount === 0;
+    const canClear = !clearing && (!hasHost || !state.statsLoaded || state.stats.tileCount > 0);
+    tileCacheClearButton.disabled = clearing || (hasHost && state.statsLoaded && state.stats.tileCount === 0);
     tileCacheClearButton.dataset.clearable = String(canClear);
   }
 }

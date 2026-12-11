@@ -142,3 +142,36 @@ test('user attribution is rendered as text, not markup', () => {
   assert.equal(layer.options.attribution, '&lt;img src=x onerror=alert(1)&gt;');
 });
 
+test('similar-domain presets detect distinct presetIds without prefix collision', () => {
+  const gsiTopo = normalizeEntry({
+    name: '日本 · 国土地理院 (GSI)',
+    url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',
+  });
+  const gsiPhoto = normalizeEntry({
+    name: '日本 · 国土地理院航拍',
+    url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',
+  });
+  const stadiaTerrain = normalizeEntry({
+    name: 'Stadia Stamen Terrain',
+    url: 'https://tiles.stadiamaps.com/tiles/stamen_terrain/{z}/{x}/{y}@2x.png?api_key=abc',
+  });
+  const stadiaOutdoors = normalizeEntry({
+    name: 'Stadia 户外',
+    url: 'https://tiles.stadiamaps.com/tiles/outdoors/{z}/{x}/{y}@2x.png?api_key=abc',
+  });
+  const googleSat = normalizeEntry({
+    name: '全球 · Google 卫星',
+    url: 'https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+  });
+  const googleHybrid = normalizeEntry({
+    name: '全球 · Google 卫星混合',
+    url: 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+  });
+  assert.equal(gsiTopo.presetId, 'gsi');
+  assert.equal(gsiPhoto.presetId, 'gsi-photo');
+  assert.equal(stadiaTerrain.presetId, 'stadia');
+  assert.equal(stadiaOutdoors.presetId, 'stadia-outdoors');
+  assert.equal(googleSat.presetId, 'google-sat');
+  assert.equal(googleHybrid.presetId, 'google-hybrid');
+});
+

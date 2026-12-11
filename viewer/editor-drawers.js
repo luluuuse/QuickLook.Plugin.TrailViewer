@@ -435,17 +435,20 @@ export function createEditorDrawers(ctx) {
 
     if (isSmooth) {
       const { total, missing } = countElevationCoverage(current);
+      const needsDem = missing > 0;
       if (demOnlyMissing === null) {
         demOnlyMissing = missing > 0 && missing < total;
+      } else if (missing === 0 && demOnlyMissing) {
+        demOnlyMissing = false;
       }
       const demBox = el('div', 'editor-stat-box');
-      const demModeRow = el('div', 'editor-segmented-tabs');
+      const demModeRow = el('div', 'editor-segmented-tabs is-two');
       const missingBtn = makeBtn(
         `editor-segmented-tab${demOnlyMissing ? ' is-active' : ''}`,
         null,
         t('editor.clean.demMissing'),
         () => {
-          if (demBusy) return;
+          if (demBusy || missing === 0) return;
           demOnlyMissing = true;
           renderDrawer();
         },
@@ -460,7 +463,7 @@ export function createEditorDrawers(ctx) {
           renderDrawer();
         },
       );
-      missingBtn.disabled = demBusy;
+      missingBtn.disabled = demBusy || missing === 0;
       overwriteBtn.disabled = demBusy;
       demModeRow.append(missingBtn, overwriteBtn);
       attachSegmentedIndicator(demModeRow, 'dem-mode', demOnlyMissing ? 0 : 1);
@@ -471,7 +474,7 @@ export function createEditorDrawers(ctx) {
           ? t('editor.clean.demStatsMissing', { missing, total })
           : t('editor.clean.demStatsComplete', { total }));
       const demBtn = makeBtn(
-        'editor-btn editor-btn-primary',
+        needsDem ? 'editor-btn editor-btn-primary' : 'editor-btn',
         null,
         demBusy ? t('editor.clean.demBusy') : t('editor.clean.demApply'),
         async () => {
@@ -547,15 +550,20 @@ export function createEditorDrawers(ctx) {
       const previewText = preview.adjustedCount > 0
         ? t('editor.clean.smoothPreview', { before: preview.beforeAscent, after: preview.afterAscent })
         : t('editor.clean.smoothNoChange');
-      const smoothApplyBtn = makeBtn('editor-btn editor-btn-success', null, t('editor.clean.smoothApply'), () => {
-        const res = smoothTrackElevation(store.getCurrent(), { windowSize: state.getSmoothWindow?.() || 5 });
-        if (res.adjustedCount > 0) {
-          store.apply('smooth-ele', res.track);
-          notifyToast(t('editor.clean.smoothDone', { before: res.beforeAscent, after: res.afterAscent }));
-        } else {
-          notifyToast(t('editor.clean.smoothNoChange'));
-        }
-      });
+      const smoothApplyBtn = makeBtn(
+        needsDem ? 'editor-btn' : 'editor-btn editor-btn-primary',
+        null,
+        t('editor.clean.smoothApply'),
+        () => {
+          const res = smoothTrackElevation(store.getCurrent(), { windowSize: state.getSmoothWindow?.() || 5 });
+          if (res.adjustedCount > 0) {
+            store.apply('smooth-ele', res.track);
+            notifyToast(t('editor.clean.smoothDone', { before: res.beforeAscent, after: res.afterAscent }));
+          } else {
+            notifyToast(t('editor.clean.smoothNoChange'));
+          }
+        },
+      );
       smoothApplyBtn.disabled = preview.adjustedCount === 0;
       smoothBox.append(
         el('strong', 'editor-section-title', t('editor.clean.smoothTitle')),
@@ -563,7 +571,11 @@ export function createEditorDrawers(ctx) {
         el('span', 'editor-drawer-hint', previewText),
         smoothApplyBtn,
       );
-      drawerBody.append(demBox, el('div', 'editor-tab-divider'), smoothBox);
+      if (needsDem) {
+        drawerBody.append(demBox, el('div', 'editor-tab-divider'), smoothBox);
+      } else {
+        drawerBody.append(smoothBox, el('div', 'editor-tab-divider'), demBox);
+      }
       return;
     }
 
@@ -597,6 +609,8 @@ export function createEditorDrawers(ctx) {
       const speedText = item.speedMps ? ` · ${(item.speedMps * 3.6).toFixed(0)} km/h` : '';
       const label = el('span', 'editor-list-row-main', `#${idx + 1} · ${formatDistance(item.distanceMeters)}${speedText}`);
       label.addEventListener('click', () => overlay.focusLatLon?.(item.lat, item.lon));
+      row.addEventListener('pointerenter', () => overlay.setHoveredAnomalyKey?.(item.key));
+      row.addEventListener('pointerleave', () => overlay.setHoveredAnomalyKey?.(''));
       row.append(chk, label);
       list.append(row);
     });

@@ -288,6 +288,7 @@ export function createEditorOverlay({
   let visibleVertexCount = 0;
   let hiddenMidpoints = false;
   let excludedAnomalyKeys = new Set();
+  let hoveredAnomalyKey = '';
   let splitCursor = null;
   let splitDistMarker = null;
   let lifecycle = null;
@@ -944,15 +945,103 @@ export function createEditorOverlay({
 
     // Highlight detected GPS drift anomalies in clean auto-detect mode
     if (activeTool === 'clean' && activeSubMode !== 'smooth-ele' && activeSubMode !== 'simplify') {
-      for (const spike of detectAnomalyPoints(currentParsed)) {
+      const anomalies = detectAnomalyPoints(currentParsed);
+      const sourceTracks = normalizedTracks(currentParsed);
+      /** @type {Map<string, Array<{ pi: number, spike: any, excluded: boolean }>>} */
+      const bySegment = new Map();
+      for (const spike of anomalies) {
+        const parts = typeof spike.key === 'string' ? spike.key.split(':') : [];
+        if (parts.length !== 3) continue;
+        const ti = Number(parts[0]);
+        const si = Number(parts[1]);
+        const pi = Number(parts[2]);
+        if (!Number.isInteger(ti) || !Number.isInteger(si) || !Number.isInteger(pi)) continue;
+        const segKey = `${ti}:${si}`;
+        if (!bySegment.has(segKey)) bySegment.set(segKey, []);
+        bySegment.get(segKey).push({ pi, spike, excluded: excludedAnomalyKeys.has(spike.key) });
+      }
+
+      for (const [segKey, entries] of bySegment.entries()) {
+        const [ti, si] = segKey.split(':').map(Number);
+        const seg = sourceTracks[ti]?.segments?.[si];
+        if (!Array.isArray(seg) || seg.length < 2) continue;
+        entries.sort((a, b) => a.pi - b.pi);
+        let idx = 0;
+        while (idx < entries.length) {
+          const isExcluded = entries[idx].excluded;
+          let end = idx;
+          while (end + 1 < entries.length
+            && entries[end + 1].excluded === isExcluded
+            && entries[end + 1].pi === entries[end].pi + 1) {
+            end += 1;
+          }
+          const run = entries.slice(idx, end + 1);
+          const startPi = run[0].pi;
+          const endPi = run[run.length - 1].pi;
+          const prevAnchor = startPi > 0 ? seg[startPi - 1] : null;
+          const nextAnchor = endPi + 1 < seg.length ? seg[endPi + 1] : null;
+          const spikeLatLngs = [];
+          if (prevAnchor) spikeLatLngs.push([prevAnchor.lat, prevAnchor.lon]);
+          for (const item of run) spikeLatLngs.push([item.spike.lat, item.spike.lon]);
+          if (nextAnchor) spikeLatLngs.push([nextAnchor.lat, nextAnchor.lon]);
+          const isHovered = run.some((item) => item.spike.key === hoveredAnomalyKey);
+
+          if (spikeLatLngs.length >= 2) {
+            if (!isExcluded) {
+              // Unified cyan-blue dashed anomaly line matching 2D view mode (dark casing + cyan dash)
+              L.polyline(spikeLatLngs, {
+                color: '#07191c',
+                weight: isHovered ? 7.5 : 6,
+                opacity: 0.9,
+                dashArray: '3 7',
+                interactive: false,
+                className: 'gpx-anomaly-segment',
+              }).addTo(trackGroup);
+              L.polyline(spikeLatLngs, {
+                color: '#4ee4ee',
+                weight: isHovered ? 4 : 3,
+                opacity: 1,
+                dashArray: '3 7',
+                interactive: false,
+                className: 'gpx-anomaly-segment',
+              }).addTo(trackGroup);
+              // Show straightened repair preview only while hovering this anomaly run in the list
+              if (isHovered && prevAnchor && nextAnchor) {
+                L.polyline(
+                  [[prevAnchor.lat, prevAnchor.lon], [nextAnchor.lat, nextAnchor.lon]],
+                  {
+                    color: '#22c55e',
+                    weight: 3.2,
+                    opacity: 0.9,
+                    dashArray: '6 5',
+                    interactive: false,
+                  },
+                ).addTo(trackGroup);
+              }
+            } else {
+              L.polyline(spikeLatLngs, {
+                color: '#94a3b8',
+                weight: 3,
+                opacity: 0.45,
+                dashArray: '4 4',
+                interactive: false,
+              }).addTo(trackGroup);
+            }
+          }
+          idx = end + 1;
+        }
+      }
+
+      for (const spike of anomalies) {
         const excluded = excludedAnomalyKeys.has(spike.key);
+        const isHovered = spike.key === hoveredAnomalyKey;
         L.circleMarker([spike.lat, spike.lon], {
-          radius: excluded ? 5 : 6,
-          color: excluded ? '#94a3b8' : '#ffffff',
-          weight: 1.5,
-          opacity: excluded ? 0.45 : 1,
+          radius: isHovered ? 8.5 : (excluded ? 5 : 6.5),
+          color: isHovered ? '#fef08a' : (excluded ? '#94a3b8' : '#ffffff'),
+          weight: isHovered ? 2.5 : 1.5,
+          opacity: excluded ? 0.5 : 1,
           fillColor: excluded ? '#94a3b8' : '#ef4444',
-          fillOpacity: excluded ? 0.3 : 0.95,
+          fillOpacity: excluded ? 0.35 : 0.96,
           interactive: false,
         }).addTo(trackGroup);
       }
@@ -1703,6 +1792,7 @@ export function createEditorOverlay({
     clearSplitPreview();
     hiddenMidpoints = false;
     excludedAnomalyKeys.clear();
+    hoveredAnomalyKey = '';
     map.getContainer().classList.remove('editor-cursor-crosshair', 'editor-cursor-grab', 'editor-cursor-grabbing');
   }
 
@@ -1822,6 +1912,12 @@ export function createEditorOverlay({
     setExcludedAnomalyKeys(keys, { render: shouldRender = true } = {}) {
       excludedAnomalyKeys = new Set(keys || []);
       if (shouldRender && activeTool === 'clean') renderTrackLayer();
+    },
+    setHoveredAnomalyKey(key) {
+      const next = key || '';
+      if (hoveredAnomalyKey === next) return;
+      hoveredAnomalyKey = next;
+      if (activeTool === 'clean') renderTrackLayer();
     },
     getVertexStatus() {
       return { zoom: map.getZoom(), visibleCount: visibleVertexCount, hiddenMidpoints };

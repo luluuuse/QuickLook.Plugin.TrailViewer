@@ -105,10 +105,10 @@ async function main() {
     await page.textContent('.layer-section-heading-row .control-key') === 'Q / E');
   await page.click('.layer-category-button[data-layer="road"]');
   await waitForLayout(page);
-  check('the road menu offers OSM, Tianditu and Esri Gray Canvas',
+  check('the road menu offers OSM and Tianditu',
     (await page.$$eval('.layer-source-menu button[data-provider]:not([hidden])',
       (nodes) => nodes.map((node) => node.textContent))).join('/')
-      === 'OpenStreetMap HOT/Tianditu road/Esri Light Gray/Esri Dark Gray');
+      === 'OpenStreetMap HOT/Tianditu road');
   check('the layer menu exposes all three transparent overlays',
     (await page.$$eval('.layer-overlay-chip', (nodes) => nodes.map((node) => node.dataset.overlay))).join('/')
       === 'hiking/cycling/pistes');
@@ -156,7 +156,7 @@ async function main() {
       && node.querySelector('.layer-source-heading').textContent === 'Map layers'));
   check('the menu exposes all four terrain sources',
     (await page.$$eval('.layer-provider-option:not([hidden])', (nodes) => nodes.map((node) => node.textContent)))
-      .join('/') === 'CyclOSM/OpenHikingMap/OpenTopoMap/Esri World Topo');
+      .join('/') === 'CyclOSM/OpenHikingMap/OpenTopoMap/Esri NatGeo');
   check('the current provider is checked',
     await page.locator('.layer-source-menu button[data-provider="terrain.cyclosm"]')
       .getAttribute('aria-checked') === 'true');

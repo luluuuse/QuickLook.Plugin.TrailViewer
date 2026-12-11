@@ -199,7 +199,7 @@ export function resolveMapTone(target, key) {
   const hint = `${key || ''} ${target.provider?.name || ''} ${target.provider?.label || ''}`.toLowerCase();
   if (/(dark|night|暗色|夜)/.test(hint)) return 'dark';
   if (target.category === 'road' || target.category === 'terrain') return 'light';
-  return /(satellite|imagery|aerial|hybrid|卫星|影像)/.test(hint) ? 'dark' : 'light';
+  return /(satellite|imagery|aerial|hybrid|卫星|影像|航拍)/.test(hint) ? 'dark' : 'light';
 }
 
 export function savedLayer(params) {
@@ -249,6 +249,9 @@ export function createLayerSwitcher({
   onTileCacheChange = () => {}, onRequestTileCacheStats = () => {}, onClearTileCache = () => {},
   onProbeNode = null,
   showToast = null,
+  onFirstTileLoad = null,
+  onTileErrorAlert = null,
+  getRegionalSuggestion = null,
 }) {
   const lifecycle = new AbortController();
   let keyState = createTiandituKeyState(tiandituDirectKey);
@@ -464,6 +467,7 @@ export function createLayerSwitcher({
   }
   let tileErrorCount = 0;
   let tileErrorNotifiedKey = '';
+  let firstTileNotified = false;
   let pendingSwapCleanup = null;
 
   function flushPendingSwap() {
@@ -475,7 +479,7 @@ export function createLayerSwitcher({
 
   function attachTileHealth(layer, key) {
     if (!layer || layer._tvHealthBound || key === 'none') return;
-    if (PROVIDERS[key]?.provider?.requiresKey) return;
+    const hasDedicatedErrorFlow = Boolean(PROVIDERS[key]?.provider?.requiresKey);
     layer._tvHealthBound = true;
     const bindTarget = (target) => {
       if (!target || typeof target.on !== 'function') return;
@@ -483,17 +487,28 @@ export function createLayerSwitcher({
         if (current !== key) return;
         tileErrorCount = 0;
         if (tileErrorNotifiedKey === key) tileErrorNotifiedKey = '';
+        if (!firstTileNotified) {
+          firstTileNotified = true;
+          onFirstTileLoad?.(key);
+        }
       });
+      if (hasDedicatedErrorFlow) return;
       target.on('tileerror', () => {
         if (current !== key) return;
         tileErrorCount += 1;
         if (tileErrorCount >= 4 && tileErrorNotifiedKey !== key && typeof showToast === 'function') {
           tileErrorNotifiedKey = key;
+          onTileErrorAlert?.(key);
+          const regional = getRegionalSuggestion?.(key);
           showToast(t('layer.tileErrorToast'), 7000, 'warn', {
             actionLabel: t('layer.switchNoMapAction'),
             onAction: () => toggleNoMap(true),
-            secondaryLabel: t('layer.switchSourceAction'),
-            onSecondary: () => openMenu({ focus: true }),
+            secondaryLabel: regional
+              ? t('layer.tryRegionalAction', { name: regional.name })
+              : t('layer.switchSourceAction'),
+            onSecondary: regional
+              ? () => regional.activate()
+              : () => openMenu({ focus: true }),
           });
         }
       });
@@ -755,6 +770,8 @@ export function createLayerSwitcher({
         onCustomAdd: () => customManager.add(),
         onClearCustom: () => customManager.clearForm(),
         onSubmitCustom: () => customManager.submit(),
+        onQuickAddCustom: (preset) => customManager.quickAdd(preset),
+        getSavedPresetIds: () => customManager.savedPresetIds(),
         onConfigureTianditu: () => onConfigureTianditu(),
         onRemoveTianditu: () => onRemoveTianditu(),
         onToggleTileCache: () => {
@@ -782,12 +799,14 @@ export function createLayerSwitcher({
             onClearTileCache?.();
             return;
           }
+          if (tileCacheState.clearing) return;
           if (!tileCacheState.clearArmed) {
             tileCacheState.clearArmed = true;
             renderTileCache();
             return;
           }
           tileCacheState.clearArmed = false;
+          tileCacheState.clearing = true;
           renderTileCache();
           onClearTileCache?.();
         },
@@ -926,6 +945,8 @@ export function createLayerSwitcher({
       };
     },
     setTileCacheStats(totalBytes, tileCount) {
+      const wasClearing = Boolean(tileCacheState.clearing);
+      tileCacheState.clearing = false;
       tileCacheState.stats = {
         totalBytes: Math.max(0, Number(totalBytes) || 0),
         tileCount: Math.max(0, Math.round(Number(tileCount) || 0)),
@@ -933,6 +954,7 @@ export function createLayerSwitcher({
       tileCacheState.statsLoaded = true;
       tileCacheState.clearArmed = false;
       renderTileCache();
+      if (wasClearing) showToast?.(t('layer.cacheCleared'), 2200, 'success');
     },
     tileCacheSettings: () => ({
       enabled: tileCacheState.enabled,
