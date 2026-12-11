@@ -196,10 +196,16 @@ export function transitionMap3DControl(state, event) {
 export function resolveMapTone(target, key) {
   if (!target) return 'dark';
   if (target.category === 'satellite' || target.category === 'none') return 'dark';
-  const hint = `${key || ''} ${target.provider?.name || ''} ${target.provider?.label || ''}`.toLowerCase();
-  if (/(dark|night|暗色|夜)/.test(hint)) return 'dark';
+  const provider = target.provider || {};
+  const custom = provider.custom && typeof provider.custom === 'object' ? provider.custom : {};
+  const hint = `${key || ''} ${provider.name || ''} ${provider.label || ''} ${custom.name || ''} ${custom.presetId || ''} ${custom.id || ''}`.toLowerCase();
+  const urlHint = `${provider.url || ''} ${custom.url || ''} ${Array.isArray(provider.urls) ? provider.urls.join(' ') : ''}`.toLowerCase();
+  if (/(dark|night|暗色|夜)/.test(hint) || /[/_.-](dark|night)[/_.-]/.test(urlHint)) return 'dark';
   if (target.category === 'road' || target.category === 'terrain') return 'light';
-  return /(satellite|imagery|aerial|hybrid|卫星|影像|航拍)/.test(hint) ? 'dark' : 'light';
+  if (/(satellite|imagery|aerial|hybrid|earth|ortho|googlesat|\bsat\b|卫星|影像|航拍|实景)/.test(hint)) return 'dark';
+  return /(satellite|imagery|aerial|hybrid|world_imagery|lyrs=[syh]|style=6\b|img_[wc]\b|\/sat(?:ellite)?\/|\/ortho\/|\/earth\/)/.test(urlHint)
+    ? 'dark'
+    : 'light';
 }
 
 export function savedLayer(params) {
@@ -309,6 +315,7 @@ export function createLayerSwitcher({
   let probeState = createNodeProbeState();
   let customView;
   let selectSettingsTab = null;
+  let syncCategoryLens = null;
   let noMapReturn = 'road.osm';
   const tileCacheState = {
     enabled: tileCacheConfig?.enabled ?? true,
@@ -617,7 +624,7 @@ export function createLayerSwitcher({
       menuToggle.focus({ preventScroll: true });
     }
   }
-  function showLayers({ focus = true, focusSettings = false } = {}) {
+  function showLayers({ focus = true, focusSettings = false, instantLens = false } = {}) {
     if (!mainView || !settingsView) return;
     menuState = transitionLayerMenu(menuState, { type: 'openLayers' });
     mainView.hidden = false;
@@ -626,7 +633,7 @@ export function createLayerSwitcher({
     backButton.hidden = true;
     settingsButton.hidden = false;
     menuHeading.textContent = t('layer.menuTitle');
-    renderMenu();
+    renderMenu({ instantLens });
     if (focus) {
       (focusSettings
         ? settingsButton
@@ -668,7 +675,7 @@ export function createLayerSwitcher({
     showLayers({ focus: true, focusSettings: true });
   }
 
-  function renderMenu() {
+  function renderMenu({ instantLens = false } = {}) {
     if (!menu) return;
     renderLayerMenu({
       currentCategory, keyReady: isKeyReady(), providers: PROVIDERS, providerButtons, providerList,
@@ -680,6 +687,7 @@ export function createLayerSwitcher({
       renderCustomList: customManager.renderList,
       t,
     });
+    syncCategoryLens?.(currentCategory, { instant: instantLens });
     renderTileCache();
   }
 
@@ -691,7 +699,7 @@ export function createLayerSwitcher({
     if (currentCategory === 'custom' && customManager.entries().length === 0) {
       showCustomView({ focus });
     } else {
-      showLayers({ focus });
+      showLayers({ focus, instantLens: true });
     }
   }
 
@@ -826,6 +834,7 @@ export function createLayerSwitcher({
       settingsView = view.settingsView;
       customView = view.customView;
       selectSettingsTab = view.selectSettingsTab;
+      syncCategoryLens = view.syncCategoryLens;
       menuHeading = view.menuHeading;
       backButton = view.backButton;
       settingsButton = view.settingsButton;
@@ -976,7 +985,8 @@ export function createLayerSwitcher({
         customManager, inSettingsView: isLayerSettingsView(menuState), backButton, settingsButton, closeButton,
         providerButtons, providerLabels, providers: PROVIDERS, menu, sourceEmpty, categoryKey,
         updateNoMapButton: () => renderNoMapButton({ noMapButton, current, t }),
-        updateMenuButton, relabelKeyActions, renderTileCache, renderMenu,
+        updateMenuButton, relabelKeyActions, renderTileCache,
+        renderMenu: () => renderMenu({ instantLens: true }),
       });
       renderNodes();
       renderOverlays();

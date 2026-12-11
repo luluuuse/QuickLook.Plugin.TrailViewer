@@ -23,8 +23,11 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **GPS 漂移高亮与高程处理层级优化**：清洗优化中的异常段改用与浏览模式统一的青蓝色虚线，仅在悬停列表项时临时预览绿色拉直连线；高程处理抽屉补齐双列对齐并按海拔缺失情况自动调整主次操作顺序。
 - **3D 航点视觉对齐与自动避让**：3D 标钉对齐 2D 细长菱形比例、全主题三色配置与右上角白色相机角标，并开启符号自动避让（带图航点优先）。
 - **窄窗叠加轨迹条自适应防遮挡**：参考轨迹叠加条空间不足时先折叠为最简胶囊，仍与左右控件碰撞时自动下移到顶部控件下方一行居中展示。
+- **iOS 液态玻璃主题增强**：新增顶部弧面高光与清透浅态校准（剖面图保持通透去雾）、浮层弹簧进出、顶栏及每公里/每段轨迹胶囊弹簧手感，以及图层 4 格分类滑动玻璃透镜。
 
 #### 修复
+
+- **定制卫星图暗底识别漏判**：修复自定义图源明暗检测未读取内嵌名称与地址的问题，Google 卫星/混合图等定制影像图源在 `ios` 主题下自动切入深态玻璃。
 
 - **底图失败提示与区域推荐冲突**：区域底图推荐改为等待首张瓦片成功加载后触发；底图连续加载失败时抑制独立推荐条，并将区域预设一键切换按钮融合进失败警示轻提示中。
 - **定制图源搜索框双焦环**：修复添加定制图源搜索输入区的异常双层焦点着色。
@@ -43,8 +46,11 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **GPS drift highlight & elevation drawer hierarchy:** Switched drift anomaly segments to the unified cyan-blue dashed style with hover-only green repair preview; fixed 2-column tab alignment and context-aware primary/secondary ordering in Elevation tools.
 - **3D waypoint visual parity & collision avoidance:** Aligned 3D pin geometry, theme colors (`--pin-fill` / `--pin-stroke` / `--pin-core`), and camera badge with 2D, and enabled symbol collision avoidance prioritizing photo pins.
 - **Responsive compare banner on narrow windows:** Progressively compacts the reference-track banner into a minimal pill when top space is tight, and stacks it cleanly below top controls if it would still collide.
+- **iOS Liquid Glass theme polish:** Added top specular rim lighting with crisp light-mode profile clarity, spring panel transitions, spring micro-expansion on topbar / splits / track-selector capsules, and a sliding glass lens for the 4-category layer grid.
 
 #### Fixed
+
+- **Custom satellite dark-tone detection:** Fixed `resolveMapTone` to inspect nested custom provider names, preset IDs, and tile URLs so custom satellite/hybrid sources (e.g. Google Satellite) automatically switch to dark glass in the `ios` theme.
 
 - **Tile-failure toast vs regional suggestion collision:** Deferred regional basemap suggestions until the first tile loads and fused regional switching into the tile-failure warning toast when basemap tiles fail repeatedly.
 - **Double focus ring on custom source search:** Removed duplicate focus outline styling on the custom preset search field.

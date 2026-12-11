@@ -323,9 +323,14 @@
 }
 
 .layer-category-grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
+}
+
+.layer-category-lens {
+  display: none;
 }
 
 .layer-provider-list {
@@ -352,6 +357,7 @@
 
 .layer-switch .layer-source-menu .layer-category-button {
   position: relative;
+  z-index: 1;
   overflow: hidden;
   isolation: isolate;
   display: flex;
@@ -2664,6 +2670,41 @@
 :root[data-theme="ios"] .layer-switch .layer-source-menu .layer-settings-tabs.has-indicator .layer-settings-tab.active:hover:not(:disabled) {
   border-color: transparent;
   background: transparent;
+  box-shadow: none;
+}
+
+:root[data-theme="ios"] .layer-category-lens {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  border-radius: var(--radius-sm);
+  background: var(--glass-selected-bg);
+  border: 1px solid var(--glass-selected-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 2px 10px rgba(0, 0, 0, 0.16);
+  pointer-events: none;
+  transition:
+    transform var(--motion-spring),
+    width var(--motion-spring);
+}
+
+:root[data-theme="ios"] .layer-category-lens[hidden] {
+  display: none;
+}
+
+:root[data-theme="ios"] .layer-category-lens.is-instant {
+  transition: none;
+}
+
+:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-category-button.active,
+:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-category-button.active:hover:not(:disabled) {
+  background: transparent;
+  color: var(--glass-selected-fg);
   box-shadow: none;
 }
 

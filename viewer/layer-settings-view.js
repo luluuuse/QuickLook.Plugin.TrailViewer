@@ -88,8 +88,41 @@ export function createLayerSettingsView({
   const categoryGrid = el('div', 'layer-category-grid');
   categoryGrid.setAttribute('role', 'radiogroup');
   categoryGrid.setAttribute('aria-label', t('layer.typeHeading'));
+  const categoryLens = el('span', 'layer-category-lens');
+  categoryLens.setAttribute('aria-hidden', 'true');
+  categoryLens.hidden = true;
+  categoryGrid.append(categoryLens);
   const categoryButtons = {};
   const categoryLabels = {};
+  let lensRaf = 0;
+
+  function syncCategoryLens(activeCategory, { instant = false } = {}) {
+    const btn = categoryButtons[activeCategory];
+    if (!btn || btn.offsetWidth === 0) {
+      categoryLens.hidden = true;
+      return;
+    }
+    const reduced = document.documentElement.classList.contains('is-window-resizing')
+      || (typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const shouldSnap = instant || categoryLens.hidden || reduced;
+    if (lensRaf) {
+      cancelAnimationFrame(lensRaf);
+      lensRaf = 0;
+    }
+    if (shouldSnap) categoryLens.classList.add('is-instant');
+    else categoryLens.classList.remove('is-instant');
+    categoryLens.hidden = false;
+    categoryLens.style.width = `${btn.offsetWidth}px`;
+    categoryLens.style.transform = `translate3d(${btn.offsetLeft}px, 0, 0)`;
+    if (shouldSnap) {
+      void categoryLens.offsetWidth;
+      lensRaf = requestAnimationFrame(() => {
+        lensRaf = 0;
+        categoryLens.classList.remove('is-instant');
+      });
+    }
+  }
   for (const [category, definition] of Object.entries(layers)) {
     if (definition.settingsOnly) continue;
     const button = el('button', 'layer-category-button');
@@ -444,7 +477,7 @@ export function createLayerSettingsView({
   return {
     bar, menuToggle, menuIcon, menuLabel, menu, mainView, settingsView, customView,
     menuHeading, backButton, settingsButton, closeButton, noMapButton, categoryKey,
-    categoryButtons, categoryLabels, sourceSection, sourceEmpty, providerList,
+    categoryButtons, categoryLabels, syncCategoryLens, sourceSection, sourceEmpty, providerList,
     customHeader, customCount, customEmpty, customList, customAddButton,
     keySection, settingsTabs, selectSettingsTab,
     configureButton, removeButton, keyStatus, customForm,

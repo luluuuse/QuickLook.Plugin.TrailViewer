@@ -235,6 +235,44 @@ test('resolveMapTone classifies dark/aerial sources as dark while keeping standa
     resolveMapTone({ category: 'custom', provider: { name: 'Clean Light Map' } }, 'custom.light'),
     'light',
   );
+  assert.equal(
+    resolveMapTone({ category: 'custom', provider: { name: '我的图层', url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}' } }, 'custom.g1'),
+    'dark',
+  );
+  assert.equal(
+    resolveMapTone({ category: 'custom', provider: { name: '自定义', url: 'https://webst01.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}' } }, 'custom.amap'),
+    'dark',
+  );
+  assert.equal(
+    resolveMapTone({ category: 'custom', provider: { name: '自建图源', url: 'https://t0.tianditu.gov.cn/img_w/wmts?z={z}&x={x}&y={y}' } }, 'custom.tdt'),
+    'dark',
+  );
+  assert.equal(
+    resolveMapTone({ category: 'custom', provider: { name: '普通路网', url: 'https://tiles.example.com/road/{z}/{x}/{y}.png' } }, 'custom.road'),
+    'light',
+  );
+  assert.equal(
+    resolveMapTone({
+      category: 'custom',
+      provider: {
+        key: 'custom.google-sat',
+        label: 'layer.customPreset.googleSat',
+        custom: { id: 'custom.google-sat', name: '全球 · Google 卫星', url: 'https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}' },
+      },
+    }, 'custom.google-sat'),
+    'dark',
+  );
+  assert.equal(
+    resolveMapTone({
+      category: 'custom',
+      provider: {
+        key: 'custom.google-terrain',
+        label: 'layer.customPreset.googleTerrain',
+        custom: { id: 'custom.google-terrain', name: '全球 · Google 地形', url: 'https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}' },
+      },
+    }, 'custom.google-terrain'),
+    'light',
+  );
 });
 
 test('transitionAttributionState handles reveal, auto-collapse, hover expand, pin toggle, and outside click', () => {
