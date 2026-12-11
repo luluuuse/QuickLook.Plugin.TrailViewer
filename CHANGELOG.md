@@ -11,11 +11,15 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
-- （暂无）
+#### 修复
+
+- **气象与山景展开页特效截断**：将点位与图源选择栏底色改为轻度半透融合，解决非 `ios` 主题下同时展开日出日落与选择栏时底层气象/山景特效被实底遮断的问题。
 
 ### English
 
-- (None yet.)
+#### Fixed
+
+- **Weather & PeakFinder drawer backdrop clipping:** Made the expanded point/provider picker rows translucent so weather and mountain silhouette effects span the full card cleanly across all 7 themes, not only `ios`.
 
 ## 1.52.0 — 2026-12-12
 

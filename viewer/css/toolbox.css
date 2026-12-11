@@ -1073,15 +1073,15 @@
 
 .toolbox-weather-tab[aria-pressed="true"]:hover:not(:disabled),
 .toolbox-weather-mode[aria-pressed="true"]:hover:not(:disabled) {
-  background: var(--icon-active-background);
+  background: color-mix(in srgb, var(--icon-active-background) 82%, transparent);
   color: var(--icon-active);
   filter: brightness(1.06);
 }
 
 .toolbox-weather-picker {
   display: flex;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--surface-muted);
+  border-top: 1px solid color-mix(in srgb, var(--border-subtle) 75%, transparent);
+  background: color-mix(in srgb, var(--surface-muted) 22%, transparent);
 }
 
 .toolbox-weather-picker[hidden] {
@@ -1121,7 +1121,7 @@
 }
 
 .toolbox-weather-mode[aria-pressed="true"] {
-  background: var(--icon-active-background);
+  background: color-mix(in srgb, var(--icon-active-background) 72%, transparent);
   color: var(--icon-active);
   font-weight: 600;
   box-shadow: inset 0 -2px var(--icon-active-line);
