@@ -11,6 +11,12 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+### English
+
+## 1.51.0 — 2026-12-11
+
+### 中文
+
 #### 新增
 
 - **全局指令面板（`Ctrl+K`）**：居中模糊搜索底图、叠加层、7 套主题、航点与常用操作，编辑态改为列出编辑工具；宿主键钩同步放行，预览未获焦时同样可唤起。
@@ -40,6 +46,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Self-explanatory save button**: shows the target format (`Save KML` / `Overwrite GPX`) with a danger style when overwriting.
 - **Progressive weather card**: point/source pickers collapse into a summary pill, offline sun times get their own pill; provider backdrops now fill the whole card with uniform hover and light-theme calibration.
 - **Transition continuity**: basemap switches keep the old layer until new tiles are ready, entering the editor re-centers inside the sidebar safe area, and Toolbox/layer subpages use a 120 ms opacity-only fade so no scrollbar flashes on return.
+
 
 ## 1.50.0 — 2026-12-09
 

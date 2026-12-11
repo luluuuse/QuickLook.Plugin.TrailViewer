@@ -475,6 +475,7 @@ export function createLayerSwitcher({
 
   function attachTileHealth(layer, key) {
     if (!layer || layer._tvHealthBound || key === 'none') return;
+    if (PROVIDERS[key]?.provider?.requiresKey) return;
     layer._tvHealthBound = true;
     const bindTarget = (target) => {
       if (!target || typeof target.on !== 'function') return;
