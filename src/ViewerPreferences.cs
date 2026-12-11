@@ -172,6 +172,10 @@ internal static class ViewerPreferences
                 return Themes.Dark;
             return layer.IndexOf("sat", StringComparison.OrdinalIgnoreCase) >= 0
                 || layer.IndexOf("img", StringComparison.OrdinalIgnoreCase) >= 0
+                || layer.IndexOf("imagery", StringComparison.OrdinalIgnoreCase) >= 0
+                || layer.IndexOf("hybrid", StringComparison.OrdinalIgnoreCase) >= 0
+                || layer.IndexOf("photo", StringComparison.OrdinalIgnoreCase) >= 0
+                || layer.IndexOf("aerial", StringComparison.OrdinalIgnoreCase) >= 0
                 || layer.IndexOf("dark", StringComparison.OrdinalIgnoreCase) >= 0
                 ? Themes.Dark
                 : Themes.Light;
