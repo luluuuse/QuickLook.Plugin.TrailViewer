@@ -11,6 +11,16 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+- （暂无）
+
+### English
+
+- (None yet.)
+
+## 1.52.0 — 2026-12-12
+
+### 中文
+
 #### 新增
 
 - **定制图源三标签菜单与 9 套新预设**：添加定制图源重组为 **区域预设 / 专业 Key / 手动配置**，新增日本 GSI 航拍、德国 BKG、Google 卫星混合等免 Key 预设（支持搜索与大区筛选一键添加）以及 Stadia Outdoors、Mapy.com Outdoor、新西兰 LINZ 等单框填 Key 即用预设。
@@ -27,8 +37,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 修复
 
-- **定制卫星图暗底识别漏判**：修复自定义图源明暗检测未读取内嵌名称与地址的问题，Google 卫星/混合图等定制影像图源在 `ios` 主题下自动切入深态玻璃。
-
+- **定制卫星图暗底识别漏判**：修复自定义图源明暗检测未读取内嵌名称与地址的问题，Google 卫星/混合图、日本 GSI 航拍等定制影像图源在 `ios` 主题下自动切入深态玻璃并同步宿主冷启动标题栏。
 - **底图失败提示与区域推荐冲突**：区域底图推荐改为等待首张瓦片成功加载后触发；底图连续加载失败时抑制独立推荐条，并将区域预设一键切换按钮融合进失败警示轻提示中。
 - **定制图源搜索框双焦环**：修复添加定制图源搜索输入区的异常双层焦点着色。
 
@@ -50,10 +59,10 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Fixed
 
-- **Custom satellite dark-tone detection:** Fixed `resolveMapTone` to inspect nested custom provider names, preset IDs, and tile URLs so custom satellite/hybrid sources (e.g. Google Satellite) automatically switch to dark glass in the `ios` theme.
-
+- **Custom satellite dark-tone detection:** Fixed `resolveMapTone` and host cold-start theme detection to inspect nested custom provider names, preset IDs, and tile URLs so custom satellite/hybrid/aerial sources automatically use dark glass in the `ios` theme.
 - **Tile-failure toast vs regional suggestion collision:** Deferred regional basemap suggestions until the first tile loads and fused regional switching into the tile-failure warning toast when basemap tiles fail repeatedly.
 - **Double focus ring on custom source search:** Removed duplicate focus outline styling on the custom preset search field.
+
 
 ## 1.51.0 — 2026-12-11
 
