@@ -11,10 +11,17 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+### English
+
+## 1.53.0 — 2026-12-13
+
+### 中文
+
 #### 新增
 
-- **航点编辑支持预览附件图片**：在轨迹编辑器的航点抽屉中选中带照片航点时，表单下方展示紧凑横向缩略图条；点击缩略图或列表行里的绿色照片徽章均可直接打开高清大图查看器。
+- **航点编辑卡片重塑与行内照片预览**：在轨迹编辑器的航点抽屉中，将表单重构为独立圆角编辑卡片与统一圆角工具条（`备注` 图标按钮、行内微缩照片胶囊、垃圾桶删除图标与脏态驱动的 `更新` 按钮），切换有图/无图航点时列表零跳动，点击照片胶囊或列表行绿色徽章均可直接打开高清大图查看器。
 - **图源节点悬停介绍与分级测速**：节点与缓存页全部多节点与单节点均补充中英文线路介绍，检测后悬停附带实测毫秒值；延迟采用紧凑简写（`211ms` / `1.1s`）与四档状态配色（绿 / 黄 / 橙 / 红）。
+- **大轨迹性能与连切体验大幅提速**：为 3,000 点以上普通长轨迹引入按缩放级别缓存的分级抽稀（LOD）及投影长度采样缓存（3 万点缩放提速 2.7×）；为 180 KB 以上 GPX 引入混合快解析并支持异常回退原生 XML 解析（3 万点解析提速 2.2×）；在 15 秒进程保活基础上升级为 WebView2 控件热复用，连续切文件跳过控件重建握手。
 
 #### 变更
 
@@ -24,7 +31,8 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **点位坐标面板精简与外链统一**：移除面板内重复操作备注，标题与坐标系胶囊合并同行，结果数据框与底部三联动作卡片（天气 / 高德 / Google）解耦统一；点选地图后标记点常驻显示，脉冲光环单次扩散后自然淡出，数据框按 7 套主题及明暗底图自适应高对比磨砂配色；点击天气外链与其他地图外链一致保持面板打开。
 - **统一底部悬浮轻提示与全局防误选**：距离测量及编辑器航点工具均统一采用地图底部悬浮轻提示胶囊，移除测距与编辑器 6 处抽屉内重复键鼠说明；全局禁用面板 UI 文字误选中，仅保留输入框、坐标数值、航点备注与报错详情可选。
 - **轨迹选择与密钥弹窗深浅主题联动**：自定义 WPF 轨迹选择与天地图密钥弹窗自动跟随当前主题深浅切换整套配色与 Windows 标题栏深浅样式，并自绘列表选中模板彻底消除浅色模式黑底选中行。
-- **统一编辑器输入框聚焦样式**：轨迹信息弹窗与编辑抽屉内所有输入框统一为 `1px` 主题高亮边框加柔和外光晕，去除过粗默认外框。
+- **统一编辑器输入框聚焦与抽屉交互状态**：轨迹信息弹窗与编辑抽屉内所有输入框统一为 `1px` 主题高亮边框加柔和外光晕；编辑器主/次填充按钮禁用态统一改为中性灰退场；补齐时间抽屉单位后缀与公英制均速换算、无时间戳/0 偏移防呆、框选删除状态卡、裁剪范围未变动禁用、高程修复固定排序与原地进度刷新，以及拓扑重设起点专属图标与禁用说明。
+- **前端核心样式与脚本模块化拆分**：按功能边界拆分 `profile.css`、`command-palette.css`、`layer-settings.css`、`palette-commands.js` 与 `view-3d-controller.js`，降低单文件维护复杂度。
 
 #### 修复
 
@@ -41,8 +49,9 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Added
 
-- **Waypoint photo preview in editor:** Selecting a waypoint with photos in the track editor now displays a compact horizontal thumbnail strip below the form; clicking any thumbnail or the green photo badge in the list opens the full-screen photo viewer.
+- **Refined waypoint edit card & inline photo chip:** Redesigned the editor waypoint form into a clean inset card with a uniform toolbar (`Note` icon button, inline thumbnail chip, trash icon button, and dirty-aware `Update` button) so switching between waypoints with and without photos causes zero list jump; clicking the chip or the list badge opens the full-screen photo viewer.
 - **Node tooltips & tiered latency display:** Added concise descriptions for all multi-node and single-node map sources with live measured latency on hover, compact latency labels (`211ms` / `1.1s`), and 4-tier status colors (green / yellow / orange / red).
+- **Major large-track & rapid-switching performance boost:** Added zoom-cached LOD simplification and sampled projected-length caching for 3,000+ point tracks (2.7× faster zoom on 30k-point GPX), hybrid fast `<trkpt>` parsing with automatic DOMParser fallback for ≥ 180 KB GPX files (2.2× faster parse), and warm WebView2 control reuse within the 15 s keep-alive window to skip control re-initialization across rapid file switches.
 
 #### Changed
 
@@ -52,7 +61,8 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Refined Coordinate Picker & persistent pin:** Removed redundant panel prose, merged title and CRS toggle on one row, separated the readout card from a unified 3-column action row (Weather / Amap / Google), made picked pins persistent with a single-pulse fade-out halo and theme-adaptive frosted label, and kept the panel open when launching weather links.
 - **Unified floating hints & non-selectable UI chrome:** Distance measurement and editor waypoint tools now use the bottom floating hint pill, removing duplicate mouse/keyboard prose across 6 editor drawers; UI chrome disables accidental text selection while preserving selection for inputs, coordinates, waypoint notes, and error details.
 - **Adaptive light/dark host WPF dialogs:** The track picker and Tianditu key dialogs now follow the active host theme (light/dark palette, Windows caption colors, and custom `ListBoxItem` selection template without dark highlight bleed).
-- **Consistent editor input focus rings:** Unified all track-metadata and editor drawer inputs with a refined `1px` accent border and subtle soft glow.
+- **Consistent editor focus rings, disabled states & drawer polish:** Unified all track-metadata and editor inputs with a `1px` accent focus ring; switched disabled primary/outline editor buttons to neutral muted surfaces across all themes; added unit suffixes and metric/imperial speed conversion to the Time drawer, empty-state stats to Box Erase, dirty-gated Crop apply/reset, fixed card order & in-place progress updates for Elevation repair, and distinct icons/tooltips for Topology loop controls.
+- **Modularized viewer stylesheets & controllers:** Split oversized viewer CSS and entry modules into focused `profile.css`, `command-palette.css`, `layer-settings.css`, `palette-commands.js`, and `view-3d-controller.js` files.
 
 #### Fixed
 
