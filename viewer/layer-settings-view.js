@@ -15,7 +15,8 @@ export function createLayerSettingsView({
   onCustomAdd, onClearCustom, onSubmitCustom, onQuickAddCustom, getSavedPresetIds,
   onConfigureTianditu, onRemoveTianditu,
   onToggleTileCache, onSelectTileCacheMaxMb, onSelectTileCacheDays, onClearTileCache,
-  onSelectProviderNode, onCheckProviderNodes, onToggleOverlay, onSelectSettingsTab,
+  onSelectProviderNode, onCheckProviderNodes, onToggleOverlay,
+  onToggleOverlayOpacity, onStepOverlayOpacity, onChangeOverlayOpacity, onSelectSettingsTab,
 }) {
   const bar = el('div', 'layer-switch leaflet-bar');
   const menuToggle = el('button', 'layer-menu-toggle');
@@ -159,6 +160,8 @@ export function createLayerSettingsView({
   mainView.append(sourceSection);
 
   const overlaysSection = el('section', 'layer-menu-section layer-overlays-section');
+  const overlayRow = el('div', 'layer-overlay-row');
+  const overlayLeft = el('div', 'layer-overlay-left');
   const overlayList = el('div', 'layer-overlay-list');
   overlayList.setAttribute('role', 'group');
   overlayList.setAttribute('aria-label', t('layer.overlaysHeading'));
@@ -179,7 +182,43 @@ export function createLayerSettingsView({
     overlayButtons[overlay.id] = btn;
     overlayList.append(btn);
   }
-  overlaysSection.append(overlayList);
+  const overlayOpacityRow = el('div', 'layer-overlay-opacity');
+  overlayOpacityRow.setAttribute('aria-hidden', 'true');
+  overlayOpacityRow.inert = true;
+  const overlayOpacitySlider = /** @type {HTMLInputElement} */ (el('input', 'layer-overlay-opacity-slider'));
+  overlayOpacitySlider.type = 'range';
+  overlayOpacitySlider.min = '20';
+  overlayOpacitySlider.max = '100';
+  overlayOpacitySlider.step = '5';
+  overlayOpacitySlider.value = '55';
+  overlayOpacitySlider.setAttribute('aria-label', t('layer.overlayOpacity'));
+  overlayOpacitySlider.addEventListener('pointerdown', (event) => event.stopPropagation());
+  overlayOpacitySlider.addEventListener('input', () => {
+    onChangeOverlayOpacity?.(Number(overlayOpacitySlider.value) / 100);
+  });
+  overlayOpacityRow.append(overlayOpacitySlider);
+  overlayLeft.append(overlayList, overlayOpacityRow);
+
+  const overlayOpacityDivider = el('span', 'layer-overlay-divider');
+  overlayOpacityDivider.hidden = true;
+  overlayOpacityDivider.setAttribute('aria-hidden', 'true');
+  const overlayOpacityToggle = el('button', 'layer-overlay-opacity-toggle');
+  overlayOpacityToggle.type = 'button';
+  overlayOpacityToggle.hidden = true;
+  overlayOpacityToggle.title = t('layer.overlayOpacityHint');
+  overlayOpacityToggle.setAttribute('aria-label', t('layer.overlayOpacity'));
+  overlayOpacityToggle.setAttribute('aria-expanded', 'false');
+  const opacityIcon = iconElement('overlay-opacity', { size: 11, className: 'layer-overlay-icon' });
+  const overlayOpacityToggleValue = el('span', 'layer-overlay-opacity-pct', '55%');
+  overlayOpacityToggle.append(opacityIcon, overlayOpacityToggleValue);
+  overlayOpacityToggle.addEventListener('click', () => onToggleOverlayOpacity?.());
+  overlayOpacityToggle.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onStepOverlayOpacity?.(event.deltaY < 0 ? 0.05 : -0.05);
+  }, { passive: false });
+  overlayRow.append(overlayLeft, overlayOpacityDivider, overlayOpacityToggle);
+  overlaysSection.append(overlayRow);
   mainView.append(overlaysSection);
   menu.append(mainView);
 
@@ -555,6 +594,8 @@ export function createLayerSettingsView({
     tileCacheToggle, tileCacheOptions, tileCacheLimitButtons, tileCacheDaysButtons,
     tileCacheStatus, tileCacheClearButton, tileCacheClearLabel,
     nodesCheckButton, nodeButtons, nodeStatuses, overlayButtons,
+    overlayRow, overlayList, overlayOpacityDivider, overlayOpacityToggle, overlayOpacityToggleValue,
+    overlayOpacityRow, overlayOpacitySlider,
     setSingleNodesExpanded, updateSingleNodesSummary,
   };
 }

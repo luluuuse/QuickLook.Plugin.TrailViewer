@@ -19,7 +19,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 #### 变更
 
 - **精简内置地形底图**：移除低缩放且已停止维护的 Esri 国家地理，旧配置自动平滑迁移至 OpenTopoMap，内置底图精简为 9 套高可用底图。
-- **地图图层面板限高与专题叠加视觉升级**：图层面板动态避让底部海拔剖面图，固定头尾、仅中间图源列表独立滚动并自动滚出当前选中项；底部专题叠加升级为全宽内嵌图标分段槽，为徒步（翡翠等高线）、骑行（琥珀速度斜纹）、雪道（冰川晶格纹）配备各自运动微底纹。
+- **地图图层面板限高与专题叠加视觉升级**：图层面板动态避让底部海拔剖面图，固定头尾、仅中间图源列表独立滚动并自动滚出当前选中项；底部专题叠加升级为全宽内嵌图标分段槽，为徒步（翡翠等高线）、骑行（琥珀速度斜纹）、雪道（冰川晶格纹）配备各自运动微底纹；叠加层默认以 55% 不透明度与轻度降饱和柔和退底，并在同槽右侧提供等高中性微棋盘格动态水位按钮，支持原地点击展开滑块（面板零跳动）或悬停滚轮 5% 步进微调透明度。
 - **节点与缓存页紧凑重构**：多节点改为等宽防折行网格，缓存配置改为左标签右分段同行排布；单节点默认折叠为一行汇总摘要，仅在检测出现异常时自动展开。
 - **点位坐标面板精简与外链统一**：移除面板内重复操作备注，标题与坐标系胶囊合并同行，结果数据框与底部三联动作卡片（天气 / 高德 / Google）解耦统一；点选地图后标记点常驻显示，脉冲光环单次扩散后自然淡出，数据框按 7 套主题及明暗底图自适应高对比磨砂配色；点击天气外链与其他地图外链一致保持面板打开。
 - **统一底部悬浮轻提示与全局防误选**：距离测量及编辑器航点工具均统一采用地图底部悬浮轻提示胶囊，移除测距与编辑器 6 处抽屉内重复键鼠说明；全局禁用面板 UI 文字误选中，仅保留输入框、坐标数值、航点备注与报错详情可选。
@@ -33,6 +33,9 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **公制 / 英制单位切换全链路联动**：切换 `km` / `mi` 时清空并按新步长重算分段列表与旧选中高亮，同步修复多轨迹分段计数、带照片航点卡片海拔、地图常驻坐标框海拔、海拔剖面图 X/Y 轴刻度重排，以及编辑模式异常点速度、海拔平滑预览、抽稀容差、去重提示与自动里程航点单位。
 - **分段列表最快行悬停与选中态**：修正最快行（含详细模式固定首列）的悬停优先级与选中高亮样式，鼠标悬停与点击选中均清晰可见。
 - **附件导出「导出内置图片」禁用态不可辨**：修正禁用按钮样式被次级变体覆盖的问题，各主题下禁用态均清晰置灰并显示禁用光标。
+- **切图后底图遮挡专题叠加层**：平滑切图不再调用置顶导致底图层级超过专题叠加层，改为过渡期置于层级 12、完成后归位至 1，确保徒步/骑行/雪道叠加层全程显示在底图上方且天地图切出平滑无闪现。
+- **命令面板中文 IME 组合输入与卸载清理**：为 `Ctrl+K` 命令面板及宿主键盘钩子补齐输入法组合态保护（组合态按 Enter 正常上屏、按 Esc 转发给输入框取消候选框且不误关面板或预览窗），并接入页面卸载销毁清理。
+- **美加边境区域推荐与旧缓存分支清理**：将美国图源推荐北纬上限收敛至 `49.0°` 以避免温哥华等加拿大区域误命中 USGS，同时移除已下线国家地理图源的瓦片缓存匹配分支（保留旧用户偏好自动迁移）。
 
 ### English
 
@@ -44,7 +47,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 #### Changed
 
 - **Streamlined built-in terrain layers:** Removed the retired, low-zoom Esri NatGeo layer (existing preferences automatically migrate to OpenTopoMap), leaving 9 high-zoom built-in basemaps.
-- **Layer menu dynamic height & sport-themed overlay tray:** The layer menu now respects the bottom elevation profile height with fixed header/footer and an independently scrollable source list; the overlay bar is redesigned as a full-width recessed segmented icon tray with bespoke micro-textures for Hiking (contours), Cycling (speed streaks), and Ski Pistes (ice crystals) across light and dark themes.
+- **Layer menu dynamic height & sport-themed overlay tray:** The layer menu now respects the bottom elevation profile height with fixed header/footer and an independently scrollable source list; the overlay bar is redesigned as a full-width recessed segmented icon tray with bespoke micro-textures for Hiking (contours), Cycling (speed streaks), and Ski Pistes (ice crystals) across light and dark themes. Overlays default to a softened 55% opacity with subtle desaturation, paired with an inline equal-height neutral checkerboard level button that swaps the left slot to an opacity slider in place (zero panel height jump) and supports 5% mouse-wheel scrubbing.
 - **Compact Nodes & Cache layout:** Multi-node rows now use fixed equal-width grids that never wrap or jump in height after probing; cache controls sit inline with labels; single-node sources collapse to a single summary row and auto-expand only when failures are detected.
 - **Refined Coordinate Picker & persistent pin:** Removed redundant panel prose, merged title and CRS toggle on one row, separated the readout card from a unified 3-column action row (Weather / Amap / Google), made picked pins persistent with a single-pulse fade-out halo and theme-adaptive frosted label, and kept the panel open when launching weather links.
 - **Unified floating hints & non-selectable UI chrome:** Distance measurement and editor waypoint tools now use the bottom floating hint pill, removing duplicate mouse/keyboard prose across 6 editor drawers; UI chrome disables accidental text selection while preserving selection for inputs, coordinates, waypoint notes, and error details.
@@ -58,6 +61,9 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Full metric / imperial unit parity:** Invalidated and recomputed split data on unit switch and synced multi-track split counts, photo waypoint card elevation, floating coordinate tag elevation, elevation profile X/Y axis ticks, and editor anomaly speed, smoothing ascent preview, simplify tolerance, dedupe hint, and milestone waypoints.
 - **Fastest split row hover & selection states:** Fixed CSS specificity so hovering or selecting the fastest split row (including the sticky first column in detailed mode) highlights consistently.
 - **Embedded photo export disabled state:** Fixed CSS order so the disabled "Export embedded photos" button renders clearly dimmed across all themes.
+- **Basemap swap covering thematic overlays:** Replaced `bringToFront()` during smooth basemap transitions with explicit z-index management (`12` during cross-fade, `1` on settle), keeping Hiking/Cycling/Pistes overlays (z-index `25–27`) permanently above basemaps while preserving smooth transitions from Tianditu layer groups.
+- **Command palette IME composition & teardown:** Added IME composition guards in the command palette, keyboard controller, and host `Escape` hook (forwarding composing `Escape` to cancel the IME candidate window without closing the palette or preview), plus `destroy()` cleanup on page unload.
+- **US/Canada regional preset border & retired cache cleanup:** Tightened the USGS northern bound to `49.0°N` so Vancouver and southern BC match Canada NRCan instead of USGS, and removed the retired Esri NatGeo tile-cache branch while preserving preference migration.
 
 ## 1.52.0 — 2026-12-12
 

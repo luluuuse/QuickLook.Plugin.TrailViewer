@@ -2829,6 +2829,7 @@ async function main() {
     map3dAttrib?.destroy?.();
     map3dHudLeft?.node?.remove?.();
     toolboxController?.destroy();
+    commandPalette?.destroy?.();
     layerSwitch?.destroy();
     trackColorControl?.destroy();
     waypointController.destroy();

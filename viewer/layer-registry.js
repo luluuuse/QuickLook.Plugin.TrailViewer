@@ -296,6 +296,10 @@ export const PROVIDER_NODES = Object.freeze({
   ],
 });
 
+export const DEFAULT_OVERLAY_OPACITY = 0.55;
+export const MIN_OVERLAY_OPACITY = 0.2;
+export const MAX_OVERLAY_OPACITY = 1;
+
 export const MAP_OVERLAYS = Object.freeze([
   {
     id: 'hiking',
@@ -305,7 +309,8 @@ export const MAP_OVERLAYS = Object.freeze([
       maxZoom: 19,
       maxNativeZoom: 18,
       zIndex: 25,
-      opacity: 0.9,
+      opacity: DEFAULT_OVERLAY_OPACITY,
+      className: 'map-overlay-tile',
       attribution: '&copy; <a href="https://hiking.waymarkedtrails.org/" target="_blank">Waymarked Trails</a>',
     },
   },
@@ -317,7 +322,8 @@ export const MAP_OVERLAYS = Object.freeze([
       maxZoom: 19,
       maxNativeZoom: 18,
       zIndex: 26,
-      opacity: 0.9,
+      opacity: DEFAULT_OVERLAY_OPACITY,
+      className: 'map-overlay-tile',
       attribution: '&copy; <a href="https://cycling.waymarkedtrails.org/" target="_blank">Waymarked Trails</a>',
     },
   },
@@ -329,7 +335,8 @@ export const MAP_OVERLAYS = Object.freeze([
       maxZoom: 19,
       maxNativeZoom: 18,
       zIndex: 27,
-      opacity: 0.9,
+      opacity: DEFAULT_OVERLAY_OPACITY,
+      className: 'map-overlay-tile',
       attribution: '&copy; <a href="https://www.opensnowmap.org/" target="_blank">OpenSnowMap</a>',
     },
   },

@@ -20,7 +20,7 @@ const REGIONAL_BOUNDS = Object.freeze([
   { presetId: 'es-ign', regionKey: 'region.name.es', minLat: 35.9, maxLat: 43.8, minLon: -9.35, maxLon: 4.35 },
   { presetId: 'no-kartverket', regionKey: 'region.name.no', minLat: 57.9, maxLat: 71.2, minLon: 4.5, maxLon: 31.2 },
   { presetId: 'au-nsw', regionKey: 'region.name.auNsw', minLat: -37.55, maxLat: -28.15, minLon: 140.95, maxLon: 153.65 },
-  { presetId: 'usgs', regionKey: 'region.name.us', minLat: 24.5, maxLat: 49.4, minLon: -125.0, maxLon: -66.9 },
+  { presetId: 'usgs', regionKey: 'region.name.us', minLat: 24.5, maxLat: 49.0, minLon: -125.0, maxLon: -66.9 },
   { presetId: 'ca-nrcan', regionKey: 'region.name.ca', minLat: 49.0, maxLat: 70.0, minLon: -141.0, maxLon: -52.6 },
 ]);
 

@@ -107,6 +107,7 @@ const UI_ICONS = Object.freeze({
   'overlay-cycling': '<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/>'
     + '<circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
   'overlay-pistes': '<path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/>',
+  'overlay-opacity': '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" stroke="none"/>',
   'editor-crop': '<path d="M6 3v12a3 3 0 0 0 3 3h12"/>'
     + '<path d="M3 6h12a3 3 0 0 1 3 3v12"/>',
   'editor-split': '<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/>'

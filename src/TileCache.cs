@@ -292,9 +292,6 @@ internal sealed class TileCache
                     "/ArcGIS/rest/services/World_Imagery/MapServer/tile/",
                     StringComparison.OrdinalIgnoreCase)
                 || uri.AbsolutePath.StartsWith(
-                    "/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/",
-                    StringComparison.OrdinalIgnoreCase)
-                || uri.AbsolutePath.StartsWith(
                     "/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/",
                     StringComparison.OrdinalIgnoreCase)
                 || uri.AbsolutePath.StartsWith(

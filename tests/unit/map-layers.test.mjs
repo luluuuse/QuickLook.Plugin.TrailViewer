@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { URLSearchParams } from 'node:url';
 import {
+  DEFAULT_OVERLAY_OPACITY,
+  MAP_OVERLAYS,
+} from '../../viewer/layer-registry.js';
+import {
+  loadOverlayOpacity,
+  normalizeOverlayOpacity,
+  saveOverlayOpacity,
+} from '../../viewer/layer-nodes.js';
+import {
+  BASE_LAYER_TRANSITION_Z_INDEX,
+  BASE_LAYER_Z_INDEX,
   LAYERS,
   applyTiandituKey,
   createLayerMenuState,
@@ -18,6 +29,7 @@ import {
   resolveMapTone,
   savedTileCache,
   startNodeProbe,
+  swapBaseTileLayer,
   transitionAttributionState,
   transitionLayerMenu,
   transitionMap3DControl,
@@ -304,4 +316,120 @@ test('transitionAttributionState handles reveal, auto-collapse, hover expand, pi
   assert.equal(state, 'expanded');
   state = transitionAttributionState(state, 'toggle');
   assert.equal(state, 'collapsed');
+});
+
+test('swapBaseTileLayer keeps basemaps below thematic overlays (zIndex 25+) and above Tianditu during transition', () => {
+  const active = new Set();
+  const map = {
+    hasLayer: (layer) => active.has(layer),
+    removeLayer: (layer) => active.delete(layer),
+  };
+  const makeTileLayer = (initialZ = 1) => {
+    const handlers = new Map();
+    const layer = {
+      zIndex: initialZ,
+      bringToFrontCalled: false,
+      addTo() {
+        active.add(layer);
+        return layer;
+      },
+      setZIndex(z) {
+        layer.zIndex = z;
+      },
+      bringToFront() {
+        layer.bringToFrontCalled = true;
+        layer.zIndex = 26;
+      },
+      once(event, fn) {
+        handlers.set(event, fn);
+      },
+      off(event, fn) {
+        if (handlers.get(event) === fn) handlers.delete(event);
+      },
+      emit(event) {
+        const fn = handlers.get(event);
+        if (fn) {
+          handlers.delete(event);
+          fn();
+        }
+      },
+    };
+    return layer;
+  };
+
+  // Overlay sits at zIndex 25 in the same tilePane.
+  const hikingOverlayZ = 25;
+  const osm = makeTileLayer(1);
+  const topo = makeTileLayer(1);
+  const esri = makeTileLayer(1);
+  active.add(osm);
+
+  // Swap OSM -> OpenTopoMap: never calls bringToFront, stays below overlay (25), settles back to 1.
+  swapBaseTileLayer({
+    map,
+    prevLayer: osm,
+    nextLayer: topo,
+    prevKey: 'road.osm',
+    nextKey: 'terrain.openTopo',
+  });
+  assert.equal(topo.bringToFrontCalled, false);
+  assert.equal(osm.zIndex, BASE_LAYER_Z_INDEX);
+  assert.equal(topo.zIndex, BASE_LAYER_TRANSITION_Z_INDEX);
+  assert.ok(topo.zIndex < hikingOverlayZ);
+  topo.emit('load');
+  assert.equal(topo.zIndex, BASE_LAYER_Z_INDEX);
+  assert.equal(active.has(osm), false);
+  assert.equal(active.has(topo), true);
+
+  // Swap from Tianditu LayerGroup (no setZIndex, internal vec=5/cva=10) -> Esri single layer.
+  const tiandituGroup = {
+    childrenZ: [5, 10],
+    addTo() {
+      active.add(tiandituGroup);
+      return tiandituGroup;
+    },
+  };
+  active.add(tiandituGroup);
+  swapBaseTileLayer({
+    map,
+    prevLayer: tiandituGroup,
+    nextLayer: esri,
+    prevKey: 'road.tianditu',
+    nextKey: 'satellite.esri',
+  });
+  assert.ok(esri.zIndex > Math.max(...tiandituGroup.childrenZ));
+  assert.ok(esri.zIndex < hikingOverlayZ);
+  esri.emit('load');
+  assert.equal(esri.zIndex, BASE_LAYER_Z_INDEX);
+  assert.equal(active.has(tiandituGroup), false);
+
+  // Direct branch (from 'none') resets any stale high zIndex back to 1.
+  const stale = makeTileLayer(28);
+  swapBaseTileLayer({
+    map,
+    prevLayer: null,
+    nextLayer: stale,
+    prevKey: 'none',
+    nextKey: 'road.osm',
+  });
+  assert.equal(stale.zIndex, BASE_LAYER_Z_INDEX);
+});
+
+test('thematic overlays default to softened 0.55 opacity with desaturation class and persist clamped opacity', () => {
+  for (const overlay of MAP_OVERLAYS) {
+    assert.equal(overlay.options.opacity, DEFAULT_OVERLAY_OPACITY);
+    assert.equal(overlay.options.className, 'map-overlay-tile');
+  }
+  assert.equal(normalizeOverlayOpacity(0.1), 0.2);
+  assert.equal(normalizeOverlayOpacity(1.5), 1);
+  assert.equal(normalizeOverlayOpacity('invalid'), DEFAULT_OVERLAY_OPACITY);
+
+  const store = new Map();
+  const read = (k) => store.get(k) ?? null;
+  const write = (k, v) => store.set(k, v);
+  assert.equal(loadOverlayOpacity(read), DEFAULT_OVERLAY_OPACITY);
+  saveOverlayOpacity(write, 0.75);
+  assert.equal(loadOverlayOpacity(read), 0.75);
+  saveOverlayOpacity(write, 0.05);
+  assert.equal(loadOverlayOpacity(read), 0.2);
 });

@@ -1,7 +1,42 @@
-import { MAP_OVERLAYS, PROVIDER_NODES } from './layer-registry.js';
+import {
+  DEFAULT_OVERLAY_OPACITY,
+  MAP_OVERLAYS,
+  MAX_OVERLAY_OPACITY,
+  MIN_OVERLAY_OPACITY,
+  PROVIDER_NODES,
+} from './layer-registry.js';
 
 const STORAGE_KEY = 'layerNodes';
 const OVERLAYS_STORAGE_KEY = 'layerOverlays';
+const OVERLAY_OPACITY_STORAGE_KEY = 'layerOverlayOpacity';
+
+/** Clamps a raw overlay opacity value into [0.2, 1.0], falling back to the soft default. */
+export function normalizeOverlayOpacity(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return DEFAULT_OVERLAY_OPACITY;
+  const clamped = Math.min(MAX_OVERLAY_OPACITY, Math.max(MIN_OVERLAY_OPACITY, numeric));
+  return Math.round(clamped * 100) / 100;
+}
+
+/** Reads saved overlay opacity preference from storage. */
+export function loadOverlayOpacity(read) {
+  try {
+    const raw = read?.(OVERLAY_OPACITY_STORAGE_KEY);
+    if (raw === null || raw === undefined || raw === '') return DEFAULT_OVERLAY_OPACITY;
+    return normalizeOverlayOpacity(raw);
+  } catch {
+    return DEFAULT_OVERLAY_OPACITY;
+  }
+}
+
+/** Persists overlay opacity preference. */
+export function saveOverlayOpacity(write, opacity) {
+  try {
+    write?.(OVERLAY_OPACITY_STORAGE_KEY, String(normalizeOverlayOpacity(opacity)));
+  } catch {
+    // Storage may be unavailable in restricted contexts.
+  }
+}
 
 /** Reads enabled transparent overlay IDs from storage. */
 export function loadOverlayPreferences(read) {

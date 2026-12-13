@@ -150,7 +150,7 @@ export function createCommandPalette({ el, t, getCommands, onOpen }) {
   }
 
   function onDialogKeyDown(event) {
-    if (!openState) return;
+    if (!openState || event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -280,11 +280,25 @@ export function createCommandPalette({ el, t, getCommands, onOpen }) {
     }
   }
 
+  function destroy() {
+    close({ restoreFocus: false });
+    backdrop?.remove();
+    backdrop = null;
+    dialog = null;
+    input = null;
+    list = null;
+    footerHint = null;
+    focusTrap = null;
+    allCommands = [];
+    filtered = [];
+  }
+
   return {
     open,
     close,
     toggle,
     isOpen: () => openState,
     relabel,
+    destroy,
   };
 }

@@ -21,11 +21,14 @@ import {
   DEFAULT_PROBE_TIMEOUT_MS,
   PROBE_CONCURRENCY,
   loadNodePreferences,
+  loadOverlayOpacity,
   loadOverlayPreferences,
+  normalizeOverlayOpacity,
   probeTileNode,
   probeUrlFor,
   runWithConcurrency,
   saveNodePreferences,
+  saveOverlayOpacity,
   saveOverlayPreferences,
 } from './layer-nodes.js';
 import { createProviderLayer } from './layer-providers.js';
@@ -208,6 +211,66 @@ export function resolveMapTone(target, key) {
     : 'light';
 }
 
+export const BASE_LAYER_Z_INDEX = 1;
+export const BASE_LAYER_TRANSITION_Z_INDEX = 12;
+
+/**
+ * Swap two basemap layers without calling bringToFront(), keeping single-layer
+ * basemaps strictly below thematic overlays (zIndex 25-27) while letting them
+ * cross-fade above both single basemaps (1) and Tianditu layer groups (5/10).
+ */
+export function swapBaseTileLayer({
+  map,
+  prevLayer,
+  nextLayer,
+  prevKey,
+  nextKey,
+  isCurrentPrevLayer = () => false,
+  onCleanupChange = (_expected, _next) => {},
+}) {
+  const setSingleZIndex = (layer, zIndex) => {
+    if (layer && typeof layer.setZIndex === 'function') {
+      layer.setZIndex(zIndex);
+    }
+  };
+  if (!prevLayer || prevKey === 'none' || nextKey === 'none' || typeof nextLayer.once !== 'function') {
+    if (prevLayer && map.hasLayer(prevLayer)) map.removeLayer(prevLayer);
+    nextLayer.addTo(map);
+    setSingleZIndex(nextLayer, BASE_LAYER_Z_INDEX);
+    return null;
+  }
+  setSingleZIndex(prevLayer, BASE_LAYER_Z_INDEX);
+  nextLayer.addTo(map);
+  setSingleZIndex(nextLayer, BASE_LAYER_TRANSITION_Z_INDEX);
+  let done = false;
+  let settleTimer = 0;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(fallbackTimer);
+    clearTimeout(settleTimer);
+    if (typeof nextLayer.off === 'function') {
+      nextLayer.off('load', onLoad);
+      nextLayer.off('tileload', onFirstTile);
+    }
+    onCleanupChange(finish, null);
+    if (!isCurrentPrevLayer() && map.hasLayer(prevLayer)) {
+      map.removeLayer(prevLayer);
+    }
+    setSingleZIndex(nextLayer, BASE_LAYER_Z_INDEX);
+  };
+  const onLoad = () => finish();
+  const onFirstTile = () => {
+    if (settleTimer) return;
+    settleTimer = setTimeout(finish, 260);
+  };
+  const fallbackTimer = setTimeout(finish, 1800);
+  nextLayer.once('load', onLoad);
+  nextLayer.once('tileload', onFirstTile);
+  onCleanupChange(null, finish);
+  return finish;
+}
+
 export function savedLayer(params) {
   const fromHost = normalizeLayer(params.get('layer'));
   if (fromHost) return fromHost;
@@ -265,9 +328,10 @@ export function createLayerSwitcher({
   const isKeyReady = () => keyState.status === 'ready';
   const nodePrefs = loadNodePreferences(readStored);
   const activeOverlays = loadOverlayPreferences(readStored);
+  let overlayOpacity = loadOverlayOpacity(readStored);
   const overlayLayers = {};
   for (const overlay of MAP_OVERLAYS) {
-    overlayLayers[overlay.id] = L.tileLayer(overlay.url, overlay.options);
+    overlayLayers[overlay.id] = L.tileLayer(overlay.url, { ...overlay.options, opacity: overlayOpacity });
     if (activeOverlays.has(overlay.id)) overlayLayers[overlay.id].addTo(map);
   }
   const layers = {};
@@ -312,6 +376,8 @@ export function createLayerSwitcher({
   let tileCacheUi = null;
   let nodesUi = null;
   let overlayButtons = null;
+  let overlayOpacityUi = null;
+  let overlayOpacityExpanded = false;
   let probeState = createNodeProbeState();
   let customView;
   let selectSettingsTab = null;
@@ -378,6 +444,45 @@ export function createLayerSwitcher({
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-pressed', String(on));
     }
+    const hasActive = activeOverlays.size > 0;
+    if (!hasActive) overlayOpacityExpanded = false;
+    if (overlayOpacityUi) {
+      const pct = Math.round(overlayOpacity * 100);
+      const showSlider = hasActive && overlayOpacityExpanded;
+      overlayOpacityUi.rail.classList.toggle('is-opacity-open', showSlider);
+      overlayOpacityUi.chipsList.setAttribute('aria-hidden', String(showSlider));
+      overlayOpacityUi.chipsList.inert = showSlider;
+      overlayOpacityUi.divider.hidden = !hasActive;
+      overlayOpacityUi.toggle.hidden = !hasActive;
+      overlayOpacityUi.toggle.classList.toggle('active', overlayOpacityExpanded);
+      overlayOpacityUi.toggle.setAttribute('aria-expanded', String(overlayOpacityExpanded));
+      overlayOpacityUi.toggle.title = t('layer.overlayOpacityHint');
+      overlayOpacityUi.toggle.setAttribute('aria-label', `${t('layer.overlayOpacity')} ${pct}%`);
+      overlayOpacityUi.toggle.style.setProperty('--overlay-opacity-pct', `${pct}%`);
+      overlayOpacityUi.toggleValue.textContent = `${pct}%`;
+      overlayOpacityUi.row.setAttribute('aria-hidden', String(!showSlider));
+      overlayOpacityUi.row.inert = !showSlider;
+      overlayOpacityUi.slider.value = String(pct);
+      overlayOpacityUi.slider.setAttribute('aria-label', t('layer.overlayOpacity'));
+    }
+  }
+  function toggleOverlayOpacityPanel() {
+    if (activeOverlays.size === 0) return;
+    overlayOpacityExpanded = !overlayOpacityExpanded;
+    renderOverlays();
+  }
+  function stepOverlayOpacity(delta) {
+    if (activeOverlays.size === 0) return;
+    setOverlayOpacity(overlayOpacity + delta);
+  }
+  function setOverlayOpacity(nextValue) {
+    overlayOpacity = normalizeOverlayOpacity(nextValue);
+    for (const layer of Object.values(overlayLayers)) {
+      layer?.setOpacity?.(overlayOpacity);
+    }
+    saveOverlayOpacity(writeStored, overlayOpacity);
+    renderOverlays();
+    onLayerChange?.();
   }
   function toggleOverlay(id) {
     const layer = overlayLayers[id];
@@ -556,38 +661,19 @@ export function createLayerSwitcher({
   function swapBaseLayer(prevLayer, nextLayer, prevKey, nextKey) {
     flushPendingSwap();
     attachTileHealth(nextLayer, nextKey);
-    if (!prevLayer || prevKey === 'none' || nextKey === 'none' || typeof nextLayer.once !== 'function') {
-      if (prevLayer && map.hasLayer(prevLayer)) map.removeLayer(prevLayer);
-      nextLayer.addTo(map);
-      return;
-    }
-    nextLayer.addTo(map);
-    if (typeof nextLayer.bringToFront === 'function') nextLayer.bringToFront();
-    let done = false;
-    let settleTimer = 0;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      clearTimeout(fallbackTimer);
-      clearTimeout(settleTimer);
-      if (typeof nextLayer.off === 'function') {
-        nextLayer.off('load', onLoad);
-        nextLayer.off('tileload', onFirstTile);
-      }
-      if (pendingSwapCleanup === finish) pendingSwapCleanup = null;
-      if (prevLayer !== layers[current] && map.hasLayer(prevLayer)) {
-        map.removeLayer(prevLayer);
-      }
-    };
-    const onLoad = () => finish();
-    const onFirstTile = () => {
-      if (settleTimer) return;
-      settleTimer = setTimeout(finish, 260);
-    };
-    const fallbackTimer = setTimeout(finish, 1800);
-    nextLayer.once('load', onLoad);
-    nextLayer.once('tileload', onFirstTile);
-    pendingSwapCleanup = finish;
+    swapBaseTileLayer({
+      map,
+      prevLayer,
+      nextLayer,
+      prevKey,
+      nextKey,
+      isCurrentPrevLayer: () => prevLayer === layers[current],
+      onCleanupChange: (expected, next) => {
+        if (expected === null || pendingSwapCleanup === expected) {
+          pendingSwapCleanup = next;
+        }
+      },
+    });
   }
 
   function select(value, remember, { keepMenu = false, restoreFocus = false } = {}) {
@@ -644,6 +730,8 @@ export function createLayerSwitcher({
     const focusWasInside = menu.contains(document.activeElement);
     menuState = transitionLayerMenu(menuState, { type: 'close' });
     tileCacheState.clearArmed = false;
+    overlayOpacityExpanded = false;
+    renderOverlays();
     menu.hidden = true;
     menuToggle?.setAttribute('aria-expanded', 'false');
     if ((restoreFocus || focusWasInside) && menuToggle?.getClientRects().length > 0) {
@@ -850,6 +938,9 @@ export function createLayerSwitcher({
         onSelectProviderNode: selectProviderNode,
         onCheckProviderNodes: () => { void checkAllProviderNodes(); },
         onToggleOverlay: toggleOverlay,
+        onToggleOverlayOpacity: toggleOverlayOpacityPanel,
+        onStepOverlayOpacity: stepOverlayOpacity,
+        onChangeOverlayOpacity: setOverlayOpacity,
         onSelectSettingsTab: (tab) => {
           menuState = transitionLayerMenu(menuState, { type: 'selectSettingsTab', tab });
         },
@@ -897,6 +988,15 @@ export function createLayerSwitcher({
       };
       renderNodes();
       overlayButtons = view.overlayButtons;
+      overlayOpacityUi = {
+        rail: view.overlayRow,
+        chipsList: view.overlayList,
+        divider: view.overlayOpacityDivider,
+        toggle: view.overlayOpacityToggle,
+        toggleValue: view.overlayOpacityToggleValue,
+        row: view.overlayOpacityRow,
+        slider: view.overlayOpacitySlider,
+      };
       renderOverlays();
       customManager.bind({
         formView: view.customFormView,
@@ -976,7 +1076,9 @@ export function createLayerSwitcher({
       const provider = entry?.provider
         ? (entry.provider.custom ? entry.provider : resolveProvider(entry.provider, nodePrefs))
         : null;
-      const overlays = MAP_OVERLAYS.filter((overlay) => activeOverlays.has(overlay.id));
+      const overlays = MAP_OVERLAYS
+        .filter((overlay) => activeOverlays.has(overlay.id))
+        .map((overlay) => ({ ...overlay, options: { ...overlay.options, opacity: overlayOpacity } }));
       return {
         key: current || 'none',
         provider,

@@ -145,6 +145,7 @@ export function createKeyboardController({
     }
     const palette = getCommandPalette?.();
     if (palette?.isOpen?.()) {
+      if (event.isComposing || event.keyCode === 229) return;
       if (key === 'escape') {
         event.preventDefault();
         palette.close();

@@ -84,6 +84,7 @@ internal sealed class GlobalKeys : IDisposable
     private IntPtr _hook;
     private SpaceSwallowState _spaceSwallow;
     private bool _swallowedReturn;
+    private bool _swallowedComposingEscape;
     private bool _disposed;
 
     /// <param name="onScreen">Asked on the hook thread: is there a preview to act on right now?</param>
@@ -185,7 +186,7 @@ internal sealed class GlobalKeys : IDisposable
 
             if (vk == VkEscape)
             {
-                if (TryHandleEscape(vk, (int)wParam, out var escResult))
+                if (TryHandleEscape(vk, (int)wParam, info.scanCode, out var escResult))
                     return escResult;
                 return Next(code, wParam, lParam);
             }
@@ -305,10 +306,18 @@ internal sealed class GlobalKeys : IDisposable
         return Next(code, wParam, lParam);
     }
 
-    private bool TryHandleEscape(int vk, int message, out IntPtr result)
+    private bool TryHandleEscape(int vk, int message, uint scanCode, out IntPtr result)
     {
         if (message == WmKeyUp || message == WmSysKeyUp)
         {
+            if (_swallowedComposingEscape)
+            {
+                _swallowedComposingEscape = false;
+                PostEscapeKey((uint)WmKeyUp, scanCode, isKeyUp: true, isRepeat: false);
+                Reason = "esc-ime-composing-up";
+                result = (IntPtr)1;
+                return true;
+            }
             if (_guardedHeld.Remove(vk))
             {
                 result = (IntPtr)1;
@@ -339,6 +348,16 @@ internal sealed class GlobalKeys : IDisposable
         {
             result = IntPtr.Zero;
             return false;
+        }
+
+        if (!dirtyEdit && inText && TextComposing())
+        {
+            var isRepeat = _swallowedComposingEscape;
+            _swallowedComposingEscape = true;
+            PostEscapeKey((uint)WmKeyDown, scanCode, isKeyUp: false, isRepeat: isRepeat);
+            Reason = "esc-ime-composing";
+            result = (IntPtr)1;
+            return true;
         }
 
         if (_guardedHeld.Add(vk))
@@ -402,6 +421,15 @@ internal sealed class GlobalKeys : IDisposable
             return;
         var sc = scanCode != 0 ? (scanCode & 0xFFu) : 0x1Cu;
         PostMessage(target, message, (IntPtr)VkReturn, MakeKeyLParam(sc, isKeyUp, isRepeat));
+    }
+
+    private void PostEscapeKey(uint message, uint scanCode, bool isKeyUp, bool isRepeat)
+    {
+        var target = FocusedForegroundWindow();
+        if (target == IntPtr.Zero)
+            return;
+        var sc = scanCode != 0 ? (scanCode & 0xFFu) : 0x01u;
+        PostMessage(target, message, (IntPtr)VkEscape, MakeKeyLParam(sc, isKeyUp, isRepeat));
     }
 
     private IntPtr HandleF5(int code, IntPtr wParam, IntPtr lParam)
