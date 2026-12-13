@@ -6,6 +6,8 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -33,7 +35,10 @@ internal static class TrackPickerDialog
         internal SolidColorBrush Muted { get; }
         internal SolidColorBrush Accent { get; }
         internal SolidColorBrush PrimaryBg { get; }
+        internal SolidColorBrush PrimaryHover { get; }
         internal SolidColorBrush PrimaryText { get; }
+        internal SolidColorBrush SuccessText { get; }
+        internal SolidColorBrush ErrorText { get; }
         internal SolidColorBrush FolderTint { get; }
         internal SolidColorBrush SelectedRow { get; }
         internal SolidColorBrush HoverRow { get; }
@@ -47,7 +52,10 @@ internal static class TrackPickerDialog
             SolidColorBrush muted,
             SolidColorBrush accent,
             SolidColorBrush primaryBg,
+            SolidColorBrush primaryHover,
             SolidColorBrush primaryText,
+            SolidColorBrush successText,
+            SolidColorBrush errorText,
             SolidColorBrush folderTint,
             SolidColorBrush selectedRow,
             SolidColorBrush hoverRow)
@@ -60,7 +68,10 @@ internal static class TrackPickerDialog
             Muted = muted;
             Accent = accent;
             PrimaryBg = primaryBg;
+            PrimaryHover = primaryHover;
             PrimaryText = primaryText;
+            SuccessText = successText;
+            ErrorText = errorText;
             FolderTint = folderTint;
             SelectedRow = selectedRow;
             HoverRow = hoverRow;
@@ -76,7 +87,10 @@ internal static class TrackPickerDialog
         muted: Freeze(Color.FromRgb(0x8F, 0x9B, 0xB0)),
         accent: Freeze(Color.FromRgb(0x38, 0xBD, 0xF8)),
         primaryBg: Freeze(Color.FromRgb(0x1D, 0x6F, 0xB8)),
+        primaryHover: Freeze(Color.FromRgb(0x25, 0x82, 0xD4)),
         primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        successText: Freeze(Color.FromRgb(0x7E, 0xE7, 0x87)),
+        errorText: Freeze(Color.FromRgb(0xFC, 0xA5, 0xA5)),
         folderTint: Freeze(Color.FromRgb(0xF5, 0xB8, 0x41)),
         selectedRow: Freeze(Color.FromRgb(0x1E, 0x3A, 0x5F)),
         hoverRow: Freeze(Color.FromRgb(0x2C, 0x33, 0x3F)));
@@ -90,7 +104,10 @@ internal static class TrackPickerDialog
         muted: Freeze(Color.FromRgb(0x5B, 0x67, 0x78)),
         accent: Freeze(Color.FromRgb(0x1B, 0x65, 0xC4)),
         primaryBg: Freeze(Color.FromRgb(0x1B, 0x65, 0xC4)),
+        primaryHover: Freeze(Color.FromRgb(0x15, 0x51, 0xA0)),
         primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        successText: Freeze(Color.FromRgb(0x15, 0x80, 0x3D)),
+        errorText: Freeze(Color.FromRgb(0xC8, 0x1E, 0x14)),
         folderTint: Freeze(Color.FromRgb(0xD9, 0x8A, 0x16)),
         selectedRow: Freeze(Color.FromRgb(0xDC, 0xEB, 0xFF)),
         hoverRow: Freeze(Color.FromRgb(0xED, 0xF2, 0xF8)));
@@ -206,7 +223,7 @@ internal static class TrackPickerDialog
             Owner = owner,
             Title = !string.IsNullOrWhiteSpace(titleOverride)
                 ? titleOverride
-                : (english ? "TrailViewer · Select track to append" : "选择要拼接的轨迹文件"),
+                : (english ? "TrailViewer · Select track to append" : "TrailViewer · 选择要拼接的轨迹文件"),
             Width = 640,
             Height = 440,
             MinWidth = 520,
@@ -221,7 +238,7 @@ internal static class TrackPickerDialog
         };
         ApplyWindowTitleBarTheme(dialog, isDark);
 
-        var rootGrid = new Grid { Margin = new Thickness(14) };
+        var rootGrid = new Grid { Margin = new Thickness(16) };
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -247,6 +264,10 @@ internal static class TrackPickerDialog
             Background = palette.ControlBg,
             Foreground = palette.Text,
             BorderBrush = palette.Border,
+            BorderThickness = new Thickness(1),
+            Cursor = Cursors.Hand,
+            Template = CreateComboBoxTemplate(palette),
+            ItemContainerStyle = CreateComboBoxItemStyle(palette),
         };
         foreach (var loc in BuildQuickLocations(startDir, english))
             rootCombo.Items.Add(loc);
@@ -598,14 +619,19 @@ internal static class TrackPickerDialog
     {
         if (entry.IsDirectory)
         {
-            return new TextBlock
+            var folderCanvas = new Canvas
             {
-                Text = "📁",
-                Foreground = palette.FolderTint,
+                Width = 16,
+                Height = 16,
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                FontSize = 12.5,
             };
+            folderCanvas.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 1.5 3.5 A 1.2 1.2 0 0 1 2.7 2.3 H 6.2 L 7.6 3.8 H 13.3 A 1.2 1.2 0 0 1 14.5 5 V 12.3 A 1.2 1.2 0 0 1 13.3 13.5 H 2.7 A 1.2 1.2 0 0 1 1.5 12.3 Z"),
+                Fill = palette.FolderTint,
+            });
+            return folderCanvas;
         }
 
         var canvas = new Canvas
@@ -632,7 +658,7 @@ internal static class TrackPickerDialog
             {
                 Width = 3.6,
                 Height = 3.6,
-                Fill = Freeze(Color.FromRgb(0x34, 0xD3, 0x99)),
+                Fill = Freeze(Color.FromRgb(0x24, 0x9E, 0x58)),
             };
             Canvas.SetLeft(startDot, 1.2);
             Canvas.SetTop(startDot, 10.7);
@@ -641,7 +667,7 @@ internal static class TrackPickerDialog
             {
                 Width = 3.6,
                 Height = 3.6,
-                Fill = Freeze(Color.FromRgb(0xFB, 0x71, 0x85)),
+                Fill = Freeze(Color.FromRgb(0xDF, 0x2B, 0x1D)),
             };
             Canvas.SetLeft(endDot, 11.7);
             Canvas.SetTop(endDot, 1.7);
@@ -898,18 +924,181 @@ internal static class TrackPickerDialog
         return style;
     }
 
-    private static Button CreateButton(string text, bool primary, DialogPalette palette) => new()
+    internal static Button CreateButton(string text, bool primary, DialogPalette palette)
     {
-        Content = text,
-        MinHeight = 30,
-        Padding = new Thickness(12, 4, 12, 4),
-        VerticalAlignment = VerticalAlignment.Center,
-        Background = primary ? palette.PrimaryBg : palette.ControlBg,
-        Foreground = primary ? palette.PrimaryText : palette.Text,
-        BorderBrush = primary ? palette.PrimaryBg : palette.Border,
-        BorderThickness = new Thickness(1),
-        Cursor = Cursors.Hand,
-    };
+        var borderFactory = new FrameworkElementFactory(typeof(Border));
+        borderFactory.Name = "BtnBg";
+        borderFactory.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        borderFactory.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        borderFactory.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        borderFactory.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+        borderFactory.SetValue(Border.SnapsToDevicePixelsProperty, true);
+
+        var contentFactory = new FrameworkElementFactory(typeof(ContentPresenter));
+        contentFactory.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        contentFactory.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        borderFactory.AppendChild(contentFactory);
+
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = borderFactory };
+        var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hoverTrigger.Setters.Add(new Setter(
+            Border.BackgroundProperty,
+            primary ? palette.PrimaryHover : palette.HoverRow,
+            "BtnBg"));
+        hoverTrigger.Setters.Add(new Setter(
+            Border.BorderBrushProperty,
+            primary ? palette.PrimaryHover : palette.Accent,
+            "BtnBg"));
+        template.Triggers.Add(hoverTrigger);
+
+        var pressedTrigger = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+        pressedTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.88, "BtnBg"));
+        template.Triggers.Add(pressedTrigger);
+
+        var disabledTrigger = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+        disabledTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.45, "BtnBg"));
+        disabledTrigger.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Arrow));
+        template.Triggers.Add(disabledTrigger);
+
+        return new Button
+        {
+            Content = text,
+            MinHeight = 30,
+            Padding = new Thickness(12, 4, 12, 4),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = primary ? palette.PrimaryBg : palette.ControlBg,
+            Foreground = primary ? palette.PrimaryText : palette.Text,
+            BorderBrush = primary ? palette.PrimaryBg : palette.Border,
+            BorderThickness = new Thickness(1),
+            Cursor = Cursors.Hand,
+            Template = template,
+        };
+    }
+
+    private static ControlTemplate CreateComboBoxTemplate(DialogPalette palette)
+    {
+        var rootGrid = new FrameworkElementFactory(typeof(Grid));
+
+        var toggleBorder = new FrameworkElementFactory(typeof(Border));
+        toggleBorder.Name = "ToggleBg";
+        toggleBorder.SetValue(Border.BackgroundProperty, palette.ControlBg);
+        toggleBorder.SetValue(Border.BorderBrushProperty, palette.Border);
+        toggleBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        toggleBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+        toggleBorder.SetValue(Border.SnapsToDevicePixelsProperty, true);
+
+        var toggleGrid = new FrameworkElementFactory(typeof(Grid));
+        var colMain = new FrameworkElementFactory(typeof(ColumnDefinition));
+        colMain.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+        var colArrow = new FrameworkElementFactory(typeof(ColumnDefinition));
+        colArrow.SetValue(ColumnDefinition.WidthProperty, new GridLength(20));
+        toggleGrid.AppendChild(colMain);
+        toggleGrid.AppendChild(colArrow);
+
+        var arrow = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
+        arrow.SetValue(Grid.ColumnProperty, 1);
+        arrow.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M 0 0 L 4 4 L 8 0 Z"));
+        arrow.SetValue(System.Windows.Shapes.Shape.FillProperty, palette.Muted);
+        arrow.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        arrow.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        toggleGrid.AppendChild(arrow);
+        toggleBorder.AppendChild(toggleGrid);
+
+        var toggleTemplate = new ControlTemplate(typeof(ToggleButton)) { VisualTree = toggleBorder };
+        var toggleHover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        toggleHover.Setters.Add(new Setter(Border.BackgroundProperty, palette.HoverRow, "ToggleBg"));
+        toggleHover.Setters.Add(new Setter(Border.BorderBrushProperty, palette.Accent, "ToggleBg"));
+        toggleTemplate.Triggers.Add(toggleHover);
+
+        var toggle = new FrameworkElementFactory(typeof(ToggleButton));
+        toggle.Name = "ToggleButton";
+        toggle.SetValue(Control.TemplateProperty, toggleTemplate);
+        toggle.SetValue(UIElement.FocusableProperty, false);
+        toggle.SetValue(ButtonBase.ClickModeProperty, ClickMode.Press);
+        toggle.SetBinding(ToggleButton.IsCheckedProperty, new Binding("IsDropDownOpen")
+        {
+            Mode = BindingMode.TwoWay,
+            RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent),
+        });
+        rootGrid.AppendChild(toggle);
+
+        var contentSite = new FrameworkElementFactory(typeof(ContentPresenter));
+        contentSite.Name = "ContentSite";
+        contentSite.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        contentSite.SetValue(ContentPresenter.ContentProperty, new TemplateBindingExtension(ComboBox.SelectionBoxItemProperty));
+        contentSite.SetValue(ContentPresenter.ContentTemplateProperty, new TemplateBindingExtension(ComboBox.SelectionBoxItemTemplateProperty));
+        contentSite.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 3, 22, 3));
+        contentSite.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        contentSite.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+        rootGrid.AppendChild(contentSite);
+
+        var popupBorder = new FrameworkElementFactory(typeof(Border));
+        popupBorder.SetValue(Border.BackgroundProperty, palette.Surface);
+        popupBorder.SetValue(Border.BorderBrushProperty, palette.Border);
+        popupBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        popupBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        popupBorder.SetValue(Border.PaddingProperty, new Thickness(3));
+        popupBorder.SetValue(Border.SnapsToDevicePixelsProperty, true);
+        popupBorder.SetBinding(FrameworkElement.MinWidthProperty, new Binding("ActualWidth")
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent),
+        });
+
+        var scroll = new FrameworkElementFactory(typeof(ScrollViewer));
+        scroll.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+        var itemsHost = new FrameworkElementFactory(typeof(ItemsPresenter));
+        scroll.AppendChild(itemsHost);
+        popupBorder.AppendChild(scroll);
+
+        var popup = new FrameworkElementFactory(typeof(Popup));
+        popup.Name = "PART_Popup";
+        popup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
+        popup.SetValue(Popup.AllowsTransparencyProperty, true);
+        popup.SetValue(UIElement.FocusableProperty, false);
+        popup.SetValue(Popup.PopupAnimationProperty, PopupAnimation.Fade);
+        popup.SetBinding(Popup.IsOpenProperty, new Binding("IsDropDownOpen")
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent),
+        });
+        popup.AppendChild(popupBorder);
+        rootGrid.AppendChild(popup);
+
+        return new ControlTemplate(typeof(ComboBox)) { VisualTree = rootGrid };
+    }
+
+    private static Style CreateComboBoxItemStyle(DialogPalette palette)
+    {
+        var style = new Style(typeof(ComboBoxItem));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, palette.Text));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 5, 8, 5)));
+        style.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Hand));
+        style.Setters.Add(new Setter(FrameworkElement.FocusVisualStyleProperty, null));
+
+        var borderFactory = new FrameworkElementFactory(typeof(Border));
+        borderFactory.Name = "CbItemBg";
+        borderFactory.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        borderFactory.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+        borderFactory.SetValue(Border.SnapsToDevicePixelsProperty, true);
+
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        borderFactory.AppendChild(presenter);
+
+        var template = new ControlTemplate(typeof(ComboBoxItem)) { VisualTree = borderFactory };
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Border.BackgroundProperty, palette.HoverRow, "CbItemBg"));
+        template.Triggers.Add(hover);
+
+        var selected = new Trigger { Property = ComboBoxItem.IsSelectedProperty, Value = true };
+        selected.Setters.Add(new Setter(Border.BackgroundProperty, palette.SelectedRow, "CbItemBg"));
+        template.Triggers.Add(selected);
+
+        style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        return style;
+    }
 
     private static SolidColorBrush Freeze(Color color)
     {

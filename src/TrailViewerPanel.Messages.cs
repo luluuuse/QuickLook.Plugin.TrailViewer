@@ -238,9 +238,16 @@ internal sealed partial class TrailViewerPanel
                 {
                     if (!_disposed)
                     {
-                        Background = nextHostTheme == QuickLook.Common.Plugin.Themes.Light
+                        var isLight = nextHostTheme == QuickLook.Common.Plugin.Themes.Light;
+                        Background = isLight
                             ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(238, 242, 246))
                             : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24));
+                        if (_webView != null)
+                        {
+                            _webView.DefaultBackgroundColor = isLight
+                                ? System.Drawing.Color.FromArgb(255, 238, 242, 246)
+                                : System.Drawing.Color.FromArgb(255, 24, 24, 24);
+                        }
                         HostThemeChanged?.Invoke(nextHostTheme);
                     }
                 }));

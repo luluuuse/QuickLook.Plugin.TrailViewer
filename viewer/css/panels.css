@@ -282,12 +282,31 @@ body:not(.with-profile) .coordinate-pick-hint {
   font: inherit;
   font-size: 11px;
   line-height: 15px;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
-.info-details-toggle:hover,
-.info-details-toggle[aria-expanded="true"] {
+.info-details-toggle:hover:not(:disabled) {
   border-color: var(--border-muted);
+  background: var(--surface-hover);
   color: var(--text-bright);
+}
+
+.info-details-toggle[aria-expanded="true"] {
+  border-color: var(--accent-muted);
+  background: var(--icon-active-background);
+  color: var(--icon-active);
+  font-weight: 600;
+}
+
+.info-details-toggle[aria-expanded="true"]:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--icon-active-background) 85%, var(--accent) 15%);
+  color: var(--icon-active);
+}
+
+.info-details-toggle:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .info-copy {
@@ -458,7 +477,7 @@ body:not(.with-profile) .coordinate-pick-hint {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   font-size: 11px;
   line-height: 1.3;
@@ -667,13 +686,31 @@ body.is-editing .locate-switch svg {
   font: inherit;
   font-size: 11px;
   line-height: 15px;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
-.split-mode-toggle:hover,
+.split-mode-toggle:hover:not(:disabled) {
+  border-color: var(--highlight-border);
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
 .split-mode-toggle[aria-pressed="true"] {
   border-color: var(--highlight-border);
   background: var(--highlight-tint);
   color: var(--text-bright);
+  font-weight: 600;
+}
+
+.split-mode-toggle[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--highlight-fg);
+  background: color-mix(in srgb, var(--highlight-tint) 82%, var(--highlight-fg) 18%);
+  color: var(--text-bright);
+}
+
+.split-mode-toggle:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 #splits.expanded .split-chevron {
@@ -1668,7 +1705,7 @@ body.failed #map {
 }
 
 .map3d-switch .map3d-toggle.active:not(:disabled):hover {
-  background: var(--toolbar-surface-hover);
+  background: color-mix(in srgb, var(--icon-active-background) 80%, var(--accent) 20%);
   color: var(--icon-active);
 }
 
@@ -1898,7 +1935,7 @@ body:not(.with-profile) .map3d-hud-left {
 }
 
 .compass-switch button.is-rotated:not(:disabled):hover {
-  background: var(--toolbar-surface-hover);
+  background: color-mix(in srgb, var(--icon-active-background) 80%, var(--accent) 20%);
   color: var(--icon-active);
 }
 

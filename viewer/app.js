@@ -2011,6 +2011,8 @@ async function main() {
     toolboxController?.refreshTheme?.();
     activeTrackLayer?.refreshTheme?.();
     trackViewController?.refreshTheme?.();
+    activeScrub?.refreshTheme?.();
+    measurement?.refreshTheme?.();
     sync3DBaseLayer();
     sync3DTracks();
   });

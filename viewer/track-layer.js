@@ -19,10 +19,12 @@ import {
 
 const COLORS = ['#df2b1d', '#297bb8', '#d98a1c', '#9c3ce6', '#249e58', '#d9367a', '#0c9ea8', '#e67e22'];
 const THEME_PALETTES = {
+  classic: ['#3b9eff', '#f59e0b', '#34d399', '#ec4899', '#a855f7', '#38bdf8', '#fb7185', '#eab308'],
+  slate: ['#f04b3d', '#58aeed', '#f59e0b', '#34d399', '#a855f7', '#ec4899', '#38bdf8', '#eab308'],
   ios: ['#007aff', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa', '#ff3b30', '#5856d6'],
-  forest: ['#2ecc71', '#f3c46b', '#5ac8fa', '#ff7a59', '#b388ff', '#26c6da', '#ff5252', '#ffd54f'],
+  forest: ['#34d399', '#f3c46b', '#5ac8fa', '#ff7a59', '#b388ff', '#26c6da', '#ff5252', '#ffd54f'],
   nordic: ['#1b65c4', '#0f766e', '#d97706', '#7c3aed', '#e11d48', '#0284c7', '#16a34a', '#ea580c'],
-  desert: ['#f08c2e', '#f2cf78', '#5ec8e5', '#6fd49a', '#e86f52', '#c49aef', '#ff9aa4', '#81cabe'],
+  desert: ['#f59e38', '#f2cf78', '#5ec8e5', '#6fd49a', '#e86f52', '#c49aef', '#ff9aa4', '#81cabe'],
 };
 const ROUTE_COLOR = '#ffffff';
 const NETWORK_LOD_PIXELS = 0.75;
@@ -714,11 +716,61 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           ? { color: raw, opacity: 1 }
           : { color: '#ffffff', opacity: 0.82 };
       }
+      let activeSplitRange = null;
+      function setBaseTrackDimmed(dimmed) {
+        const container = map.getContainer?.();
+        if (container) container.classList.toggle('has-split-highlight', dimmed);
+        if (longTrackRenderer) {
+          for (const entry of singleTrackEntries) {
+            entry.polyline.setStyle({ opacity: dimmed ? 0.58 : 0.92 });
+          }
+          if (canvasCasingLines.length > 0) {
+            const style = readCanvasCasingStyle();
+            for (const casing of canvasCasingLines) {
+              casing.setStyle({
+                color: style.color,
+                opacity: dimmed ? style.opacity * 0.6 : style.opacity,
+              });
+            }
+          }
+        }
+      }
+      function paintSplitHighlight(paths) {
+        splitHighlightLayer.clearLayers();
+        const rootStyle = typeof document !== 'undefined' && document.documentElement
+          ? getComputedStyle(document.documentElement)
+          : null;
+        const splitColor = rootStyle?.getPropertyValue('--profile-split-edge').trim() || '#72e7ff';
+        const splitCasing = rootStyle?.getPropertyValue('--snap-casing').trim() || '#07141a';
+        for (const points of paths) {
+          const latLngs = points.map((point) => [point.lat, point.lon]);
+          L.polyline(latLngs, {
+            color: splitCasing,
+            weight: 10,
+            opacity: 0.88,
+            interactive: false,
+            className: 'gpx-split-highlight',
+          }).addTo(splitHighlightLayer);
+          L.polyline(latLngs, {
+            color: splitColor,
+            weight: 6,
+            opacity: 1,
+            interactive: false,
+            className: 'gpx-split-highlight',
+          }).addTo(splitHighlightLayer);
+        }
+      }
       function refreshTheme() {
         const theme = activeThemeName();
         if (canvasCasingLines.length > 0) {
           const style = readCanvasCasingStyle();
-          for (const casing of canvasCasingLines) casing.setStyle(style);
+          const dimmed = Boolean(activeSplitRange);
+          for (const casing of canvasCasingLines) {
+            casing.setStyle({
+              color: style.color,
+              opacity: dimmed ? style.opacity * 0.6 : style.opacity,
+            });
+          }
         }
         for (const entry of singleTrackEntries) {
           const nextColor = trackColorForIndex(entry.colorIndex, theme);
@@ -735,6 +787,13 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             }
           }
           networkLayer?.refreshColors?.(theme);
+        }
+        if (activeSplitRange) {
+          const paths = sliceRouteByDistance(
+            distancePaths.map((entry) => entry.points),
+            activeSplitRange,
+          );
+          if (paths.length > 0) paintSplitHighlight(paths);
         }
       }
       const initialTheme = activeThemeName();
@@ -968,28 +1027,15 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           renderAnnotationMarks();
         },
         highlightRange(from, to) {
-          splitHighlightLayer.clearLayers();
           const paths = sliceRouteByDistance(
             distancePaths.map((entry) => entry.points),
             { from, to },
           );
+          activeSplitRange = paths.length > 0 ? { from, to } : null;
+          setBaseTrackDimmed(paths.length > 0);
+          paintSplitHighlight(paths);
           const bounds = L.latLngBounds([]);
           for (const points of paths) {
-            const latLngs = points.map((point) => [point.lat, point.lon]);
-            L.polyline(latLngs, {
-              color: '#07141a',
-              weight: 10,
-              opacity: 0.88,
-              interactive: false,
-              className: 'gpx-split-highlight',
-            }).addTo(splitHighlightLayer);
-            L.polyline(latLngs, {
-              color: '#72e7ff',
-              weight: 6,
-              opacity: 1,
-              interactive: false,
-              className: 'gpx-split-highlight',
-            }).addTo(splitHighlightLayer);
             for (const point of points) bounds.extend([point.lat, point.lon]);
           }
           return {
@@ -1000,6 +1046,8 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           };
         },
         clearSplitHighlight() {
+          activeSplitRange = null;
+          setBaseTrackDimmed(false);
           splitHighlightLayer.clearLayers();
         },
         setAnnotationMarkersVisible(visible) {
@@ -1118,6 +1166,8 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           renderAnnotationMarks();
         },
         destroy() {
+          activeSplitRange = null;
+          setBaseTrackDimmed(false);
           if (pendingDistanceRender) {
             cancelAnimationFrame(pendingDistanceRender);
             pendingDistanceRender = 0;

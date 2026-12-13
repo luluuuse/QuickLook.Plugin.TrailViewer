@@ -309,7 +309,7 @@ export function createEditorShell({
     if (splitFocusLine) {
       if (activeBand) {
         splitFocusLine.style.left = `${activeBand.dataset.midPx || '0'}px`;
-        splitFocusLine.style.setProperty('--split-color', activeBand.dataset.color || '#f97316');
+        splitFocusLine.style.setProperty('--split-color', activeBand.dataset.color || 'var(--editor-keep)');
         splitFocusLine.hidden = false;
       } else {
         splitFocusLine.hidden = true;

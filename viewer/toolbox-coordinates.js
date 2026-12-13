@@ -269,9 +269,15 @@ export function createCoordinateTool({
     highlightEleNode = null;
     const snapped = Boolean(snapKind);
     const snapTextKey = snapKind === 'track' ? 'coordinates.snapTrack' : 'coordinates.snapMarker';
+    const rootStyle = typeof document !== 'undefined' && document.documentElement
+      ? getComputedStyle(document.documentElement)
+      : null;
+    const coordAccent = rootStyle?.getPropertyValue('--coord-label-accent').trim()
+      || rootStyle?.getPropertyValue('--accent').trim()
+      || '#2f9bff';
     const halo = L.circleMarker([point.lat, point.lon], {
       radius: 20,
-      color: '#2f9bff',
+      color: coordAccent,
       weight: 2,
       opacity: 0.95,
       fill: false,
@@ -283,7 +289,7 @@ export function createCoordinateTool({
       radius: 5.5,
       color: '#ffffff',
       weight: 2.2,
-      fillColor: '#2f9bff',
+      fillColor: coordAccent,
       fillOpacity: 1,
       interactive: false,
       className: 'coordinate-focus-dot',

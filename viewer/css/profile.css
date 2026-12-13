@@ -226,10 +226,12 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   line-height: 1;
   pointer-events: auto;
   white-space: nowrap;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
-#profile .profile-heart-toggle:hover {
+#profile .profile-heart-toggle:hover:not(:disabled) {
   border-color: var(--heart-border);
+  background: var(--surface-hover);
   color: var(--heart-fg);
 }
 
@@ -237,6 +239,18 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   border-color: var(--heart-border);
   background: var(--heart-tint);
   color: var(--heart-fg);
+  font-weight: 600;
+}
+
+#profile .profile-heart-toggle.active:hover:not(:disabled) {
+  border-color: var(--heart-fg);
+  background: color-mix(in srgb, var(--heart-tint) 82%, var(--heart-fg) 18%);
+  color: var(--heart-fg);
+}
+
+#profile .profile-heart-toggle:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 #profile .profile-heart-icon {
@@ -1243,7 +1257,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 
 #profile .heart-line {
   fill: none;
-  stroke: #e04659;
+  stroke: var(--heart-fg);
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1386,8 +1400,8 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   height: 7px;
   margin: -3.5px 0 0 -3.5px;
   border-radius: 50%;
-  background: #e04659;
-  box-shadow: 0 0 0 2px var(--profile-dot-ring), 0 0 0 3px rgba(224, 70, 89, 0.5);
+  background: var(--heart-fg);
+  box-shadow: 0 0 0 2px var(--profile-dot-ring), 0 0 0 3px var(--heart-border);
   transform: translate3d(0, 0, 0);
   will-change: transform;
   pointer-events: none;

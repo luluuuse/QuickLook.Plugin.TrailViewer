@@ -208,6 +208,9 @@
   --danger-text: #b42318;
   --danger-tint: rgba(217, 45, 32, 0.10);
   --danger-border: rgba(217, 45, 32, 0.42);
+  --btn-danger-bg: #c81e14;
+  --btn-danger-hover: #a81810;
+  --btn-danger-border: #a81810;
   --success-text: #15803d;
   --success-tint: rgba(21, 128, 61, 0.10);
   --success-border: rgba(21, 128, 61, 0.42);
@@ -457,8 +460,8 @@
   --wpt-tag-custom: #7dd3fc;
   --status-warn-text: #e6c56a;
   --profile-hr-text: #ffb3bb;
-  --editor-save-bg: #0369a1;
-  --editor-save-hover: #0284c7;
+  --editor-save-bg: #166ec7;
+  --editor-save-hover: #125da8;
   --editor-crop-dim: rgba(15, 23, 42, 0.56);
   --km-bg: rgba(24, 24, 24, 0.78);
   --km-text: #ffffff;
@@ -482,8 +485,8 @@
   --profile-extremum-high: #ffd166;
   --profile-extremum-low: #8fd4ff;
   --profile-split-dim: rgba(10, 14, 18, 0.44);
-  --profile-split-band: rgba(114, 231, 255, 0.14);
-  --profile-split-edge: rgba(114, 231, 255, 0.92);
+  --profile-split-band: rgba(47, 155, 255, 0.16);
+  --profile-split-edge: rgba(92, 179, 255, 0.92);
   --profile-pin-bg: #f5c400;
   --profile-pin-border: #1b1b1b;
   --profile-pin-photo-ring: rgba(255, 255, 255, 0.82);
@@ -493,20 +496,20 @@
   --coord-label-accent: #6cc4ff;
   --coord-label-border: rgba(255, 255, 255, 0.18);
   --toast-text: #e6e6e6;
-  --btn-primary-bg: #234f79;
-  --btn-primary-hover: #2a5f90;
-  --btn-primary-border: #356d9d;
-  --highlight-fg: #72e7ff;
-  --highlight-tint: rgba(114, 231, 255, 0.14);
-  --highlight-border: rgba(114, 231, 255, 0.62);
+  --btn-primary-bg: #166ec7;
+  --btn-primary-hover: #125da8;
+  --btn-primary-border: #1e7ee0;
+  --highlight-fg: #5cb3ff;
+  --highlight-tint: rgba(47, 155, 255, 0.16);
+  --highlight-border: rgba(92, 179, 255, 0.56);
   --brush-bar-bg: rgba(16, 16, 16, 0.84);
   --brush-bar-text: #e6e6e6;
-  --brush-bar-border: rgba(114, 231, 255, 0.62);
+  --brush-bar-border: rgba(92, 179, 255, 0.56);
   --brush-bar-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-  --brush-crop-bg: rgba(88, 174, 237, 0.18);
-  --brush-crop-border: rgba(88, 174, 237, 0.45);
-  --brush-crop-fg: #8fd4ff;
-  --brush-crop-hover-bg: rgba(88, 174, 237, 0.32);
+  --brush-crop-bg: rgba(47, 155, 255, 0.18);
+  --brush-crop-border: rgba(92, 179, 255, 0.48);
+  --brush-crop-fg: #7bc4ff;
+  --brush-crop-hover-bg: rgba(47, 155, 255, 0.32);
   --brush-close-fg: #cfcfcf;
   --brush-close-hover-bg: rgba(255, 255, 255, 0.16);
   --brush-close-hover-fg: #ffffff;
@@ -515,7 +518,7 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 286 44' fill='none'%3E%3Cpath d='M-8 36 C 48 26, 92 40, 154 24 C 206 11, 244 26, 294 14' stroke='%23e2e8f0' stroke-opacity='0.07' stroke-width='1'/%3E%3Cpath d='M-8 24 C 54 14, 98 30, 162 15 C 216 2, 250 16, 294 5' stroke='%232f9bff' stroke-opacity='0.09' stroke-width='1'/%3E%3Cpath d='M-8 44 C 66 36, 120 46, 188 33 C 236 24, 266 34, 294 28' stroke='%23e2e8f0' stroke-opacity='0.05' stroke-width='1'/%3E%3C/svg%3E") center / cover no-repeat,
     linear-gradient(105deg, rgba(110, 168, 92, 0.08) 0%, rgba(42, 46, 52, 0.28) 44%, rgba(47, 155, 255, 0.12) 100%);
   --toolbox-footer-btn-bg: rgba(18, 18, 18, 0.40);
-  --toolbox-tool-icon: #58aeed;
+  --toolbox-tool-icon: #5cb3ff;
   --toolbox-tool-icon-bg: rgba(47, 155, 255, 0.18);
   --heart-fg: #ffb3bb;
   --heart-tint: rgba(255, 118, 132, 0.16);
@@ -833,6 +836,7 @@
   --profile-split-band: rgba(0, 122, 255, 0.14);
   --profile-split-edge: #007aff;
   --profile-pin-photo-ring: #007aff;
+  --btn-primary-bg: #0066d6;
   --btn-primary-hover: #0055b3;
   --btn-primary-border: #0055b3;
   --highlight-fg: #005fcc;
@@ -1053,9 +1057,11 @@
   --shadow-lg: 0 8px 22px rgba(15, 23, 42, 0.13);
   --tool-panel-background: rgba(255, 255, 255, 0.95);
   --tool-panel-filter: blur(10px);
+  --surface-raised: #ffffff;
   --surface-card: #f7f9fc;
   --surface-control: #f2f5f9;
   --surface-muted: #edf1f6;
+  --surface-input: #f8fafc;
   --surface-row: #f6f8fb;
   --surface-hover: #e7edf5;
   --surface-inset: rgba(15, 23, 42, 0.04);
@@ -1087,6 +1093,7 @@
   --snap-label-shadow: 0 2px 6px rgba(15, 23, 42, 0.20);
   --toolbar-surface: rgba(255, 255, 255, 0.94);
   --toolbar-hover-tint: rgba(15, 23, 42, 0.06);
+  --toolbar-surface-hover: #e7edf5;
   --toolbar-blur: blur(10px);
   --toolbar-border: rgba(15, 23, 42, 0.16);
   --toolbar-shadow: 0 2px 8px rgba(15, 23, 42, 0.10);
@@ -1327,6 +1334,10 @@ textarea,
 [contenteditable="true"],
 .toolbox-coordinate-result code,
 .place-text,
+.waypoint-overview-item .description,
+.editor-wpt-tooltip-desc,
+.layer-custom-error,
+.toolbox-attachment-result,
 #message {
   -webkit-user-select: text;
   user-select: text;
@@ -1550,6 +1561,8 @@ html.is-theme-switching #info,
 html.is-theme-switching #splits,
 html.is-theme-switching #track-selector,
 html.is-theme-switching #profile,
+html.is-theme-switching #message,
+html.is-theme-switching .command-palette,
 html.is-theme-switching .toolbox-panel,
 html.is-theme-switching .layer-switch,
 html.is-theme-switching .layer-source-menu,
@@ -1589,6 +1602,12 @@ html.is-theme-switching .editor-drawer select {
 body.is-map-dragging .toolbox-panel,
 body.is-map-dragging .layer-source-menu,
 body.is-map-dragging .waypoint-overview,
+body.is-map-dragging .command-palette,
+body.is-map-dragging .compare-banner,
+body.is-map-dragging #toast,
+body.is-map-dragging .map-attrib-pill,
+body.is-map-dragging .coordinate-pick-hint,
+body.is-map-dragging .coordinate-focus-label,
 body.is-map-dragging .editor-topbar,
 body.is-map-dragging .editor-rail,
 body.is-map-dragging .editor-drawer,
@@ -1605,10 +1624,21 @@ body.is-map-dragging .editor-mode-hint {
 :root[data-theme="ios"] #splits,
 :root[data-theme="ios"] #track-selector,
 :root[data-theme="ios"] #profile,
+:root[data-theme="ios"] #message,
 :root[data-theme="ios"] .compare-banner,
 :root[data-theme="ios"] .toolbox-panel,
 :root[data-theme="ios"] .layer-source-menu,
-:root[data-theme="ios"] .waypoint-overview {
+:root[data-theme="ios"] .waypoint-overview,
+:root[data-theme="ios"] .command-palette,
+:root[data-theme="ios"] .editor-topbar,
+:root[data-theme="ios"] .editor-rail,
+:root[data-theme="ios"] .editor-drawer,
+:root[data-theme="ios"] .editor-save-popover,
+:root[data-theme="ios"] .editor-save-progress,
+:root[data-theme="ios"] .editor-meta-popover,
+:root[data-theme="ios"] .editor-exit-guard,
+:root[data-theme="ios"] .editor-context-menu,
+:root[data-theme="ios"] .map3d-popup .maplibregl-popup-content {
   -webkit-backdrop-filter: var(--tool-panel-filter);
   backdrop-filter: var(--tool-panel-filter);
   background-image:
@@ -1632,10 +1662,21 @@ body.is-map-dragging .editor-mode-hint {
 :root[data-theme="ios"][data-map-tone="light"] #info,
 :root[data-theme="ios"][data-map-tone="light"] #splits,
 :root[data-theme="ios"][data-map-tone="light"] #track-selector,
+:root[data-theme="ios"][data-map-tone="light"] #message,
 :root[data-theme="ios"][data-map-tone="light"] .compare-banner,
 :root[data-theme="ios"][data-map-tone="light"] .toolbox-panel,
 :root[data-theme="ios"][data-map-tone="light"] .layer-source-menu,
-:root[data-theme="ios"][data-map-tone="light"] .waypoint-overview {
+:root[data-theme="ios"][data-map-tone="light"] .waypoint-overview,
+:root[data-theme="ios"][data-map-tone="light"] .command-palette,
+:root[data-theme="ios"][data-map-tone="light"] .editor-topbar,
+:root[data-theme="ios"][data-map-tone="light"] .editor-rail,
+:root[data-theme="ios"][data-map-tone="light"] .editor-drawer,
+:root[data-theme="ios"][data-map-tone="light"] .editor-save-popover,
+:root[data-theme="ios"][data-map-tone="light"] .editor-save-progress,
+:root[data-theme="ios"][data-map-tone="light"] .editor-meta-popover,
+:root[data-theme="ios"][data-map-tone="light"] .editor-exit-guard,
+:root[data-theme="ios"][data-map-tone="light"] .editor-context-menu,
+:root[data-theme="ios"][data-map-tone="light"] .map3d-popup .maplibregl-popup-content {
   background-image:
     var(--glass-rim-highlight),
     linear-gradient(
@@ -1832,7 +1873,7 @@ html.is-window-resizing *::after {
     animation: panel-fade 140ms ease both !important;
   }
 
-  .toast {
+  #toast {
     transition: opacity 140ms ease !important;
   }
 

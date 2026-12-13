@@ -511,7 +511,7 @@
 }
 
 .photo-status {
-  color: var(--muted);
+  color: rgba(241, 245, 249, 0.84);
 }
 
 .photo-status[hidden] {
@@ -528,9 +528,10 @@
 }
 
 .photo-status.failed code {
-  color: var(--muted);
+  color: rgba(241, 245, 249, 0.78);
   font: var(--text-sm)/1.3 var(--font-mono);
   overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .photo-open-external {

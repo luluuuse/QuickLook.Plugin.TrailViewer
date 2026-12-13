@@ -258,7 +258,7 @@ export function createEditorDrawers(ctx) {
         const row = el('div', `editor-list-row editor-seg-row${idx === selectedSeg ? ' is-selected' : ''}`);
         row.dataset.segIndex = String(idx);
         const swatch = el('span', 'editor-seg-swatch');
-        swatch.style.background = segColors[idx] || '#f97316';
+        swatch.style.background = segColors[idx] || 'var(--editor-keep)';
         const label = trk.name || `#${idx + 1}`;
         const segMeters = trackTotalDistance({ name: '', tracks: [trk], routes: [], waypoints: [] });
         const distText = formatDistance(segMeters);

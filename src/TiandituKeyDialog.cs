@@ -26,7 +26,7 @@ internal static class TiandituKeyDialog
         };
         TrackPickerDialog.ApplyWindowTitleBarTheme(dialog, isDark);
 
-        var panel = new StackPanel { Margin = new Thickness(18) };
+        var panel = new StackPanel { Margin = new Thickness(16) };
         panel.Children.Add(new TextBlock
         {
             Text = english
@@ -61,10 +61,13 @@ internal static class TiandituKeyDialog
         var input = new PasswordBox
         {
             MaxLength = 64,
-            Padding = new Thickness(6),
+            MinHeight = 30,
+            Padding = new Thickness(8, 4, 8, 4),
+            VerticalContentAlignment = VerticalAlignment.Center,
             Background = palette.ControlBg,
             Foreground = palette.Text,
             BorderBrush = palette.Border,
+            BorderThickness = new Thickness(1),
             CaretBrush = palette.Accent,
         };
         input.PasswordChanged += (_, _) =>
@@ -75,8 +78,8 @@ internal static class TiandituKeyDialog
                     ? "Invalid key format: enter 32 hexadecimal characters."
                     : "密钥格式无效：需要 32 位十六进制字符。");
             status.Foreground = TiandituKeyStore.IsValid(input.Password)
-                ? (isDark ? Brushes.LightGreen : Brushes.DarkGreen)
-                : (isDark ? Brushes.Salmon : Brushes.DarkRed);
+                ? palette.SuccessText
+                : palette.ErrorText;
         };
         panel.Children.Add(input);
         panel.Children.Add(status);
@@ -85,27 +88,14 @@ internal static class TiandituKeyDialog
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 14, 0, 0),
+            Margin = new Thickness(0, 12, 0, 0),
         };
-        var cancel = new Button
-        {
-            Content = english ? "Cancel" : "取消",
-            Padding = new Thickness(14, 5, 14, 5),
-            Background = palette.ControlBg,
-            Foreground = palette.Text,
-            BorderBrush = palette.Border,
-        };
+        var cancel = TrackPickerDialog.CreateButton(english ? "Cancel" : "取消", primary: false, palette);
+        cancel.IsCancel = true;
         cancel.Click += (_, _) => dialog.DialogResult = false;
-        var save = new Button
-        {
-            Content = english ? "Save" : "保存",
-            Padding = new Thickness(14, 5, 14, 5),
-            Margin = new Thickness(8, 0, 0, 0),
-            Background = palette.PrimaryBg,
-            Foreground = palette.PrimaryText,
-            BorderBrush = palette.PrimaryBg,
-            IsDefault = true,
-        };
+        var save = TrackPickerDialog.CreateButton(english ? "Save" : "保存", primary: true, palette);
+        save.Margin = new Thickness(8, 0, 0, 0);
+        save.IsDefault = true;
         save.Click += (_, _) =>
         {
             if (!TiandituKeyStore.IsValid(input.Password))
@@ -113,7 +103,7 @@ internal static class TiandituKeyDialog
                 status.Text = english
                     ? "Enter a valid 32-character hexadecimal key."
                     : "请输入有效的 32 位十六进制密钥。";
-                status.Foreground = Brushes.DarkRed;
+                status.Foreground = palette.ErrorText;
                 return;
             }
             if (!TiandituKeyStore.Save(input.Password))
@@ -121,7 +111,7 @@ internal static class TiandituKeyDialog
                 status.Text = english
                     ? "Could not save the key. Check the current user's data-directory permissions."
                     : "无法保存密钥，请检查当前用户的数据目录权限。";
-                status.Foreground = Brushes.DarkRed;
+                status.Foreground = palette.ErrorText;
                 return;
             }
             input.Clear();
@@ -138,13 +128,53 @@ internal static class TiandituKeyDialog
 
     internal static bool Remove(Window? owner, bool english)
     {
-        var prompt = english
-            ? "Remove the Tianditu key saved for the current Windows user?"
-            : "移除当前 Windows 用户保存的天地图密钥？";
-        var answer = owner != null
-            ? MessageBox.Show(owner, prompt, "TrailViewer", MessageBoxButton.YesNo, MessageBoxImage.Question)
-            : MessageBox.Show(prompt, "TrailViewer", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes) return false;
+        var isDark = TrackPickerDialog.IsCurrentThemeDark();
+        var palette = isDark ? TrackPickerDialog.DarkPalette : TrackPickerDialog.LightPalette;
+        var dialog = new Window
+        {
+            Owner = owner,
+            Title = english ? "TrailViewer · Remove Tianditu key" : "TrailViewer · 移除天地图密钥",
+            Width = 380,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            Background = palette.Bg,
+            Foreground = palette.Text,
+            WindowStartupLocation = owner == null
+                ? WindowStartupLocation.CenterScreen
+                : WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+        };
+        TrackPickerDialog.ApplyWindowTitleBarTheme(dialog, isDark);
+
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = english
+                ? "Remove the Tianditu key saved for the current Windows user?"
+                : "移除当前 Windows 用户保存的天地图密钥？",
+            Foreground = palette.Text,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 14),
+        });
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        var cancel = TrackPickerDialog.CreateButton(english ? "Cancel" : "取消", primary: false, palette);
+        cancel.IsCancel = true;
+        cancel.Click += (_, _) => dialog.DialogResult = false;
+        var confirm = TrackPickerDialog.CreateButton(english ? "Remove" : "移除", primary: true, palette);
+        confirm.Margin = new Thickness(8, 0, 0, 0);
+        confirm.IsDefault = true;
+        confirm.Click += (_, _) => dialog.DialogResult = true;
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(confirm);
+        panel.Children.Add(buttons);
+        dialog.Content = panel;
+
+        if (dialog.ShowDialog() != true) return false;
         return TiandituKeyStore.Delete();
     }
 }

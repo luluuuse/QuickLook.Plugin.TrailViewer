@@ -143,21 +143,43 @@ export function createMeasurement({
     });
   }
 
+  function measurePalette() {
+    const root = typeof document !== 'undefined' ? document.documentElement : null;
+    const theme = root?.dataset?.theme || '';
+    const isLight = theme === 'swiss' || theme === 'nordic'
+      || (theme === 'ios' && root?.dataset?.mapTone === 'light');
+    if (isLight) {
+      return {
+        line: '#0369a1',
+        preview: '#0284c7',
+        casing: '#ffffff',
+        snap: '#d97706',
+      };
+    }
+    return {
+      line: '#72e7ff',
+      preview: '#bdf4ff',
+      casing: '#07141a',
+      snap: '#fff2a8',
+    };
+  }
+
   function draw() {
     layer.clearLayers();
+    const pal = measurePalette();
     sections.forEach((section) => {
       const points = section.points;
       if (points.length > 1) {
         const latLngs = points.map((point) => [point.lat, point.lon]);
         L.polyline(latLngs, {
-          color: '#07141a',
+          color: pal.casing,
           weight: 7,
           opacity: 0.82,
           interactive: false,
           className: 'measure-line',
         }).addTo(layer);
         L.polyline(latLngs, {
-          color: '#72e7ff',
+          color: pal.line,
           weight: 3,
           opacity: 1,
           interactive: false,
@@ -169,9 +191,9 @@ export function createMeasurement({
         const snapped = point.kind !== 'free';
         L.circleMarker([point.lat, point.lon], {
           radius: snapped ? 5 : 4,
-          color: snapped ? '#fff2a8' : '#07141a',
+          color: snapped ? pal.snap : pal.casing,
           weight: snapped ? 2.5 : 2,
-          fillColor: '#72e7ff',
+          fillColor: pal.line,
           fillOpacity: 1,
           interactive: false,
           className: 'measure-vertex',
@@ -180,7 +202,7 @@ export function createMeasurement({
         if (pointIndex === points.length - 1) {
           L.circleMarker([point.lat, point.lon], {
             radius: 10,
-            color: '#72e7ff',
+            color: pal.line,
             weight: 1.5,
             opacity: 0.7,
             fill: false,
@@ -284,8 +306,9 @@ export function createMeasurement({
     previewLayer.clearLayers();
     if (current?.points.length) {
       const last = current.points[current.points.length - 1];
+      const pal = measurePalette();
       L.polyline([[last.lat, last.lon], [target.lat, target.lon]], {
-        color: '#bdf4ff',
+        color: pal.preview,
         weight: 2,
         opacity: 0.85,
         dashArray: '5 6',
@@ -477,6 +500,9 @@ export function createMeasurement({
     redo,
     clear,
     relabel,
+    refreshTheme() {
+      if (sections.length || hover) draw();
+    },
     /** @param {{ gpx?: any, segments?: any }} [next] */
     updateData(next = {}) {
       const { gpx: nextGpx, segments: nextSegments } = next;

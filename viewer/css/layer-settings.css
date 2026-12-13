@@ -369,15 +369,15 @@
 }
 
 .layer-node-single-summary[data-state="ok"] {
-  color: #22c55e;
+  color: var(--success-text);
 }
 
 .layer-node-single-summary[data-state="fail"] {
-  color: #f97316;
+  color: var(--danger-text);
 }
 
 .layer-node-single-summary[data-state="testing"] {
-  color: #eab308;
+  color: var(--status-warn-text);
 }
 
 .layer-node-single-chevron {
@@ -706,6 +706,7 @@
   display: inline-block;
   color: var(--muted);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.03em;
 }
 

@@ -113,8 +113,9 @@ body.is-editing #map.editor-cursor-grabbing {
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--panel-radius);
   background: var(--editor-surface);
+  -webkit-backdrop-filter: var(--toolbar-blur);
   backdrop-filter: var(--toolbar-blur);
   box-shadow: var(--hud-shadow);
   border: 1px solid var(--border-control);
@@ -164,8 +165,9 @@ body.is-editing #map.editor-cursor-grabbing {
   gap: var(--space-1);
   width: 268px;
   padding: 8px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--panel-radius);
   background: var(--editor-surface);
+  -webkit-backdrop-filter: var(--toolbar-blur);
   backdrop-filter: var(--toolbar-blur);
   box-shadow: var(--hud-shadow);
   border: 1px solid var(--border-control);
@@ -211,8 +213,10 @@ body.is-editing #map.editor-cursor-grabbing {
   height: 36px;
   max-width: min(740px, calc(100vw - 20px));
   padding: 0 10px;
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  border-radius: var(--panel-radius);
   background: var(--editor-surface);
+  -webkit-backdrop-filter: var(--toolbar-blur);
   backdrop-filter: var(--toolbar-blur);
   box-shadow: var(--hud-shadow);
   color: var(--text);
@@ -269,8 +273,9 @@ body.is-editing #map.editor-cursor-grabbing {
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--panel-radius);
   background: var(--editor-surface);
+  -webkit-backdrop-filter: var(--toolbar-blur);
   backdrop-filter: var(--toolbar-blur);
   box-shadow: var(--hud-shadow);
   border: 1px solid var(--border-control);
@@ -319,7 +324,7 @@ body.is-editing #map.editor-cursor-grabbing {
   cursor: pointer;
 }
 
-.editor-meta-preset:hover {
+.editor-meta-preset:hover:not(:disabled) {
   border-color: var(--border-muted);
   color: var(--text-bright);
 }
@@ -328,6 +333,13 @@ body.is-editing #map.editor-cursor-grabbing {
 .editor-topbar-icon-btn.is-active {
   background: var(--editor-active-bg);
   border-color: var(--editor-active-border);
+  color: var(--editor-active-fg);
+}
+
+.editor-meta-preset.is-active:hover:not(:disabled),
+.editor-btn.editor-topbar-icon-btn.is-active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--editor-active-bg) 82%, var(--accent) 18%);
+  border-color: var(--accent);
   color: var(--editor-active-fg);
 }
 
@@ -428,16 +440,18 @@ body.is-editing #map.editor-cursor-grabbing {
 
 .editor-btn-primary,
 .editor-btn-success {
-  background: var(--editor-save-bg);
-  color: var(--on-accent);
+  background: var(--btn-primary-bg);
+  border: 1px solid var(--btn-primary-border);
+  color: var(--btn-primary-text);
   font-weight: 600;
   padding: 0 10px;
 }
 
 .editor-btn-primary:hover:not(:disabled),
 .editor-btn-success:hover:not(:disabled) {
-  background: var(--editor-save-hover);
-  color: var(--on-accent);
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
+  color: var(--btn-primary-text);
 }
 
 .editor-btn-danger {
@@ -477,8 +491,10 @@ body.is-editing #map.editor-cursor-grabbing {
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  border-radius: var(--panel-radius);
   background: var(--editor-surface);
+  -webkit-backdrop-filter: var(--toolbar-blur);
   backdrop-filter: var(--toolbar-blur);
   box-shadow: var(--hud-shadow);
   font-size: 12px;
@@ -498,8 +514,10 @@ body.is-editing #map.editor-cursor-grabbing {
   gap: 4px;
   width: 44px;
   padding: 5px;
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  border-radius: var(--panel-radius);
   background: var(--editor-surface);
+  -webkit-backdrop-filter: var(--toolbar-blur);
   backdrop-filter: var(--toolbar-blur);
   box-shadow: var(--hud-shadow);
 }
@@ -559,8 +577,10 @@ body.is-editing #map.editor-cursor-grabbing {
   max-height: calc(100vh - 200px);
   overflow-y: auto;
   padding: 10px;
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  border-radius: var(--panel-radius);
   background: var(--editor-surface);
+  -webkit-backdrop-filter: var(--toolbar-blur);
   backdrop-filter: var(--toolbar-blur);
   box-shadow: var(--hud-shadow);
   color: var(--text);
@@ -959,6 +979,12 @@ body.is-editing #map.editor-cursor-grabbing {
 .editor-wpt-note-toggle.is-active {
   border-color: var(--accent);
   background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.editor-wpt-note-toggle.is-active:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-tint) 82%, var(--accent) 18%);
   color: var(--accent-text);
 }
 
@@ -1761,8 +1787,10 @@ body.is-editing #profile {
   z-index: var(--z-editor-menu);
   min-width: 168px;
   padding: 4px;
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border-control);
+  border-radius: var(--panel-radius);
   background: var(--editor-surface);
+  -webkit-backdrop-filter: var(--toolbar-blur);
   backdrop-filter: var(--toolbar-blur);
   box-shadow: var(--hud-shadow);
   display: flex;
@@ -2017,13 +2045,15 @@ body:not(.with-profile) .editor-mode-hint {
 }
 
 .editor-btn-primary.is-overwrite {
-  background: var(--editor-danger);
-  border-color: var(--danger-border);
+  background: var(--btn-danger-bg);
+  border-color: var(--btn-danger-border);
   color: var(--btn-primary-text);
 }
 
 .editor-btn-primary.is-overwrite:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background: var(--btn-danger-hover);
+  border-color: var(--btn-danger-hover);
+  color: var(--btn-primary-text);
 }
 
 @media (prefers-reduced-motion: reduce) {

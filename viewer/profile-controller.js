@@ -96,11 +96,20 @@ function attachScrub({
   isEditingSuspended = () => false,
 }) {
   const { points, samples, total, svg, plot, chart, guide, dot, readout, value, meta, yOf, heart, box } = state;
+  function scrubMarkerStyle() {
+    const rootStyle = typeof document !== 'undefined' && document.documentElement
+      ? getComputedStyle(document.documentElement)
+      : null;
+    const fillColor = rootStyle?.getPropertyValue('--profile-dot-bg').trim() || '#e5243b';
+    const color = rootStyle?.getPropertyValue('--profile-dot-ring').trim() || '#1b1b1b';
+    return { color, fillColor };
+  }
+  const initialScrubStyle = scrubMarkerStyle();
   const marker = L.circleMarker([0, 0], {
     radius: 7,
-    color: '#1b1b1b',
+    color: initialScrubStyle.color,
     weight: 1.5,
-    fillColor: '#e5243b',
+    fillColor: initialScrubStyle.fillColor,
     fillOpacity: 1,
     interactive: false,
     className: 'scrub-marker',
@@ -507,6 +516,9 @@ function attachScrub({
     refresh: () => {
       measureChart();
       if (current) place(current.along);
+    },
+    refreshTheme: () => {
+      marker.setStyle(scrubMarkerStyle());
     },
     destroy: () => {
       if (frame) {

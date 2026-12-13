@@ -7,8 +7,12 @@ import { createPointIndex } from './spatial.js';
 import { sliceRouteByDistance } from './track-analysis.js';
 import { SPLIT_COLORS, detectAnomalyPoints, normalizedTracks, trackTotalDistance } from './track-ops.js';
 
-const KEEP_COLOR = '#f97316';
-const CUT_COLOR = '#64748b';
+function readEditorToken(name, fallback) {
+  if (typeof document === 'undefined' || !document.documentElement) return fallback;
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+const keepColor = () => readEditorToken('--editor-keep', '#f97316');
+const cutColor = () => readEditorToken('--editor-cut', '#64748b');
 const KNOWN_WPT_SYMS = new Set(['pin', 'water', 'supply', 'camp', 'summit', 'danger', 'junction']);
 
 function allPathEntries(parsed) {
@@ -766,7 +770,7 @@ export function createEditorOverlay({
       if (from > 1) {
         for (const seg of sliceRouteByDistance(paths, { from: 0, to: from })) {
           L.polyline(seg.map((p) => [p.lat, p.lon]), {
-            color: CUT_COLOR,
+            color: cutColor(),
             weight: 4,
             opacity: 0.75,
             dashArray: '6 5',
@@ -777,7 +781,7 @@ export function createEditorOverlay({
       if (to < total - 1) {
         for (const seg of sliceRouteByDistance(paths, { from: to, to: total })) {
           L.polyline(seg.map((p) => [p.lat, p.lon]), {
-            color: CUT_COLOR,
+            color: cutColor(),
             weight: 4,
             opacity: 0.75,
             dashArray: '6 5',
@@ -849,7 +853,7 @@ export function createEditorOverlay({
       } else {
         for (const seg of sliceRouteByDistance(paths, { from, to })) {
           L.polyline(seg.map((p) => [p.lat, p.lon]), {
-            color: KEEP_COLOR,
+            color: keepColor(),
             weight: 5,
             opacity: 0.96,
             interactive: false,
@@ -909,7 +913,7 @@ export function createEditorOverlay({
       } else {
         for (const seg of paths) {
           L.polyline(seg.map((p) => [p.lat, p.lon]), {
-            color: KEEP_COLOR,
+            color: keepColor(),
             weight,
             opacity: 0.92,
             interactive: false,
@@ -925,9 +929,9 @@ export function createEditorOverlay({
     if (lastPt) {
       L.circleMarker([lastPt.lat, lastPt.lon], {
         radius: 7,
-        color: '#1b1b1b',
+        color: '#18212b',
         weight: 1.5,
-        fillColor: '#e5243b',
+        fillColor: '#df2b1d',
         fillOpacity: 1,
         interactive: false,
       }).addTo(trackGroup);
@@ -935,9 +939,9 @@ export function createEditorOverlay({
     if (firstPt) {
       L.circleMarker([firstPt.lat, firstPt.lon], {
         radius: 5,
-        color: '#1b1b1b',
+        color: '#18212b',
         weight: 1.5,
-        fillColor: '#18c964',
+        fillColor: '#249e58',
         fillOpacity: 1,
         interactive: false,
       }).addTo(trackGroup);

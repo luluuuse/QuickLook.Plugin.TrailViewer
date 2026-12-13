@@ -295,6 +295,13 @@ body.measuring #map.leaflet-container .leaflet-interactive {
   color: #f1fcff;
 }
 
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .measure-section-label span {
+  border-color: rgba(3, 105, 161, 0.42);
+  background: rgba(255, 255, 255, 0.90);
+  box-shadow: var(--shadow-sm);
+  color: #0f172a;
+}
+
 .measure-section-label.current span {
   border-color: var(--snap-accent);
 }
@@ -506,4 +513,17 @@ body.measuring #map.leaflet-container .leaflet-interactive {
   line-height: 14px;
   white-space: nowrap;
   box-shadow: 0 0 5px rgba(0, 0, 0, 0.8);
+}
+
+.gpx-split-highlight {
+  pointer-events: none;
+}
+
+.has-split-highlight .gpx-track,
+.has-split-highlight .gpx-track-casing,
+.has-split-highlight .gpx-track-colored,
+.has-split-highlight .gpx-track-halo,
+.has-split-highlight .gpx-route {
+  opacity: 0.58 !important;
+  transition: opacity var(--motion-fast);
 }

@@ -753,7 +753,7 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
       source: 'tv-range-highlight',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': '#07141a',
+        'line-color': readCssVar('--snap-casing', '#07141a'),
         'line-width': 10,
         'line-opacity': 0.88,
       },
@@ -764,7 +764,7 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
       source: 'tv-range-highlight',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': '#72e7ff',
+        'line-color': readCssVar('--profile-split-edge', '#72e7ff'),
         'line-width': 6,
         'line-opacity': 1,
       },
@@ -839,8 +839,8 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
       source: 'tv-highlight',
       paint: {
         'circle-radius': 7,
-        'circle-color': '#e5243b',
-        'circle-stroke-color': '#1b1b1b',
+        'circle-color': readCssVar('--profile-dot-bg', '#e5243b'),
+        'circle-stroke-color': readCssVar('--profile-dot-ring', '#1b1b1b'),
         'circle-stroke-width': 2,
       },
     },
@@ -1235,8 +1235,17 @@ export function createMap3D() {
     runWhenReady(() => {
       const source = map?.getSource('tv-range-highlight');
       if (!source || typeof source.setData !== 'function') return;
+      const syncDim = (dimmed) => {
+        if (map?.getLayer('tv-tracks-line')) {
+          map.setPaintProperty('tv-tracks-line', 'line-opacity', dimmed ? 0.58 : 0.96);
+        }
+        if (map?.getLayer('tv-tracks-casing')) {
+          map.setPaintProperty('tv-tracks-casing', 'line-opacity', dimmed ? 0.54 : 0.9);
+        }
+      };
       if (!Array.isArray(segments) || segments.length === 0) {
         source.setData(EMPTY_FC);
+        syncDim(false);
         return;
       }
       const features = [];
@@ -1257,6 +1266,7 @@ export function createMap3D() {
         }
       }
       source.setData(features.length > 0 ? { type: 'FeatureCollection', features } : EMPTY_FC);
+      syncDim(features.length > 0);
     });
   }
 

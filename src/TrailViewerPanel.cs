@@ -424,7 +424,9 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
                 // Also keeps the chosen map layer (localStorage) between previews.
                 UserDataFolder = UserDataFolder,
             },
-            DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 24, 24, 24),
+            DefaultBackgroundColor = _hostTheme == QuickLook.Common.Plugin.Themes.Light
+                ? System.Drawing.Color.FromArgb(255, 238, 242, 246)
+                : System.Drawing.Color.FromArgb(255, 24, 24, 24),
         };
         _webView.CoreWebView2InitializationCompleted += OnInitialized;
         _webView.NavigationCompleted += OnNavigationCompleted;
@@ -656,10 +658,13 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     private void ShowMessage(string text)
     {
         // The WebView2 (if any) is disposed in Dispose(); it may still be raising the current event.
+        var isLight = _hostTheme == QuickLook.Common.Plugin.Themes.Light;
         Content = new TextBlock
         {
             Text = text,
-            Foreground = Brushes.Gainsboro,
+            Foreground = isLight
+                ? new SolidColorBrush(Color.FromRgb(21, 32, 43))
+                : Brushes.Gainsboro,
             TextWrapping = TextWrapping.Wrap,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,

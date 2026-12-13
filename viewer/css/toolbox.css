@@ -193,7 +193,7 @@
   width: 100%;
   padding: 8px 9px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-radius);
   background: var(--surface-card);
   color: var(--text);
   text-align: left;
@@ -265,7 +265,7 @@
   width: 26px;
   height: 26px;
   flex: none;
-  border-radius: var(--control-radius);
+  border-radius: var(--radius-sm);
   transition: color 180ms ease, background-color 180ms ease;
 }
 
@@ -297,11 +297,11 @@
   background: rgba(5, 150, 105, 0.11);
 }
 
-:root[data-theme="swiss"] .toolbox-quick-action[data-tool="measure"]::before {
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="measure"]::before {
   background: radial-gradient(120% 110% at 92% 85%, rgba(5, 150, 105, 0.13), transparent 72%);
 }
 
-:root[data-theme="swiss"] .toolbox-quick-action[data-tool="measure"]::after {
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="measure"]::after {
   background:
     repeating-linear-gradient(90deg, rgba(4, 120, 87, 0.24) 0 1px, transparent 1px 8px) left bottom / 100% 5px no-repeat,
     repeating-linear-gradient(90deg, rgba(4, 120, 87, 0.38) 0 1px, transparent 1px 24px) left bottom / 100% 8px no-repeat;
@@ -333,11 +333,11 @@
   background: rgba(2, 132, 199, 0.11);
 }
 
-:root[data-theme="swiss"] .toolbox-quick-action[data-tool="coordinates"]::before {
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="coordinates"]::before {
   background: radial-gradient(120% 110% at 92% 50%, rgba(2, 132, 199, 0.13), transparent 72%);
 }
 
-:root[data-theme="swiss"] .toolbox-quick-action[data-tool="coordinates"]::after {
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="coordinates"]::after {
   background-image:
     linear-gradient(rgba(3, 105, 161, 0.16) 1px, transparent 1px),
     linear-gradient(90deg, rgba(3, 105, 161, 0.16) 1px, transparent 1px);
@@ -372,11 +372,11 @@
   background: rgba(217, 119, 6, 0.11);
 }
 
-:root[data-theme="swiss"] .toolbox-quick-action[data-tool="export"]::before {
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="export"]::before {
   background: radial-gradient(120% 110% at 92% 50%, rgba(217, 119, 6, 0.13), transparent 72%);
 }
 
-:root[data-theme="swiss"] .toolbox-quick-action[data-tool="export"]::after {
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="export"]::after {
   background-image: conic-gradient(
     rgba(180, 83, 9, 0.14) 90deg,
     transparent 90deg 180deg,
@@ -410,11 +410,11 @@
   background: rgba(109, 40, 217, 0.11);
 }
 
-:root[data-theme="swiss"] .toolbox-quick-action[data-tool="attachments"]::before {
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="attachments"]::before {
   background: radial-gradient(120% 110% at 92% 50%, rgba(109, 40, 217, 0.13), transparent 72%);
 }
 
-:root[data-theme="swiss"] .toolbox-quick-action[data-tool="attachments"]::after {
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="attachments"]::after {
   background:
     linear-gradient(rgba(109, 40, 217, 0.32), rgba(109, 40, 217, 0.32)) calc(100% - 7px) 6px / 7px 1.5px no-repeat,
     linear-gradient(rgba(109, 40, 217, 0.32), rgba(109, 40, 217, 0.32)) calc(100% - 7px) 6px / 1.5px 7px no-repeat,
@@ -453,7 +453,7 @@
   width: 26px;
   height: 26px;
   place-items: center;
-  border-radius: var(--control-radius);
+  border-radius: var(--radius-sm);
   background: var(--toolbox-tool-icon-bg);
   color: var(--toolbox-tool-icon);
   font-size: 15px;
@@ -666,6 +666,18 @@
 
 .toolbox-sun-icon.is-dusk {
   color: #8ea9e6;
+}
+
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-sun-icon.is-sunrise {
+  color: #b45309;
+}
+
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-sun-icon.is-sunset {
+  color: #c2410c;
+}
+
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-sun-icon.is-dusk {
+  color: #3730a3;
 }
 
 .toolbox-sun-date {
@@ -1059,8 +1071,8 @@
   white-space: nowrap;
 }
 
-.toolbox-weather-tab:hover,
-.toolbox-weather-mode:hover {
+.toolbox-weather-tab:hover:not(:disabled),
+.toolbox-weather-mode:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text-bright);
 }
@@ -1773,6 +1785,11 @@
   background: var(--btn-primary-hover);
 }
 
+.toolbox-export-settings .go:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .toolbox-export-settings .compose {
   display: inline-flex;
   align-items: center;
@@ -1795,6 +1812,11 @@
   border-color: var(--border-muted);
   background: var(--surface-hover);
   color: var(--text-bright);
+}
+
+.toolbox-export-settings .compose:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .toolbox-export-settings .compose-brand-icon {
@@ -1935,6 +1957,7 @@
   color: var(--icon-active);
   font-size: var(--text-sm);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .toolbox-coordinate-actions {
@@ -1998,6 +2021,7 @@
   margin: 0;
   color: var(--text-bright);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .toolbox-attachment-actions {
@@ -2039,13 +2063,14 @@
   background: var(--surface-inset);
   color: var(--icon-disabled);
   opacity: 0.58;
-  cursor: not-allowed;
+  cursor: default;
 }
 
 .toolbox-attachment-progress {
   margin: 0;
   color: var(--icon-active);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .toolbox-attachment-result {
@@ -2073,12 +2098,14 @@
 .toolbox-measure-total {
   margin-top: 1px;
   font-size: 22px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
 .toolbox-measure-meta {
   color: var(--muted);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .toolbox-measure-help {
@@ -2108,6 +2135,7 @@
   padding: 5px 7px;
   border-bottom: 1px solid var(--border-hairline);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .toolbox-empty {
@@ -2213,6 +2241,7 @@
   color: var(--text);
   font: inherit;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -2505,10 +2534,18 @@
 }
 
 :root[data-theme="ios"] :is(
-  .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
-  .toolbox-export-settings .pick .option.on
+  .toolbox-help.active, .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
+  .toolbox-export-settings .pick .option.on, .toolbox-export-settings .chip.on
 ):hover:not(:disabled) {
   background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] :is(
+  .toolbox-help.active, .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
+  .toolbox-export-settings .pick .option.on, .toolbox-export-settings .chip.on
+):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
   color: var(--glass-selected-fg);
 }
 
@@ -2563,6 +2600,18 @@
   background: rgba(37, 99, 235, 0.11);
 }
 
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="edit"]::before {
+  background: radial-gradient(125% 115% at 90% 82%, rgba(37, 99, 235, 0.12), transparent 72%);
+}
+
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="edit"]::after {
+  background: repeating-linear-gradient(
+    -35deg,
+    rgba(29, 78, 216, 0.14) 0 1px,
+    transparent 1px 10px
+  );
+}
+
 /* Compare reference tracks: coral-rose dual trail glow (distinct from measure emerald) */
 .toolbox-quick-action[data-tool="compare"] .toolbox-action-icon {
   position: relative;
@@ -2588,6 +2637,16 @@
 :root[data-theme="ios"][data-map-tone="light"] .toolbox-quick-action[data-tool="compare"] .toolbox-action-icon {
   color: #be123c;
   background: rgba(225, 29, 72, 0.11);
+}
+
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="compare"]::before {
+  background: radial-gradient(125% 115% at 90% 24%, rgba(225, 29, 72, 0.12), transparent 72%);
+}
+
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="compare"]::after {
+  background:
+    repeating-linear-gradient(90deg, rgba(190, 18, 60, 0.28) 0 5px, transparent 5px 10px) left 72% / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, rgba(217, 119, 6, 0.24) 0 4px, transparent 4px 9px) left 86% / 100% 1.5px no-repeat;
 }
 
 .toolbox-compare-badge {
@@ -2645,7 +2704,7 @@
   min-width: 0;
   padding: 3px 8px;
   border: 1px solid var(--border-control);
-  border-radius: var(--control-radius);
+  border-radius: var(--radius-pill);
   background: var(--surface-control);
   color: var(--text);
   font: inherit;
