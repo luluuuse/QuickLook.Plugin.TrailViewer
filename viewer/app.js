@@ -40,21 +40,15 @@ import {
 import { createWaypointContent, renderPointPopup } from './waypoint-content.js';
 import {
   abortEnterEditor,
-  beginEnter3D,
   beginEnterEditor,
-  commitEnter3D,
   commitEnterEditor,
   createViewModeState,
-  exit3D,
   exitEditor,
-  failEnter3D,
   get3DController,
   is3DActive,
-  is3DBusy,
-  is3DSessionActive,
-  is3DSessionPending,
   isEditorBusy,
 } from './view-mode.js';
+import { create3DViewController } from './view-3d-controller.js';
 import { getDiagnostics, recordDiagnostic } from './diagnostics.js';
 import { createSummaryView, trackSummaryText } from './summary-view.js';
 import { analyseSplits, splitCount } from './split-analysis.js';
@@ -65,6 +59,7 @@ import { createTrackColorControl, savedTrackColor } from './track-color-control.
 import { createWaypointController } from './waypoint-controller.js';
 import { createKeyboardController } from './keyboard-controller.js';
 import { createCommandPalette } from './command-palette.js';
+import { buildPaletteCommands } from './palette-commands.js';
 import { MAP_OVERLAYS } from './layer-registry.js';
 import { customEntryDisplayName } from './custom-layers.js';
 import {
@@ -836,10 +831,7 @@ async function pickComparisonTrack() {
 }
 let viewMode = createViewModeState();
 const active3D = () => get3DController(viewMode);
-let map3dModulePromise = null;
 let map3dControl = null;
-let map3dHudLeft = null;
-let map3dAttrib = null;
 let exit3DView = (/** @type {{ syncCamera?: boolean, animate?: boolean }} */ _opts = {}) => {};
 let toggle3DView = () => {};
 let sync3DTracks = () => {};
@@ -1851,371 +1843,37 @@ async function main() {
   }); // after the view is set: the grid needs the map bounds
   layerSwitch = switcher;
 
-  function build3DLayerSpec() {
-    const spec = switcher.getLayerSpec();
-    const styles = getComputedStyle(document.documentElement);
-    const noMapBg = styles.getPropertyValue('--no-map-bg').trim() || '#181a1f';
-    const isDark = styles.colorScheme === 'dark';
-    return { ...spec, noMapBg, isDark };
-  }
-
-  function stripHtml(raw) {
-    if (!raw || typeof raw !== 'string') return '';
-    return raw.replace(/<[^>]*>/g, '').replace(/&copy;/gi, '\u00a9').replace(/&mdash;/gi, '\u2014').replace(/\s+/g, ' ').trim();
-  }
-
-  function describe3DBaseLayer(spec) {
-    if (!spec || spec.key === 'none' || !spec.provider) {
-      return {
-        shortName: t('layer.none'),
-        fullAttrib: `${t('layer.none')} \u00b7 MapLibre GL \u00b7 AWS Terrarium DEM`,
-      };
-    }
-    const provider = spec.provider;
-    const shortName = provider.label
-      ? t(provider.label)
-      : (provider.custom ? t('layer.custom') : spec.key);
-    const rawAttrib = provider.custom
-      ? (provider.custom.attribution || '')
-      : (provider.options?.attribution || provider.layers?.[0]?.options?.attribution || '');
-    const overlayAttribs = (spec.overlays || [])
-      .map((o) => stripHtml(o.options?.attribution || ''))
-      .filter(Boolean);
-    const parts = ['MapLibre GL', stripHtml(rawAttrib), ...overlayAttribs, 'AWS Terrarium DEM'].filter(Boolean);
-    return {
-      shortName,
-      fullAttrib: parts.join(' \u00b7 '),
-    };
-  }
-
-  function ensure3DHudLeft() {
-    if (map3dHudLeft) return map3dHudLeft;
-    const wrap = el('div', 'map3d-hud-left');
-    wrap.hidden = true;
-
-    const scaleBox = el('div', 'map3d-scale leaflet-control-scale');
-    const scaleLine = el('div', 'map3d-scale-line leaflet-control-scale-line');
-    const scaleRatio = el('span', 'swiss-scale-ratio');
-    scaleRatio.setAttribute('aria-hidden', 'true');
-    scaleRatio.hidden = true;
-    scaleBox.append(scaleLine, scaleRatio);
-
-    wrap.append(scaleBox);
-    document.body.append(wrap);
-
-    map3dHudLeft = {
-      node: wrap,
-      updateScale(metrics) {
-        if (!metrics || !metrics.label || !metrics.widthPx) {
-          scaleBox.hidden = true;
-          return;
-        }
-        scaleBox.hidden = false;
-        scaleLine.style.width = `${metrics.widthPx}px`;
-        scaleLine.textContent = metrics.label;
-        scaleRatio.textContent = metrics.ratioText || '';
-        scaleRatio.hidden = !metrics.ratioText;
-      },
-    };
-    return map3dHudLeft;
-  }
-
-  function ensure3DAttrib() {
-    if (map3dAttrib) return map3dAttrib;
-    const pill = el('div', 'map3d-attrib');
-    pill.hidden = true;
-    const text = el('span', 'map3d-attrib-text');
-    document.body.append(pill);
-    const collapsible = createCollapsibleAttribution({
-      pill,
-      contentNode: text,
-      el,
-      t,
-      mode: '3d',
-    });
-    const update = () => {
-      const info = describe3DBaseLayer(switcher.getLayerSpec());
-      text.textContent = `${info.shortName} \u00b7 ${t('map3d.terrainTag')}`;
-      text.title = info.fullAttrib;
-    };
-    map3dAttrib = {
-      node: pill,
-      update,
-      reveal: () => collapsible.reveal(),
-      relabel() {
-        update();
-        collapsible.relabel();
-      },
-      destroy() {
-        collapsible.destroy();
-        pill.remove();
-      },
-    };
-    update();
-    return map3dAttrib;
-  }
-
-  function sync3DBaseLayer() {
-    const ctrl3d = active3D();
-    if (!ctrl3d) return;
-    ctrl3d.updateBaseLayer(build3DLayerSpec());
-    map3dAttrib?.update();
-    map3dAttrib?.reveal();
-  }
-
-  sync3DTracks = () => {
-    const ctrl3d = active3D();
-    if (!ctrl3d) return;
-    const drawOptions = trackViewController?.getDrawOptions?.() || {};
-    ctrl3d.updateTracks(liveState.gpx, {
-      theme: getTheme(),
-      colorMode: trackColorControl?.activeMode?.() || 'single',
-      trackColorStartIndex: drawOptions.trackColorStartIndex || 0,
-      referenceTracks: [...(drawOptions.referenceTracks || []), ...comparisonRefEntries()],
-    });
-  };
-
-  open3DWaypointCard = (point, { focus = true } = {}) => {
-    const ctrl3d = active3D();
-    if (!ctrl3d || !point) return;
-    const closePopup = () => active3D()?.closePopup?.();
-    const photos = photosOf(point);
-    let card;
-    if (photos.length > 0) {
-      const photoStops = waypointController.photoStops();
-      const at = photoStops.findIndex((stop) => stop.point === point);
-      const step3DPhoto = (delta) => {
-        if (photoStops.length < 2) return;
-        const base = at >= 0 ? at : 0;
-        const neighbour = photoStops[(base + delta + photoStops.length) % photoStops.length];
-        if (!neighbour) return;
-        const stopIdx = waypointController.stops().indexOf(neighbour);
-        if (stopIdx >= 0) waypointController.focus(stopIdx);
-        open3DWaypointCard(neighbour.point, { focus: true });
-      };
-      card = photoPreview(photos, point, closePopup, {
-        onPrev: photoStops.length > 1 ? () => step3DPhoto(-1) : null,
-        onNext: photoStops.length > 1 ? () => step3DPhoto(1) : null,
-        position: at >= 0 ? at + 1 : 0,
-        total: photoStops.length,
-      });
-    } else {
-      card = renderPointPopup(point, point.name || t('label.waypoint'), el, closePopup);
-    }
-    ctrl3d.showWaypointPopup(point.lat, point.lon, card, { focus });
-  };
-
-  let map3dFadeTimer = 0;
-  let map3dClosingController = null;
-
-  function clear3DFadeTimer() {
-    if (map3dFadeTimer) {
-      clearTimeout(map3dFadeTimer);
-      map3dFadeTimer = 0;
-    }
-    if (map3dClosingController) {
-      map3dClosingController.destroy?.();
-      map3dClosingController = null;
-    }
-  }
-
-  function is3DMotionReduced() {
-    if (document.documentElement.classList.contains('is-window-resizing')) return true;
-    return typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
-
-  exit3DView = ({ syncCamera = true, animate = syncCamera } = {}) => {
-    clear3DFadeTimer();
-    const container3d = document.getElementById('map-3d');
-    const exited = exit3D(viewMode);
-    viewMode = exited.state;
-    if (!exited.exited) {
-      if (container3d) {
-        container3d.classList.remove('is-fading');
-        container3d.hidden = true;
-      }
-      document.body.classList.remove('is-3d');
-      map3dControl?.setActive(false);
-      return;
-    }
-    const ctrl = exited.controller;
-    const cam = syncCamera ? ctrl?.getCamera?.() : null;
-    if (map3dHudLeft) map3dHudLeft.node.hidden = true;
-    if (map3dAttrib) map3dAttrib.node.hidden = true;
-    compassCtrl.setVisible(false);
-    document.body.classList.remove('is-3d');
-    map3dControl?.setActive(false);
-    map.invalidateSize({ animate: false });
-    if (cam && Number.isFinite(cam.center?.lat) && Number.isFinite(cam.center?.lng)) {
-      map.setView([cam.center.lat, cam.center.lng], cam.zoom, { animate: false });
-    }
-    if (animate && container3d && !container3d.hidden && !is3DMotionReduced()) {
-      map3dClosingController = ctrl;
-      container3d.classList.add('is-fading');
-      map3dFadeTimer = setTimeout(() => {
-        map3dFadeTimer = 0;
-        if (map3dClosingController === ctrl) map3dClosingController = null;
-        ctrl?.destroy?.();
-        container3d.hidden = true;
-        container3d.classList.remove('is-fading');
-      }, 140);
-      return;
-    }
-    ctrl?.destroy?.();
-    if (container3d) {
-      container3d.classList.remove('is-fading');
-      container3d.hidden = true;
-    }
-  };
-
-  async function enter3DView() {
-    if (editorStore?.isActive?.()) return;
-    const entering = beginEnter3D(viewMode);
-    if (!entering) return;
-    const container3d = document.getElementById('map-3d');
-    if (!container3d) return;
-    clear3DFadeTimer();
-    viewMode = entering.state;
-    const { session } = entering;
-    map3dControl?.setLoading(true);
-    let pendingController = null;
-    const isStale = () => !is3DSessionPending(viewMode, session) || Boolean(editorStore?.isActive?.());
-    try {
-      toolboxController?.close();
-      layerSwitch?.close();
-      waypointController.closeOverview(false);
-      if (measurement.active()) measurement.stop();
-
-      if (!map3dModulePromise) {
-        map3dModulePromise = import('./map-3d.js').catch((err) => {
-          map3dModulePromise = null;
-          throw err;
-        });
-      }
-      const mod = await map3dModulePromise;
-      if (isStale()) return;
-
-      const controller = mod.createMap3D();
-      pendingController = controller;
-      const center = map.getCenter();
-      const zoom = map.getZoom();
-
-      const animateIn = !is3DMotionReduced();
-      container3d.classList.add('is-fading');
-      container3d.hidden = false;
-      const hudLeft = ensure3DHudLeft();
-      const attrib3d = ensure3DAttrib();
-      attrib3d.update();
-      const drawOptions = trackViewController?.getDrawOptions?.() || {};
-      let revealed3d = false;
-      let reveal3dFallback = 0;
-      const reveal3D = () => {
-        if (revealed3d) return;
-        revealed3d = true;
-        if (reveal3dFallback) {
-          clearTimeout(reveal3dFallback);
-          reveal3dFallback = 0;
-        }
-        if (!is3DSessionActive(viewMode, session)) return;
-        hudLeft.node.hidden = false;
-        attrib3d.node.hidden = false;
-        attrib3d.reveal();
-        compassCtrl.setVisible(true);
-        if (animateIn) {
-          requestAnimationFrame(() => {
-            if (!is3DSessionActive(viewMode, session)) return;
-            container3d.classList.remove('is-fading');
-          });
-          map3dFadeTimer = setTimeout(() => {
-            map3dFadeTimer = 0;
-            if (is3DSessionActive(viewMode, session)) {
-              document.body.classList.add('is-3d');
-            }
-          }, 160);
-        } else {
-          container3d.classList.remove('is-fading');
-          document.body.classList.add('is-3d');
-        }
-      };
-      await controller.mount(container3d, {
-        center: { lat: center.lat, lng: center.lng },
-        zoom,
-        gpx: liveState.gpx,
-        layerSpec: build3DLayerSpec(),
-        theme: getTheme(),
-        colorMode: trackColorControl?.activeMode?.() || 'single',
-        trackColorStartIndex: drawOptions.trackColorStartIndex || 0,
-        referenceTracks: [...(drawOptions.referenceTracks || []), ...comparisonRefEntries()],
-        exaggeration: 1.0,
-        waypointsVisible: waypointController.visible(),
-        onWaypointClick: (hit) => {
-          if (hit.kind === 'start' || hit.kind === 'end') {
-            open3DWaypointCard({
-              lat: hit.lat,
-              lon: hit.lon,
-              ele: hit.ele,
-              time: hit.time,
-              name: t(hit.kind === 'start' ? 'label.start' : 'label.end'),
-            }, { focus: true });
-            return;
-          }
-          const wpt = liveState.gpx?.waypoints?.[hit.index];
-          if (wpt) {
-            const stopIdx = waypointController.stops().findIndex((stop) => stop.point === wpt);
-            if (stopIdx >= 0) waypointController.focus(stopIdx);
-            open3DWaypointCard(wpt, { focus: true });
-          }
-        },
-        onScaleChange: (metrics) => hudLeft.updateScale(metrics),
-        onCompassChange: (state) => compassCtrl.update(state),
-        onFirstFrame: reveal3D,
-      });
-      const committed = !editorStore?.isActive?.()
-        ? commitEnter3D(viewMode, session, controller)
-        : { ok: false, state: viewMode };
-      if (!committed.ok) {
-        controller.destroy();
-        pendingController = null;
-        if (!is3DBusy(viewMode)) {
-          container3d.classList.remove('is-fading');
-          container3d.hidden = true;
-          document.body.classList.remove('is-3d');
-          map3dControl?.setActive(false);
-        }
-        return;
-      }
-      pendingController = null;
-      viewMode = committed.state;
-      map3dControl?.setActive(true);
-      if (activeHighlightSegments) controller.setHighlightRange?.(activeHighlightSegments);
-      reveal3dFallback = setTimeout(reveal3D, 650);
-    } catch (err) {
-      pendingController?.destroy?.();
-      pendingController = null;
-      const failed = failEnter3D(viewMode, session);
-      viewMode = failed.state;
-      if (failed.stale) return;
-      container3d.classList.remove('is-fading');
-      container3d.hidden = true;
-      document.body.classList.remove('is-3d');
-      map3dControl?.setActive(false);
-      if (err?.name === 'WebGLUnsupportedError') {
-        showToast(t('map3d.webglUnsupported'), 4500);
-      } else {
-        showToast(t('map3d.loadFailed'), 4000);
-      }
-    } finally {
-      if (viewMode.mode !== 'entering-3d') {
-        map3dControl?.setLoading(false);
-      }
-    }
-  }
-
-  toggle3DView = () => {
-    if (is3DActive(viewMode)) exit3DView({ syncCamera: true });
-    else void enter3DView();
-  };
+  const view3d = create3DViewController({
+    el,
+    t,
+    map,
+    switcher,
+    liveState,
+    getTheme,
+    compassCtrl,
+    waypointController,
+    measurement,
+    photosOf,
+    photoPreview,
+    renderPointPopup,
+    createCollapsibleAttribution,
+    showToast,
+    getViewMode: () => viewMode,
+    setViewMode: (next) => { viewMode = next; },
+    getMap3dControl: () => map3dControl,
+    getEditorStore: () => editorStore,
+    getToolboxController: () => toolboxController,
+    getLayerSwitch: () => layerSwitch,
+    getTrackViewController: () => trackViewController,
+    getTrackColorControl: () => trackColorControl,
+    getComparisonRefEntries: () => comparisonRefEntries(),
+    getActiveHighlightSegments: () => activeHighlightSegments,
+  });
+  const sync3DBaseLayer = () => view3d.syncBaseLayer();
+  sync3DTracks = () => view3d.syncTracks();
+  open3DWaypointCard = (point, opts) => view3d.openWaypointCard(point, opts);
+  exit3DView = (opts) => view3d.exit(opts);
+  toggle3DView = () => view3d.toggle();
 
   map3dControl = createMap3DControl({
     L,
@@ -2323,7 +1981,7 @@ async function main() {
     compassCtrl.relabel();
     map3dControl?.relabel();
     mapAttrib2D?.relabel();
-    map3dAttrib?.relabel();
+    view3d.relabel();
     measurement.relabel();
     toolboxController.relabel();
     trackColorControl?.relabel();
@@ -2383,288 +2041,6 @@ async function main() {
     waypointController?.refreshMapMarks?.();
     document.body.classList.add('revealed');
   }
-  function buildPaletteCommands() {
-    const items = [];
-    const editing = Boolean(editorStore?.isActive());
-
-    if (editing && editorShell) {
-      const group = t('palette.group.editor');
-      const tools = editorShell.listTools?.() || [];
-      for (const tool of tools) {
-        items.push({
-          id: `editor.tool.${tool.id}`,
-          group,
-          label: tool.label,
-          keywords: `editor ${tool.id} ${tool.index + 1}`,
-          shortcut: String(tool.index + 1),
-          badge: tool.active ? t('palette.active') : '',
-          active: tool.active,
-          run: () => editorShell.selectToolByIndex?.(tool.index),
-        });
-      }
-      items.push(
-        {
-          id: 'editor.drawer',
-          group,
-          label: t('editor.shortcut.drawer'),
-          keywords: 'drawer sidebar collapse expand',
-          shortcut: '[',
-          run: () => editorShell.toggleDrawer?.(),
-        },
-        {
-          id: 'editor.undo',
-          group,
-          label: t('editor.undo'),
-          keywords: 'undo back',
-          shortcut: 'Ctrl+Z',
-          run: () => editorStore?.undo(),
-        },
-        {
-          id: 'editor.redo',
-          group,
-          label: t('editor.redo'),
-          keywords: 'redo',
-          shortcut: 'Ctrl+Shift+Z',
-          run: () => editorStore?.redo(),
-        },
-        {
-          id: 'editor.save',
-          group,
-          label: t('editor.save'),
-          keywords: 'save export gpx kml kmz',
-          shortcut: 'Ctrl+S',
-          run: () => editorShell?.triggerSave(),
-        },
-      );
-    } else {
-      const group = t('palette.group.actions');
-      items.push(
-        {
-          id: 'action.fit',
-          group,
-          label: t('palette.action.fit'),
-          keywords: 'fit center zoom reset view',
-          shortcut: 'C',
-          run: () => pressKey('c'),
-        },
-        {
-          id: 'action.toggle3d',
-          group,
-          label: t('palette.action.toggle3d'),
-          keywords: '3d terrain elevation maplibre',
-          shortcut: '3',
-          badge: is3DActive(viewMode) ? t('palette.active') : '',
-          active: is3DActive(viewMode),
-          run: () => { void toggle3DView(); },
-        },
-        {
-          id: 'action.noMap',
-          group,
-          label: t('palette.action.noMap'),
-          keywords: 'nomap grid offline blank',
-          shortcut: 'X',
-          badge: switcher.current() === 'none' ? t('palette.active') : '',
-          active: switcher.current() === 'none',
-          run: () => switcher.toggleNoMap(),
-        },
-        {
-          id: 'action.colorMode',
-          group,
-          label: t('palette.action.colorMode'),
-          keywords: 'color heatmap pace elevation heart rate',
-          shortcut: 'L',
-          run: () => trackColorControl?.cycle?.(),
-        },
-      );
-      if (activeProfile) {
-        items.push({
-          id: 'action.profile',
-          group,
-          label: t('palette.action.profile'),
-          keywords: 'profile elevation chart climb',
-          shortcut: 'P',
-          run: () => activeProfile?.toggleCollapsed?.(),
-        });
-      }
-      if (waypointController.hasControl()) {
-        items.push({
-          id: 'action.waypoints',
-          group,
-          label: t('palette.action.waypoints'),
-          keywords: 'waypoints pins markers toggle',
-          shortcut: 'W',
-          run: () => waypointController.toggle(),
-        });
-      }
-      if (waypointController.hasOverview()) {
-        items.push({
-          id: 'action.waypointList',
-          group,
-          label: t('palette.action.waypointList'),
-          keywords: 'waypoints list overview filter',
-          run: () => waypointController.openOverview(),
-        });
-      }
-      items.push(
-        {
-          id: 'action.measure',
-          group,
-          label: t('palette.action.measure'),
-          keywords: 'measure ruler distance',
-          shortcut: 'M',
-          run: () => pressKey('m'),
-        },
-        {
-          id: 'action.coordinates',
-          group,
-          label: t('palette.action.coordinates'),
-          keywords: 'coordinates lat lon gps wgs84 gcj02',
-          run: () => toolboxController?.openView?.('coordinate'),
-        },
-      );
-      if (liveState.gpx && !liveState.gpx.network) {
-        items.push({
-          id: 'action.edit',
-          group,
-          label: t('palette.action.edit'),
-          keywords: 'edit track crop split clean dem',
-          run: () => { void openTrackEditor({ initialTool: 'crop' }); },
-        });
-      }
-      items.push(
-        {
-          id: 'action.compare',
-          group,
-          label: t('palette.action.compare'),
-          keywords: 'compare reference overlay track',
-          run: () => { void pickComparisonTrack(); },
-        },
-        {
-          id: 'action.export',
-          group,
-          label: t('palette.action.export'),
-          keywords: 'export png overlay transparent',
-          run: () => toolboxController?.openView?.('export'),
-        },
-        {
-          id: 'action.attachments',
-          group,
-          label: t('palette.action.attachments'),
-          keywords: 'attachments photos images export',
-          run: () => toolboxController?.openView?.('attachments'),
-        },
-        {
-          id: 'action.copySummary',
-          group,
-          label: t('palette.action.copySummary'),
-          keywords: 'copy summary stats text',
-          run: () => { void copySummaryText(trackSummaryText(liveState.gpx, liveState.summary, liveState.elevations, fileName)); },
-        },
-        {
-          id: 'action.chrome',
-          group,
-          label: t('palette.action.chrome'),
-          keywords: 'hide show ui chrome clean',
-          shortcut: 'S',
-          run: () => toggleChrome(),
-        },
-        {
-          id: 'action.toggleUnits',
-          group,
-          label: t('palette.action.toggleUnits'),
-          keywords: 'units metric imperial km mi ft',
-          badge: t(isImperial() ? 'units.imperial' : 'units.metric'),
-          run: () => {
-            const next = isImperial() ? 'metric' : 'imperial';
-            setUnitSystem(next);
-            applyUnitSystemChange();
-            showToast(t('units.switched', { mode: t(`units.${next}`) }), 2500);
-          },
-        },
-        {
-          id: 'action.toggleLang',
-          group,
-          label: t('palette.action.toggleLang'),
-          keywords: 'language english chinese 中文 英文',
-          badge: getLang() === 'zh' ? '中文' : 'EN',
-          run: () => { setLang(getLang() === 'zh' ? 'en' : 'zh'); },
-        },
-      );
-    }
-
-    // Basemaps & overlays (available in both preview and editor)
-    const layerGroup = t('palette.group.layers');
-    const activeLayerKey = switcher.current();
-    for (const entry of switcher.listProviders?.() || []) {
-      const label = entry.provider.custom
-        ? customEntryDisplayName(entry.provider.custom, t)
-        : t(entry.provider.label);
-      const isActive = entry.key === activeLayerKey;
-      items.push({
-        id: `layer.${entry.key}`,
-        group: layerGroup,
-        label,
-        keywords: `map basemap layer ${entry.category} ${entry.key}`,
-        badge: isActive ? t('palette.active') : '',
-        active: isActive,
-        run: () => switcher.select(entry.key, true),
-      });
-    }
-    const activeOverlays = switcher.activeOverlays?.() || new Set();
-    for (const overlay of MAP_OVERLAYS) {
-      const isOn = activeOverlays.has(overlay.id);
-      items.push({
-        id: `overlay.${overlay.id}`,
-        group: layerGroup,
-        label: t(overlay.labelKey),
-        keywords: `overlay trail ${overlay.id}`,
-        badge: t(isOn ? 'palette.overlayOn' : 'palette.overlayOff'),
-        active: isOn,
-        run: () => switcher.toggleOverlay?.(overlay.id),
-      });
-    }
-
-    // Themes
-    const themeGroup = t('palette.group.themes');
-    const currentTheme = getTheme();
-    for (const mode of THEMES) {
-      const isActive = mode === currentTheme;
-      items.push({
-        id: `theme.${mode}`,
-        group: themeGroup,
-        label: t(`theme.${mode}`),
-        keywords: `theme appearance color ${mode}`,
-        badge: isActive ? t('palette.active') : '',
-        active: isActive,
-        run: () => { setTheme(mode); },
-      });
-    }
-
-    // Waypoints (preview only, cap at 50 for snappy scrolling)
-    if (!editing) {
-      const wptGroup = t('palette.group.waypoints');
-      const stops = waypointController.stops?.() || [];
-      for (let i = 0; i < stops.length && i < 50; i += 1) {
-        const stop = stops[i];
-        const name = stop.point?.name || `${t('label.waypoint')} #${i + 1}`;
-        const distBadge = Number.isFinite(stop.along) ? formatDistance(stop.along) : '';
-        items.push({
-          id: `waypoint.${i}`,
-          group: wptGroup,
-          label: name,
-          keywords: `waypoint pin ${stop.point?.description || ''}`,
-          badge: distBadge,
-          run: () => {
-            if (!waypointController.visible()) waypointController.show();
-            waypointController.select(i);
-          },
-        });
-      }
-    }
-
-    return items;
-  }
-
   commandPalette = createCommandPalette({
     el,
     t,
@@ -2673,7 +2049,40 @@ async function main() {
       toolboxController?.close?.();
       waypointController.closeOverview(false);
     },
-    getCommands: buildPaletteCommands,
+    getCommands: () => buildPaletteCommands({
+      t,
+      isEditing: Boolean(editorStore?.isActive()),
+      editorShell,
+      editorStore,
+      is3DActive: is3DActive(viewMode),
+      toggle3DView,
+      switcher,
+      customEntryDisplayName,
+      mapOverlays: MAP_OVERLAYS,
+      trackColorControl,
+      activeProfile,
+      waypointController,
+      pressKey,
+      toolboxController,
+      gpx: liveState.gpx,
+      openTrackEditor,
+      pickComparisonTrack,
+      copySummary: () => copySummaryText(trackSummaryText(liveState.gpx, liveState.summary, liveState.elevations, fileName)),
+      toggleChrome,
+      isImperial: isImperial(),
+      toggleUnits: () => {
+        const next = isImperial() ? 'metric' : 'imperial';
+        setUnitSystem(next);
+        applyUnitSystemChange();
+        showToast(t('units.switched', { mode: t(`units.${next}`) }), 2500);
+      },
+      lang: getLang(),
+      toggleLang: () => { setLang(getLang() === 'zh' ? 'en' : 'zh'); },
+      themes: THEMES,
+      currentTheme: getTheme(),
+      setTheme,
+      formatDistance,
+    }),
   });
 
   function trackCentroid(parsed) {
@@ -2822,12 +2231,10 @@ async function main() {
       revealFallbackTimer = 0;
     }
     swissScaleRatio?.destroy?.();
-    exit3DView({ syncCamera: false });
+    view3d.destroy();
     map3dControl?.destroy?.();
     compassCtrl.destroy();
     mapAttrib2D?.destroy?.();
-    map3dAttrib?.destroy?.();
-    map3dHudLeft?.node?.remove?.();
     toolboxController?.destroy();
     commandPalette?.destroy?.();
     layerSwitch?.destroy();

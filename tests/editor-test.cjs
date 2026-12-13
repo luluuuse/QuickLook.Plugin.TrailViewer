@@ -114,26 +114,20 @@ async function run() {
 
     // 4b. Waypoint tool: plain off-track click does nothing, Alt+Click opens free-placement add form, hover tooltip & auto-select
     await page.click('[data-editor-tool="waypoint"]');
-    const wptCompact = await page.evaluate(() => ({
-      helpVisible: !document.querySelector('.editor-drawer-help')?.hidden,
-      hintLen: (document.querySelector('.editor-drawer-help')?.getAttribute('data-hint') || '').length,
-      noteHiddenByDefault: document.querySelector('.editor-wpt-note-box')?.hidden === true,
-      noInlineHintParagraph: document.querySelectorAll('#editor-drawer .editor-drawer-hint').length === 0,
-    }));
-    check('waypoint drawer moves hint to header ? icon and collapses note by default',
-      wptCompact.helpVisible && wptCompact.hintLen > 0 && wptCompact.noteHiddenByDefault && wptCompact.noInlineHintParagraph,
-      JSON.stringify(wptCompact));
-    await page.hover('.editor-drawer-help');
-    const helpTip = await page.evaluate(() => {
-      const tip = document.querySelector('.editor-drawer-tooltip')?.getBoundingClientRect();
-      const drawer = document.getElementById('editor-drawer')?.getBoundingClientRect();
+    const wptCompact = await page.evaluate(() => {
+      const modeHint = document.querySelector('.editor-mode-hint');
       return {
-        visible: Boolean(tip && tip.width > 40),
-        outsideDrawer: Boolean(tip && drawer && tip.left >= drawer.right - 2),
+        modeHintVisible: Boolean(modeHint && !modeHint.hidden),
+        modeHintKeys: modeHint ? modeHint.querySelectorAll('kbd.control-key').length : 0,
+        helpHidden: document.querySelector('.editor-drawer-help')?.hidden !== false,
+        noteHiddenByDefault: document.querySelector('.editor-wpt-note-box')?.hidden === true,
+        noInlineHintParagraph: document.querySelectorAll('#editor-drawer .editor-drawer-hint').length === 0,
       };
     });
-    check('hovering ? help icon shows unclipped floating tooltip beside drawer',
-      helpTip.visible && helpTip.outsideDrawer, JSON.stringify(helpTip));
+    check('waypoint mode moves pointer hint to bottom pill and collapses note by default',
+      wptCompact.modeHintVisible && wptCompact.modeHintKeys >= 2 && wptCompact.helpHidden
+        && wptCompact.noteHiddenByDefault && wptCompact.noInlineHintParagraph,
+      JSON.stringify(wptCompact));
     await page.click('.editor-wpt-note-toggle');
     check('clicking note toggle expands waypoint note input',
       await page.evaluate(() => document.querySelector('.editor-wpt-note-box')?.hidden === false));
@@ -448,8 +442,12 @@ async function run() {
       await page.evaluate(() => !document.querySelector('.editor-box-select')));
 
     await page.locator('#editor-drawer .editor-segmented-tab').nth(1).click();
-    const vertexHintVisible = await page.locator('#editor-drawer .editor-drawer-hint').isVisible();
-    check('vertex tab displays zoom/edit hint', vertexHintVisible);
+    const vertexHintVisible = await page.evaluate(() => {
+      const modeHint = document.querySelector('.editor-mode-hint');
+      const drawerInfo = document.querySelector('#editor-drawer .editor-drawer-hint, #editor-drawer .editor-stat-box');
+      return Boolean(modeHint && !modeHint.hidden && drawerInfo);
+    });
+    check('vertex tab displays bottom pointer hint and drawer status', vertexHintVisible);
 
     await page.evaluate(() => {
       const seg = window.trailViewer.gpx.tracks[0].segments[0];

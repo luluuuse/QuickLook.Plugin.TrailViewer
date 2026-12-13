@@ -6,8 +6,11 @@ const esbuild = require('esbuild');
 const FIRST_SCREEN_CSS = [
   'tokens.css',
   'panels.css',
+  'profile.css',
+  'command-palette.css',
   'toolbox.css',
   'layers.css',
+  'layer-settings.css',
   'map-data.css',
   'photos.css',
 ];

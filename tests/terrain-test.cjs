@@ -154,9 +154,9 @@ async function main() {
   check('the layer panel is labelled',
     await page.locator('.layer-source-menu').evaluate((node) => !node.hidden
       && node.querySelector('.layer-source-heading').textContent === 'Map layers'));
-  check('the menu exposes all four terrain sources',
+  check('the menu exposes all three terrain sources',
     (await page.$$eval('.layer-provider-option:not([hidden])', (nodes) => nodes.map((node) => node.textContent)))
-      .join('/') === 'CyclOSM/OpenHikingMap/OpenTopoMap/Esri NatGeo');
+      .join('/') === 'CyclOSM/OpenHikingMap/OpenTopoMap');
   check('the current provider is checked',
     await page.locator('.layer-source-menu button[data-provider="terrain.cyclosm"]')
       .getAttribute('aria-checked') === 'true');

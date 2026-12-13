@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createCommandPalette, fuzzyScore } from '../../viewer/command-palette.js';
+import { buildPaletteCommands } from '../../viewer/palette-commands.js';
+import { describe3DBaseLayer } from '../../viewer/view-3d-controller.js';
 import { matchRegionalPreset } from '../../viewer/regional-presets.js';
 import { createKeyboardController } from '../../viewer/keyboard-controller.js';
 
@@ -271,4 +273,91 @@ test('command palette guards IME Enter/Escape and cleans up DOM on destroy()', (
     globalThis.HTMLElement = prevHtml;
     globalThis.requestAnimationFrame = prevRaf;
   }
+});
+
+test('buildPaletteCommands builds preview/editor groups, shortcuts, active states, and caps waypoints at 50', () => {
+  const t = (key) => key;
+  const switcher = {
+    current: () => 'road.osm',
+    toggleNoMap: () => {},
+    select: () => {},
+    listProviders: () => [
+      { key: 'road.osm', category: 'road', provider: { label: 'layer.osm' } },
+      { key: 'custom.my', category: 'custom', provider: { custom: { name: 'My Topo' } } },
+    ],
+    activeOverlays: () => new Set(['hiking']),
+    toggleOverlay: () => {},
+  };
+  const stops = Array.from({ length: 60 }, (_, idx) => ({
+    point: { name: `Camp ${idx + 1}`, description: '' },
+    along: (idx + 1) * 1000,
+  }));
+  const previewItems = buildPaletteCommands({
+    t,
+    isEditing: false,
+    is3DActive: true,
+    switcher,
+    mapOverlays: [{ id: 'hiking', labelKey: 'overlay.hiking' }],
+    activeProfile: { toggleCollapsed: () => {} },
+    waypointController: {
+      hasControl: () => true,
+      hasOverview: () => true,
+      stops: () => stops,
+      visible: () => true,
+      show: () => {},
+      select: () => {},
+      toggle: () => {},
+      openOverview: () => {},
+    },
+    gpx: { network: false },
+    themes: ['slate', 'swiss'],
+    currentTheme: 'swiss',
+    isImperial: true,
+    lang: 'zh',
+  });
+
+  const toggle3d = previewItems.find((item) => item.id === 'action.toggle3d');
+  assert.equal(toggle3d?.shortcut, '3');
+  assert.equal(toggle3d?.active, true);
+  assert.equal(previewItems.find((item) => item.id === 'action.edit')?.group, 'palette.group.actions');
+  assert.equal(previewItems.find((item) => item.id === 'layer.road.osm')?.active, true);
+  assert.equal(previewItems.find((item) => item.id === 'overlay.hiking')?.badge, 'palette.overlayOn');
+  assert.equal(previewItems.find((item) => item.id === 'theme.swiss')?.active, true);
+  assert.equal(previewItems.filter((item) => item.id.startsWith('waypoint.')).length, 50);
+
+  const editorItems = buildPaletteCommands({
+    t,
+    isEditing: true,
+    editorShell: {
+      listTools: () => [{ id: 'crop', label: 'Crop', index: 0, active: true }],
+      selectToolByIndex: () => {},
+      toggleDrawer: () => {},
+      triggerSave: () => {},
+    },
+    editorStore: { undo: () => {}, redo: () => {} },
+    switcher,
+    themes: ['slate'],
+    currentTheme: 'slate',
+  });
+  assert.equal(editorItems.find((item) => item.id === 'editor.tool.crop')?.shortcut, '1');
+  assert.equal(editorItems.find((item) => item.id === 'editor.save')?.shortcut, 'Ctrl+S');
+  assert.equal(editorItems.some((item) => item.id.startsWith('waypoint.')), false);
+});
+
+test('describe3DBaseLayer strips HTML attribution and handles no-map mode', () => {
+  const t = (key) => key;
+  const noMap = describe3DBaseLayer({ key: 'none' }, t);
+  assert.equal(noMap.shortName, 'layer.none');
+  assert.match(noMap.fullAttrib, /AWS Terrarium DEM/);
+
+  const osm = describe3DBaseLayer({
+    key: 'road.osm',
+    provider: {
+      label: 'layer.osm',
+      options: { attribution: '&copy; <a href="https://osm.org">OpenStreetMap</a>' },
+    },
+    overlays: [{ options: { attribution: '&copy; Waymarked Trails' } }],
+  }, t);
+  assert.equal(osm.shortName, 'layer.osm');
+  assert.equal(osm.fullAttrib, 'MapLibre GL · © OpenStreetMap · © Waymarked Trails · AWS Terrarium DEM');
 });

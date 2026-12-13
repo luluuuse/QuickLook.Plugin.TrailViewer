@@ -259,8 +259,10 @@ async function main() {
     const api = window.trailViewer;
     const width = innerWidth;
     const height = innerHeight;
+    const startPt = api.gpx.tracks[0]?.segments[0]?.[0];
     for (const segment of api.gpx.tracks.flatMap((track) => track.segments)) {
       for (const point of segment) {
+        if (startPt && Math.abs(point.lat - startPt.lat) < 1e-4 && Math.abs(point.lon - startPt.lon) < 1e-4) continue;
         const screen = api.map.latLngToContainerPoint([point.lat, point.lon]);
         if (screen.x > 100 && screen.x < width - 100 && screen.y > 100 && screen.y < height - 100) {
           return { ...point, x: screen.x, y: screen.y };

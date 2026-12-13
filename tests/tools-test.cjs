@@ -264,10 +264,11 @@ async function main() {
       && await page.locator('#toolbox-panel').evaluate((node) => node.classList.contains('is-picking'))
       && await page.locator('#map').evaluate((node) => node.classList.contains('is-coordinate-picking'))
       && await page.locator('.toolbox-coordinate-button[data-coordinate="any"]').count() === 0);
+  const coordHint = page.locator('.coordinate-pick-hint:not(.measure-pick-hint)');
   check('the coordinate panel declares WGS-84 without an Esc-cancel instruction',
     await page.locator('.toolbox-coordinate-crs-btn[aria-pressed="true"]').textContent() === 'WGS-84'
-      && !/Esc/i.test(await page.locator('.coordinate-pick-hint').textContent())
-      && await page.locator('.coordinate-pick-hint kbd.control-key').count() >= 1);
+      && !/Esc/i.test(await coordHint.textContent())
+      && await coordHint.locator('kbd.control-key').count() >= 1);
   await page.mouse.move(albumAt.x + 10, albumAt.y);
   await page.waitForFunction(() => {
     const svg = document.querySelector('.snap-indicator-marker svg');
@@ -320,8 +321,8 @@ async function main() {
         && node.scrollWidth <= node.clientWidth + 1,
     };
   });
-  check('the coordinate label is more transparent and fits its text',
-    coordinateLabel.background === 'rgba(24, 24, 24, 0.68)' && coordinateLabel.fits,
+  check('the coordinate label is translucent and fits its text',
+    coordinateLabel.background === 'rgba(24, 24, 24, 0.88)' && coordinateLabel.fits,
     JSON.stringify(coordinateLabel));
   check('the snapped point keeps continuous map picking active',
     await page.locator('#toolbox-panel').isVisible()
@@ -355,9 +356,9 @@ async function main() {
       && rapidPickCopy.clipboard === rapidPickCopy.displayed,
     JSON.stringify(rapidPickCopy));
   await page.waitForTimeout(1900);
-  check('transient pick halo disappears while mode hint and picking remain active',
-    await page.locator('.coordinate-pick-hint').isVisible()
-      && await page.locator('.coordinate-focus-halo').count() === 0
+  check('picked point marker stays visible while mode hint and picking remain active',
+    await coordHint.isVisible()
+      && await page.locator('.coordinate-focus-halo').count() === 1
       && await page.locator('#map').evaluate((node) => node.classList.contains('is-coordinate-picking')));
 
   await page.evaluate(() => window.trailViewer.map.setView([0, 0], 5, { animate: false }));
