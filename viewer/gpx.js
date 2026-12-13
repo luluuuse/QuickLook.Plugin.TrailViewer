@@ -146,14 +146,103 @@ export function parseXml(text) {
   return doc;
 }
 
+const FAST_GPX_MIN_BYTES = 180_000;
+const TRKSEG_RE = /<(?:\w+:)?trkseg\b[^>]*>([\s\S]*?)<\/(?:\w+:)?trkseg>/g;
+const TRKPT_RE = /<(?:\w+:)?trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?trkpt>)/g;
+const LAT_ATTR_RE = /\blat\s*=\s*(?:"([^"]+)"|'([^']+)')/;
+const LON_ATTR_RE = /\blon\s*=\s*(?:"([^"]+)"|'([^']+)')/;
+const ELE_TAG_RE = /<(?:\w+:)?ele>([^<]+)<\/(?:\w+:)?ele>/;
+const TIME_TAG_RE = /<(?:\w+:)?time>([^<]+)<\/(?:\w+:)?time>/;
+const HR_TAG_RE = /<(?:\w+:)?(?:hr|heartrate)>([^<]+)<\/(?:\w+:)?(?:hr|heartrate)>/i;
+const COMPLEX_TRKPT_RE = /<(?:\w+:)?(?:link|desc|cmt|name|sym|heartratebpm)\b/i;
+
+/**
+ * Fast hybrid GPX parser for large tracks (>= 180 KB).
+ * Parses <trkpt> elements inside <trkseg> without constructing hundreds of thousands of XML DOM nodes,
+ * while delegating the tiny document skeleton (metadata, waypoints, routes, track headers) to DOMParser.
+ * Returns null to fall back cleanly to full DOMParser on comments, CDATA, truncated XML, or complex <trkpt>.
+ *
+ * @param {string} text
+ * @returns {ParsedTrack | null}
+ */
+export function tryFastParseGpx(text) {
+  if (typeof text !== 'string' || text.length < FAST_GPX_MIN_BYTES) return null;
+  const head = text.slice(0, 2048);
+  if (!/<(?:\w+:)?gpx\b/i.test(head)) return null;
+  if (!/<\/(?:\w+:)?gpx>\s*$/i.test(text.slice(-512))) return null;
+  if (text.includes('<!--') || text.includes('<![CDATA[')) return null;
+
+  /** @type {TrackPoint[][]} */
+  const fastSegments = [];
+  let aborted = false;
+
+  const skeleton = text.replace(TRKSEG_RE, (fullMatch, inner) => {
+    if (aborted) return fullMatch;
+    if (COMPLEX_TRKPT_RE.test(inner)) {
+      aborted = true;
+      return fullMatch;
+    }
+    /** @type {TrackPoint[]} */
+    const pts = [];
+    TRKPT_RE.lastIndex = 0;
+    let m;
+    while ((m = TRKPT_RE.exec(inner)) !== null) {
+      const attrs = m[1];
+      const body = m[2] || '';
+      const latM = LAT_ATTR_RE.exec(attrs);
+      const lonM = LON_ATTR_RE.exec(attrs);
+      if (!latM || !lonM) continue;
+      const lat = Number(latM[1] ?? latM[2]);
+      const lon = Number(lonM[1] ?? lonM[2]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+      /** @type {TrackPoint} */
+      const pt = { lat, lon };
+      if (body.length > 0) {
+        const eleM = ELE_TAG_RE.exec(body);
+        if (eleM) {
+          const ele = Number(eleM[1]);
+          if (Number.isFinite(ele)) pt.ele = ele;
+        }
+        const timeM = TIME_TAG_RE.exec(body);
+        if (timeM) {
+          const ms = Date.parse(timeM[1].trim());
+          if (!Number.isNaN(ms)) pt.time = new Date(ms);
+        }
+        if (body.includes('extensions')) {
+          const hrM = HR_TAG_RE.exec(body);
+          if (hrM) {
+            const hr = Number(hrM[1]);
+            if (Number.isFinite(hr) && hr > 0 && hr < 255) pt.heartRate = hr;
+          }
+        }
+      }
+      pts.push(pt);
+    }
+    const idx = fastSegments.length;
+    fastSegments.push(pts);
+    return `<trkseg data-fast-seg="${idx}"/>`;
+  });
+
+  if (aborted || fastSegments.length === 0) return null;
+
+  try {
+    const doc = parseXml(skeleton);
+    return parseGpxDocument(doc, fastSegments);
+  } catch {
+    return null;
+  }
+}
+
 /** Parses GPX text. Throws GpxError with a readable message when the file cannot be shown. */
 export function parseGpx(text) {
+  const fast = tryFastParseGpx(text);
+  if (fast) return fast;
   return parseGpxDocument(parseXml(text));
 }
 
 /** Parses an already parsed GPX document. */
-/** @returns {ParsedTrack} */
-export function parseGpxDocument(doc) {
+/** @param {Document} doc @param {TrackPoint[][] | null} [fastSegments] @returns {ParsedTrack} */
+export function parseGpxDocument(doc, fastSegments = null) {
   const root = doc?.documentElement;
   if (!root || root.localName !== 'gpx') throw new GpxError(t('error.notGpx'));
 
@@ -162,7 +251,16 @@ export function parseGpxDocument(doc) {
     name: childText(trk, 'name'),
     description: childText(trk, 'desc'),
     type: childText(trk, 'type'),
-    segments: children(trk, 'trkseg').map((seg) => readPoints(seg, 'trkpt')).filter((pts) => pts.length > 0),
+    segments: children(trk, 'trkseg').map((seg) => {
+      if (fastSegments) {
+        const fastAttr = seg.getAttribute('data-fast-seg');
+        if (fastAttr !== null) {
+          const idx = Number(fastAttr);
+          if (Number.isInteger(idx) && fastSegments[idx]) return fastSegments[idx];
+        }
+      }
+      return readPoints(seg, 'trkpt');
+    }).filter((pts) => pts.length > 0),
   }));
   const routes = children(root, 'rte')
     .map((rte) => ({

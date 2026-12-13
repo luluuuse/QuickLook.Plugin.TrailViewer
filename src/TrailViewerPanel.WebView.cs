@@ -25,25 +25,42 @@ internal sealed partial class TrailViewerPanel
             return;
         }
 
+        await ConfigureAndNavigateCoreAsync(isReused: false);
+    }
+
+    private async System.Threading.Tasks.Task ConfigureAndNavigateCoreAsync(bool isReused)
+    {
         try
         {
-            var core = _webView.CoreWebView2;
+            var webView = _webView;
+            if (webView == null || _finished || _disposed)
+                return;
+            var core = webView.CoreWebView2;
+            if (core == null)
+                throw new InvalidOperationException("CoreWebView2 is unavailable");
+
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
             // Tile services such as OpenMaps require a user agent that identifies the application.
-            core.Settings.UserAgent += " TrailViewer/"
-                + (typeof(TrailViewerPanel).Assembly.GetName().Version?.ToString(3) ?? "unknown");
+            if (!core.Settings.UserAgent.Contains(" TrailViewer/"))
+            {
+                core.Settings.UserAgent += " TrailViewer/"
+                    + (typeof(TrailViewerPanel).Assembly.GetName().Version?.ToString(3) ?? "unknown");
+            }
             core.NewWindowRequested += OnNewWindowRequested;
             core.NavigationStarting += OnNavigationStarting;
             core.WebMessageReceived += OnWebMessage;
             core.WebResourceRequested += OnWebResourceRequested;
             core.WebResourceResponseReceived += OnWebResourceResponseReceived;
-            // The new WebView2 is now holding the browser process warm, so any keep-alive shell from the
-            // previous preview can be released immediately.
-            ReleaseKeepAliveWebView();
+            if (!isReused)
+            {
+                // The new WebView2 is now holding the browser process warm, so any keep-alive shell from the
+                // previous preview can be released immediately.
+                ReleaseKeepAliveWebView();
+            }
 
             // Allow = served as if with "Access-Control-Allow-Origin: *", so the page (another origin) can fetch
             // the file. The page treats everything in the file as text and has a Content-Security-Policy.
@@ -69,24 +86,41 @@ internal sealed partial class TrailViewerPanel
                 _tileCacheOptions.Enabled ? "true" : "false",
                 _tileCacheOptions.MaxMegabytes,
                 _tileCacheOptions.MaxAgeDays));
+            if (!string.IsNullOrEmpty(_runtimeConfigScriptId))
+            {
+                try { core.RemoveScriptToExecuteOnDocumentCreated(_runtimeConfigScriptId); }
+                catch (Exception) { }
+                _runtimeConfigScriptId = null;
+            }
             if (runtimeConfig.Count > 0)
             {
-                await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                _runtimeConfigScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(
                     "window.__TRAILVIEWER_RUNTIME_CONFIG__ = Object.freeze({"
                     + string.Join(", ", runtimeConfig) + "});");
             }
-            if (_webView == null || _finished)
+            if (_webView == null || _finished || _disposed)
                 return;
             if (_path == null)
             {
                 Fail(Strings.PreviewFailed("the preview path is unavailable"));
                 return;
             }
-            _webView.Source = new Uri(BuildViewerUrl(_path, _name, _fileRoot));
-            Trace("navigating to " + _webView.Source);
+            var targetUrl = BuildViewerUrl(_path, _name, _fileRoot);
+            if (isReused)
+                core.Navigate(targetUrl);
+            else
+                _webView.Source = new Uri(targetUrl);
+            Trace("navigating to " + targetUrl);
         }
         catch (Exception ex)
         {
+            if (isReused && !_finished && !_disposed)
+            {
+                Trace("warm WebView2 reuse failed (" + ex.Message + "); falling back to fresh control");
+                AttachWebView();
+                _ = EnsureWebViewAsync();
+                return;
+            }
             Fail(Strings.PreviewFailed(ex.Message));
         }
     }

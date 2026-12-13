@@ -5,6 +5,7 @@ import { createCommandPalette, fuzzyScore } from '../../viewer/command-palette.j
 import { buildPaletteCommands } from '../../viewer/palette-commands.js';
 import { describe3DBaseLayer } from '../../viewer/view-3d-controller.js';
 import { matchRegionalPreset } from '../../viewer/regional-presets.js';
+import { tryFastParseGpx } from '../../viewer/gpx.js';
 import { createKeyboardController } from '../../viewer/keyboard-controller.js';
 
 test('fuzzyScore ranks exact prefix above substring and subsequence', () => {
@@ -360,4 +361,18 @@ test('describe3DBaseLayer strips HTML attribution and handles no-map mode', () =
   }, t);
   assert.equal(osm.shortName, 'layer.osm');
   assert.equal(osm.fullAttrib, 'MapLibre GL · © OpenStreetMap · © Waymarked Trails · AWS Terrarium DEM');
+});
+
+test('tryFastParseGpx skips small inputs and falls back on comments or complex trkpt', () => {
+  assert.equal(tryFastParseGpx('<gpx><trk><trkseg><trkpt lat="30" lon="114"/></trkseg></trk></gpx>'), null);
+
+  const pts = [];
+  for (let i = 0; i < 2500; i += 1) {
+    pts.push(`<trkpt lat="${(30 + i * 0.0001).toFixed(5)}" lon="114.30000"><ele>${100 + (i % 50)}</ele><time>2026-01-01T00:00:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>142</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>`);
+  }
+  const bigWithComment = `<gpx version="1.1"><!-- comment --><trk><name>Big</name><trkseg>${pts.join('')}</trkseg></trk></gpx>`;
+  assert.equal(tryFastParseGpx(bigWithComment), null);
+
+  const bigTruncated = `<gpx version="1.1"><trk><name>Big</name><trkseg>${pts.join('')}</trkseg>`;
+  assert.equal(tryFastParseGpx(bigTruncated), null);
 });

@@ -426,11 +426,6 @@ body.is-editing #map.editor-cursor-grabbing {
   color: var(--text-bright);
 }
 
-.editor-btn:disabled {
-  color: var(--icon-disabled);
-  cursor: default;
-}
-
 .editor-btn-primary,
 .editor-btn-success {
   background: var(--editor-save-bg);
@@ -452,6 +447,23 @@ body.is-editing #map.editor-cursor-grabbing {
 .editor-btn-danger:hover:not(:disabled) {
   background: var(--danger-tint);
   color: var(--editor-danger-text);
+}
+
+.editor-btn:disabled,
+.editor-btn-danger:disabled {
+  color: var(--icon-disabled);
+  cursor: default;
+}
+
+.editor-btn-primary:disabled,
+.editor-btn-success:disabled,
+.editor-btn-outline:disabled,
+.editor-btn-primary.is-overwrite:disabled {
+  background: var(--surface-control);
+  border: 1px solid var(--border-subtle);
+  color: var(--icon-disabled);
+  box-shadow: none;
+  cursor: default;
 }
 
 /* Exit dirty guard inline strip inside topbar */

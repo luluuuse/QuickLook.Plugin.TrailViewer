@@ -38,8 +38,12 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     private static readonly object EnvironmentGate = new();
     private static System.Threading.Tasks.Task<CoreWebView2Environment>? _environmentTask;
     private static WebView2? _keepAliveWebView;
+    private static string? _keepAliveScriptId;
+    private static System.Collections.Generic.HashSet<string>? _keepAliveTileFilters;
     private static DispatcherTimer? _keepAliveTimer;
     private static bool _shutdownHooked;
+    private string? _runtimeConfigScriptId;
+    private bool _reusedWebView;
     internal const long MaxInputBytes = 64L * 1024 * 1024;
     internal const long MaxKmzInputBytes = 1088L * 1024 * 1024;
 
@@ -340,7 +344,15 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             }
             _attachments = new AttachmentExport(_sourcePath, _fileRoot);
 
-            AttachWebView();
+            var reused = TryAcquireKeepAliveWebView();
+            if (reused != null)
+            {
+                AttachReusedWebView(reused);
+            }
+            else
+            {
+                AttachWebView();
+            }
             // QuickLook shows its preview without activating it (ShowActivated="False") and reads Space, Esc and
             // the arrows through a global keyboard hook of its own, so a WPF handler only ever sees a key after
             // someone clicks into the preview. The viewer keys are caught below the application instead.
@@ -358,7 +370,10 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             Unloaded += (_, _) => _onScreen = false;
             _timeout.Start();
             Trace("WebView2 runtime " + CoreWebView2Environment.GetAvailableBrowserVersionString());
-            _ = EnsureWebViewAsync();
+            if (_reusedWebView)
+                _ = ConfigureAndNavigateCoreAsync(isReused: true);
+            else
+                _ = EnsureWebViewAsync();
         }
         catch (OperationCanceledException) when (_finished)
         {
@@ -371,12 +386,33 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         }
     }
 
+    private void OnWebViewLoaded(object sender, RoutedEventArgs e)
+    {
+        _onScreen = IsVisible;
+        FocusViewer();
+    }
+
+    private void AttachReusedWebView(WebView2 webView)
+    {
+        _reusedWebView = true;
+        _webView = webView;
+        _webView.NavigationCompleted += OnNavigationCompleted;
+        _webView.Loaded += OnWebViewLoaded;
+        Content = _webView;
+        Trace("reusing warm WebView2 control");
+    }
+
     private void AttachWebView()
     {
+        _reusedWebView = false;
+        _runtimeConfigScriptId = null;
+        _registeredTileFilters.Clear();
         if (_webView != null)
         {
             _webView.CoreWebView2InitializationCompleted -= OnInitialized;
             _webView.NavigationCompleted -= OnNavigationCompleted;
+            _webView.Loaded -= OnWebViewLoaded;
+            DetachCoreEvents(_webView);
             _webView.Dispose();
             _webView = null;
         }
@@ -393,7 +429,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         _webView.CoreWebView2InitializationCompleted += OnInitialized;
         _webView.NavigationCompleted += OnNavigationCompleted;
         // The window is already up and holding the keyboard by the time the control is in the tree.
-        _webView.Loaded += (_, _) => { _onScreen = IsVisible; FocusViewer(); };
+        _webView.Loaded += OnWebViewLoaded;
         Content = _webView;
     }
 
@@ -701,12 +737,17 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         if (_webView != null)
         {
             var webView = _webView;
+            var scriptId = _runtimeConfigScriptId;
+            var filters = new System.Collections.Generic.HashSet<string>(_registeredTileFilters, StringComparer.OrdinalIgnoreCase);
             _webView = null;
+            _runtimeConfigScriptId = null;
+            _reusedWebView = false;
             Content = null;
             webView.CoreWebView2InitializationCompleted -= OnInitialized;
             webView.NavigationCompleted -= OnNavigationCompleted;
+            webView.Loaded -= OnWebViewLoaded;
             DetachCoreEvents(webView);
-            DeferDisposeWebView(webView);
+            DeferDisposeWebView(webView, scriptId, filters);
         }
 
         DropUnpackedFolder();
@@ -735,7 +776,43 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     /// stalls for 4-6 s or fails with CO_E_SERVER_EXEC_FAILURE. Holding a blank shell for 15 s keeps the
     /// browser process warm across rapid close/reopen cycles, then releases all memory once idle.
     /// </summary>
-    private static void DeferDisposeWebView(WebView2 webView)
+    private WebView2? TryAcquireKeepAliveWebView()
+    {
+        _keepAliveTimer?.Stop();
+        var webView = _keepAliveWebView;
+        var scriptId = _keepAliveScriptId;
+        var filters = _keepAliveTileFilters;
+        _keepAliveWebView = null;
+        _keepAliveScriptId = null;
+        _keepAliveTileFilters = null;
+        if (webView == null) return null;
+        try
+        {
+            if (webView.CoreWebView2 == null)
+            {
+                webView.Dispose();
+                return null;
+            }
+            _runtimeConfigScriptId = scriptId;
+            _registeredTileFilters.Clear();
+            if (filters != null)
+            {
+                foreach (var pattern in filters)
+                    _registeredTileFilters.Add(pattern);
+            }
+            return webView;
+        }
+        catch (Exception)
+        {
+            try { webView.Dispose(); } catch (Exception) { }
+            return null;
+        }
+    }
+
+    private static void DeferDisposeWebView(
+        WebView2 webView,
+        string? scriptId,
+        System.Collections.Generic.HashSet<string> registeredFilters)
     {
         try
         {
@@ -748,6 +825,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             core.Navigate("about:blank");
             var previous = _keepAliveWebView;
             _keepAliveWebView = webView;
+            _keepAliveScriptId = scriptId;
+            _keepAliveTileFilters = registeredFilters;
             previous?.Dispose();
 
             if (!_shutdownHooked && Application.Current != null)
@@ -774,6 +853,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         _keepAliveTimer?.Stop();
         var webView = _keepAliveWebView;
         _keepAliveWebView = null;
+        _keepAliveScriptId = null;
+        _keepAliveTileFilters = null;
         if (webView == null) return;
         try
         {

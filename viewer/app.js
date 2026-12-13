@@ -2,7 +2,7 @@
 // "error:<text>" to the plugin (window.chrome.webview). Works in any browser through a local web server.
 // FIT is recognised by its binary signature. GPX and KML are recognised by their root element, so a
 // mis-named text track still opens.
-import { GpxError, parseGpxDocument, parseXml, summarize } from './gpx.js';
+import { GpxError, parseGpxDocument, parseXml, summarize, tryFastParseGpx } from './gpx.js';
 import { KmlError, parseKmlDocument } from './kml.js';
 import { FitError, isFit, parseFit } from './fit.js';
 import { createRouteModel } from './route-model.js';
@@ -1262,6 +1262,8 @@ async function parseTrackBytes(bytes) {
     const { parseGeoJson } = await import('./geojson.js');
     return parseGeoJson(text);
   }
+  const fastGpx = tryFastParseGpx(text);
+  if (fastGpx) return fastGpx;
   const doc = parseXml(text);
   const rootName = doc.documentElement?.localName;
   if (rootName === 'kml') return parseKmlDocument(doc);

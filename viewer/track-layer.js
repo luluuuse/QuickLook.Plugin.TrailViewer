@@ -27,7 +27,10 @@ const THEME_PALETTES = {
 const ROUTE_COLOR = '#ffffff';
 const NETWORK_LOD_PIXELS = 0.75;
 const NETWORK_VIEW_PADDING = 0.25;
-const LONG_TRACK_CANVAS_POINTS = 8000;
+const LONG_TRACK_CANVAS_POINTS = 3000;
+const LONG_TRACK_LOD_POINTS = 3000;
+const LONG_TRACK_LOD_MAX_ZOOM = 16;
+const LONG_TRACK_LOD_PIXELS = 0.75;
 const LONG_TRACK_SMOOTH_FACTOR = 1.5;
 const LONG_TRACK_CASING_SMOOTH_FACTOR = 2.0;
 const CANVAS_BUFFER_PADDING = 0.5;
@@ -94,6 +97,32 @@ function networkLatLngs(L, map, points, zoom) {
     .map((point) => map.unproject(point, zoom));
 }
 
+function longTrackLatLngs(L, map, points, zoom, cache) {
+  const key = zoom > LONG_TRACK_LOD_MAX_ZOOM ? 'full' : zoom;
+  if (cache.has(key)) return cache.get(key);
+  let result;
+  if (key === 'full' || points.length < LONG_TRACK_LOD_POINTS) {
+    result = points.map((point) => [point.lat, point.lon]);
+  } else {
+    const projected = new Array(points.length);
+    for (let index = 0; index < points.length; index += 1) {
+      const point = points[index];
+      projected[index] = map.project({ lat: point.lat, lng: point.lon }, zoom);
+    }
+    const simplified = L.LineUtil.simplify(projected, LONG_TRACK_LOD_PIXELS);
+    result = simplified.map((pt) => {
+      const ll = map.unproject(pt, zoom);
+      return [ll.lat, ll.lng];
+    });
+  }
+  if (cache.size >= 8) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, result);
+  return result;
+}
+
 function distanceIcon(L, sample) {
   const imperial = isImperial();
   const unitMeters = imperial ? METERS_PER_MILE : 1000;
@@ -115,12 +144,22 @@ function projectedLength(map, paths) {
   const worldWidth = map.getPixelWorldBounds().getSize().x;
   let total = 0;
   for (const points of paths) {
-    for (let i = 1; i < points.length; i += 1) {
-      const from = map.project([points[i - 1].lat, points[i - 1].lon]);
-      const to = map.project([points[i].lat, points[i].lon]);
-      let dx = to.x - from.x;
+    if (points.length < 2) continue;
+    const step = points.length > 600 ? Math.max(1, Math.floor(points.length / 400)) : 1;
+    let prev = map.project({ lat: points[0].lat, lng: points[0].lon });
+    for (let i = step; i < points.length; i += step) {
+      const curr = map.project({ lat: points[i].lat, lng: points[i].lon });
+      let dx = curr.x - prev.x;
       if (Math.abs(dx) > worldWidth / 2) dx -= Math.sign(dx) * worldWidth;
-      total += Math.hypot(dx, to.y - from.y);
+      total += Math.hypot(dx, curr.y - prev.y);
+      prev = curr;
+    }
+    const lastIdx = points.length - 1;
+    if (lastIdx % step !== 0) {
+      const curr = map.project({ lat: points[lastIdx].lat, lng: points[lastIdx].lon });
+      let dx = curr.x - prev.x;
+      if (Math.abs(dx) > worldWidth / 2) dx -= Math.sign(dx) * worldWidth;
+      total += Math.hypot(dx, curr.y - prev.y);
     }
   }
   return total;
@@ -269,7 +308,9 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       const colorRenderer = L.canvas({ padding: canvasPadding });
       let refRenderer = null;
       const singleTrackEntries = [];
+      const lodTrackEntries = [];
       const cullableTrackEntries = [];
+      let activeLongTrackLodZoom = null;
       let zoomDebounceTimer = 0;
       let colorMode = 'single';
       let baseVisible = true;
@@ -380,7 +421,17 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           const intervals = adaptiveDistanceIntervals(distanceOffset, projectedLength(map, paths), {
             unitMeters: imperial ? METERS_PER_MILE : 1000,
           });
-          distanceCache = { zoom, imperial, samples: samplesForRoute(distancePaths, intervals) };
+          const sameIntervals = distanceCache
+            && distanceCache.imperial === imperial
+            && distanceCache.labelIntervalMeters === intervals.labelIntervalMeters
+            && distanceCache.arrowIntervalMeters === intervals.arrowIntervalMeters;
+          distanceCache = {
+            zoom,
+            imperial,
+            labelIntervalMeters: intervals.labelIntervalMeters,
+            arrowIntervalMeters: intervals.arrowIntervalMeters,
+            samples: sameIntervals ? distanceCache.samples : samplesForRoute(distancePaths, intervals),
+          };
         }
         if (distanceCache.samples.length === 0) return;
         const size = map.getSize();
@@ -587,12 +638,26 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           scheduleAnnotationMarks();
         }
       };
+      function syncLongTrackLod() {
+        if (lodTrackEntries.length === 0 || map._animatingZoom) return;
+        if (!baseVisible || colorMode !== 'single') return;
+        const zoom = Math.round(map.getZoom());
+        if (zoom === activeLongTrackLodZoom) return;
+        activeLongTrackLodZoom = zoom;
+        for (const entry of lodTrackEntries) {
+          const nextLatLngs = longTrackLatLngs(L, map, entry.points, zoom, entry.lodCache);
+          entry.casing.setLatLngs(nextLatLngs);
+          entry.polyline.setLatLngs(nextLatLngs);
+        }
+      }
+
       const onMapViewportChange = () => {
         syncLongTrackViewportCulling();
         scheduleDistanceMarks();
         scheduleAnnotationMarks();
       };
       const onMapZoomEnd = () => {
+        syncLongTrackLod();
         if (zoomDebounceTimer) clearTimeout(zoomDebounceTimer);
         zoomDebounceTimer = setTimeout(() => {
           zoomDebounceTimer = 0;
@@ -724,7 +789,13 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
                 : null,
             });
           } else {
-            const latLngs = points.map((point) => [point.lat, point.lon]);
+            const useLod = points.length >= LONG_TRACK_LOD_POINTS;
+            const lodCache = useLod ? new Map() : null;
+            const initialZoom = Math.round(map.getZoom());
+            if (useLod) activeLongTrackLodZoom = initialZoom;
+            const latLngs = useLod
+              ? longTrackLatLngs(L, map, points, initialZoom, lodCache)
+              : points.map((point) => [point.lat, point.lon]);
             const rendererOption = longTrackRenderer ? { renderer: longTrackRenderer } : {};
             const casing = L.polyline(latLngs, {
               color: initialCanvasCasingStyle ? initialCanvasCasingStyle.color : '#ffffff',
@@ -747,6 +818,9 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             }).addTo(singleLineLayer);
             if (tooltipNode) {
               polyline.bindTooltip(tooltipNode, { sticky: true });
+            }
+            if (useLod && lodCache) {
+              lodTrackEntries.push({ points, casing, polyline, lodCache });
             }
             if (longTrackRenderer) {
               cullableTrackEntries.push({
@@ -843,6 +917,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           if (baseVisible && !map.hasLayer(singleLineLayer)) {
             singleLineLayer.addTo(map);
           }
+          if (baseVisible) syncLongTrackLod();
           return resolved;
         }
         singleLineLayer.remove();
@@ -991,6 +1066,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             if (network || colorMode === 'single') {
               singleLineLayer.addTo(map);
               colorOverlayGroup.remove();
+              syncLongTrackLod();
             } else {
               singleLineLayer.remove();
               colorOverlayGroup.addTo(map);
