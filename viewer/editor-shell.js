@@ -157,6 +157,8 @@ export function createEditorShell({
   let cachedTotalMeters = 0;
   let cropRangeLabelEl = null;
   let cropAscentLabelEl = null;
+  /** @type {((dirty: boolean) => void) | null} */
+  let onCropDirtyChange = null;
   let excludedAnomalyKeys = new Set();
   let excludedAnomalyTrackRef = null;
   let smoothWindow = 5;
@@ -186,6 +188,11 @@ export function createEditorShell({
       ? `+${Math.round(isImperial() ? summary.ascent * FEET_PER_METER : summary.ascent)} ${eleUnit}`
       : '—';
     cropAscentLabelEl.textContent = t('editor.crop.ascent', { ascent: ascentVal });
+    if (onCropDirtyChange) {
+      const curTotal = trackTotalDistance(store.getCurrent());
+      const dirty = curTotal > 0 && (cropFromMeters > 0.5 || cropToMeters < curTotal - 0.5);
+      onCropDirtyChange(dirty);
+    }
   }
 
   function makeBtn(className, iconName, labelText, onClick) {
@@ -687,9 +694,10 @@ export function createEditorShell({
     getWaypointPhotos,
     onOpenWaypointPhotos,
     hasProfileChart: () => Boolean(getProfileState?.()?.chart || getProfileState?.()?.plot),
-    setCropStatEls: (rangeEl, ascentEl) => {
+    setCropStatEls: (rangeEl, ascentEl, onDirty = null) => {
       cropRangeLabelEl = rangeEl;
       cropAscentLabelEl = ascentEl;
+      onCropDirtyChange = typeof onDirty === 'function' ? onDirty : null;
     },
     state: {
       getSubMode: () => activeSubMode,

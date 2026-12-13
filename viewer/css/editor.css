@@ -852,6 +852,13 @@ body.is-editing #map.editor-cursor-grabbing {
   gap: 6px;
 }
 
+.editor-wpt-form {
+  padding: 8px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-inset);
+}
+
 .editor-wpt-row {
   display: grid;
   grid-template-columns: 1.35fr 1fr;
@@ -873,77 +880,157 @@ body.is-editing #map.editor-cursor-grabbing {
   font-size: var(--text-base);
 }
 
+.editor-input-unit-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.editor-input-unit-wrap > input {
+  padding-right: 36px;
+}
+
+.editor-input-unit {
+  position: absolute;
+  right: 8px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  pointer-events: none;
+  user-select: none;
+}
+
+.editor-stat-box.is-muted {
+  opacity: 0.72;
+}
+
 .editor-wpt-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
   margin-top: 0;
-  gap: 6px;
+  gap: 5px;
 }
 
 .editor-wpt-actions > .editor-btn {
   flex: 0 0 auto;
   height: 26px;
   padding: 0 10px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
 }
 
 .editor-wpt-note-toggle {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   height: 26px;
-  padding: 0 6px;
-  border: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
+  background: var(--surface-control);
+  color: var(--text);
   font: inherit;
-  font-size: var(--text-base);
+  font-size: var(--text-xs);
+  white-space: nowrap;
   cursor: pointer;
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
-.editor-wpt-note-toggle:hover {
+.editor-wpt-note-toggle:hover:not(:disabled) {
   color: var(--text-bright);
-  background: var(--toolbar-hover-tint);
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.editor-wpt-note-toggle.is-active {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.editor-wpt-note-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.editor-wpt-note-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: 0 0 auto;
+}
+
+.editor-wpt-note-dot[hidden] {
+  display: none;
 }
 
 .editor-wpt-spacer {
   flex: 1 1 auto;
+  min-width: 2px;
 }
 
 .editor-wpt-note-box[hidden],
-.editor-wpt-photos[hidden] {
+.editor-wpt-photo-chip[hidden] {
   display: none;
 }
 
-.editor-wpt-photos {
-  display: flex;
+.editor-wpt-photo-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
   align-items: center;
   gap: 5px;
-  overflow-x: auto;
-  padding: 2px 0;
-  scrollbar-width: thin;
-}
-
-.editor-wpt-photo-thumb {
-  position: relative;
-  flex: none;
-  width: 56px;
-  height: 42px;
-  padding: 0;
+  height: 26px;
+  padding: 0 7px 0 4px;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: var(--surface-inset);
-  cursor: zoom-in;
-  transition: border-color var(--motion-fast), transform var(--motion-fast);
+  background: var(--surface-control);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
-.editor-wpt-photo-thumb:hover {
+.editor-wpt-photo-chip:hover:not(:disabled) {
   border-color: var(--accent);
-  transform: translateY(-1px);
+  background: var(--surface-hover);
+  color: var(--text-bright);
 }
 
-.editor-wpt-photo-thumb img {
+.editor-wpt-photo-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.editor-wpt-photo-chip img {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
   object-fit: cover;
+  border: 1px solid var(--border-subtle);
+}
+
+.editor-wpt-photo-count {
+  line-height: 1;
+}
+
+.editor-wpt-actions > .editor-wpt-del-btn {
+  width: 26px;
+  padding: 0;
+  color: var(--muted);
+}
+
+.editor-wpt-actions > .editor-wpt-del-btn:hover:not(:disabled) {
+  color: var(--danger-text, #e57373);
+  border-color: var(--danger-border, rgba(229, 115, 115, 0.55));
+  background: var(--danger-tint, rgba(229, 115, 115, 0.14));
 }
 
 button.editor-wpt-meta-tag.is-clickable {

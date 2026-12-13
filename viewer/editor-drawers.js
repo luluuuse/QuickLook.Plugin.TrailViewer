@@ -1,6 +1,7 @@
 import { formatDuration, formatElevation, formatSpeed, isImperial, METERS_PER_MILE } from './format.js';
 import { countElevationCoverage, fillTrackElevationFromDem } from './dem-elevation.js';
 import { iconElement } from './icons.js';
+import { hasTrackTimestamps } from './track-serializers.js';
 import { parseGpx } from './gpx.js';
 import { parseKml } from './kml.js';
 import {
@@ -119,6 +120,8 @@ export function createEditorDrawers(ctx) {
   let demBusy = false;
   let demOnlyMissing = null;
   let demProgressText = '';
+  /** @type {HTMLElement | null} */
+  let demHintEl = null;
   /** @type {AbortController | null} */
   let demAbortController = null;
 
@@ -129,6 +132,7 @@ export function createEditorDrawers(ctx) {
     }
     demBusy = false;
     demProgressText = '';
+    demHintEl = null;
   }
 
   function renderCropDrawer() {
@@ -307,8 +311,6 @@ export function createEditorDrawers(ctx) {
       const ascentLabelEl = el('span', 'editor-stat-label', '');
       ascentRow.append(ascentLabelEl);
       statsBox.append(rangeRow, ascentRow);
-      setCropStatEls(rangeLabelEl, ascentLabelEl);
-      updateCropStatTexts();
 
       if (!hasProfileChart?.()) {
         const totalDist = Math.max(0, trackTotalDistance(current));
@@ -369,6 +371,11 @@ export function createEditorDrawers(ctx) {
         updateCropOverlayPositions();
         updateCropStatTexts();
       });
+      setCropStatEls(rangeLabelEl, ascentLabelEl, (dirty) => {
+        applyBtn.disabled = !dirty;
+        cancelBtn.disabled = !dirty;
+      });
+      updateCropStatTexts();
       actions.append(applyBtn, cancelBtn);
       drawerBody.append(statsBox, actions);
       if (normalizedTracks(current).length > 1) {
@@ -493,7 +500,9 @@ export function createEditorDrawers(ctx) {
               onProgress: ({ completed, total: tileTotal }) => {
                 if (controller.signal.aborted || !store.isActive() || store.getCurrent() !== startTrackRef) return;
                 demProgressText = t('editor.clean.demLoading', { done: completed, total: Math.max(1, tileTotal) });
-                if (state.getSubMode() === 'smooth-ele') renderDrawer();
+                if (demHintEl && demHintEl.isConnected) {
+                  demHintEl.textContent = demProgressText;
+                }
               },
             });
             if (controller.signal.aborted || !store.isActive() || store.getCurrent() !== startTrackRef) return;
@@ -520,10 +529,11 @@ export function createEditorDrawers(ctx) {
         },
       );
       demBtn.disabled = demBusy || total === 0 || (demOnlyMissing && missing === 0);
+      demHintEl = el('span', 'editor-drawer-hint', demHintText);
       demBox.append(
         el('strong', 'editor-section-title', t('editor.clean.demTitle')),
         demModeRow,
-        el('span', 'editor-drawer-hint', demHintText),
+        demHintEl,
         demBtn,
       );
 
@@ -578,11 +588,7 @@ export function createEditorDrawers(ctx) {
         el('span', 'editor-drawer-hint', previewText),
         smoothApplyBtn,
       );
-      if (needsDem) {
-        drawerBody.append(demBox, el('div', 'editor-tab-divider'), smoothBox);
-      } else {
-        drawerBody.append(smoothBox, el('div', 'editor-tab-divider'), demBox);
-      }
+      drawerBody.append(smoothBox, el('div', 'editor-tab-divider'), demBox);
       return;
     }
 
@@ -652,7 +658,7 @@ export function createEditorDrawers(ctx) {
 
     const loopStartBtn = makeBtn(
       `editor-mode-btn${isLoopStart ? ' is-active' : ''}`,
-      'editor-loop-start',
+      'center-point',
       t('editor.topology.loopStart'),
       () => {
         const nextSub = isLoopStart ? 'topology' : 'loop-start';
@@ -662,6 +668,9 @@ export function createEditorDrawers(ctx) {
       },
     );
     loopStartBtn.disabled = !loopReady;
+    if (!loopReady) {
+      loopStartBtn.title = t('editor.topology.loopStartDisabled', { dist: formatDistance(50) });
+    }
     list.append(revBtn, rtBtn, loopBtn, loopStartBtn);
     drawerBody.append(list);
   }
@@ -742,15 +751,23 @@ export function createEditorDrawers(ctx) {
 
   function renderTimeDrawer() {
     const drawerBody = getDrawerBody();
-    drawerBody.append(el('p', 'editor-drawer-hint', t('editor.time.hint')));
-    const shiftBox = el('div', 'editor-stat-box');
+    const current = store.getCurrent();
+    const hasTimestamps = hasTrackTimestamps(current);
+    const imperial = isImperial();
+    const speedUnit = t(imperial ? 'unit.mph' : 'unit.kmh');
+
+    const shiftBox = el('div', `editor-stat-box${hasTimestamps ? '' : ' is-muted'}`);
     const shiftRow = el('div', 'editor-wpt-row');
+    const shiftWrap = el('div', 'editor-input-unit-wrap');
     const shiftInput = el('input');
     shiftInput.type = 'number';
     shiftInput.value = '0';
     shiftInput.step = '5';
+    shiftInput.disabled = !hasTimestamps;
+    shiftWrap.append(shiftInput, el('span', 'editor-input-unit', t('editor.time.shiftUnit')));
     const shiftBtn = makeBtn('editor-btn editor-btn-primary', null, t('editor.time.shiftApply'), () => {
       const mins = Number(shiftInput.value) || 0;
+      if (mins === 0) return;
       const { track, shiftedCount } = shiftTrackTimestamps(store.getCurrent(), mins * 60);
       if (shiftedCount > 0) {
         store.apply('shift-time', track);
@@ -759,20 +776,32 @@ export function createEditorDrawers(ctx) {
         notifyToast(t('editor.time.shiftNone'));
       }
     });
-    shiftRow.append(shiftInput, shiftBtn);
-    shiftBox.append(el('span', 'editor-stat-label', t('editor.time.shiftTitle')), shiftRow);
+    const syncShiftDisabled = () => {
+      const mins = Number(shiftInput.value) || 0;
+      shiftBtn.disabled = !hasTimestamps || mins === 0;
+    };
+    shiftInput.addEventListener('input', syncShiftDisabled);
+    syncShiftDisabled();
+    shiftRow.append(shiftWrap, shiftBtn);
+    shiftBox.append(el('span', 'editor-stat-label', t('editor.time.shiftTitle')));
+    if (!hasTimestamps) {
+      shiftBox.append(el('span', 'editor-drawer-hint', t('editor.time.noTimestamps')));
+    }
+    shiftBox.append(shiftRow);
 
     const virtBox = el('div', 'editor-stat-box');
     const startInput = el('input');
     startInput.type = 'datetime-local';
     startInput.value = formatLocalDatetimeInput(Date.now());
     const virtRow = el('div', 'editor-wpt-row');
+    const speedWrap = el('div', 'editor-input-unit-wrap');
     const speedInput = el('input');
     speedInput.type = 'number';
-    speedInput.value = '4.0';
-    speedInput.min = '0.5';
-    speedInput.max = '40';
+    speedInput.value = imperial ? '2.5' : '4.0';
+    speedInput.min = imperial ? '0.3' : '0.5';
+    speedInput.max = imperial ? '25' : '40';
     speedInput.step = '0.5';
+    speedWrap.append(speedInput, el('span', 'editor-input-unit', speedUnit));
     const gradeRow = el('label', 'editor-list-row');
     const gradeChk = el('input');
     gradeChk.type = 'checkbox';
@@ -782,24 +811,34 @@ export function createEditorDrawers(ctx) {
     });
     gradeRow.append(gradeChk, el('span', 'editor-list-row-main', t('editor.time.gradeAdjusted')));
 
-    const virtBtn = makeBtn('editor-btn editor-btn-success', null, t('editor.time.virtualApply'), () => {
-      const kmh = Number(speedInput.value) || 4;
-      const parsedStart = Date.parse(startInput.value);
-      const startMs = Number.isFinite(parsedStart) ? parsedStart : Date.now();
-      const { track, durationSeconds, pointCount } = generateVirtualTimeline(
-        store.getCurrent(),
-        startMs,
-        (kmh * 1000) / 3600,
-        { gradeAdjusted: gradeChk.checked },
-      );
-      if (pointCount > 0) {
-        store.apply('virtual-time', track);
-        notifyToast(t('editor.time.virtualDone', { duration: formatDuration(durationSeconds) }));
-      }
-    });
-    virtRow.append(speedInput, virtBtn);
+    const virtBtn = makeBtn(
+      'editor-btn editor-btn-success',
+      null,
+      t('editor.time.virtualApply'),
+      () => {
+        const rawSpeed = Number(speedInput.value) || (imperial ? 2.5 : 4.0);
+        const speedMps = imperial ? rawSpeed * 0.44704 : (rawSpeed * 1000) / 3600;
+        const parsedStart = Date.parse(startInput.value);
+        const startMs = Number.isFinite(parsedStart) ? parsedStart : Date.now();
+        const { track, durationSeconds, pointCount } = generateVirtualTimeline(
+          store.getCurrent(),
+          startMs,
+          speedMps,
+          { gradeAdjusted: gradeChk.checked },
+        );
+        if (pointCount > 0) {
+          store.apply('virtual-time', track);
+          notifyToast(t('editor.time.virtualDone', { duration: formatDuration(durationSeconds) }));
+        }
+      },
+    );
+    virtRow.append(speedWrap, virtBtn);
     virtBox.append(el('span', 'editor-stat-label', t('editor.time.virtualTitle')), startInput, gradeRow, virtRow);
-    drawerBody.append(shiftBox, virtBox);
+    if (hasTimestamps) {
+      drawerBody.append(shiftBox, virtBox);
+    } else {
+      drawerBody.append(virtBox, shiftBox);
+    }
   }
 
   function commitDrawDraft() {
@@ -871,6 +910,15 @@ export function createEditorDrawers(ctx) {
       return;
     }
     if (isBox) {
+      const cur = store.getCurrent();
+      const ptCount = normalizedTracks(cur).reduce(
+        (sum, trk) => sum + (trk.segments || []).reduce((s, seg) => s + seg.length, 0),
+        0,
+      );
+      const wptCount = cur?.waypoints?.length || 0;
+      const boxStat = el('div', 'editor-stat-box');
+      boxStat.append(el('span', 'editor-stat-label', t('editor.draw.boxReady', { points: ptCount, waypoints: wptCount })));
+      drawerBody.append(boxStat);
       return;
     }
 
@@ -1052,23 +1100,95 @@ export function createEditorDrawers(ctx) {
     noteBox.append(descInput);
 
     const actions = el('div', 'editor-drawer-actions editor-wpt-actions');
-    const noteToggle = el('button', 'editor-wpt-note-toggle', `${t('editor.wpt.noteToggle')} ${wptNoteOpen ? '\u25b4' : '\u25be'}`);
+    const noteToggle = el('button', `editor-wpt-note-toggle${wptNoteOpen ? ' is-active' : ''}`);
     noteToggle.type = 'button';
     noteToggle.setAttribute('aria-expanded', String(wptNoteOpen));
+    noteToggle.append(iconElement('edit', { size: 12 }), el('span', null, t('editor.wpt.noteToggle')));
+    const noteDot = el('span', 'editor-wpt-note-dot');
+    noteDot.hidden = !(editingWpt?.description && editingWpt.description.trim());
+    noteToggle.append(noteDot);
     noteToggle.addEventListener('click', () => {
       const nextOpen = !state.getWptNoteOpen();
       state.setWptNoteOpen(nextOpen);
       noteBox.hidden = !nextOpen;
-      noteToggle.textContent = `${t('editor.wpt.noteToggle')} ${nextOpen ? '\u25b4' : '\u25be'}`;
+      noteToggle.classList.toggle('is-active', nextOpen);
       noteToggle.setAttribute('aria-expanded', String(nextOpen));
       if (nextOpen && !descInput.disabled) descInput.focus();
     });
     actions.append(noteToggle);
+    const photoChip = el('button', 'editor-wpt-photo-chip');
+    photoChip.type = 'button';
+    photoChip.hidden = true;
+    /** @type {any} */
+    let photoChipWpt = null;
+    photoChip.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (photoChipWpt) onOpenWaypointPhotos(photoChipWpt, 0, photoChip);
+    });
+    const renderPhotoChip = (wpt) => {
+      photoChipWpt = wpt || null;
+      photoChip.replaceChildren();
+      const urls = wpt ? getWaypointPhotos(wpt) : [];
+      if (!urls || urls.length === 0) {
+        photoChip.hidden = true;
+        return;
+      }
+      photoChip.hidden = false;
+      const tip = t('photo.openSingle');
+      photoChip.title = tip;
+      photoChip.setAttribute('aria-label', `${tip} (${urls.length})`);
+      const img = el('img');
+      img.src = urls[0];
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
+      const count = el('span', 'editor-wpt-photo-count', String(urls.length));
+      photoChip.append(img, count);
+    };
+    renderPhotoChip(editingWpt);
+    actions.append(photoChip);
     const spacer = el('span', 'editor-wpt-spacer');
     actions.append(spacer);
 
+    /** @type {HTMLButtonElement | null} */
+    let updateWptBtn = null;
+    const syncWptDirty = () => {
+      noteDot.hidden = !descInput.value.trim();
+      if (!updateWptBtn) return;
+      const activeIdx = state.getSelectedWptIndex();
+      const target = store.getCurrent()?.waypoints?.[activeIdx];
+      if (!target) {
+        updateWptBtn.disabled = true;
+        return;
+      }
+      const origName = (target.name || '').trim();
+      const origDesc = (target.description || '').trim();
+      const origSym = WAYPOINT_SYMS.includes(target.icon) ? target.icon : 'pin';
+      const changed = nameInput.value.trim() !== origName
+        || descInput.value.trim() !== origDesc
+        || (symDirty && symSelect.value !== origSym);
+      updateWptBtn.disabled = !changed;
+    };
+    nameInput.addEventListener('input', syncWptDirty);
+    descInput.addEventListener('input', syncWptDirty);
+    symSelect.addEventListener('change', syncWptDirty);
+
     if (editingWpt) {
-      actions.append(makeBtn('editor-btn editor-btn-primary', null, t('editor.wpt.update'), () => {
+      const delBtn = makeBtn('editor-btn editor-wpt-del-btn', 'clear', null, () => {
+        const activeIdx = state.getSelectedWptIndex();
+        const next = deleteWaypoint(store.getCurrent(), activeIdx);
+        state.setSelectedWptIndex(-1);
+        overlay.setSelectedWaypoint(-1);
+        store.apply('delete-waypoint', next);
+        notifyToast(t('toast.editorWaypointDeleted'), 5000, 'info', {
+          actionLabel: t('toast.undo'),
+          onAction: () => store.undo(),
+        });
+      });
+      delBtn.title = t('editor.wpt.delete');
+      delBtn.setAttribute('aria-label', t('editor.wpt.delete'));
+      updateWptBtn = makeBtn('editor-btn editor-btn-primary', null, t('editor.wpt.update'), () => {
         const activeIdx = state.getSelectedWptIndex();
         const existingWpt = store.getCurrent()?.waypoints?.[activeIdx];
         const nextIcon = (!symDirty && existingWpt?.icon && !WAYPOINT_SYMS.includes(existingWpt.icon))
@@ -1080,19 +1200,14 @@ export function createEditorDrawers(ctx) {
           description: descInput.value.trim(),
         });
         store.apply('update-waypoint', next);
-      }));
-      actions.append(makeBtn('editor-btn editor-btn-danger', null, t('editor.wpt.delete'), () => {
-        const activeIdx = state.getSelectedWptIndex();
-        const next = deleteWaypoint(store.getCurrent(), activeIdx);
-        state.setSelectedWptIndex(-1);
-        overlay.setSelectedWaypoint(-1);
-        store.apply('delete-waypoint', next);
-        notifyToast(t('toast.editorWaypointDeleted'), 5000, 'info', {
-          actionLabel: t('toast.undo'),
-          onAction: () => store.undo(),
-        });
-      }));
+      });
+      syncWptDirty();
+      actions.append(delBtn, updateWptBtn);
     } else if (pendingWptCoords) {
+      actions.append(makeBtn('editor-btn', null, t('editor.cancel'), () => {
+        state.setPendingWptCoords(null);
+        renderDrawer();
+      }));
       actions.append(makeBtn('editor-btn editor-btn-success', null, t('editor.wpt.add'), () => {
         const latestPending = state.getPendingWptCoords();
         if (!latestPending) return;
@@ -1110,47 +1225,12 @@ export function createEditorDrawers(ctx) {
         overlay.setSelectedWaypoint(addedIndex);
         store.apply('add-waypoint', next);
       }));
-      actions.append(makeBtn('editor-btn', null, t('editor.cancel'), () => {
-        state.setPendingWptCoords(null);
-        renderDrawer();
-      }));
     } else {
       const placeholderAdd = makeBtn('editor-btn editor-btn-primary', null, t('editor.wpt.add'), () => {});
       placeholderAdd.disabled = true;
       actions.append(placeholderAdd);
     }
-    const photoStrip = el('div', 'editor-wpt-photos');
-    photoStrip.hidden = true;
-    const renderPhotoStrip = (wpt) => {
-      photoStrip.replaceChildren();
-      const urls = wpt ? getWaypointPhotos(wpt) : [];
-      if (!urls || urls.length === 0) {
-        photoStrip.hidden = true;
-        return;
-      }
-      photoStrip.hidden = false;
-      urls.forEach((url, photoIdx) => {
-        const thumbBtn = el('button', 'editor-wpt-photo-thumb');
-        thumbBtn.type = 'button';
-        thumbBtn.title = t('photo.openSingle');
-        thumbBtn.setAttribute('aria-label', thumbBtn.title);
-        const img = el('img');
-        img.src = url;
-        img.alt = '';
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.referrerPolicy = 'no-referrer';
-        thumbBtn.append(img);
-        thumbBtn.addEventListener('click', (event) => {
-          event.stopPropagation();
-          onOpenWaypointPhotos(wpt, photoIdx, thumbBtn);
-        });
-        photoStrip.append(thumbBtn);
-      });
-    };
-    renderPhotoStrip(editingWpt);
-
-    form.append(topRow, actions, noteBox, photoStrip);
+    form.append(topRow, noteBox, actions);
     drawerBody.append(form);
 
     if (listChunkFrame) {
@@ -1192,7 +1272,8 @@ export function createEditorDrawers(ctx) {
             nameInput.value = wpt.name || '';
             setSymDisplay(wpt.icon || 'pin');
             descInput.value = wpt.description || '';
-            renderPhotoStrip(wpt);
+            renderPhotoChip(wpt);
+            syncWptDirty();
           } else {
             renderDrawer({ preserveWptScroll: true });
           }
