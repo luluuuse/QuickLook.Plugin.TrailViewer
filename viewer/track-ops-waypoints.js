@@ -322,6 +322,7 @@ export function dedupeWaypoints(parsed, { radiusMeters = 20 } = {}) {
  * @param {import('./types.js').ParsedTrack} parsed
  * @param {{
  *   intervalKm?: number,
+ *   stepMeters?: number | null,
  *   includeSummit?: boolean,
  *   minDistanceMeters?: number,
  *   formatKmLabel?: (km: number) => string,
@@ -332,6 +333,7 @@ export function generateMilestoneWaypoints(
   parsed,
   {
     intervalKm = 5,
+    stepMeters: customStepMeters = null,
     includeSummit = true,
     minDistanceMeters = 50,
     formatKmLabel = (km) => `${km} km`,
@@ -342,7 +344,12 @@ export function generateMilestoneWaypoints(
   const segs = ensureTracksMutable(next).filter((seg) => seg.length > 0);
   if (segs.length === 0) return { track: next, addedCount: 0 };
 
-  const stepMeters = Math.max(100, (Number(intervalKm) || 5) * 1000);
+  const stepMeters = Number.isFinite(customStepMeters) && customStepMeters >= 100
+    ? customStepMeters
+    : Math.max(100, (Number(intervalKm) || 5) * 1000);
+  const labelScaleMeters = Number.isFinite(customStepMeters) && customStepMeters >= 100
+    ? customStepMeters / (Number(intervalKm) || 5)
+    : 1000;
   const parsedMinGap = Number(minDistanceMeters);
   const minGap = Number.isFinite(parsedMinGap) ? Math.max(0, parsedMinGap) : 50;
   const existing = next.waypoints || [];
@@ -365,12 +372,12 @@ export function generateMilestoneWaypoints(
       while (cumDist + d >= nextMilestone) {
         const ratio = (nextMilestone - cumDist) / d;
         const pos = interpolatePoint(prev, pt, ratio);
-        const km = Math.round((nextMilestone / 1000) * 10) / 10;
+        const unitCount = Math.round((nextMilestone / labelScaleMeters) * 10) / 10;
         candidates.push({
           lat: pos.lat,
           lon: pos.lon,
           ...(Number.isFinite(pos.ele) ? { ele: Math.round(pos.ele * 10) / 10 } : {}),
-          name: formatKmLabel(km),
+          name: formatKmLabel(unitCount),
           icon: 'pin',
         });
         nextMilestone += stepMeters;

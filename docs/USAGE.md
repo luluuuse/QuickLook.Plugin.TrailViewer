@@ -19,7 +19,7 @@
 
 - **四大底图分类**：顶部图层入口按 **路网 / 地形 / 卫星 / 定制** 分组，按 <kbd>Q</kbd> / <kbd>E</kbd> 循环切换分类，切回某分类时自动恢复上次所选图源：
   - **路网**：OpenStreetMap、天地图
-  - **地形**：CyclOSM、OpenHikingMap、OpenTopoMap、Esri 国家地理
+  - **地形**：CyclOSM、OpenHikingMap、OpenTopoMap
   - **卫星**：Esri 世界影像、Esri Clarity、EOX Sentinel-2、天地图
 - **户外专题叠加层**：图层面板底部可自由开关 3 套透明叠加层（**徒步路网**、**骑行路网**、**滑雪雪道**），可叠加于任意底图并共用本地瓦片缓存。
 - **无底图网格模式**：点击图层标题栏中的网格图标或按 <kbd>X</kbd> 一键开关，仅在本地网格上显示轨迹与测距，不请求在线瓦片；再次点击、再按 <kbd>X</kbd> 或切换底图分类即恢复原底图。
@@ -166,7 +166,7 @@
 
 - **Four basemap categories:** the top layer menu groups sources into **Road**, **Terrain**, **Satellite** and **Custom** (<kbd>Q</kbd> / <kbd>E</kbd> cycles categories and restores each category's last selected provider):
   - **Road:** OpenStreetMap, Tianditu
-  - **Terrain:** CyclOSM, OpenHikingMap, OpenTopoMap, Esri NatGeo
+  - **Terrain:** CyclOSM, OpenHikingMap, OpenTopoMap
   - **Satellite:** Esri World Imagery, Esri Clarity, EOX Sentinel-2, Tianditu
 - **Transparent outdoor overlays:** toggle 3 overlays at the bottom of the layer panel (**Waymarked Hiking**, **Waymarked Cycling**, **OpenSnowMap Pistes**) over any basemap, backed by the local tile cache.
 - **No-map Grid mode:** click the grid icon in the layer header or press <kbd>X</kbd> to toggle local coordinate-grid mode without fetching online tiles; click again, press <kbd>X</kbd>, or switch categories to restore the previous basemap.

@@ -143,7 +143,7 @@ export function createLayerSettingsView({
   typeSection.append(categoryGrid);
   mainView.append(typeSection);
 
-  const sourceSection = el('section', 'layer-menu-section');
+  const sourceSection = el('section', 'layer-menu-section layer-source-section');
   const sourceHeading = el('span', 'layer-section-label', t('layer.sourceHeading'));
   sourceHeading.dataset.labelKey = 'layer.sourceHeading';
   const sourceHeadingRow = el('div', 'layer-section-heading-row');
@@ -159,23 +159,27 @@ export function createLayerSettingsView({
   mainView.append(sourceSection);
 
   const overlaysSection = el('section', 'layer-menu-section layer-overlays-section');
-  const overlaysHeading = el('span', 'layer-section-label', t('layer.overlaysHeading'));
-  overlaysHeading.dataset.labelKey = 'layer.overlaysHeading';
   const overlayList = el('div', 'layer-overlay-list');
   overlayList.setAttribute('role', 'group');
   overlayList.setAttribute('aria-label', t('layer.overlaysHeading'));
   const overlayButtons = {};
   for (const overlay of MAP_OVERLAYS) {
-    const btn = el('button', 'layer-overlay-chip', t(overlay.labelKey));
+    const shortKey = `layer.overlay.short.${overlay.id}`;
+    const btn = el('button', 'layer-overlay-chip');
     btn.type = 'button';
     btn.dataset.overlay = overlay.id;
-    btn.dataset.labelKey = overlay.labelKey;
+    btn.title = t(overlay.labelKey);
+    btn.setAttribute('aria-label', btn.title);
     btn.setAttribute('aria-pressed', 'false');
+    const icon = iconElement(`overlay-${overlay.id}`, { size: 13, className: 'layer-overlay-icon' });
+    const label = el('span', 'layer-overlay-label', t(shortKey));
+    label.dataset.labelKey = shortKey;
+    btn.append(icon, label);
     btn.addEventListener('click', () => onToggleOverlay?.(overlay.id));
     overlayButtons[overlay.id] = btn;
     overlayList.append(btn);
   }
-  overlaysSection.append(overlaysHeading, overlayList);
+  overlaysSection.append(overlayList);
   mainView.append(overlaysSection);
   menu.append(mainView);
 
@@ -295,16 +299,21 @@ export function createLayerSettingsView({
     const row = el('div', 'layer-node-group');
     const title = el('span', 'layer-node-group-label', t(group.labelKey));
     title.dataset.labelKey = group.labelKey;
+    const nodes = PROVIDER_NODES[group.key] || [];
     const choices = el('div', 'layer-node-choices');
+    choices.style.setProperty('--node-cols', String(Math.max(1, nodes.length)));
     choices.setAttribute('role', 'radiogroup');
     nodeButtons[group.key] = {};
-    for (const node of PROVIDER_NODES[group.key] || []) {
+    for (const node of nodes) {
+      const statusKey = `${group.key}:${node.id}`;
+      const descKey = `layer.node.desc.${statusKey}`;
       const btn = el('button', 'layer-node-choice');
       btn.type = 'button';
       btn.setAttribute('role', 'radio');
       btn.setAttribute('aria-checked', 'false');
       btn.dataset.nodeProvider = group.key;
       btn.dataset.nodeId = node.id;
+      btn.title = t(descKey);
       const dot = el('span', 'layer-node-dot');
       dot.dataset.state = 'idle';
       const label = el('span', 'layer-node-label', t(node.labelKey));
@@ -313,7 +322,7 @@ export function createLayerSettingsView({
       btn.append(dot, label, metric);
       btn.addEventListener('click', () => onSelectProviderNode?.(group.key, node.id));
       nodeButtons[group.key][node.id] = btn;
-      nodeStatuses[`${group.key}:${node.id}`] = { dot, metric };
+      nodeStatuses[statusKey] = { dot, metric, target: btn, descKey };
       choices.append(btn);
     }
     row.append(title, choices);
@@ -321,21 +330,82 @@ export function createLayerSettingsView({
   }
 
   const singleRow = el('div', 'layer-node-single-row');
-  const singleHeading = el('span', 'layer-node-group-label', t('layer.nodesSingleHeading'));
-  singleHeading.dataset.labelKey = 'layer.nodesSingleHeading';
+  let singleExpanded = false;
+  const singleToggle = el('button', 'layer-node-single-toggle');
+  singleToggle.type = 'button';
+  singleToggle.setAttribute('aria-expanded', 'false');
+  const singleHeading = el(
+    'span',
+    'layer-node-single-title',
+    t('layer.nodesSingleHeading', { count: SINGLE_NODE_SOURCES.length }),
+  );
+  const singleSummary = el('span', 'layer-node-single-summary', t('layer.nodesSingleIdle'));
+  const singleChevron = iconElement('chevron-down', { size: 12, className: 'layer-node-single-chevron' });
+  const singleRight = el('span', 'layer-node-single-right');
+  singleRight.append(singleSummary, singleChevron);
+  singleToggle.append(singleHeading, singleRight);
+
   const singleList = el('div', 'layer-node-single-list');
+  singleList.hidden = true;
   for (const src of SINGLE_NODE_SOURCES) {
-    const pill = el('span', 'layer-node-single-pill');
+    const statusKey = `single:${src.id}`;
+    const descKey = `layer.node.desc.${statusKey}`;
+    const shortKey = `layer.node.short.${src.id}`;
+    const shortText = t(shortKey);
+    const labelKey = shortText !== shortKey ? shortKey : src.labelKey;
+    const pill = el('div', 'layer-node-single-pill');
+    pill.title = t(descKey);
+    const label = el('span', 'layer-node-label', t(labelKey));
+    label.dataset.labelKey = labelKey;
+    const statusWrap = el('span', 'layer-node-single-status');
     const dot = el('span', 'layer-node-dot');
     dot.dataset.state = 'idle';
-    const label = el('span', 'layer-node-label', t(src.labelKey));
-    label.dataset.labelKey = src.labelKey;
     const metric = el('span', 'layer-node-metric');
-    pill.append(dot, label, metric);
-    nodeStatuses[`single:${src.id}`] = { dot, metric };
+    statusWrap.append(dot, metric);
+    pill.append(label, statusWrap);
+    nodeStatuses[statusKey] = { dot, metric, target: pill, descKey };
     singleList.append(pill);
   }
-  singleRow.append(singleHeading, singleList);
+  function setSingleNodesExpanded(next) {
+    singleExpanded = Boolean(next);
+    singleList.hidden = !singleExpanded;
+    singleToggle.setAttribute('aria-expanded', String(singleExpanded));
+    singleRow.classList.toggle('is-expanded', singleExpanded);
+  }
+  function updateSingleNodesSummary(probing = false) {
+    singleHeading.textContent = t('layer.nodesSingleHeading', { count: SINGLE_NODE_SOURCES.length });
+    if (probing) {
+      singleSummary.textContent = t('layer.nodesChecking');
+      singleSummary.dataset.state = 'testing';
+      return { ok: 0, fail: 0, tested: 0 };
+    }
+    let ok = 0;
+    let fail = 0;
+    let tested = 0;
+    for (const src of SINGLE_NODE_SOURCES) {
+      const state = nodeStatuses[`single:${src.id}`]?.dot?.dataset?.state;
+      if (state === 'ok' || state === 'warn' || state === 'slow') {
+        ok += 1;
+        tested += 1;
+      } else if (state === 'fail') {
+        fail += 1;
+        tested += 1;
+      }
+    }
+    if (tested === 0) {
+      singleSummary.textContent = t('layer.nodesSingleIdle');
+      singleSummary.dataset.state = 'idle';
+    } else if (fail > 0) {
+      singleSummary.textContent = t('layer.nodesSingleMixed', { ok, fail });
+      singleSummary.dataset.state = 'fail';
+    } else {
+      singleSummary.textContent = t('layer.nodesSingleOk', { ok });
+      singleSummary.dataset.state = 'ok';
+    }
+    return { ok, fail, tested };
+  }
+  singleToggle.addEventListener('click', () => setSingleNodesExpanded(!singleExpanded));
+  singleRow.append(singleToggle, singleList);
   nodesBody.append(singleRow);
   nodesSection.append(nodesHeader, nodesBody);
 
@@ -485,5 +555,6 @@ export function createLayerSettingsView({
     tileCacheToggle, tileCacheOptions, tileCacheLimitButtons, tileCacheDaysButtons,
     tileCacheStatus, tileCacheClearButton, tileCacheClearLabel,
     nodesCheckButton, nodeButtons, nodeStatuses, overlayButtons,
+    setSingleNodesExpanded, updateSingleNodesSummary,
   };
 }

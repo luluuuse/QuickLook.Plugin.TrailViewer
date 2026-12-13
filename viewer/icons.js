@@ -102,6 +102,11 @@ const UI_ICONS = Object.freeze({
   'provider-shademap': '<circle cx="8" cy="7.5" r="2.8"/>'
     + '<path d="M8 2.5v1M3 7.5h1M12 7.5h1M4.5 4l.7.7"/>'
     + '<path d="M3 19h18M7 19l5.5-8L19 19"/><path d="M12.5 11v8M15 14.5l-2.5 2.5"/>',
+  'overlay-hiking': '<circle cx="13" cy="4" r="2"/><path d="m7 21 3-6 2 2v4"/>'
+    + '<path d="m14 14-2-3 2-3 3 3h2"/><path d="M7 12l2-3 3 1"/>',
+  'overlay-cycling': '<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/>'
+    + '<circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
+  'overlay-pistes': '<path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/>',
   'editor-crop': '<path d="M6 3v12a3 3 0 0 0 3 3h12"/>'
     + '<path d="M3 6h12a3 3 0 0 1 3 3v12"/>',
   'editor-split': '<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/>'

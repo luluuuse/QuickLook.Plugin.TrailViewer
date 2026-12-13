@@ -346,13 +346,30 @@ export function createLayerSwitcher({
       nodesUi.nodesCheckButton.textContent = t(probing ? 'layer.nodesChecking' : 'layer.nodesCheck');
       nodesUi.nodesCheckButton.title = t('layer.nodesCheckTitle');
       nodesUi.nodesCheckButton.setAttribute('aria-label', nodesUi.nodesCheckButton.title);
+      nodesUi.updateSingleNodesSummary?.(probing);
     }
   }
-  function setNodeStatus(statusKey, state, text = '') {
+  function formatProbeLatency(ms) {
+    if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`;
+    return `${ms}ms`;
+  }
+  function latencyState(ms) {
+    if (ms < 800) return 'ok';
+    if (ms <= 2000) return 'warn';
+    return 'slow';
+  }
+  function setNodeStatus(statusKey, state, text = '', detail = '') {
     const slot = nodesUi?.nodeStatuses?.[statusKey];
     if (!slot) return;
     slot.dot.dataset.state = state;
     slot.metric.textContent = text;
+    if (slot.target && slot.descKey) {
+      const desc = t(slot.descKey);
+      slot.target.title = detail ? `${desc} · ${detail}` : desc;
+    }
+    if (statusKey.startsWith('single:')) {
+      nodesUi?.updateSingleNodesSummary?.(probeState.status === 'probing');
+    }
   }
   function renderOverlays() {
     if (!overlayButtons) return;
@@ -429,11 +446,20 @@ export function createLayerSwitcher({
         : { ok: false, ms: 0, reason: 'error' };
       if (probeState.status !== 'probing' || probeState.runId !== runId) return;
       const failText = result.reason === 'timeout' ? t('layer.node.timeout') : t('layer.node.failed');
-      setNodeStatus(statusKey, result.ok ? 'ok' : 'fail', result.ok ? `${result.ms} ms` : failText);
+      setNodeStatus(
+        statusKey,
+        result.ok ? latencyState(result.ms) : 'fail',
+        result.ok ? formatProbeLatency(result.ms) : failText,
+        result.ok ? `${result.ms} ms` : failText,
+      );
     });
     if (probeState.status !== 'probing' || probeState.runId !== runId) return;
     probeState = finishNodeProbe(probeState, runId);
     renderNodes();
+    const summary = nodesUi.updateSingleNodesSummary?.(false);
+    if (summary && summary.fail > 0) {
+      nodesUi.setSingleNodesExpanded?.(true);
+    }
     onLayerChange?.();
   }
   function persistTileCacheSettings() {
@@ -700,6 +726,9 @@ export function createLayerSwitcher({
       showCustomView({ focus });
     } else {
       showLayers({ focus, instantLens: true });
+      requestAnimationFrame(() => {
+        providerList?.querySelector?.('button.selected')?.scrollIntoView?.({ block: 'nearest' });
+      });
     }
   }
 
@@ -863,6 +892,8 @@ export function createLayerSwitcher({
         nodesCheckButton: view.nodesCheckButton,
         nodeButtons: view.nodeButtons,
         nodeStatuses: view.nodeStatuses,
+        setSingleNodesExpanded: view.setSingleNodesExpanded,
+        updateSingleNodesSummary: view.updateSingleNodesSummary,
       };
       renderNodes();
       overlayButtons = view.overlayButtons;

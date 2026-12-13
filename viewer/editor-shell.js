@@ -48,6 +48,8 @@ const RAIL_TOOLS = [
  *   onTogglePins?: () => void,
  *   onShowPins?: () => void,
  *   isPinsVisible?: () => boolean,
+ *   getWaypointPhotos?: (wpt: any) => string[],
+ *   onOpenWaypointPhotos?: (wpt: any, index?: number, sourceEl?: HTMLElement | null) => void,
  *   onLayoutChange?: () => void,
  *   showToast?: (msg: string, ms?: number) => void,
  * }} opts
@@ -71,6 +73,8 @@ export function createEditorShell({
   onTogglePins = () => {},
   onShowPins = () => {},
   isPinsVisible = () => true,
+  getWaypointPhotos = () => [],
+  onOpenWaypointPhotos = () => {},
   onLayoutChange = () => {},
   showToast = () => {},
 }) {
@@ -608,6 +612,11 @@ export function createEditorShell({
         [t('editor.keyHint.leftClick'), t('editor.keyHint.loopStart'), false],
         [t('editor.keyHint.leftDrag'), t('editor.keyHint.pan'), true],
       ];
+    } else if (activeTool === 'waypoint') {
+      items = [
+        [t('editor.keyHint.leftClick'), t('editor.keyHint.addWaypoint'), false],
+        [t('editor.keyHint.altClick'), t('editor.keyHint.addWaypointOffTrack'), false],
+      ];
     }
     if (!items) {
       modeHint.hidden = true;
@@ -675,6 +684,8 @@ export function createEditorShell({
     updateCropOverlayPositions,
     updateCropStatTexts,
     renderDrawer: (opts) => renderDrawer(opts),
+    getWaypointPhotos,
+    onOpenWaypointPhotos,
     hasProfileChart: () => Boolean(getProfileState?.()?.chart || getProfileState?.()?.plot),
     setCropStatEls: (rangeEl, ascentEl) => {
       cropRangeLabelEl = rangeEl;
@@ -965,10 +976,7 @@ export function createEditorShell({
     const toolMeta = RAIL_TOOLS.find((item) => item.id === activeTool) || RAIL_TOOLS[0];
     drawerTitle.textContent = t(toolMeta.labelKey);
     if (drawerHelp) {
-      drawerHelp.hidden = activeTool !== 'waypoint';
-      const hint = t('editor.wpt.clickHint');
-      drawerHelp.dataset.hint = hint;
-      drawerHelp.setAttribute('aria-label', hint);
+      drawerHelp.hidden = true;
       if (drawerHelp.hidden && drawerTooltip) drawerTooltip.hidden = true;
     }
 

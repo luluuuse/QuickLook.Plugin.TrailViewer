@@ -1,4 +1,4 @@
-import { formatDuration } from './format.js';
+import { formatDuration, formatElevation, formatSpeed, isImperial, METERS_PER_MILE } from './format.js';
 import { countElevationCoverage, fillTrackElevationFromDem } from './dem-elevation.js';
 import { iconElement } from './icons.js';
 import { parseGpx } from './gpx.js';
@@ -64,6 +64,8 @@ export function createEditorDrawers(ctx) {
     updateCropStatTexts,
     renderDrawer,
     setCropStatEls,
+    getWaypointPhotos = () => [],
+    onOpenWaypointPhotos = () => {},
     onImportExternalTrack = null,
   } = ctx;
 
@@ -374,7 +376,6 @@ export function createEditorDrawers(ctx) {
         renderSegmentSection(drawerBody, current);
       }
     } else {
-      drawerBody.append(el('p', 'editor-drawer-hint', t('editor.split.hint')));
       renderSegmentSection(drawerBody, current);
     }
   }
@@ -412,7 +413,7 @@ export function createEditorDrawers(ctx) {
       const tolRow = el('div', 'editor-wpt-row');
       const tolSelect = el('select');
       for (const meters of [3, 5, 10, 20]) {
-        const opt = el('option', '', `${meters} m`);
+        const opt = el('option', '', formatDistance(meters));
         opt.value = String(meters);
         if (meters === 5) opt.selected = true;
         tolSelect.append(opt);
@@ -548,7 +549,10 @@ export function createEditorDrawers(ctx) {
       }
       attachSegmentedIndicator(levelRow, 'smooth-level', activeSmoothIdx);
       const previewText = preview.adjustedCount > 0
-        ? t('editor.clean.smoothPreview', { before: preview.beforeAscent, after: preview.afterAscent })
+        ? t('editor.clean.smoothPreview', {
+          before: formatElevation(preview.beforeAscent),
+          after: formatElevation(preview.afterAscent),
+        })
         : t('editor.clean.smoothNoChange');
       const smoothApplyBtn = makeBtn(
         needsDem ? 'editor-btn' : 'editor-btn editor-btn-primary',
@@ -558,7 +562,10 @@ export function createEditorDrawers(ctx) {
           const res = smoothTrackElevation(store.getCurrent(), { windowSize: state.getSmoothWindow?.() || 5 });
           if (res.adjustedCount > 0) {
             store.apply('smooth-ele', res.track);
-            notifyToast(t('editor.clean.smoothDone', { before: res.beforeAscent, after: res.afterAscent }));
+            notifyToast(t('editor.clean.smoothDone', {
+              before: formatElevation(res.beforeAscent),
+              after: formatElevation(res.afterAscent),
+            }));
           } else {
             notifyToast(t('editor.clean.smoothNoChange'));
           }
@@ -606,7 +613,7 @@ export function createEditorDrawers(ctx) {
         applyBtn.disabled = excludedKeys.size >= anomalies.length;
         overlay.setExcludedAnomalyKeys?.(excludedKeys);
       });
-      const speedText = item.speedMps ? ` · ${(item.speedMps * 3.6).toFixed(0)} km/h` : '';
+      const speedText = item.speedMps ? ` · ${formatSpeed(item.speedMps)}` : '';
       const label = el('span', 'editor-list-row-main', `#${idx + 1} · ${formatDistance(item.distanceMeters)}${speedText}`);
       label.addEventListener('click', () => overlay.focusLatLon?.(item.lat, item.lon));
       row.addEventListener('pointerenter', () => overlay.setHoveredAnomalyKey?.(item.key));
@@ -657,10 +664,6 @@ export function createEditorDrawers(ctx) {
     loopStartBtn.disabled = !loopReady;
     list.append(revBtn, rtBtn, loopBtn, loopStartBtn);
     drawerBody.append(list);
-
-    if (isLoopStart && loopReady) {
-      drawerBody.append(el('p', 'editor-drawer-hint', t('editor.topology.loopStartHint')));
-    }
   }
 
   function importExternalPayload(name, text) {
@@ -730,7 +733,6 @@ export function createEditorDrawers(ctx) {
     if (status.zoom < 15) {
       drawerBody.append(el('p', 'editor-drawer-hint', t('editor.vertex.zoomNeeded', { zoom: Math.round(status.zoom) })));
     } else {
-      drawerBody.append(el('p', 'editor-drawer-hint', t('editor.vertex.hint')));
       drawerBody.append(el('div', 'editor-stat-box', t('editor.vertex.visible', { count: status.visibleCount })));
       if (status.hiddenMidpoints) {
         drawerBody.append(el('p', 'editor-drawer-hint', t('editor.vertex.zoomForInsert')));
@@ -869,11 +871,9 @@ export function createEditorDrawers(ctx) {
       return;
     }
     if (isBox) {
-      drawerBody.append(el('p', 'editor-drawer-hint', t('editor.clean.boxHint')));
       return;
     }
 
-    drawerBody.append(el('p', 'editor-drawer-hint', t('editor.draw.hint')));
     const draft = overlay.getDrawDraft?.() || { points: [], startSnap: null, endSnap: null, distanceMeters: 0 };
     const count = draft.points.length;
 
@@ -954,7 +954,7 @@ export function createEditorDrawers(ctx) {
           store.apply('dedupe-waypoints', res.track);
           notifyToast(t('editor.wpt.batchDedupeDone', { count: res.removedCount }));
         } else {
-          notifyToast(t('editor.wpt.batchDedupeNone'));
+          notifyToast(t('editor.wpt.batchDedupeNone', { dist: formatDistance(20) }));
         }
       });
       dedupeBtn.disabled = wpts.length < 2;
@@ -965,10 +965,12 @@ export function createEditorDrawers(ctx) {
       const mileRow = el('div', 'editor-wpt-mile-row');
       const kmSelect = el('select');
       const selectedKm = state.getMilestoneKm?.() || 5;
-      for (const km of [1, 2, 5, 10]) {
-        const opt = el('option', '', `${km} km`);
-        opt.value = String(km);
-        if (km === selectedKm) opt.selected = true;
+      const imperial = isImperial();
+      const unitText = imperial ? t('unit.mi') : t('unit.km');
+      for (const stepVal of [1, 2, 5, 10]) {
+        const opt = el('option', '', `${stepVal} ${unitText}`);
+        opt.value = String(stepVal);
+        if (stepVal === selectedKm) opt.selected = true;
         kmSelect.append(opt);
       }
       kmSelect.addEventListener('change', () => {
@@ -985,11 +987,14 @@ export function createEditorDrawers(ctx) {
       mileRow.append(kmSelect, summitLabel);
 
       const genBtn = makeBtn('editor-btn editor-btn-primary', null, t('editor.wpt.batchGen'), () => {
+        const intervalVal = Number(kmSelect.value) || 5;
+        const useImperial = isImperial();
         const res = generateMilestoneWaypoints(store.getCurrent(), {
-          intervalKm: Number(kmSelect.value) || 5,
+          intervalKm: intervalVal,
+          stepMeters: useImperial ? intervalVal * METERS_PER_MILE : intervalVal * 1000,
           includeSummit: summitChk.checked,
           minDistanceMeters: 50,
-          formatKmLabel: (km) => `${km} km`,
+          formatKmLabel: (val) => `${val} ${useImperial ? t('unit.mi') : t('unit.km')}`,
           summitLabel: t('editor.wpt.summitName'),
         });
         if (res.addedCount > 0) {
@@ -1114,7 +1119,38 @@ export function createEditorDrawers(ctx) {
       placeholderAdd.disabled = true;
       actions.append(placeholderAdd);
     }
-    form.append(topRow, actions, noteBox);
+    const photoStrip = el('div', 'editor-wpt-photos');
+    photoStrip.hidden = true;
+    const renderPhotoStrip = (wpt) => {
+      photoStrip.replaceChildren();
+      const urls = wpt ? getWaypointPhotos(wpt) : [];
+      if (!urls || urls.length === 0) {
+        photoStrip.hidden = true;
+        return;
+      }
+      photoStrip.hidden = false;
+      urls.forEach((url, photoIdx) => {
+        const thumbBtn = el('button', 'editor-wpt-photo-thumb');
+        thumbBtn.type = 'button';
+        thumbBtn.title = t('photo.openSingle');
+        thumbBtn.setAttribute('aria-label', thumbBtn.title);
+        const img = el('img');
+        img.src = url;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        thumbBtn.append(img);
+        thumbBtn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          onOpenWaypointPhotos(wpt, photoIdx, thumbBtn);
+        });
+        photoStrip.append(thumbBtn);
+      });
+    };
+    renderPhotoStrip(editingWpt);
+
+    form.append(topRow, actions, noteBox, photoStrip);
     drawerBody.append(form);
 
     if (listChunkFrame) {
@@ -1156,6 +1192,7 @@ export function createEditorDrawers(ctx) {
             nameInput.value = wpt.name || '';
             setSymDisplay(wpt.icon || 'pin');
             descInput.value = wpt.description || '';
+            renderPhotoStrip(wpt);
           } else {
             renderDrawer({ preserveWptScroll: true });
           }
@@ -1164,8 +1201,15 @@ export function createEditorDrawers(ctx) {
         if (photoCount > 0 || hasNote || isCustom) {
           const meta = el('span', 'editor-wpt-row-meta');
           if (photoCount > 0) {
-            const photoTag = el('span', 'editor-wpt-meta-tag is-photo');
+            const photoTag = el('button', 'editor-wpt-meta-tag is-photo is-clickable');
+            photoTag.type = 'button';
+            photoTag.title = t('photo.openSingle');
+            photoTag.setAttribute('aria-label', photoTag.title);
             photoTag.append(iconElement('photo-export', { size: 12 }), document.createTextNode(String(photoCount)));
+            photoTag.addEventListener('click', (event) => {
+              event.stopPropagation();
+              onOpenWaypointPhotos(wpt, 0, photoTag);
+            });
             meta.append(photoTag);
           }
           if (hasNote) {

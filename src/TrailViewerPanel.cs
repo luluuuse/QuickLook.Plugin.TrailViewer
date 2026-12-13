@@ -90,6 +90,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         {
             _panel = panel;
             _previous = panel._textInputState;
+            System.Threading.Interlocked.Increment(ref panel._modalDialogDepth);
             panel._textInputState = TextInputState.Focused;
         }
 
@@ -97,12 +98,14 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         {
             if (_restored) return;
             _restored = true;
+            System.Threading.Interlocked.Decrement(ref _panel._modalDialogDepth);
             _panel._textInputState = _previous;
         }
     }
 
     private volatile bool _onScreen;
     private volatile TextInputState _textInputState;
+    private int _modalDialogDepth;
     private volatile bool _measureActive;
     private volatile EditorSessionState _editorState;
     private volatile TileCacheOptions _tileCacheOptions = ViewerPreferences.ReadTileCacheOptions();
@@ -114,6 +117,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     private bool _disposed => _lifecycleState == PanelLifecycleState.Disposed;
     private bool IsTextInputActive => _textInputState != TextInputState.Inactive;
     private bool IsTextComposing => _textInputState == TextInputState.Composing;
+    private bool IsNativeModalActive => System.Threading.Volatile.Read(ref _modalDialogDepth) > 0;
     private bool IsEditorActive => _editorState != EditorSessionState.Inactive;
     private bool IsEditorDirty => _editorState == EditorSessionState.Dirty;
 
@@ -343,7 +347,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             var hookClock = Stopwatch.StartNew();
             _keys = new GlobalKeys(
                 () => _onScreen, () => _measureActive, () => IsTextInputActive, OnGlobalKey,
-                () => IsEditorActive, () => IsTextComposing, () => IsEditorDirty);
+                () => IsEditorActive, () => IsTextComposing, () => IsEditorDirty,
+                () => IsNativeModalActive);
             _keys.Start();
             Trace($"keyboard hook ready in {hookClock.ElapsedMilliseconds} ms (installed={_keys.Installed})");
             // Kept as a fallback: when the hook is unavailable, a preview that did get the keyboard still works.

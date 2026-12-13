@@ -13,7 +13,6 @@ export function createMeasureTool({ el, t, formatDistance, measurement, map, onB
   total.tabIndex = -1;
   total.setAttribute('aria-live', 'polite');
   const meta = el('span', 'toolbox-measure-meta');
-  const instruction = el('p', 'toolbox-measure-help');
   const listHeading = el('strong', 'toolbox-list-heading', t('measure.sections'));
   const sectionList = el('ol', 'toolbox-section-list');
   const actions = el('div', 'toolbox-measure-actions');
@@ -47,17 +46,41 @@ export function createMeasureTool({ el, t, formatDistance, measurement, map, onB
     else start();
   });
   actions.append(finish, centre, undo, redo, clear, stop);
-  view.append(back, title, total, meta, instruction, listHeading, sectionList, actions);
+  view.append(back, title, total, meta, listHeading, sectionList, actions);
+
+  const hint = el('div', 'coordinate-pick-hint measure-pick-hint');
+  hint.hidden = true;
+  hint.setAttribute('aria-live', 'polite');
+  function renderHint() {
+    const items = [
+      [t('editor.keyHint.leftClick'), t('measure.hint.add'), false],
+      [t('editor.keyHint.rightDrag'), t('editor.keyHint.pan'), true],
+      [t('coordinates.hint.scroll'), t('coordinates.hint.zoom'), true],
+      ['Ctrl+Z', t('measure.hint.undo'), false],
+    ];
+    const frag = document.createDocumentFragment();
+    items.forEach(([keyLabel, actionLabel, secondary], idx) => {
+      if (idx > 0) {
+        frag.append(el('span', secondary ? 'coordinate-pick-hint-sep is-secondary' : 'coordinate-pick-hint-sep', '\u00b7'));
+      }
+      const item = el('span', secondary ? 'coordinate-pick-hint-item is-secondary' : 'coordinate-pick-hint-item');
+      item.append(el('kbd', 'control-key', keyLabel), el('span', null, actionLabel));
+      frag.append(item);
+    });
+    hint.replaceChildren(frag);
+  }
+  renderHint();
+  map.getContainer().append(hint);
 
   function render() {
     const summary = measurement.summary();
     const active = measurement.active();
+    hint.hidden = !active;
     total.textContent = formatDistance(summary.totalMeters);
     meta.textContent = t('measure.summary', {
       sections: summary.sectionCount,
       points: summary.pointCount,
     });
-    instruction.textContent = t('measure.instruction');
     finish.disabled = !measurement.canEndSection();
     centre.disabled = !active;
     undo.disabled = !measurement.canUndo();
@@ -100,6 +123,7 @@ export function createMeasureTool({ el, t, formatDistance, measurement, map, onB
     undo.querySelector('.toolbox-action-label').textContent = t('measure.undo');
     redo.querySelector('.toolbox-action-label').textContent = t('measure.redo');
     clear.querySelector('.toolbox-action-label').textContent = t('measure.clear');
+    renderHint();
     render();
   }
 
@@ -109,6 +133,7 @@ export function createMeasureTool({ el, t, formatDistance, measurement, map, onB
     render,
     start,
     relabel,
+    destroy: () => hint.remove(),
     stopButton: stop,
     focusFinish: () => finish.focus({ preventScroll: true }),
   };

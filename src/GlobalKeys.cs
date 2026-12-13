@@ -60,6 +60,7 @@ internal sealed class GlobalKeys : IDisposable
     private readonly Func<bool> _editorDirty;
     private readonly Func<bool> _textInputActive;
     private readonly Func<bool> _textComposing;
+    private readonly Func<bool> _nativeModalActive;
     private readonly Action<string> _onKey;
     private readonly HookProc _callback; // held in a field: the GC must not collect the thunk the OS calls
     private readonly ManualResetEventSlim _ready = new(false);
@@ -98,7 +99,8 @@ internal sealed class GlobalKeys : IDisposable
         Action<string> onKey,
         Func<bool>? editorActive = null,
         Func<bool>? textComposing = null,
-        Func<bool>? editorDirty = null)
+        Func<bool>? editorDirty = null,
+        Func<bool>? nativeModalActive = null)
     {
         _onScreen = onScreen;
         _measureActive = measureActive;
@@ -106,6 +108,7 @@ internal sealed class GlobalKeys : IDisposable
         _editorDirty = editorDirty ?? (() => false);
         _textInputActive = textInputActive;
         _textComposing = textComposing ?? (() => false);
+        _nativeModalActive = nativeModalActive ?? (() => false);
         _onKey = onKey;
         _callback = Filter;
     }
@@ -164,6 +167,11 @@ internal sealed class GlobalKeys : IDisposable
             _calls++;
             var info = Marshal.PtrToStructure<KbdHook>(lParam);
             var vk = (int)info.vkCode;
+            if (NativeModalActive())
+            {
+                Reason = "native-modal";
+                return Next(code, wParam, lParam);
+            }
             if (vk == VkSpace)
             {
                 if (_spaceSwallow == SpaceSwallowState.None && !TextInputActive()
@@ -472,6 +480,18 @@ internal sealed class GlobalKeys : IDisposable
         try
         {
             return _textComposing != null && _textComposing();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private bool NativeModalActive()
+    {
+        try
+        {
+            return _nativeModalActive != null && _nativeModalActive();
         }
         catch
         {

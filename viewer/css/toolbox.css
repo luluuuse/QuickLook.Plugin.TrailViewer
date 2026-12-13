@@ -1807,17 +1807,19 @@
   font-size: 10.5px;
 }
 
-.toolbox-coordinate-crs-row {
+.toolbox-coordinate-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.toolbox-coordinate-crs-label {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
+.toolbox-coordinate-head .toolbox-subtitle {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .toolbox-coordinate-crs {
@@ -1911,8 +1913,8 @@
 .toolbox-coordinate-result,
 .toolbox-attachment-result {
   display: grid;
-  gap: 3px;
-  padding: 7px 8px;
+  gap: 4px;
+  padding: 8px 9px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-control);
@@ -1921,9 +1923,10 @@
 }
 
 .toolbox-coordinate-result code {
-  color: var(--text);
+  color: var(--text-bright);
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -1934,46 +1937,25 @@
   font-weight: 600;
 }
 
-.toolbox-coordinate-weather {
-  display: flex;
-  min-height: 32px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 3px;
-  padding: 5px 8px;
-  border: 1px solid var(--btn-primary-border);
-  border-radius: var(--radius-sm);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--text-sm);
+.toolbox-coordinate-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
 }
 
-.toolbox-coordinate-weather:hover {
-  border-color: var(--btn-primary-hover);
-  background: var(--btn-primary-hover);
-}
-
-.toolbox-coordinate-weather[hidden],
-.toolbox-coordinate-maps[hidden] {
+.toolbox-coordinate-actions[hidden],
+.toolbox-coordinate-weather[hidden] {
   display: none;
 }
 
-.toolbox-coordinate-maps {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  margin-top: 2px;
-}
-
-.toolbox-coordinate-map-link {
+.toolbox-coordinate-action {
   display: flex;
-  min-height: 28px;
+  min-width: 0;
+  min-height: 36px;
   align-items: center;
   justify-content: center;
-  padding: 4px 6px;
+  gap: 4px;
+  padding: 5px 4px;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background: var(--surface-card);
@@ -1982,12 +1964,28 @@
   font: inherit;
   font-size: 11px;
   font-weight: 600;
-  transition: background 140ms ease, border-color 140ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.toolbox-coordinate-map-link:hover {
+.toolbox-coordinate-action:hover {
   border-color: var(--border-muted);
   background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+.toolbox-coordinate-action svg {
+  flex: none;
+  color: var(--icon-color);
+}
+
+.toolbox-coordinate-action:hover svg {
+  color: var(--icon-hover);
+}
+
+.toolbox-coordinate-action span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .toolbox-coordinate-result[hidden],
@@ -2033,6 +2031,15 @@
 .toolbox-attachment-export.all:hover:not(:disabled) {
   border-color: var(--btn-primary-hover);
   background: var(--btn-primary-hover);
+}
+
+.toolbox-attachment-export:disabled,
+.toolbox-attachment-export.local:disabled {
+  border-color: var(--border-subtle);
+  background: var(--surface-inset);
+  color: var(--icon-disabled);
+  opacity: 0.58;
+  cursor: not-allowed;
 }
 
 .toolbox-attachment-progress {
@@ -2457,7 +2464,7 @@
 
 :root[data-theme="ios"] :is(
   .toolbox-export-settings .pick, .toolbox-export-settings .go, .toolbox-coordinate-button,
-  .toolbox-coordinate-weather, .toolbox-attachment-export, .toolbox-measure-actions button,
+  .toolbox-coordinate-action, .toolbox-attachment-export, .toolbox-measure-actions button,
   .toolbox-update-btn, .toolbox-back, .toolbox-close, .toolbox-help
 ) {
   border-radius: 8px;
@@ -2469,7 +2476,7 @@
 
 :root[data-theme="ios"] :is(
   .toolbox-action:not(.toolbox-weather-link), .toolbox-lang, .toolbox-version-btn, .toolbox-coordinate-button,
-  .toolbox-attachment-export.local, .toolbox-measure-actions button:not(.primary):not(.danger)
+  .toolbox-coordinate-action, .toolbox-attachment-export.local, .toolbox-measure-actions button:not(.primary):not(.danger)
 ):hover:not(:disabled) {
   border-color: var(--glass-hover-border);
   background: var(--glass-hover-bg);
@@ -2506,7 +2513,7 @@
 }
 
 :root[data-theme="ios"] :is(
-  .toolbox-export-settings .go, .toolbox-coordinate-weather, .toolbox-attachment-export.all,
+  .toolbox-export-settings .go, .toolbox-attachment-export.all,
   .toolbox-measure-actions .primary, .toolbox-update-btn
 ) {
   border: 1px solid var(--btn-primary-border);
@@ -2515,7 +2522,7 @@
 }
 
 :root[data-theme="ios"] :is(
-  .toolbox-export-settings .go, .toolbox-coordinate-weather, .toolbox-attachment-export.all,
+  .toolbox-export-settings .go, .toolbox-attachment-export.all,
   .toolbox-measure-actions .primary, .toolbox-update-btn
 ):hover:not(:disabled) {
   border-color: var(--btn-primary-hover);

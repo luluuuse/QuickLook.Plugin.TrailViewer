@@ -1,6 +1,7 @@
 import { createRouteModel } from './route-model.js';
 import { summarize } from './gpx.js';
 import { splitCount } from './split-analysis.js';
+import { distanceStepMeters } from './format.js';
 import { gradeAwareHikeSeconds } from './track-analysis.js';
 import {
   buildTrackViewGpx,
@@ -58,7 +59,7 @@ export function createTrackViewController({
       bins: viewElevations.slopeBins,
     }) : null;
     const viewSplitPreview = {
-      count: splitCount(viewSummary.distanceMeters),
+      count: splitCount(viewSummary.distanceMeters, distanceStepMeters()),
       available: viewSummary.points > 0 && viewSummary.start !== null && viewSummary.end !== null,
     };
     let drawOptions = {};
@@ -202,7 +203,18 @@ export function createTrackViewController({
       selector.render(nextGpx, nextModel, null);
     },
     getDrawOptions: () => currentDrawOptions,
-    relabel: () => selector.relabel(),
+    relabel() {
+      const step = distanceStepMeters();
+      for (const entry of trackViewCache.values()) {
+        if (entry?.viewSplitPreview && entry?.viewSummary) {
+          entry.viewSplitPreview = {
+            ...entry.viewSplitPreview,
+            count: splitCount(entry.viewSummary.distanceMeters, step),
+          };
+        }
+      }
+      selector.relabel();
+    },
     refreshTheme: () => selector.refreshTheme(),
     selectedIndex: () => selectedTrackIndex,
     isOpen: () => selector.isOpen(),

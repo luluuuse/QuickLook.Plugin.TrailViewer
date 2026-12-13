@@ -486,7 +486,7 @@ export function createSplitsView({
   }
 
   return {
-    render(nextSummary, { reset = false, count = 0, available = false } = {}) {
+    render(nextSummary, { reset = false, invalidate = false, count = 0, available = false } = {}) {
       if (reset) {
         clearSelection(false);
         expanded = false;
@@ -494,6 +494,9 @@ export function createSplitsView({
         sortColumn = null;
         sortDirection = 'desc';
         data = null;
+      } else if (invalidate) {
+        data = null;
+        if (selectedIndex !== null) clearSelection(true);
       }
       summary = nextSummary;
       expectedCount = count;

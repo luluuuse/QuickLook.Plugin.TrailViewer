@@ -77,10 +77,8 @@ export function createCoordinateTool({
   back.append(iconElement('arrow-left'), el('span', null, t('toolbox.back')));
   back.addEventListener('click', onBack, { signal });
   const title = el('h2', 'toolbox-subtitle', t('coordinates.title'));
-  const instruction = el('p', 'toolbox-subhint', t('coordinates.instruction'));
 
-  const crsRow = el('div', 'toolbox-coordinate-crs-row');
-  const crsLabel = el('span', 'toolbox-coordinate-crs-label', t('coordinates.crsLabel'));
+  const headRow = el('div', 'toolbox-coordinate-head');
   const crsSwitch = el('div', 'toolbox-coordinate-crs');
   crsSwitch.setAttribute('role', 'group');
   crsSwitch.setAttribute('aria-label', t('coordinates.crsLabel'));
@@ -110,8 +108,8 @@ export function createCoordinateTool({
     crsButtons[crs] = btn;
     crsSwitch.append(btn);
   }
-  crsRow.append(crsLabel, crsSwitch);
-  view.append(back, title, instruction, crsRow);
+  headRow.append(title, crsSwitch);
+  view.append(back, headRow);
 
   const grid = el('div', 'toolbox-coordinate-grid');
   const choices = [
@@ -136,11 +134,11 @@ export function createCoordinateTool({
   result.hidden = true;
   const output = el('code');
   const elevation = el('small', 'toolbox-coordinate-elevation');
-  const weather = el('button', 'toolbox-coordinate-weather');
+  const weather = el('button', 'toolbox-coordinate-action toolbox-coordinate-weather');
   weather.type = 'button';
   weather.hidden = true;
   const weatherLabel = el('span');
-  weather.append(iconElement('weather'), weatherLabel);
+  weather.append(iconElement('weather', { size: 14 }), weatherLabel);
   function syncWeatherHint() {
     const provider = t(`weather.provider.${weatherProvider()}`);
     weatherLabel.textContent = t('coordinates.weather', { provider });
@@ -153,12 +151,13 @@ export function createCoordinateTool({
     onWeather(copiedPoint);
   }, { signal });
 
-  const mapLinks = el('div', 'toolbox-coordinate-maps');
-  mapLinks.hidden = true;
-  const amapBtn = el('button', 'toolbox-coordinate-map-link');
+  const actionsRow = el('div', 'toolbox-coordinate-actions');
+  actionsRow.hidden = true;
+  const amapBtn = el('button', 'toolbox-coordinate-action toolbox-coordinate-map-link');
   amapBtn.type = 'button';
   amapBtn.dataset.mapLink = 'amap';
-  amapBtn.textContent = t('coordinates.openAmap');
+  const amapLabel = el('span', null, t('coordinates.openAmap'));
+  amapBtn.append(iconElement('pin', { size: 13 }), amapLabel);
   amapBtn.title = t('coordinates.openAmapHint');
   amapBtn.setAttribute('aria-label', amapBtn.title);
   amapBtn.addEventListener('click', () => {
@@ -166,10 +165,11 @@ export function createCoordinateTool({
     openExternal(amapMarkerUrl(copiedPoint, t(`coordinates.${copiedTargetKey}`)));
   }, { signal });
 
-  const googleBtn = el('button', 'toolbox-coordinate-map-link');
+  const googleBtn = el('button', 'toolbox-coordinate-action toolbox-coordinate-map-link');
   googleBtn.type = 'button';
   googleBtn.dataset.mapLink = 'google';
-  googleBtn.textContent = t('coordinates.openGoogle');
+  const googleLabel = el('span', null, t('coordinates.openGoogle'));
+  googleBtn.append(iconElement('globe', { size: 13 }), googleLabel);
   googleBtn.title = t('coordinates.openGoogleHint');
   googleBtn.setAttribute('aria-label', googleBtn.title);
   googleBtn.addEventListener('click', () => {
@@ -177,9 +177,9 @@ export function createCoordinateTool({
     openExternal(googleMapsUrl(copiedPoint));
   }, { signal });
 
-  mapLinks.append(amapBtn, googleBtn);
-  result.append(el('span', null, t('coordinates.result')), output, elevation, weather, mapLinks);
-  view.append(result);
+  result.append(el('span', null, t('coordinates.result')), output, elevation);
+  actionsRow.append(weather, amapBtn, googleBtn);
+  view.append(result, actionsRow);
 
   const hint = el('div', 'coordinate-pick-hint');
   hint.hidden = true;
@@ -228,7 +228,7 @@ export function createCoordinateTool({
     output.textContent = coordinate;
     elevation.textContent = elevationTextValue;
     weather.hidden = !coordinate;
-    mapLinks.hidden = !coordinate;
+    actionsRow.hidden = !coordinate;
     if (target) result.dataset.target = target;
   }
 
@@ -252,7 +252,6 @@ export function createCoordinateTool({
     if (highlight) map.removeLayer(highlight);
     highlight = null;
     highlightEleNode = null;
-    instruction.textContent = t('coordinates.instruction');
   }
 
   function begin() {
@@ -281,10 +280,10 @@ export function createCoordinateTool({
       pane: 'markerPane',
     });
     const dot = L.circleMarker([point.lat, point.lon], {
-      radius: 6,
-      color: '#07141a',
-      weight: 2,
-      fillColor: '#8fd9ff',
+      radius: 5.5,
+      color: '#ffffff',
+      weight: 2.2,
+      fillColor: '#2f9bff',
       fillOpacity: 1,
       interactive: false,
       className: 'coordinate-focus-dot',
@@ -305,7 +304,7 @@ export function createCoordinateTool({
       icon: L.divIcon({
         className: 'coordinate-focus-tag',
         html: label,
-        iconAnchor: [-14, 25],
+        iconAnchor: [-16, 28],
       }),
     });
     highlightEleNode = eleEl;
@@ -400,7 +399,6 @@ export function createCoordinateTool({
         : t('coordinates.unavailable');
       option.setAttribute('aria-label', option.title);
     }
-    instruction.textContent = t(active ? 'coordinates.pick' : 'coordinates.instruction');
     if (copiedPoint) {
       elevation.textContent = elevationText(copiedPoint);
     }
@@ -410,8 +408,6 @@ export function createCoordinateTool({
   function relabel() {
     back.querySelector('span').textContent = t('toolbox.back');
     title.textContent = t('coordinates.title');
-    instruction.textContent = t(active ? 'coordinates.pick' : 'coordinates.instruction');
-    crsLabel.textContent = t('coordinates.crsLabel');
     crsSwitch.setAttribute('aria-label', t('coordinates.crsLabel'));
     for (const crs of COORD_SYSTEMS) {
       crsButtons[crs].title = t(`coordinates.crs.${crs}Hint`);
@@ -421,11 +417,13 @@ export function createCoordinateTool({
       option.querySelector('span').textContent = t(`coordinates.${option.dataset.coordinate}`);
     }
     result.querySelector('span').textContent = t('coordinates.result');
-    elevation.textContent = elevationText(copiedPoint);
-    amapBtn.textContent = t('coordinates.openAmap');
+    const eleText = elevationText(copiedPoint);
+    elevation.textContent = eleText;
+    if (highlightEleNode && copiedPoint) highlightEleNode.textContent = eleText;
+    amapLabel.textContent = t('coordinates.openAmap');
     amapBtn.title = t('coordinates.openAmapHint');
     amapBtn.setAttribute('aria-label', amapBtn.title);
-    googleBtn.textContent = t('coordinates.openGoogle');
+    googleLabel.textContent = t('coordinates.openGoogle');
     googleBtn.title = t('coordinates.openGoogleHint');
     googleBtn.setAttribute('aria-label', googleBtn.title);
     syncWeatherHint();
@@ -461,7 +459,7 @@ export function createCoordinateTool({
     const target = snapMarker(map.mouseEventToLatLng(event));
     if (target) {
       const snapKind = target.kind === 'marker' || target.kind === 'track' ? target.kind : null;
-      copy(target, 'picked', { snapKind, ephemeral: true });
+      copy(target, 'picked', { snapKind, ephemeral: false });
     }
   }, { capture: true, signal });
 

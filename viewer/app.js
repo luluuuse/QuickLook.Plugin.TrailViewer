@@ -999,6 +999,13 @@ async function ensureEditorLoaded() {
           onTogglePins: () => waypointController?.toggle?.(),
           onShowPins: () => waypointController?.show?.(),
           isPinsVisible: () => Boolean(waypointController?.visible?.()),
+          getWaypointPhotos: (wpt) => waypointContent.photosOf(wpt),
+          onOpenWaypointPhotos: (wpt, index = 0, sourceEl = null) => {
+            const urls = waypointContent.photosOf(wpt);
+            if (urls.length > 0) {
+              photoViewer.show(urls, wpt?.name || t('label.photo'), wpt, index, { sourceEl });
+            }
+          },
           onExit: ({ overwroteOriginal = false, committed = null } = {}) => {
             viewMode = exitEditor(viewMode);
             let routeUpdated = false;
@@ -1433,7 +1440,7 @@ async function main() {
     }
     rebuildScaleControl();
     renderInfo(liveState.gpx, liveState.summary, liveState.elevations, liveState.hikeEstimate);
-    splitController.render(liveState.summary, { reset: false, ...liveState.splitPreview });
+    splitController.render(liveState.summary, { reset: false, invalidate: true, ...liveState.splitPreview });
     syncHostTitleMeta(liveState.summary, liveState.elevations);
     measurement.relabel();
     toolboxController.relabel();
@@ -1441,7 +1448,7 @@ async function main() {
     trackViewController?.relabel?.();
     repaintLocalized();
     renderCompareBanner();
-    activeProfile?.refreshSplitFocus();
+    activeProfile?.refreshUnits?.();
     activeTrackLayer?.refreshDistanceMarks();
     if (activeScrub?.point()) activeScrub.refresh();
     const open = waypointController.openStop();
@@ -1450,6 +1457,7 @@ async function main() {
       open.marker.openPopup();
     }
     overlayExport?.relabel();
+    editorShell?.refresh?.();
     active3D()?.refreshScale?.();
     requestAnimationFrame(() => mapViewController.refreshControls());
   }

@@ -93,7 +93,10 @@ export function createWaypointContent({ el, src, photoViewer }) {
     facts.append(el('strong', 'photo-card-title', point.name || t('label.waypoint')));
     const meta = [point.time ? formatters().short.format(point.time) : ''];
     if (point.ele !== undefined) {
-      meta.push(t('point.elevation', { elevation: Math.round(point.ele), unit: t('unit.m') }));
+      meta.push(t('point.elevation', {
+        elevation: Math.round(isImperial() ? point.ele * FEET_PER_METER : point.ele),
+        unit: t(isImperial() ? 'unit.ft' : 'unit.m'),
+      }));
     }
     const line = meta.filter(Boolean).join(' \u00b7 ');
     if (line) facts.append(el('span', 'photo-card-meta', line));

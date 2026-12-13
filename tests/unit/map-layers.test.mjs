@@ -30,14 +30,14 @@ test('legacy layer categories map to the new grouped providers', () => {
   assert.equal(normalizeLayer('none'), 'none');
   assert.equal(normalizeLayer('road.esriLight'), 'road.osm');
   assert.equal(normalizeLayer('road.esriDark'), 'road.osm');
-  assert.equal(normalizeLayer('terrain.esriTopo'), 'terrain.esriNatGeo');
+  assert.equal(normalizeLayer('terrain.esriTopo'), 'terrain.openTopo');
+  assert.equal(normalizeLayer('terrain.esriNatGeo'), 'terrain.openTopo');
 });
 
-test('terrain offers CyclOSM, OpenHikingMap, OpenTopoMap and Esri NatGeo', () => {
-  assert.deepEqual(Object.keys(LAYERS.terrain.providers), ['cyclosm', 'openHiking', 'openTopo', 'esriNatGeo']);
+test('terrain offers CyclOSM, OpenHikingMap and OpenTopoMap', () => {
+  assert.deepEqual(Object.keys(LAYERS.terrain.providers), ['cyclosm', 'openHiking', 'openTopo']);
   assert.equal(normalizeLayer('terrain.openHiking'), 'terrain.openHiking');
   assert.equal(normalizeLayer('terrain.openTopo'), 'terrain.openTopo');
-  assert.equal(normalizeLayer('terrain.esriNatGeo'), 'terrain.esriNatGeo');
   assert.equal(
     LAYERS.terrain.providers.openHiking.url,
     'https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png',

@@ -11,15 +11,53 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+#### 新增
+
+- **航点编辑支持预览附件图片**：在轨迹编辑器的航点抽屉中选中带照片航点时，表单下方展示紧凑横向缩略图条；点击缩略图或列表行里的绿色照片徽章均可直接打开高清大图查看器。
+- **图源节点悬停介绍与分级测速**：节点与缓存页全部多节点与单节点均补充中英文线路介绍，检测后悬停附带实测毫秒值；延迟采用紧凑简写（`211ms` / `1.1s`）与四档状态配色（绿 / 黄 / 橙 / 红）。
+
+#### 变更
+
+- **精简内置地形底图**：移除低缩放且已停止维护的 Esri 国家地理，旧配置自动平滑迁移至 OpenTopoMap，内置底图精简为 9 套高可用底图。
+- **地图图层面板限高与专题叠加视觉升级**：图层面板动态避让底部海拔剖面图，固定头尾、仅中间图源列表独立滚动并自动滚出当前选中项；底部专题叠加升级为全宽内嵌图标分段槽，为徒步（翡翠等高线）、骑行（琥珀速度斜纹）、雪道（冰川晶格纹）配备各自运动微底纹。
+- **节点与缓存页紧凑重构**：多节点改为等宽防折行网格，缓存配置改为左标签右分段同行排布；单节点默认折叠为一行汇总摘要，仅在检测出现异常时自动展开。
+- **点位坐标面板精简与外链统一**：移除面板内重复操作备注，标题与坐标系胶囊合并同行，结果数据框与底部三联动作卡片（天气 / 高德 / Google）解耦统一；点选地图后标记点常驻显示，脉冲光环单次扩散后自然淡出，数据框按 7 套主题及明暗底图自适应高对比磨砂配色；点击天气外链与其他地图外链一致保持面板打开。
+- **统一底部悬浮轻提示与全局防误选**：距离测量及编辑器航点工具均统一采用地图底部悬浮轻提示胶囊，移除测距与编辑器 6 处抽屉内重复键鼠说明；全局禁用面板 UI 文字误选中，仅保留输入框、坐标数值、航点备注与报错详情可选。
+- **轨迹选择与密钥弹窗深浅主题联动**：自定义 WPF 轨迹选择与天地图密钥弹窗自动跟随当前主题深浅切换整套配色与 Windows 标题栏深浅样式，并自绘列表选中模板彻底消除浅色模式黑底选中行。
+- **统一编辑器输入框聚焦样式**：轨迹信息弹窗与编辑抽屉内所有输入框统一为 `1px` 主题高亮边框加柔和外光晕，去除过粗默认外框。
+
 #### 修复
 
 - **气象与山景展开页特效截断**：将点位与图源选择栏底色改为轻度半透融合，解决非 `ios` 主题下同时展开日出日落与选择栏时底层气象/山景特效被实底遮断的问题。
+- **保存轨迹命名弹窗无法空格选词**：原生模态对话框（如另存为对话框）打开期间，`GlobalKeys` 直接透传键盘事件，修复中文输入法无法空格选词与回车确认的问题。
+- **公制 / 英制单位切换全链路联动**：切换 `km` / `mi` 时清空并按新步长重算分段列表与旧选中高亮，同步修复多轨迹分段计数、带照片航点卡片海拔、地图常驻坐标框海拔、海拔剖面图 X/Y 轴刻度重排，以及编辑模式异常点速度、海拔平滑预览、抽稀容差、去重提示与自动里程航点单位。
+- **分段列表最快行悬停与选中态**：修正最快行（含详细模式固定首列）的悬停优先级与选中高亮样式，鼠标悬停与点击选中均清晰可见。
+- **附件导出「导出内置图片」禁用态不可辨**：修正禁用按钮样式被次级变体覆盖的问题，各主题下禁用态均清晰置灰并显示禁用光标。
 
 ### English
+
+#### Added
+
+- **Waypoint photo preview in editor:** Selecting a waypoint with photos in the track editor now displays a compact horizontal thumbnail strip below the form; clicking any thumbnail or the green photo badge in the list opens the full-screen photo viewer.
+- **Node tooltips & tiered latency display:** Added concise descriptions for all multi-node and single-node map sources with live measured latency on hover, compact latency labels (`211ms` / `1.1s`), and 4-tier status colors (green / yellow / orange / red).
+
+#### Changed
+
+- **Streamlined built-in terrain layers:** Removed the retired, low-zoom Esri NatGeo layer (existing preferences automatically migrate to OpenTopoMap), leaving 9 high-zoom built-in basemaps.
+- **Layer menu dynamic height & sport-themed overlay tray:** The layer menu now respects the bottom elevation profile height with fixed header/footer and an independently scrollable source list; the overlay bar is redesigned as a full-width recessed segmented icon tray with bespoke micro-textures for Hiking (contours), Cycling (speed streaks), and Ski Pistes (ice crystals) across light and dark themes.
+- **Compact Nodes & Cache layout:** Multi-node rows now use fixed equal-width grids that never wrap or jump in height after probing; cache controls sit inline with labels; single-node sources collapse to a single summary row and auto-expand only when failures are detected.
+- **Refined Coordinate Picker & persistent pin:** Removed redundant panel prose, merged title and CRS toggle on one row, separated the readout card from a unified 3-column action row (Weather / Amap / Google), made picked pins persistent with a single-pulse fade-out halo and theme-adaptive frosted label, and kept the panel open when launching weather links.
+- **Unified floating hints & non-selectable UI chrome:** Distance measurement and editor waypoint tools now use the bottom floating hint pill, removing duplicate mouse/keyboard prose across 6 editor drawers; UI chrome disables accidental text selection while preserving selection for inputs, coordinates, waypoint notes, and error details.
+- **Adaptive light/dark host WPF dialogs:** The track picker and Tianditu key dialogs now follow the active host theme (light/dark palette, Windows caption colors, and custom `ListBoxItem` selection template without dark highlight bleed).
+- **Consistent editor input focus rings:** Unified all track-metadata and editor drawer inputs with a refined `1px` accent border and subtle soft glow.
 
 #### Fixed
 
 - **Weather & PeakFinder drawer backdrop clipping:** Made the expanded point/provider picker rows translucent so weather and mountain silhouette effects span the full card cleanly across all 7 themes, not only `ios`.
+- **IME Space selection in SaveFileDialog:** Passed keyboard events straight through `GlobalKeys` while native modal dialogs are open so Chinese IME Space commit and Enter confirmation work normally.
+- **Full metric / imperial unit parity:** Invalidated and recomputed split data on unit switch and synced multi-track split counts, photo waypoint card elevation, floating coordinate tag elevation, elevation profile X/Y axis ticks, and editor anomaly speed, smoothing ascent preview, simplify tolerance, dedupe hint, and milestone waypoints.
+- **Fastest split row hover & selection states:** Fixed CSS specificity so hovering or selecting the fastest split row (including the sticky first column in detailed mode) highlights consistently.
+- **Embedded photo export disabled state:** Fixed CSS order so the disabled "Export embedded photos" button renders clearly dimmed across all themes.
 
 ## 1.52.0 — 2026-12-12
 

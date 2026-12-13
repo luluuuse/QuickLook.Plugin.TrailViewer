@@ -170,7 +170,10 @@
   --profile-pin-border: #18212b;
   --profile-pin-photo-ring: #df2b1d;
   --toast-bg: rgba(24, 33, 43, 0.92);
-  --coord-label-bg: rgba(24, 33, 43, 0.68);
+  --coord-label-bg: rgba(250, 248, 243, 0.92);
+  --coord-label-text: #18222e;
+  --coord-label-accent: #c52216;
+  --coord-label-border: rgba(24, 34, 46, 0.22);
   --toast-text: #ffffff;
   --btn-primary-bg: #c52216;
   --btn-primary-hover: #a81c11;
@@ -330,7 +333,10 @@
   --profile-pin-border: #151d26;
   --profile-pin-photo-ring: #f04234;
   --toast-bg: rgba(19, 26, 34, 0.94);
-  --coord-label-bg: rgba(19, 26, 34, 0.68);
+  --coord-label-bg: rgba(21, 28, 37, 0.88);
+  --coord-label-text: #f1f5f9;
+  --coord-label-accent: #66c2ff;
+  --coord-label-border: rgba(218, 230, 244, 0.22);
   --toast-text: #f1f5f9;
   --btn-primary-bg: #297bb8;
   --btn-primary-hover: #3590d4;
@@ -482,7 +488,10 @@
   --profile-pin-border: #1b1b1b;
   --profile-pin-photo-ring: rgba(255, 255, 255, 0.82);
   --toast-bg: rgba(16, 16, 16, 0.9);
-  --coord-label-bg: rgba(24, 24, 24, 0.68);
+  --coord-label-bg: rgba(24, 24, 24, 0.88);
+  --coord-label-text: #f2f2f2;
+  --coord-label-accent: #6cc4ff;
+  --coord-label-border: rgba(255, 255, 255, 0.18);
   --toast-text: #e6e6e6;
   --btn-primary-bg: #234f79;
   --btn-primary-hover: #2a5f90;
@@ -662,7 +671,10 @@
   --profile-pin-border: #121720;
   --profile-pin-photo-ring: #64d2ff;
   --toast-bg: rgba(18, 22, 28, 0.68);
-  --coord-label-bg: rgba(18, 22, 28, 0.56);
+  --coord-label-bg: rgba(18, 22, 28, 0.82);
+  --coord-label-text: #f8fafc;
+  --coord-label-accent: #64d2ff;
+  --coord-label-border: rgba(255, 255, 255, 0.26);
   --btn-primary-bg: #0066d6;
   --btn-primary-hover: #0073ec;
   --btn-primary-border: rgba(255, 255, 255, 0.30);
@@ -804,6 +816,10 @@
   --scale-bg: rgba(255, 255, 255, 0.50);
   --scale-border: rgba(15, 23, 42, 0.34);
   --attrib-bg: rgba(255, 255, 255, 0.56);
+  --coord-label-bg: rgba(255, 255, 255, 0.86);
+  --coord-label-text: #0f172a;
+  --coord-label-accent: #005fcc;
+  --coord-label-border: rgba(15, 23, 42, 0.18);
   --pin-core: #007aff;
   --profile-area-opacity: 0.46;
   --profile-line: #005fcc;
@@ -966,7 +982,10 @@
   --profile-pin-border: #111a16;
   --profile-pin-photo-ring: #e5a93c;
   --toast-bg: rgba(14, 24, 19, 0.94);
-  --coord-label-bg: rgba(14, 24, 19, 0.72);
+  --coord-label-bg: rgba(16, 26, 21, 0.88);
+  --coord-label-text: #f0f7f2;
+  --coord-label-accent: #72e0a4;
+  --coord-label-border: rgba(92, 214, 147, 0.28);
   --toast-text: #f0f7f2;
   --btn-primary-bg: #1f7a4a;
   --btn-primary-hover: #19643c;
@@ -1103,7 +1122,10 @@
   --profile-pin-border: #141c24;
   --profile-pin-photo-ring: #1b65c4;
   --toast-bg: rgba(20, 28, 36, 0.92);
-  --coord-label-bg: rgba(20, 28, 36, 0.72);
+  --coord-label-bg: rgba(255, 255, 255, 0.92);
+  --coord-label-text: #0f172a;
+  --coord-label-accent: #1b65c4;
+  --coord-label-border: rgba(15, 23, 42, 0.18);
   --btn-primary-bg: #1b65c4;
   --btn-primary-hover: #1551a0;
   --btn-primary-border: #1551a0;
@@ -1246,7 +1268,10 @@
   --profile-pin-border: #1a1512;
   --profile-pin-photo-ring: #f5a25d;
   --toast-bg: rgba(22, 17, 14, 0.94);
-  --coord-label-bg: rgba(22, 17, 14, 0.72);
+  --coord-label-bg: rgba(26, 20, 16, 0.88);
+  --coord-label-text: #fff8f0;
+  --coord-label-accent: #ffb470;
+  --coord-label-border: rgba(245, 162, 93, 0.30);
   --toast-text: #fff8f0;
   --btn-primary-bg: #b85614;
   --btn-primary-hover: #9e470e;
@@ -1293,6 +1318,18 @@ html, body {
   color: var(--text);
   font-family: var(--font-sans);
   accent-color: var(--accent);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable="true"],
+.toolbox-coordinate-result code,
+.place-text,
+#message {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .editor-drawer,

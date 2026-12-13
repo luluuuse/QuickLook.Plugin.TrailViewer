@@ -387,8 +387,10 @@ async function main() {
   const weatherUrl = await page.evaluate(() => window.__openedLinks[0]);
   check('route weather opens the latest copied coordinate',
     /windy\.com\/30\.5800\/114\.3000\?/.test(weatherUrl), weatherUrl);
+  check('opening route weather keeps the coordinate panel open',
+    await page.locator('.toolbox-coordinate').isVisible());
 
-  await page.click('.toolbox-switch > button');
+  await page.click('.toolbox-coordinate .toolbox-back');
   await page.click('.toolbox-action[data-tool="attachments"]');
   const attachmentActions = await page.evaluate(() => ({
     all: document.querySelector('.toolbox-attachment-export.all')?.textContent,
@@ -445,7 +447,7 @@ async function main() {
         await page.locator('[data-coordinate="center"]').getAttribute('title') || '',
       )
       && await page.locator('.toolbox-coordinate-crs-btn[aria-pressed="true"]').textContent() === 'WGS-84'
-      && await page.locator('.toolbox-coordinate-weather span').textContent() === '用 Windy 查看');
+      && await page.locator('.toolbox-coordinate-weather span').textContent() === 'Windy');
   await page.click('.toolbox-coordinate-button[data-coordinate="start"]');
   await page.waitForFunction(() => window.__clipboardText === '30.580000, 114.300000');
   check('the elevation note follows the interface language',

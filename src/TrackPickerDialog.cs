@@ -3,30 +3,126 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
 namespace QuickLook.Plugin.TrailViewer;
 
 /// <summary>
-/// Pure WPF dark-themed GPX/KML picker that avoids Windows Shell/ExplorerBrowser controls
+/// Pure WPF GPX/KML picker (light/dark adaptive) that avoids Windows Shell/ExplorerBrowser controls
 /// so browsing folders and selecting files never triggers QuickLook's background preview switching.
 /// </summary>
 internal static class TrackPickerDialog
 {
-    private static readonly SolidColorBrush BgBrush = Freeze(Color.FromRgb(0x1C, 0x20, 0x26));
-    private static readonly SolidColorBrush SurfaceBrush = Freeze(Color.FromRgb(0x23, 0x28, 0x30));
-    private static readonly SolidColorBrush ControlBgBrush = Freeze(Color.FromRgb(0x2A, 0x30, 0x3A));
-    private static readonly SolidColorBrush BorderBrush = Freeze(Color.FromRgb(0x36, 0x40, 0x4E));
-    private static readonly SolidColorBrush TextBrush = Freeze(Color.FromRgb(0xEE, 0xF2, 0xF7));
-    private static readonly SolidColorBrush MutedBrush = Freeze(Color.FromRgb(0x8F, 0x9B, 0xB0));
-    private static readonly SolidColorBrush AccentBrush = Freeze(Color.FromRgb(0x38, 0xBD, 0xF8));
-    private static readonly SolidColorBrush PrimaryBgBrush = Freeze(Color.FromRgb(0x1D, 0x6F, 0xB8));
-    private static readonly SolidColorBrush FolderTintBrush = Freeze(Color.FromRgb(0xF5, 0xB8, 0x41));
-    private static readonly SolidColorBrush SelectedRowBrush = Freeze(Color.FromRgb(0x1E, 0x3A, 0x5F));
+    private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaCaptionColor = 35;
+    private const int DwmwaTextColor = 36;
+
+    internal sealed class DialogPalette
+    {
+        internal SolidColorBrush Bg { get; }
+        internal SolidColorBrush Surface { get; }
+        internal SolidColorBrush ControlBg { get; }
+        internal SolidColorBrush Border { get; }
+        internal SolidColorBrush Text { get; }
+        internal SolidColorBrush Muted { get; }
+        internal SolidColorBrush Accent { get; }
+        internal SolidColorBrush PrimaryBg { get; }
+        internal SolidColorBrush PrimaryText { get; }
+        internal SolidColorBrush FolderTint { get; }
+        internal SolidColorBrush SelectedRow { get; }
+        internal SolidColorBrush HoverRow { get; }
+
+        internal DialogPalette(
+            SolidColorBrush bg,
+            SolidColorBrush surface,
+            SolidColorBrush controlBg,
+            SolidColorBrush border,
+            SolidColorBrush text,
+            SolidColorBrush muted,
+            SolidColorBrush accent,
+            SolidColorBrush primaryBg,
+            SolidColorBrush primaryText,
+            SolidColorBrush folderTint,
+            SolidColorBrush selectedRow,
+            SolidColorBrush hoverRow)
+        {
+            Bg = bg;
+            Surface = surface;
+            ControlBg = controlBg;
+            Border = border;
+            Text = text;
+            Muted = muted;
+            Accent = accent;
+            PrimaryBg = primaryBg;
+            PrimaryText = primaryText;
+            FolderTint = folderTint;
+            SelectedRow = selectedRow;
+            HoverRow = hoverRow;
+        }
+    }
+
+    internal static readonly DialogPalette DarkPalette = new(
+        bg: Freeze(Color.FromRgb(0x1C, 0x20, 0x26)),
+        surface: Freeze(Color.FromRgb(0x23, 0x28, 0x30)),
+        controlBg: Freeze(Color.FromRgb(0x2A, 0x30, 0x3A)),
+        border: Freeze(Color.FromRgb(0x36, 0x40, 0x4E)),
+        text: Freeze(Color.FromRgb(0xEE, 0xF2, 0xF7)),
+        muted: Freeze(Color.FromRgb(0x8F, 0x9B, 0xB0)),
+        accent: Freeze(Color.FromRgb(0x38, 0xBD, 0xF8)),
+        primaryBg: Freeze(Color.FromRgb(0x1D, 0x6F, 0xB8)),
+        primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        folderTint: Freeze(Color.FromRgb(0xF5, 0xB8, 0x41)),
+        selectedRow: Freeze(Color.FromRgb(0x1E, 0x3A, 0x5F)),
+        hoverRow: Freeze(Color.FromRgb(0x2C, 0x33, 0x3F)));
+
+    internal static readonly DialogPalette LightPalette = new(
+        bg: Freeze(Color.FromRgb(0xF3, 0xF5, 0xF8)),
+        surface: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        controlBg: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        border: Freeze(Color.FromRgb(0xD0, 0xD7, 0xE2)),
+        text: Freeze(Color.FromRgb(0x15, 0x20, 0x2B)),
+        muted: Freeze(Color.FromRgb(0x5B, 0x67, 0x78)),
+        accent: Freeze(Color.FromRgb(0x1B, 0x65, 0xC4)),
+        primaryBg: Freeze(Color.FromRgb(0x1B, 0x65, 0xC4)),
+        primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        folderTint: Freeze(Color.FromRgb(0xD9, 0x8A, 0x16)),
+        selectedRow: Freeze(Color.FromRgb(0xDC, 0xEB, 0xFF)),
+        hoverRow: Freeze(Color.FromRgb(0xED, 0xF2, 0xF8)));
+
+    internal static bool IsCurrentThemeDark() =>
+        ViewerPreferences.ResolveHostTheme() != QuickLook.Common.Plugin.Themes.Light;
+
+    internal static void ApplyWindowTitleBarTheme(Window window, bool dark)
+    {
+        window.SourceInitialized += (_, _) =>
+        {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var useDark = dark ? 1 : 0;
+            // Win32 COLORREF is 0x00BBGGRR.
+            var captionColor = dark ? 0x0026201C : 0x00F8F5F3;
+            var textColor = dark ? 0x00F7F2EE : 0x002B2015;
+            try
+            {
+                _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref useDark, sizeof(int));
+                _ = DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref captionColor, sizeof(int));
+                _ = DwmSetWindowAttribute(hwnd, DwmwaTextColor, ref textColor, sizeof(int));
+            }
+            catch
+            {
+                // Older Windows builds may not support DWM caption color attributes.
+            }
+        };
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
     private sealed class QuickLocation
     {
@@ -102,6 +198,8 @@ internal static class TrackPickerDialog
         var currentDir = startDir;
         var allEntries = new List<PickerEntry>();
         var syncingRoots = false;
+        var isDark = IsCurrentThemeDark();
+        var palette = isDark ? DarkPalette : LightPalette;
 
         var dialog = new Window
         {
@@ -113,14 +211,15 @@ internal static class TrackPickerDialog
             Height = 440,
             MinWidth = 520,
             MinHeight = 340,
-            Background = BgBrush,
-            Foreground = TextBrush,
+            Background = palette.Bg,
+            Foreground = palette.Text,
             WindowStartupLocation = owner == null
                 ? WindowStartupLocation.CenterScreen
                 : WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false,
             ResizeMode = ResizeMode.CanResize,
         };
+        ApplyWindowTitleBarTheme(dialog, isDark);
 
         var rootGrid = new Grid { Margin = new Thickness(14) };
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -134,7 +233,7 @@ internal static class TrackPickerDialog
         navGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         navGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(148) });
 
-        var upBtn = CreateButton(english ? "↑ Up" : "↑ 上级", primary: false);
+        var upBtn = CreateButton(english ? "↑ Up" : "↑ 上级", primary: false, palette);
         upBtn.Margin = new Thickness(0, 0, 8, 0);
         Grid.SetColumn(upBtn, 0);
 
@@ -145,9 +244,9 @@ internal static class TrackPickerDialog
             Margin = new Thickness(0, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
-            Background = ControlBgBrush,
-            Foreground = TextBrush,
-            BorderBrush = BorderBrush,
+            Background = palette.ControlBg,
+            Foreground = palette.Text,
+            BorderBrush = palette.Border,
         };
         foreach (var loc in BuildQuickLocations(startDir, english))
             rootCombo.Items.Add(loc);
@@ -161,9 +260,9 @@ internal static class TrackPickerDialog
             VerticalContentAlignment = VerticalAlignment.Center,
             Padding = new Thickness(8, 4, 8, 4),
             Margin = new Thickness(0, 0, 8, 0),
-            Background = SurfaceBrush,
-            Foreground = MutedBrush,
-            BorderBrush = BorderBrush,
+            Background = palette.Surface,
+            Foreground = palette.Muted,
+            BorderBrush = palette.Border,
             BorderThickness = new Thickness(1),
         };
         Grid.SetColumn(pathBox, 2);
@@ -174,16 +273,16 @@ internal static class TrackPickerDialog
             MinHeight = 30,
             VerticalContentAlignment = VerticalAlignment.Center,
             Padding = new Thickness(8, 4, 8, 4),
-            Background = ControlBgBrush,
-            Foreground = TextBrush,
-            CaretBrush = AccentBrush,
-            BorderBrush = BorderBrush,
+            Background = palette.ControlBg,
+            Foreground = palette.Text,
+            CaretBrush = palette.Accent,
+            BorderBrush = palette.Border,
             BorderThickness = new Thickness(1),
         };
         var filterPlaceholder = new TextBlock
         {
             Text = english ? "Filter name…" : "筛选文件名…",
-            Foreground = MutedBrush,
+            Foreground = palette.Muted,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(10, 0, 8, 0),
             IsHitTestVisible = false,
@@ -202,8 +301,8 @@ internal static class TrackPickerDialog
         // Row 1: File & folder list
         var listBorder = new Border
         {
-            Background = SurfaceBrush,
-            BorderBrush = BorderBrush,
+            Background = palette.Surface,
+            BorderBrush = palette.Border,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(4),
@@ -212,10 +311,15 @@ internal static class TrackPickerDialog
         {
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            Foreground = TextBrush,
+            Foreground = palette.Text,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             SelectionMode = multiSelect ? SelectionMode.Extended : SelectionMode.Single,
+            ItemContainerStyle = CreateListItemStyle(palette),
         };
+        listBox.Resources[SystemColors.HighlightBrushKey] = palette.SelectedRow;
+        listBox.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = palette.SelectedRow;
+        listBox.Resources[SystemColors.HighlightTextBrushKey] = palette.Text;
+        listBox.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = palette.Text;
         ScrollViewer.SetHorizontalScrollBarVisibility(listBox, ScrollBarVisibility.Disabled);
 
         var emptyLabel = new TextBlock
@@ -223,7 +327,7 @@ internal static class TrackPickerDialog
             Text = allowAllFormats
                 ? (english ? "No track files in this folder" : "当前目录无支持的轨迹文件")
                 : (english ? "No GPX or KML files in this folder" : "当前目录无 GPX / KML 文件"),
-            Foreground = MutedBrush,
+            Foreground = palette.Muted,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
@@ -242,7 +346,7 @@ internal static class TrackPickerDialog
 
         var statusLabel = new TextBlock
         {
-            Foreground = MutedBrush,
+            Foreground = palette.Muted,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(0, 0, 12, 0),
@@ -254,12 +358,13 @@ internal static class TrackPickerDialog
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
         };
-        var cancelBtn = CreateButton(english ? "Cancel" : "取消", primary: false);
+        var cancelBtn = CreateButton(english ? "Cancel" : "取消", primary: false, palette);
         var confirmBtn = CreateButton(
             multiSelect
                 ? (english ? "Overlay selected" : "叠入已选")
                 : (english ? "Append selected" : "选择拼接"),
-            primary: true);
+            primary: true,
+            palette);
         confirmBtn.Margin = new Thickness(8, 0, 0, 0);
         confirmBtn.IsEnabled = false;
         buttonPanel.Children.Add(cancelBtn);
@@ -314,7 +419,7 @@ internal static class TrackPickerDialog
                 {
                     statusLabel.Text = (english ? "Selected: " : "已选：") + pickedFiles[0].Name;
                 }
-                statusLabel.Foreground = TextBrush;
+                statusLabel.Foreground = palette.Text;
             }
             else
             {
@@ -331,7 +436,7 @@ internal static class TrackPickerDialog
                     : (english
                         ? $"{fileCount} track file(s) in folder"
                         : $"当前目录共 {fileCount} 个可拼接轨迹文件");
-                statusLabel.Foreground = MutedBrush;
+                statusLabel.Foreground = palette.Muted;
             }
         }
 
@@ -347,7 +452,7 @@ internal static class TrackPickerDialog
 
             foreach (var entry in filtered)
             {
-                listBox.Items.Add(BuildListItem(entry));
+                listBox.Items.Add(BuildListItem(entry, palette));
             }
             emptyLabel.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateSelectionState();
@@ -443,14 +548,7 @@ internal static class TrackPickerDialog
         };
 
         filterBox.TextChanged += (_, _) => RenderFilteredList();
-        listBox.SelectionChanged += (_, _) =>
-        {
-            foreach (ListBoxItem item in listBox.Items)
-            {
-                item.Background = item.IsSelected ? SelectedRowBrush : Brushes.Transparent;
-            }
-            UpdateSelectionState();
-        };
+        listBox.SelectionChanged += (_, _) => UpdateSelectionState();
         listBox.MouseDoubleClick += (_, e) =>
         {
             if (e.ChangedButton != MouseButton.Left)
@@ -496,14 +594,14 @@ internal static class TrackPickerDialog
         return false;
     }
 
-    private static UIElement CreateEntryIcon(PickerEntry entry)
+    private static UIElement CreateEntryIcon(PickerEntry entry, DialogPalette palette)
     {
         if (entry.IsDirectory)
         {
             return new TextBlock
             {
                 Text = "📁",
-                Foreground = FolderTintBrush,
+                Foreground = palette.FolderTint,
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 FontSize = 12.5,
@@ -523,7 +621,7 @@ internal static class TrackPickerDialog
             // Dedicated vector trail icon: curved path with start and end waypoints.
             var routePath = new System.Windows.Shapes.Path
             {
-                Stroke = AccentBrush,
+                Stroke = palette.Accent,
                 StrokeThickness = 1.65,
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round,
@@ -557,14 +655,14 @@ internal static class TrackPickerDialog
             // Windows-style blank folded-corner document icon for non-track files.
             var docBody = new System.Windows.Shapes.Path
             {
-                Stroke = MutedBrush,
+                Stroke = palette.Muted,
                 StrokeThickness = 1.2,
-                Fill = ControlBgBrush,
+                Fill = palette.ControlBg,
                 Data = Geometry.Parse("M 3,1.5 L 10,1.5 L 13,4.5 L 13,14.5 L 3,14.5 Z"),
             };
             var docFold = new System.Windows.Shapes.Path
             {
-                Stroke = MutedBrush,
+                Stroke = palette.Muted,
                 StrokeThickness = 1.1,
                 Data = Geometry.Parse("M 10,1.5 L 10,4.5 L 13,4.5"),
             };
@@ -575,20 +673,20 @@ internal static class TrackPickerDialog
         return canvas;
     }
 
-    private static ListBoxItem BuildListItem(PickerEntry entry)
+    private static ListBoxItem BuildListItem(PickerEntry entry, DialogPalette palette)
     {
         var row = new Grid { Margin = new Thickness(6, 5, 14, 5) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var glyph = CreateEntryIcon(entry);
+        var glyph = CreateEntryIcon(entry, palette);
         Grid.SetColumn(glyph, 0);
 
         var nameText = new TextBlock
         {
             Text = entry.Name,
-            Foreground = TextBrush,
+            Foreground = palette.Text,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             FontSize = 13,
@@ -598,7 +696,7 @@ internal static class TrackPickerDialog
         var metaText = new TextBlock
         {
             Text = entry.Meta,
-            Foreground = MutedBrush,
+            Foreground = palette.Muted,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 0, 0),
             FontSize = 11.5,
@@ -766,15 +864,49 @@ internal static class TrackPickerDialog
         return bytes.ToString(CultureInfo.InvariantCulture) + " B";
     }
 
-    private static Button CreateButton(string text, bool primary) => new()
+    private static Style CreateListItemStyle(DialogPalette palette)
+    {
+        var style = new Style(typeof(ListBoxItem));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, palette.Text));
+        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        style.Setters.Add(new Setter(FrameworkElement.FocusVisualStyleProperty, null));
+
+        var borderFactory = new FrameworkElementFactory(typeof(Border));
+        borderFactory.Name = "ItemBg";
+        borderFactory.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+        borderFactory.SetValue(Border.SnapsToDevicePixelsProperty, true);
+
+        var presenterFactory = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenterFactory.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
+        presenterFactory.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        borderFactory.AppendChild(presenterFactory);
+
+        var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = borderFactory };
+        var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, palette.HoverRow, "ItemBg"));
+        template.Triggers.Add(hoverTrigger);
+
+        var selectedTrigger = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+        selectedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, palette.SelectedRow, "ItemBg"));
+        template.Triggers.Add(selectedTrigger);
+
+        style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        return style;
+    }
+
+    private static Button CreateButton(string text, bool primary, DialogPalette palette) => new()
     {
         Content = text,
         MinHeight = 30,
         Padding = new Thickness(12, 4, 12, 4),
         VerticalAlignment = VerticalAlignment.Center,
-        Background = primary ? PrimaryBgBrush : ControlBgBrush,
-        Foreground = TextBrush,
-        BorderBrush = primary ? AccentBrush : BorderBrush,
+        Background = primary ? palette.PrimaryBg : palette.ControlBg,
+        Foreground = primary ? palette.PrimaryText : palette.Text,
+        BorderBrush = primary ? palette.PrimaryBg : palette.Border,
         BorderThickness = new Thickness(1),
         Cursor = Cursors.Hand,
     };

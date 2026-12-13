@@ -8,6 +8,8 @@ internal static class TiandituKeyDialog
 {
     internal static bool Show(Window owner, bool english)
     {
+        var isDark = TrackPickerDialog.IsCurrentThemeDark();
+        var palette = isDark ? TrackPickerDialog.DarkPalette : TrackPickerDialog.LightPalette;
         var dialog = new Window
         {
             Owner = owner,
@@ -15,11 +17,14 @@ internal static class TiandituKeyDialog
             Width = 430,
             SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
+            Background = palette.Bg,
+            Foreground = palette.Text,
             WindowStartupLocation = owner == null
                 ? WindowStartupLocation.CenterScreen
                 : WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false,
         };
+        TrackPickerDialog.ApplyWindowTitleBarTheme(dialog, isDark);
 
         var panel = new StackPanel { Margin = new Thickness(18) };
         panel.Children.Add(new TextBlock
@@ -28,6 +33,7 @@ internal static class TiandituKeyDialog
                 ? "Enter your Tianditu developer key (32 hexadecimal characters)."
                 : "输入天地图开发者密钥（32 位十六进制）。",
             FontWeight = FontWeights.SemiBold,
+            Foreground = palette.Text,
             Margin = new Thickness(0, 0, 0, 8),
         });
         panel.Children.Add(new TextBlock
@@ -38,6 +44,7 @@ internal static class TiandituKeyDialog
                     + "browser storage, logs or release packages."
                 : "密钥会使用当前 Windows 用户凭据加密。TrailViewer 只在本次预览中解密，由 WebView 直接请求"
                     + "天地图；它不会写入页面地址、浏览器存储、日志或安装包。",
+            Foreground = palette.Muted,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 12),
         });
@@ -47,11 +54,19 @@ internal static class TiandituKeyDialog
             Text = TiandituKeyStore.HasKey()
                 ? (english ? "A key is already configured. Enter a new value to replace it." : "当前已配置密钥。输入新值可替换。")
                 : "",
-            Foreground = Brushes.DimGray,
+            Foreground = palette.Muted,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 8),
         };
-        var input = new PasswordBox { MaxLength = 64, Padding = new Thickness(6) };
+        var input = new PasswordBox
+        {
+            MaxLength = 64,
+            Padding = new Thickness(6),
+            Background = palette.ControlBg,
+            Foreground = palette.Text,
+            BorderBrush = palette.Border,
+            CaretBrush = palette.Accent,
+        };
         input.PasswordChanged += (_, _) =>
         {
             status.Text = TiandituKeyStore.IsValid(input.Password)
@@ -59,7 +74,9 @@ internal static class TiandituKeyDialog
                 : (english
                     ? "Invalid key format: enter 32 hexadecimal characters."
                     : "密钥格式无效：需要 32 位十六进制字符。");
-            status.Foreground = TiandituKeyStore.IsValid(input.Password) ? Brushes.DarkGreen : Brushes.DarkRed;
+            status.Foreground = TiandituKeyStore.IsValid(input.Password)
+                ? (isDark ? Brushes.LightGreen : Brushes.DarkGreen)
+                : (isDark ? Brushes.Salmon : Brushes.DarkRed);
         };
         panel.Children.Add(input);
         panel.Children.Add(status);
@@ -70,13 +87,23 @@ internal static class TiandituKeyDialog
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 14, 0, 0),
         };
-        var cancel = new Button { Content = english ? "Cancel" : "取消", Padding = new Thickness(14, 5, 14, 5) };
+        var cancel = new Button
+        {
+            Content = english ? "Cancel" : "取消",
+            Padding = new Thickness(14, 5, 14, 5),
+            Background = palette.ControlBg,
+            Foreground = palette.Text,
+            BorderBrush = palette.Border,
+        };
         cancel.Click += (_, _) => dialog.DialogResult = false;
         var save = new Button
         {
             Content = english ? "Save" : "保存",
             Padding = new Thickness(14, 5, 14, 5),
             Margin = new Thickness(8, 0, 0, 0),
+            Background = palette.PrimaryBg,
+            Foreground = palette.PrimaryText,
+            BorderBrush = palette.PrimaryBg,
             IsDefault = true,
         };
         save.Click += (_, _) =>

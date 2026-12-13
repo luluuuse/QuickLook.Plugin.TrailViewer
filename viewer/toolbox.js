@@ -149,7 +149,6 @@ export function createToolbox({
     setCoordSystem,
     openExternal,
     onWeather: (point) => {
-      closePanel();
       onCoordinateWeather?.(point);
     },
     renderToolbox: () => render(),
@@ -618,6 +617,7 @@ export function createToolbox({
     destroy() {
       lifecycle.abort();
       coordinates.destroy();
+      measureTool.destroy();
       map.off('click', closePanel);
     },
     relabel() {

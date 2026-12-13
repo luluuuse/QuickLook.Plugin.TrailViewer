@@ -82,17 +82,6 @@ export const LAYERS = {
             + 'mirror <a href="https://openmaps.fr/" target="_blank">OpenMaps.fr</a>',
         },
       },
-      esriNatGeo: {
-        key: 'terrain.esriNatGeo',
-        label: 'layer.esriNatGeo',
-        nodeGroup: 'satellite.esri',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}',
-        options: {
-          maxZoom: 19,
-          maxNativeZoom: 16,
-          attribution: 'National Geographic / Esri',
-        },
-      },
     },
   },
   satellite: {
@@ -185,7 +174,8 @@ const LEGACY_LAYERS = {
   none: 'none',
   'road.esriLight': 'road.osm',
   'road.esriDark': 'road.osm',
-  'terrain.esriTopo': 'terrain.esriNatGeo',
+  'terrain.esriTopo': 'terrain.openTopo',
+  'terrain.esriNatGeo': 'terrain.openTopo',
 };
 
 export const PROVIDERS = Object.fromEntries(Object.entries(LAYERS).flatMap(([category, definition]) =>

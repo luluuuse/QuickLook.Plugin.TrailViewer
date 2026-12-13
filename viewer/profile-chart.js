@@ -265,31 +265,35 @@ export function createProfileChart({
     }
     svg.append(area, areaFade);
 
-    const imperialNow = isImperial();
-    const distTicks = niceDistanceTicks(total, imperialNow);
-    const eleTicks = niceElevationTicks(min, max, imperialNow);
+    let imperialNow = isImperial();
+    let distTicks = niceDistanceTicks(total, imperialNow);
+    let eleTicks = niceElevationTicks(min, max, imperialNow);
 
     const gridGroup = document.createElementNS(ns, 'g');
     gridGroup.setAttribute('class', 'distance-grid');
-    for (const tick of distTicks) {
-      const tickLine = document.createElementNS(ns, 'line');
-      tickLine.setAttribute('class', 'distance-grid-line');
-      tickLine.setAttribute('x1', (width * tick.ratio).toFixed(1));
-      tickLine.setAttribute('x2', (width * tick.ratio).toFixed(1));
-      tickLine.setAttribute('y1', '0');
-      tickLine.setAttribute('y2', String(height));
-      gridGroup.append(tickLine);
+    function populateGridLines() {
+      gridGroup.replaceChildren();
+      for (const tick of distTicks) {
+        const tickLine = document.createElementNS(ns, 'line');
+        tickLine.setAttribute('class', 'distance-grid-line');
+        tickLine.setAttribute('x1', (width * tick.ratio).toFixed(1));
+        tickLine.setAttribute('x2', (width * tick.ratio).toFixed(1));
+        tickLine.setAttribute('y1', '0');
+        tickLine.setAttribute('y2', String(height));
+        gridGroup.append(tickLine);
+      }
+      for (const tick of eleTicks) {
+        const y = yOf(tick.meters).toFixed(1);
+        const eleLine = document.createElementNS(ns, 'line');
+        eleLine.setAttribute('class', 'elevation-grid-line');
+        eleLine.setAttribute('x1', '0');
+        eleLine.setAttribute('x2', String(width));
+        eleLine.setAttribute('y1', y);
+        eleLine.setAttribute('y2', y);
+        gridGroup.append(eleLine);
+      }
     }
-    for (const tick of eleTicks) {
-      const y = yOf(tick.meters).toFixed(1);
-      const eleLine = document.createElementNS(ns, 'line');
-      eleLine.setAttribute('class', 'elevation-grid-line');
-      eleLine.setAttribute('x1', '0');
-      eleLine.setAttribute('x2', String(width));
-      eleLine.setAttribute('y1', y);
-      eleLine.setAttribute('y2', y);
-      gridGroup.append(eleLine);
-    }
+    populateGridLines();
     svg.append(gridGroup);
 
     let solarLinesGroup = null;
@@ -451,11 +455,15 @@ export function createProfileChart({
       localized(el('span', 'axis top'), () => formatElevation(max)),
       localized(el('span', 'axis bottom'), () => formatElevation(min)),
     );
-    for (const tick of eleTicks) {
-      const mid = localized(el('span', 'axis-mid'), () => formatElevation(tick.meters));
-      mid.style.top = `${((yOf(tick.meters) / height) * 100).toFixed(2)}%`;
-      gutter.append(mid);
+    function populateElevationMidTicks() {
+      for (const existing of gutter.querySelectorAll('.axis-mid')) existing.remove();
+      for (const tick of eleTicks) {
+        const mid = localized(el('span', 'axis-mid'), () => formatElevation(tick.meters));
+        mid.style.top = `${((yOf(tick.meters) / height) * 100).toFixed(2)}%`;
+        gutter.append(mid);
+      }
     }
+    populateElevationMidTicks();
     const plot = el('div', 'plot');
     plot.append(gutter, chart);
 
@@ -756,10 +764,24 @@ export function createProfileChart({
       }
       distanceAxis.append(solarBand);
     }
-    for (const tick of distTicks) {
-      const node = localized(el('span', 'distance-tick'), () => formatNiceDistanceTick(tick));
-      node.style.left = `${(tick.ratio * 100).toFixed(2)}%`;
-      distanceAxis.append(node);
+    function populateDistanceTicks() {
+      for (const existing of distanceAxis.querySelectorAll('.distance-tick')) existing.remove();
+      for (const tick of distTicks) {
+        const node = localized(el('span', 'distance-tick'), () => formatNiceDistanceTick(tick));
+        node.style.left = `${(tick.ratio * 100).toFixed(2)}%`;
+        distanceAxis.append(node);
+      }
+    }
+    populateDistanceTicks();
+
+    function refreshUnits() {
+      imperialNow = isImperial();
+      distTicks = niceDistanceTicks(total, imperialNow);
+      eleTicks = niceElevationTicks(min, max, imperialNow);
+      populateGridLines();
+      populateElevationMidTicks();
+      populateDistanceTicks();
+      positionSplitFocus();
     }
 
     const attachDrawerScroll = (drawer) => {
@@ -1310,6 +1332,7 @@ export function createProfileChart({
       setCollapsed,
       toggleCollapsed: () => setCollapsed(!collapsed),
       refreshSplitFocus: positionSplitFocus,
+      refreshUnits,
       destroy() {
         if (refitFrame) {
           cancelAnimationFrame(refitFrame);
