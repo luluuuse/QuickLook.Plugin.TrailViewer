@@ -13,6 +13,7 @@ import {
   deleteTrackSegment,
   deleteTrackVertex,
   deleteWaypoint,
+  detectAnomalyPoints,
   eraseTrackPointsInBounds,
   generateMilestoneWaypoints,
   generateVirtualTimeline,
@@ -991,4 +992,65 @@ test('simplifyTrack preserves prominent elevation summit along a straight ridge'
   const simplified = simplifyTrack(straightRidge, 25);
   const eles = simplified.track.tracks[0].segments[0].map((p) => p.ele);
   assert.ok(eles.includes(1120), `expected 1120 m summit preserved, got ${JSON.stringify(eles)}`);
+});
+
+test('detectAnomalyPoints detects untimed geometric spikes and respects sensitivity presets', () => {
+  // Untimed track with a 120m out-and-back geometric spike at index 1
+  const untimed = {
+    name: 'untimed-spike',
+    tracks: [{
+      name: 'Main',
+      segments: [[
+        { lat: 30.0000, lon: 114.0000 },
+        { lat: 30.0011, lon: 114.0000 },
+        { lat: 30.0001, lon: 114.0001 },
+        { lat: 30.0002, lon: 114.0002 },
+      ]],
+    }],
+    routes: [],
+    waypoints: [],
+  };
+  const geomSpikes = detectAnomalyPoints(untimed);
+  assert.equal(geomSpikes.length, 1);
+  assert.equal(geomSpikes[0].key, '0:0:1');
+  assert.equal(geomSpikes[0].reason, 'geometry');
+
+  const cleanedUntimed = cleanAnomalies(untimed);
+  assert.equal(cleanedUntimed.removedCount, 1);
+  assert.equal(cleanedUntimed.track.tracks[0].segments[0].length, 3);
+
+  // Timed track with a ~45 km/h (12.5 m/s) 50m drift: caught by strict (>10 m/s), ignored by standard (>15 m/s) and relaxed (>25 m/s)
+  const t0 = Date.parse('2026-04-01T08:00:00Z');
+  const moderateDrift = {
+    name: 'moderate-drift',
+    tracks: [{
+      name: 'Main',
+      segments: [[
+        { lat: 30.0000, lon: 114.0000, time: new Date(t0) },
+        { lat: 30.00045, lon: 114.0000, time: new Date(t0 + 4000) }, // ~50m in 4s = 12.5 m/s
+        { lat: 30.00090, lon: 114.0000, time: new Date(t0 + 24000) },
+      ]],
+    }],
+    routes: [],
+    waypoints: [],
+  };
+  assert.equal(detectAnomalyPoints(moderateDrift, { sensitivity: 'strict' }).length, 1);
+  assert.equal(detectAnomalyPoints(moderateDrift, { sensitivity: 'standard' }).length, 0);
+  assert.equal(detectAnomalyPoints(moderateDrift, { sensitivity: 'relaxed' }).length, 0);
+
+  // Long timed out-and-back side-trip (> 2 min) is NOT flagged as a geometric spike
+  const sideTrip = {
+    name: 'side-trip',
+    tracks: [{
+      name: 'Main',
+      segments: [[
+        { lat: 30.0000, lon: 114.0000, time: new Date(t0) },
+        { lat: 30.0011, lon: 114.0000, time: new Date(t0 + 180000) },
+        { lat: 30.0001, lon: 114.0001, time: new Date(t0 + 360000) },
+      ]],
+    }],
+    routes: [],
+    waypoints: [],
+  };
+  assert.equal(detectAnomalyPoints(sideTrip, { sensitivity: 'strict' }).length, 0);
 });

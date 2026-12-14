@@ -184,27 +184,67 @@ export function deleteTrackSegment(parsed, trackIndex) {
 
 const anomalyDetectionCache = new WeakMap();
 
+export const ANOMALY_SENSITIVITY_PRESETS = Object.freeze({
+  strict: Object.freeze({
+    maxDistanceMeters: 20,
+    implausibleSpeed: 10,
+    geomMinLegMeters: 22,
+    geomDetourRatio: 2.8,
+    geomLegRatio: 1.6,
+  }),
+  standard: Object.freeze({
+    maxDistanceMeters: 30,
+    implausibleSpeed: 15,
+    geomMinLegMeters: 35,
+    geomDetourRatio: 3.2,
+    geomLegRatio: 1.8,
+  }),
+  relaxed: Object.freeze({
+    maxDistanceMeters: 50,
+    implausibleSpeed: 25,
+    geomMinLegMeters: 60,
+    geomDetourRatio: 3.8,
+    geomLegRatio: 2.2,
+  }),
+});
+
 /**
- * Returns anomaly points detected by trackGaps (implausible speed / GPS spikes).
+ * Returns anomaly points detected by speed jumps (when timestamps exist) and geometric
+ * out-and-back spikes (works even on untimed tracks).
  * For an isolated A -> B -> C spike where A -> C is plausible, only B is flagged.
  * @param {import('./types.js').ParsedTrack} parsed
+ * @param {{ sensitivity?: 'strict' | 'standard' | 'relaxed' }} [options]
  */
-export function detectAnomalyPoints(parsed) {
-  if (parsed && anomalyDetectionCache.has(parsed)) {
-    return anomalyDetectionCache.get(parsed);
+export function detectAnomalyPoints(parsed, options = {}) {
+  const sensitivity = Object.hasOwn(ANOMALY_SENSITIVITY_PRESETS, options?.sensitivity)
+    ? options.sensitivity
+    : 'standard';
+  if (parsed) {
+    const byMode = anomalyDetectionCache.get(parsed);
+    if (byMode?.has(sensitivity)) return byMode.get(sensitivity);
   }
+  const preset = ANOMALY_SENSITIVITY_PRESETS[sensitivity];
   const sourceTracks = normalizedTracks(parsed);
   const pointIndexMap = new WeakMap();
+  const pointOrderMap = new Map();
+  let orderSeq = 0;
   for (let ti = 0; ti < sourceTracks.length; ti += 1) {
     const segs = sourceTracks[ti]?.segments || [];
     for (let si = 0; si < segs.length; si += 1) {
       const seg = segs[si];
       for (let pi = 0; pi < seg.length; pi += 1) {
-        pointIndexMap.set(seg[pi], `${ti}:${si}:${pi}`);
+        const key = `${ti}:${si}:${pi}`;
+        pointIndexMap.set(seg[pi], key);
+        pointOrderMap.set(key, orderSeq);
+        orderSeq += 1;
       }
     }
   }
-  const gaps = findTrackGaps(sourceTracks);
+
+  const gaps = findTrackGaps(sourceTracks, {
+    maxDistanceMeters: preset.maxDistanceMeters,
+    implausibleSpeed: preset.implausibleSpeed,
+  });
   const jumpItems = (gaps.items || []).filter((item) => item.kind === 'jump');
   const anomalies = [];
   const seen = new Set();
@@ -224,6 +264,7 @@ export function detectAnomalyPoints(parsed) {
         lon: pt.lon,
         distanceMeters: item.distanceMeters,
         speedMps,
+        reason: 'speed',
       });
     }
     const nextItem = jumpItems[i + 1];
@@ -232,13 +273,61 @@ export function detectAnomalyPoints(parsed) {
       const secAC = item.from.time && nextItem.to.time
         ? (nextItem.to.time - item.from.time) / 1000
         : null;
-      const reasonableAC = distAC <= 30 || (secAC !== null && secAC > 0 && distAC / secAC <= 15);
+      const reasonableAC = distAC <= preset.maxDistanceMeters
+        || (secAC !== null && secAC > 0 && distAC / secAC <= preset.implausibleSpeed);
       if (reasonableAC) {
         i += 1;
       }
     }
   }
-  if (parsed) anomalyDetectionCache.set(parsed, anomalies);
+
+  // Pass 2: Detect isolated geometric out-and-back spikes (A -> B -> C) even without timestamps
+  for (let ti = 0; ti < sourceTracks.length; ti += 1) {
+    const segs = sourceTracks[ti]?.segments || [];
+    for (let si = 0; si < segs.length; si += 1) {
+      const seg = segs[si];
+      if (!Array.isArray(seg) || seg.length < 3) continue;
+      for (let pi = 1; pi < seg.length - 1; pi += 1) {
+        const key = `${ti}:${si}:${pi}`;
+        if (seen.has(key)) continue;
+        const prevPt = seg[pi - 1];
+        const pt = seg[pi];
+        const nextPt = seg[pi + 1];
+        const dAB = distanceMeters(prevPt, pt);
+        if (dAB < preset.geomMinLegMeters) continue;
+        const dBC = distanceMeters(pt, nextPt);
+        if (dBC < preset.geomMinLegMeters) continue;
+        const dAC = distanceMeters(prevPt, nextPt);
+        const baseline = Math.max(dAC, 1);
+        if ((dAB + dBC) < preset.geomDetourRatio * baseline) continue;
+        if (Math.min(dAB, dBC) < preset.geomLegRatio * baseline) continue;
+        // Skip long timed side-trips (> 2 min out) so intentional out-and-back viewpoints aren't flagged
+        if (prevPt.time && pt.time && (pt.time - prevPt.time) > 120000) continue;
+        const secAB = prevPt.time && pt.time ? (pt.time - prevPt.time) / 1000 : null;
+        const speedMps = secAB !== null && secAB > 0 ? dAB / secAB : null;
+        seen.add(key);
+        anomalies.push({
+          key,
+          lat: pt.lat,
+          lon: pt.lon,
+          distanceMeters: Math.max(dAB, dBC),
+          speedMps,
+          reason: 'geometry',
+        });
+      }
+    }
+  }
+
+  anomalies.sort((a, b) => (pointOrderMap.get(a.key) ?? 0) - (pointOrderMap.get(b.key) ?? 0));
+
+  if (parsed) {
+    let byMode = anomalyDetectionCache.get(parsed);
+    if (!byMode) {
+      byMode = new Map();
+      anomalyDetectionCache.set(parsed, byMode);
+    }
+    byMode.set(sensitivity, anomalies);
+  }
   return anomalies;
 }
 
@@ -246,14 +335,15 @@ export function detectAnomalyPoints(parsed) {
  * Removes detected GPS drift/anomaly points unless their key is in excludedKeys.
  * @param {import('./types.js').ParsedTrack} parsed
  * @param {Set<string>} [excludedKeys]
+ * @param {{ sensitivity?: 'strict' | 'standard' | 'relaxed' }} [options]
  */
-export function cleanAnomalies(parsed, excludedKeys = new Set()) {
+export function cleanAnomalies(parsed, excludedKeys = new Set(), options = {}) {
   const next = cloneParsedTrack(parsed);
   if (!next.tracks.some((trk) => (trk.segments || []).some((seg) => seg.length > 0)) && next.routes.length > 0) {
     next.tracks = normalizedTracks(next);
     next.routes = [];
   }
-  const anomalies = detectAnomalyPoints(next);
+  const anomalies = detectAnomalyPoints(next, options);
   const removeKeys = new Set(
     anomalies.map((a) => a.key).filter((key) => !excludedKeys.has(key)),
   );

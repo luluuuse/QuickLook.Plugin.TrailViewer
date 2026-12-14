@@ -274,7 +274,8 @@ internal sealed partial class TrailViewerPanel
         if (modifiers == ModifierKeys.None && IsEditorActive)
         {
             var isGuardKey = key.Key == Key.Enter
-                || (IsEditorDirty && (key.Key == Key.Escape || key.Key == Key.Space
+                || key.Key == Key.Space
+                || (IsEditorDirty && (key.Key == Key.Escape
                     || key.Key == Key.Left || key.Key == Key.Up || key.Key == Key.Right || key.Key == Key.Down));
             if (isGuardKey && (!IsTextInputActive || key.Key == Key.Escape))
             {

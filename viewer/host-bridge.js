@@ -144,6 +144,15 @@ export function createHostBridge() {
       });
     } else if (statusCode === 2) {
       pending.resolve({ ok: false, cancelled: true, path: '', detail: '' });
+    } else if (statusCode === 3) {
+      pending.resolve({
+        ok: false,
+        cancelled: false,
+        resubmit: true,
+        path: decodeMessage(path),
+        format: decodeMessage(detail),
+        detail: '',
+      });
     } else {
       pending.resolve({ ok: false, cancelled: false, path: '', detail: decodeMessage(detail) });
     }

@@ -905,32 +905,59 @@ internal sealed partial class TrailViewerPanel
             && string.Equals(sourceExt, expectedExt, StringComparison.OrdinalIgnoreCase);
         if (payload.Overwrite && isSameOverwritableFormat)
         {
+            _approvedSavePath = null;
+            _approvedSaveFormat = null;
             targetPath = _sourcePath;
             createBackup = true;
         }
+        else if (!string.IsNullOrWhiteSpace(_approvedSavePath)
+            && string.Equals(_approvedSaveFormat, format, StringComparison.OrdinalIgnoreCase))
+        {
+            targetPath = _approvedSavePath;
+            _approvedSavePath = null;
+            _approvedSaveFormat = null;
+            if (!isSameOverwritableFormat && !string.IsNullOrEmpty(_sourcePath)
+                && string.Equals(targetPath, _sourcePath, StringComparison.OrdinalIgnoreCase))
+            {
+                _ = PostToViewerMessageAsync(ViewerMessages.TrackSaveResult(
+                    payload.Id, 1, "", "Cannot overwrite the original file with a different format."));
+                return;
+            }
+            createBackup = isSameOverwritableFormat && string.Equals(targetPath, _sourcePath, StringComparison.OrdinalIgnoreCase);
+        }
         else
         {
-            var dialog = new Microsoft.Win32.SaveFileDialog
-            {
-                FileName = payload.FileName,
-                DefaultExt = expectedExt,
-                Filter = TrackSaveService.GetFileDialogFilter(format),
-                InitialDirectory = !string.IsNullOrEmpty(_sourcePath)
-                    ? (Path.GetDirectoryName(_sourcePath) ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments))
-                    : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            };
+            _approvedSavePath = null;
+            _approvedSaveFormat = null;
+            var initialDir = !string.IsNullOrEmpty(_sourcePath)
+                ? (Path.GetDirectoryName(_sourcePath) ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments))
+                : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             var owner = Window.GetWindow(this);
-            bool? ok;
+            var english = !ViewerPreferences.IsChinese();
+            TrackPickerDialog.SavePickResult? picked;
             using (BeginModalTextInput())
             {
-                ok = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+                picked = TrackPickerDialog.ShowSave(
+                    owner,
+                    initialDir,
+                    payload.FileName,
+                    format,
+                    english,
+                    SetModalTextComposing);
             }
-            if (ok != true || string.IsNullOrWhiteSpace(dialog.FileName))
+            if (picked == null || string.IsNullOrWhiteSpace(picked.Path))
             {
                 _ = PostToViewerMessageAsync(ViewerMessages.TrackSaveResult(payload.Id, 2, "", "cancelled"));
                 return;
             }
-            targetPath = dialog.FileName;
+            if (!string.Equals(picked.Format, format, StringComparison.OrdinalIgnoreCase))
+            {
+                _approvedSavePath = picked.Path;
+                _approvedSaveFormat = picked.Format;
+                _ = PostToViewerMessageAsync(ViewerMessages.TrackSaveResult(payload.Id, 3, picked.Path, picked.Format));
+                return;
+            }
+            targetPath = picked.Path;
             if (!isSameOverwritableFormat && !string.IsNullOrEmpty(_sourcePath)
                 && string.Equals(targetPath, _sourcePath, StringComparison.OrdinalIgnoreCase))
             {
@@ -1096,7 +1123,7 @@ internal sealed partial class TrailViewerPanel
                 var titleOverride = english
                     ? "TrailViewer · Select reference tracks"
                     : "选择要叠入对比的参考轨迹（可多选）";
-                pickedList = TrackPickerDialog.ShowMultiple(owner, initialDir, _sourcePath, english, allowAllFormats: true, titleOverride: titleOverride);
+                pickedList = TrackPickerDialog.ShowMultiple(owner, initialDir, _sourcePath, english, allowAllFormats: true, titleOverride: titleOverride, onTextComposing: SetModalTextComposing);
             }
             if (pickedList.Count == 0)
             {
@@ -1217,7 +1244,7 @@ internal sealed partial class TrailViewerPanel
             string? picked;
             using (BeginModalTextInput())
             {
-                picked = TrackPickerDialog.Show(owner, initialDir, _sourcePath, english);
+                picked = TrackPickerDialog.Show(owner, initialDir, _sourcePath, english, onTextComposing: SetModalTextComposing);
             }
             if (string.IsNullOrWhiteSpace(picked))
             {

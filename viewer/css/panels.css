@@ -304,6 +304,25 @@ body:not(.with-profile) .coordinate-pick-hint {
   color: var(--icon-active);
 }
 
+:root[data-theme="ios"] .info-details-toggle[aria-expanded="true"] {
+  border-color: var(--glass-selected-border);
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.32);
+}
+
+:root[data-theme="ios"] .info-details-toggle[aria-expanded="true"]:hover:not(:disabled) {
+  border-color: var(--glass-selected-border);
+  background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .info-details-toggle[aria-expanded="true"]:hover:not(:disabled) {
+  border-color: var(--glass-selected-border);
+  background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
+  color: var(--glass-selected-fg);
+}
+
 .info-details-toggle:disabled {
   opacity: 0.55;
   cursor: default;
@@ -566,6 +585,21 @@ body:not(.with-profile) .coordinate-pick-hint {
   background: linear-gradient(var(--toolbar-hover-tint), var(--toolbar-hover-tint)), var(--icon-active-background);
 }
 
+:root[data-theme="ios"] #splits.expanded .split-panel-header {
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+  box-shadow: none;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+:root[data-theme="ios"] #splits.expanded .split-panel-header:has(.split-toggle:hover) {
+  background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), var(--glass-selected-bg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] #splits.expanded .split-panel-header:has(.split-toggle:hover) {
+  background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
+}
+
 #splits.expanded .split-toggle {
   color: inherit;
 }
@@ -708,6 +742,25 @@ body.is-editing .locate-switch svg {
   color: var(--text-bright);
 }
 
+:root[data-theme="ios"] .split-mode-toggle[aria-pressed="true"] {
+  border-color: var(--glass-selected-border);
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.32);
+}
+
+:root[data-theme="ios"] .split-mode-toggle[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--glass-selected-border);
+  background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .split-mode-toggle[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--glass-selected-border);
+  background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
+  color: var(--glass-selected-fg);
+}
+
 .split-mode-toggle:disabled {
   opacity: 0.55;
   cursor: default;
@@ -786,6 +839,23 @@ body.is-editing .locate-switch svg {
 #track-selector.expanded .track-selector-header:has(.track-selector-toggle:hover),
 #track-selector.filtered .track-selector-header:has(.track-selector-toggle:hover) {
   background: linear-gradient(var(--toolbar-hover-tint), var(--toolbar-hover-tint)), var(--icon-active-background);
+}
+
+:root[data-theme="ios"] #track-selector.expanded .track-selector-header,
+:root[data-theme="ios"] #track-selector.filtered .track-selector-header {
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+  box-shadow: none;
+}
+
+:root[data-theme="ios"] #track-selector.expanded .track-selector-header:has(.track-selector-toggle:hover),
+:root[data-theme="ios"] #track-selector.filtered .track-selector-header:has(.track-selector-toggle:hover) {
+  background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), var(--glass-selected-bg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] #track-selector.expanded .track-selector-header:has(.track-selector-toggle:hover),
+:root[data-theme="ios"][data-map-tone="light"] #track-selector.filtered .track-selector-header:has(.track-selector-toggle:hover) {
+  background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
 }
 
 #track-selector.expanded .track-selector-toggle,
@@ -1709,6 +1779,26 @@ body.failed #map {
   color: var(--icon-active);
 }
 
+:root[data-theme="ios"] .map3d-switch:has(> .map3d-toggle.active) {
+  border-color: var(--glass-selected-border) !important;
+}
+
+:root[data-theme="ios"] .map3d-switch .map3d-toggle.active {
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.32);
+}
+
+:root[data-theme="ios"] .map3d-switch .map3d-toggle.active:not(:disabled):hover {
+  background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .map3d-switch .map3d-toggle.active:not(:disabled):hover {
+  background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
+  color: var(--glass-selected-fg);
+}
+
 .map3d-switch .map3d-toggle:disabled {
   opacity: 0.55;
   cursor: wait;
@@ -2119,6 +2209,25 @@ body:not(.with-profile) .map3d-hud-left {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent-tint) 75%, var(--surface-hover));
   color: var(--text-bright);
+}
+
+:root[data-theme="ios"] .compare-banner-toggle[aria-expanded="true"] {
+  border-color: var(--glass-selected-border);
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.32);
+}
+
+:root[data-theme="ios"] .compare-banner-toggle[aria-expanded="true"]:hover:not(:disabled) {
+  border-color: var(--glass-selected-border);
+  background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .compare-banner-toggle[aria-expanded="true"]:hover:not(:disabled) {
+  border-color: var(--glass-selected-border);
+  background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
+  color: var(--glass-selected-fg);
 }
 
 .compare-banner-clear:hover:not(:disabled) {

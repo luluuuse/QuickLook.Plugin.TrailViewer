@@ -64,9 +64,10 @@ async function run() {
       && await page.locator('#editor-rail .editor-rail-sep').count() === 1);
     check('left rail does not overlap zoom or locate controls',
       mounted.railClearOfZoom && mounted.railClearOfLocate);
-    check('left rail is vertically centered on screen', await page.evaluate(() => {
-      const rail = document.getElementById('editor-rail')?.getBoundingClientRect();
-      return Boolean(rail && Math.abs((rail.top + rail.bottom) / 2 - window.innerHeight / 2) < 20);
+    check('left dock clears profile and sits cleanly below topbar', await page.evaluate(() => {
+      const dock = document.getElementById('editor-dock')?.getBoundingClientRect();
+      const profile = document.getElementById('profile')?.getBoundingClientRect();
+      return Boolean(dock && dock.top >= 48 && (!profile || profile.height === 0 || dock.bottom <= profile.top + 2));
     }));
     check('hides read-only base track and pins during editing',
       mounted.baseTrackCount === 0 && mounted.readOnlyPinCount === 0);
@@ -119,15 +120,24 @@ async function run() {
       return {
         modeHintVisible: Boolean(modeHint && !modeHint.hidden),
         modeHintKeys: modeHint ? modeHint.querySelectorAll('kbd.control-key').length : 0,
-        helpHidden: document.querySelector('.editor-drawer-help')?.hidden !== false,
+        helpVisible: document.querySelector('.editor-drawer-help')?.hidden === false,
         noteHiddenByDefault: document.querySelector('.editor-wpt-note-box')?.hidden === true,
         noInlineHintParagraph: document.querySelectorAll('#editor-drawer .editor-drawer-hint').length === 0,
       };
     });
-    check('waypoint mode moves pointer hint to bottom pill and collapses note by default',
-      wptCompact.modeHintVisible && wptCompact.modeHintKeys >= 2 && wptCompact.helpHidden
+    check('waypoint mode moves pointer hint to bottom pill and exposes tool help button',
+      wptCompact.modeHintVisible && wptCompact.modeHintKeys >= 2 && wptCompact.helpVisible
         && wptCompact.noteHiddenByDefault && wptCompact.noInlineHintParagraph,
       JSON.stringify(wptCompact));
+    await page.click('.editor-drawer-help');
+    const helpOpened = await page.evaluate(() => {
+      const tip = document.getElementById('editor-drawer-tooltip');
+      return Boolean(tip && !tip.hidden && tip.querySelectorAll('.editor-help-item').length >= 3);
+    });
+    check('clicking tool help button pins structured guide card', helpOpened);
+    await page.keyboard.press('Escape');
+    const helpClosed = await page.evaluate(() => Boolean(document.getElementById('editor-drawer-tooltip')?.hidden));
+    check('Escape closes pinned tool guide card', helpClosed);
     await page.click('.editor-wpt-note-toggle');
     check('clicking note toggle expands waypoint note input',
       await page.evaluate(() => document.querySelector('.editor-wpt-note-box')?.hidden === false));
@@ -366,8 +376,8 @@ async function run() {
         const zoom = document.querySelector('#map .leaflet-top.leaflet-left')?.getBoundingClientRect();
         const pinsVisible = getComputedStyle(document.querySelector('.pins-switch')).display !== 'none';
         const layerToggleVisible = getComputedStyle(document.querySelector('.layer-menu-toggle')).display !== 'none';
-        const hasLayerIcon = Boolean(document.querySelector('#editor-topbar [data-editor-control="layers"]'));
-        const hasPinsIcon = Boolean(document.querySelector('#editor-topbar [data-editor-control="pins"]'));
+        const hasLayerIcon = Boolean(document.querySelector('#editor-right-controls [data-editor-control="layers"]'));
+        const hasPinsIcon = Boolean(document.querySelector('#editor-right-controls [data-editor-control="pins"]'));
         const zoomBtn = document.querySelector('.leaflet-control-zoom-in')?.getBoundingClientRect();
         const overlap = (a, b) => Boolean(a && b
           && a.left < b.right && a.right > b.left
@@ -403,14 +413,14 @@ async function run() {
     check('crop tool exposes crop, split and append tabs', cropTabCount === 3);
 
     await page.click('[data-editor-tool="clean"]');
-    const cleanTabCount = await page.locator('#editor-drawer .editor-segmented-tab').count();
-    check('clean tool exposes auto-detect, smooth-ele and simplify tabs', cleanTabCount === 3);
+    const cleanCardCount = await page.locator('#editor-drawer > .editor-drawer-section > .editor-stat-box').count();
+    check('clean tool exposes auto-detect, elevation and simplify cards', cleanCardCount === 3);
 
     await page.click('[data-editor-tool="draw"]');
-    const drawTabCount = await page.locator('#editor-drawer .editor-segmented-tab').count();
-    check('draw tool exposes hand-draw, vertex-refine and box-erase tabs', drawTabCount === 3);
+    const drawCardCount = await page.locator('#editor-drawer .editor-mode-card').count();
+    check('draw tool exposes hand-draw, vertex-refine and box-erase mode cards', drawCardCount === 3);
 
-    await page.locator('#editor-drawer .editor-segmented-tab').nth(2).click();
+    await page.locator('#editor-drawer .editor-mode-card').nth(2).click();
     const boxDrag = await page.evaluate(() => {
       const pts = window.trailViewer.gpx.tracks[0].segments[0];
       const a = window.trailViewer.map.latLngToContainerPoint([pts[1].lat, pts[1].lon]);
@@ -441,13 +451,13 @@ async function run() {
     check('releasing box-erase drag removes selection overlay cleanly',
       await page.evaluate(() => !document.querySelector('.editor-box-select')));
 
-    await page.locator('#editor-drawer .editor-segmented-tab').nth(1).click();
+    await page.locator('#editor-drawer .editor-mode-card').nth(1).click();
     const vertexHintVisible = await page.evaluate(() => {
       const modeHint = document.querySelector('.editor-mode-hint');
-      const drawerInfo = document.querySelector('#editor-drawer .editor-drawer-hint, #editor-drawer .editor-stat-box');
+      const drawerInfo = document.querySelector('#editor-drawer .editor-mode-card.is-active .editor-card-sub');
       return Boolean(modeHint && !modeHint.hidden && drawerInfo);
     });
-    check('vertex tab displays bottom pointer hint and drawer status', vertexHintVisible);
+    check('vertex mode displays bottom pointer hint and active card status', vertexHintVisible);
 
     await page.evaluate(() => {
       const seg = window.trailViewer.gpx.tracks[0].segments[0];

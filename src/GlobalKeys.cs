@@ -168,17 +168,17 @@ internal sealed class GlobalKeys : IDisposable
             _calls++;
             var info = Marshal.PtrToStructure<KbdHook>(lParam);
             var vk = (int)info.vkCode;
+            if (vk == VkSpace)
+            {
+                if (_spaceSwallow == SpaceSwallowState.None && !TextInputActive()
+                    && TryHandleEditGuardKey(vk, (int)wParam, dirtyOnly: false, notifyWhenClean: false, out var spaceResult))
+                    return spaceResult;
+                return HandleSpace(code, wParam, lParam, info);
+            }
             if (NativeModalActive())
             {
                 Reason = "native-modal";
                 return Next(code, wParam, lParam);
-            }
-            if (vk == VkSpace)
-            {
-                if (_spaceSwallow == SpaceSwallowState.None && !TextInputActive()
-                    && TryHandleEditGuardKey(vk, (int)wParam, dirtyOnly: true, notifyWhenClean: false, out var spaceResult))
-                    return spaceResult;
-                return HandleSpace(code, wParam, lParam, info);
             }
 
             if (vk == VkReturn)

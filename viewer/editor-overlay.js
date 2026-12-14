@@ -293,6 +293,10 @@ export function createEditorOverlay({
   let hiddenMidpoints = false;
   let excludedAnomalyKeys = new Set();
   let hoveredAnomalyKey = '';
+  /** @type {'strict' | 'standard' | 'relaxed'} */
+  let anomalySensitivity = 'standard';
+  /** @type {((key: string) => void) | null} */
+  let onToggleAnomalyCallback = null;
   let splitCursor = null;
   let splitDistMarker = null;
   let lifecycle = null;
@@ -949,7 +953,7 @@ export function createEditorOverlay({
 
     // Highlight detected GPS drift anomalies in clean auto-detect mode
     if (activeTool === 'clean' && activeSubMode !== 'smooth-ele' && activeSubMode !== 'simplify') {
-      const anomalies = detectAnomalyPoints(currentParsed);
+      const anomalies = detectAnomalyPoints(currentParsed, { sensitivity: anomalySensitivity });
       const sourceTracks = normalizedTracks(currentParsed);
       /** @type {Map<string, Array<{ pi: number, spike: any, excluded: boolean }>>} */
       const bySegment = new Map();
@@ -1039,15 +1043,32 @@ export function createEditorOverlay({
       for (const spike of anomalies) {
         const excluded = excludedAnomalyKeys.has(spike.key);
         const isHovered = spike.key === hoveredAnomalyKey;
-        L.circleMarker([spike.lat, spike.lon], {
-          radius: isHovered ? 8.5 : (excluded ? 5 : 6.5),
+        const marker = L.circleMarker([spike.lat, spike.lon], {
+          radius: isHovered ? 8.5 : (excluded ? 5.5 : 6.5),
           color: isHovered ? '#fef08a' : (excluded ? '#94a3b8' : '#ffffff'),
           weight: isHovered ? 2.5 : 1.5,
-          opacity: excluded ? 0.5 : 1,
+          opacity: excluded ? 0.55 : 1,
           fillColor: excluded ? '#94a3b8' : '#ef4444',
           fillOpacity: excluded ? 0.35 : 0.96,
-          interactive: false,
+          interactive: true,
+          className: 'editor-anomaly-dot',
         }).addTo(trackGroup);
+        marker.on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          onToggleAnomalyCallback?.(spike.key);
+        });
+        marker.on('mouseover', () => {
+          if (hoveredAnomalyKey !== spike.key) {
+            hoveredAnomalyKey = spike.key;
+            renderTrackLayer();
+          }
+        });
+        marker.on('mouseout', () => {
+          if (hoveredAnomalyKey === spike.key) {
+            hoveredAnomalyKey = '';
+            renderTrackLayer();
+          }
+        });
       }
     }
   }
@@ -1909,9 +1930,23 @@ export function createEditorOverlay({
         map.panTo([wpt.lat, wpt.lon], { animate: true, duration: 0.28, easeLinearity: 0.25 });
       });
     },
-    focusLatLon(lat, lon) {
+    focusLatLon(lat, lon, { minZoom = 0 } = {}) {
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      if (minZoom > 0) {
+        const targetZoom = Math.max(map.getZoom(), minZoom);
+        map.setView([lat, lon], targetZoom, { animate: true });
+        return;
+      }
       map.panInside([lat, lon], { padding: [80, 80], animate: true });
+    },
+    setAnomalySensitivity(mode, { render: shouldRender = true } = {}) {
+      const next = mode === 'strict' || mode === 'relaxed' ? mode : 'standard';
+      if (anomalySensitivity === next) return;
+      anomalySensitivity = next;
+      if (shouldRender && activeTool === 'clean') renderTrackLayer();
+    },
+    setOnToggleAnomaly(fn) {
+      onToggleAnomalyCallback = typeof fn === 'function' ? fn : null;
     },
     setExcludedAnomalyKeys(keys, { render: shouldRender = true } = {}) {
       excludedAnomalyKeys = new Set(keys || []);

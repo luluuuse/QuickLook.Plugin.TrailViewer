@@ -165,11 +165,20 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     }
 
     private IDisposable BeginModalTextInput() => new ModalTextInputScope(this);
+
+    private void SetModalTextComposing(bool composing)
+    {
+        if (!IsNativeModalActive)
+            return;
+        _textInputState = composing ? TextInputState.Composing : TextInputState.Focused;
+    }
     private DispatcherTimer? _revealTimer;
     private SizeChangedEventHandler? _revealSizeHandler;
     private WebView2? _revealWebView;
     private Themes _hostTheme = ViewerPreferences.ResolveHostTheme();
     private string _titleMeta = string.Empty;
+    private string? _approvedSavePath;
+    private string? _approvedSaveFormat;
 
     public event Action<Themes>? HostThemeChanged;
     public event Action<string>? HostTitleChanged;

@@ -114,8 +114,11 @@ export function createLayerSettingsView({
     if (shouldSnap) categoryLens.classList.add('is-instant');
     else categoryLens.classList.remove('is-instant');
     categoryLens.hidden = false;
-    categoryLens.style.width = `${btn.offsetWidth}px`;
-    categoryLens.style.transform = `translate3d(${btn.offsetLeft}px, 0, 0)`;
+    const maxWidth = categoryGrid.clientWidth;
+    const lensLeft = Math.max(0, btn.offsetLeft);
+    const lensWidth = maxWidth > 0 ? Math.min(btn.offsetWidth, Math.max(0, maxWidth - lensLeft)) : btn.offsetWidth;
+    categoryLens.style.width = `${lensWidth}px`;
+    categoryLens.style.transform = `translate3d(${lensLeft}px, 0, 0)`;
     if (shouldSnap) {
       void categoryLens.offsetWidth;
       lensRaf = requestAnimationFrame(() => {

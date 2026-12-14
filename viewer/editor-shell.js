@@ -114,10 +114,14 @@ export function createEditorShell({
   let exitBtn = null;
   let exitGuard = null;
   let rail = null;
+  let dock = null;
+  let rightControls = null;
   let drawer = null;
   let drawerTitle = null;
   let drawerHelp = null;
   let drawerTooltip = null;
+  let helpTooltipPinned = false;
+  let helpHideTimer = 0;
   let drawerBody = null;
   let wptNoteOpen = false;
   let contextMenu = null;
@@ -161,6 +165,8 @@ export function createEditorShell({
   let onCropDirtyChange = null;
   let excludedAnomalyKeys = new Set();
   let excludedAnomalyTrackRef = null;
+  let anomalySensitivity = 'standard';
+  let inspectedAnomalyKey = '';
   let smoothWindow = 5;
   let gradeAdjusted = true;
   let appendMergeSingle = false;
@@ -647,10 +653,11 @@ export function createEditorShell({
 
   function updateRail() {
     for (const [id, btn] of railButtons.entries()) {
-      const pressed = id === activeTool && drawerOpen;
+      const pressed = id === activeTool;
       btn.setAttribute('aria-pressed', String(pressed));
     }
     if (drawer) drawer.hidden = !drawerOpen;
+    if (dock) dock.classList.toggle('is-collapsed', !drawerOpen);
     updateModeHint();
     handleLayoutChange();
   }
@@ -735,6 +742,15 @@ export function createEditorShell({
         return val;
       },
       getExcludedAnomalyKeys: () => excludedAnomalyKeys,
+      getAnomalySensitivity: () => anomalySensitivity,
+      setAnomalySensitivity: (mode) => {
+        const next = mode === 'strict' || mode === 'relaxed' ? mode : 'standard';
+        anomalySensitivity = next;
+        inspectedAnomalyKey = '';
+        overlay.setAnomalySensitivity?.(next);
+      },
+      getInspectedAnomalyKey: () => inspectedAnomalyKey,
+      setInspectedAnomalyKey: (key) => { inspectedAnomalyKey = key || ''; },
       getSmoothWindow: () => smoothWindow,
       setSmoothWindow: (win) => { smoothWindow = win; },
       getGradeAdjusted: () => gradeAdjusted,
@@ -984,8 +1000,18 @@ export function createEditorShell({
     const toolMeta = RAIL_TOOLS.find((item) => item.id === activeTool) || RAIL_TOOLS[0];
     drawerTitle.textContent = t(toolMeta.labelKey);
     if (drawerHelp) {
-      drawerHelp.hidden = true;
-      if (drawerHelp.hidden && drawerTooltip) drawerTooltip.hidden = true;
+      const helpLabel = t('editor.help.buttonTitle');
+      drawerHelp.hidden = false;
+      drawerHelp.title = helpLabel;
+      drawerHelp.setAttribute('aria-label', helpLabel);
+      if (drawerTooltip && !drawerTooltip.hidden) {
+        if (!drawerOpen || drawerTooltip.dataset.tool !== toolMeta.id) {
+          closeHelpTooltip();
+        } else {
+          buildHelpTooltipContent(toolMeta);
+          positionHelpTooltip();
+        }
+      }
     }
 
     if (activeTool === 'crop') drawers.renderCropDrawer();
@@ -1027,69 +1053,80 @@ export function createEditorShell({
     if (saveBtn) saveBtn.disabled = true;
     let lastProgress = { completed: 0, total: 0, failed: 0 };
     try {
-      const fmtMeta = EXPORT_FORMATS.find((item) => item.id === exportFormat) || EXPORT_FORMATS[0];
-      const fmt = fmtMeta.id;
-      if (fmt === 'gpx' && watchFriendly) {
-        const warn = findGarminWaypointWarnings(current.waypoints);
-        if (warn.tooLongCount > 0) {
-          notifyToast(t('editor.save.garminWarn', { count: warn.tooLongCount }), 3200, 'warn');
-        }
-      } else if (fmt === 'tcx' && !hasTrackTimestamps(current)) {
-        notifyToast(t('editor.save.tcxNoTime'), 3500, 'warn');
-      }
-      const content = serializeTrack(current, fmt, { watchFriendly });
-      saveSequence += 1;
-      const id = `save-${saveSequence}`;
       const baseName = (getTrackName() || 'track').replace(/\.[^.]+$/, '');
-      const fileName = `${baseName}-edited${fmtMeta.ext}`;
       const srcFmt = resolveSourceFormat();
-      const allowOverwrite = (srcFmt === 'gpx' || srcFmt === 'kml' || srcFmt === 'kmz') && fmt === srcFmt;
-      const didOverwrite = allowOverwrite && overwriteOriginal;
       const savingVersion = store.getVersion();
-      const result = await onSaveTrack({
-        id,
-        fileName,
-        xml: content,
-        content,
-        format: fmt,
-        overwrite: didOverwrite,
-        packRemoteImages: fmt === 'kmz' && packRemoteImages,
-        onProgress: (info) => {
-          if (mySession !== sessionId || !store.isActive()) return;
-          lastProgress = info;
-          setSaveProgressUi(info);
-        },
-      });
-      if (mySession !== sessionId || !store.isActive()) return false;
-      if (result?.ok) {
-        if (allowOverwrite && (didOverwrite || result?.overwrote)) {
-          sessionOverwroteOriginal = true;
-          lastOverwrittenTrack = cloneParsedTrack(current);
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const fmtMeta = EXPORT_FORMATS.find((item) => item.id === exportFormat) || EXPORT_FORMATS[0];
+        const fmt = fmtMeta.id;
+        if (fmt === 'gpx' && watchFriendly) {
+          const warn = findGarminWaypointWarnings(current.waypoints);
+          if (warn.tooLongCount > 0) {
+            notifyToast(t('editor.save.garminWarn', { count: warn.tooLongCount }), 3200, 'warn');
+          }
+        } else if (fmt === 'tcx' && !hasTrackTimestamps(current)) {
+          notifyToast(t('editor.save.tcxNoTime'), 3500, 'warn');
         }
-        store.markSaved(savingVersion);
-        updateTopbar();
-        const savedPath = result.path || fileName;
-        if (lastProgress.total > 0) {
-          const packed = Math.max(0, lastProgress.total - lastProgress.failed);
-          notifyToast(
-            lastProgress.failed > 0
-              ? t('editor.save.okWithRemotePartial', {
-                path: savedPath,
-                packed,
-                total: lastProgress.total,
-                failed: lastProgress.failed,
-              })
-              : t('editor.save.okWithRemote', { path: savedPath, packed }),
-            3200,
-            lastProgress.failed > 0 ? 'warn' : 'success',
-          );
-        } else {
-          notifyToast(t('editor.save.ok', { path: savedPath }), 2000, 'success');
+        const content = serializeTrack(current, fmt, { watchFriendly });
+        saveSequence += 1;
+        const id = `save-${saveSequence}`;
+        const fileName = `${baseName}-edited${fmtMeta.ext}`;
+        const allowOverwrite = (srcFmt === 'gpx' || srcFmt === 'kml' || srcFmt === 'kmz') && fmt === srcFmt;
+        const didOverwrite = attempt === 0 && allowOverwrite && overwriteOriginal;
+        const result = await onSaveTrack({
+          id,
+          fileName,
+          xml: content,
+          content,
+          format: fmt,
+          overwrite: didOverwrite,
+          packRemoteImages: fmt === 'kmz' && packRemoteImages,
+          onProgress: (info) => {
+            if (mySession !== sessionId || !store.isActive()) return;
+            lastProgress = info;
+            setSaveProgressUi(info);
+          },
+        });
+        if (mySession !== sessionId || !store.isActive()) return false;
+        if (result?.resubmit && result?.format && attempt === 0) {
+          const nextMeta = EXPORT_FORMATS.find((item) => item.id === result.format);
+          if (nextMeta) {
+            exportFormat = nextMeta.id;
+            syncSaveButtonLabel();
+            continue;
+          }
         }
-        return true;
+        if (result?.ok) {
+          if (allowOverwrite && (didOverwrite || result?.overwrote)) {
+            sessionOverwroteOriginal = true;
+            lastOverwrittenTrack = cloneParsedTrack(current);
+          }
+          store.markSaved(savingVersion);
+          updateTopbar();
+          const savedPath = result.path || fileName;
+          if (lastProgress.total > 0) {
+            const packed = Math.max(0, lastProgress.total - lastProgress.failed);
+            notifyToast(
+              lastProgress.failed > 0
+                ? t('editor.save.okWithRemotePartial', {
+                  path: savedPath,
+                  packed,
+                  total: lastProgress.total,
+                  failed: lastProgress.failed,
+                })
+                : t('editor.save.okWithRemote', { path: savedPath, packed }),
+              3200,
+              lastProgress.failed > 0 ? 'warn' : 'success',
+            );
+          } else {
+            notifyToast(t('editor.save.ok', { path: savedPath }), 2000, 'success');
+          }
+          return true;
+        }
+        if (result?.cancelled) return false;
+        notifyToast(t('editor.save.fail', { detail: result?.detail || 'error' }), 3500, 'error');
+        return false;
       }
-      if (result?.cancelled) return false;
-      notifyToast(t('editor.save.fail', { detail: result?.detail || 'error' }), 3500, 'error');
       return false;
     } finally {
       if (mySession === sessionId) {
@@ -1100,10 +1137,117 @@ export function createEditorShell({
     }
   }
 
+  function clearHelpHideTimer() {
+    if (helpHideTimer) {
+      clearTimeout(helpHideTimer);
+      helpHideTimer = 0;
+    }
+  }
+
+  function closeHelpTooltip() {
+    clearHelpHideTimer();
+    helpTooltipPinned = false;
+    if (drawerTooltip) {
+      drawerTooltip.hidden = true;
+      drawerTooltip.classList.remove('is-pinned');
+    }
+    if (drawerHelp) {
+      drawerHelp.classList.remove('is-active');
+      drawerHelp.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function buildHelpTooltipContent(toolMeta) {
+    if (!drawerTooltip || !toolMeta) return;
+    drawerTooltip.textContent = '';
+    drawerTooltip.dataset.tool = toolMeta.id;
+
+    const head = el('div', 'editor-help-head');
+    head.append(
+      iconElement(toolMeta.icon, { size: 14 }),
+      el('strong', 'editor-help-title', t(toolMeta.labelKey)),
+    );
+
+    const whenBlock = el('div', 'editor-help-block');
+    whenBlock.append(
+      el('div', 'editor-help-label', t('editor.help.when')),
+      el('p', 'editor-help-when', t(`editor.guide.${toolMeta.id}.when`)),
+    );
+
+    const featBlock = el('div', 'editor-help-block');
+    featBlock.append(el('div', 'editor-help-label', t('editor.help.features')));
+    const list = el('ul', 'editor-help-list');
+    const rawItems = String(t(`editor.guide.${toolMeta.id}.items`) || '').split('\n').filter(Boolean);
+    for (const line of rawItems) {
+      const sepIdx = line.indexOf('::');
+      const li = el('li', 'editor-help-item');
+      if (sepIdx > 0) {
+        li.append(
+          el('strong', 'editor-help-item-name', line.slice(0, sepIdx)),
+          el('span', 'editor-help-item-desc', line.slice(sepIdx + 2)),
+        );
+      } else {
+        li.append(el('span', 'editor-help-item-desc', line));
+      }
+      list.append(li);
+    }
+    featBlock.append(list);
+
+    const tipBox = el('div', 'editor-help-tip');
+    tipBox.append(
+      el('span', 'editor-help-tip-tag', t('editor.help.tip')),
+      el('span', 'editor-help-tip-text', t(`editor.guide.${toolMeta.id}.tip`)),
+    );
+
+    drawerTooltip.append(head, whenBlock, featBlock, tipBox);
+  }
+
+  function positionHelpTooltip() {
+    if (!drawerTooltip || drawerTooltip.hidden) return;
+    const drawerRect = drawer?.getBoundingClientRect();
+    const helpRect = drawerHelp?.getBoundingClientRect();
+    const tipWidth = drawerTooltip.offsetWidth || 292;
+    const tipHeight = drawerTooltip.offsetHeight || 260;
+    const profileEl = document.getElementById('profile');
+    const profileH = profileEl && !profileEl.hidden ? profileEl.getBoundingClientRect().height : 0;
+    const maxBottom = innerHeight - profileH - 14;
+    const anchorRight = drawerRect ? drawerRect.right + 10 : (helpRect ? helpRect.right + 10 : 320);
+    const left = Math.max(10, Math.min(innerWidth - tipWidth - 12, anchorRight));
+    const preferredTop = drawerRect ? drawerRect.top : (helpRect ? helpRect.top - 8 : 64);
+    const top = Math.max(56, Math.min(Math.max(56, maxBottom - tipHeight), preferredTop));
+    drawerTooltip.style.left = `${Math.round(left)}px`;
+    drawerTooltip.style.top = `${Math.round(top)}px`;
+  }
+
+  function openHelpTooltip({ pin = false } = {}) {
+    if (!drawerHelp || !drawerTooltip || drawerHelp.hidden || !drawerOpen) return;
+    clearHelpHideTimer();
+    const toolMeta = RAIL_TOOLS.find((item) => item.id === activeTool) || RAIL_TOOLS[0];
+    buildHelpTooltipContent(toolMeta);
+    drawerTooltip.hidden = false;
+    if (pin) {
+      helpTooltipPinned = true;
+      drawerTooltip.classList.add('is-pinned');
+      drawerHelp.classList.add('is-active');
+      drawerHelp.setAttribute('aria-expanded', 'true');
+    }
+    positionHelpTooltip();
+  }
+
+  function scheduleHelpHide() {
+    if (helpTooltipPinned) return;
+    clearHelpHideTimer();
+    helpHideTimer = setTimeout(() => {
+      helpHideTimer = 0;
+      if (!helpTooltipPinned) closeHelpTooltip();
+    }, 120);
+  }
+
   function requestExit() {
     if (!store.isActive() || isSaving) return;
     closeSavePopover();
     closeMetaPopover();
+    closeHelpTooltip();
     setSaveProgressUi(null);
     closeContextMenu();
     if (!store.isDirty()) {
@@ -1147,6 +1291,8 @@ export function createEditorShell({
     redoBtn = makeBtn('editor-btn', 'redo', t('editor.redo'), () => store.redo());
     resetBtn = makeBtn('editor-btn', 'reset', t('editor.reset'), () => store.reset());
     layersBtn = makeBtn('editor-btn editor-topbar-icon-btn', 'layers', null, () => {
+      closeSavePopover();
+      closeMetaPopover();
       onToggleLayers();
       syncTopbarMapControls();
     });
@@ -1161,14 +1307,22 @@ export function createEditorShell({
     pinsBtn.setAttribute('aria-label', t('pins.label'));
     pinsBtn.dataset.editorControl = 'pins';
     saveBtn = makeBtn('editor-btn editor-btn-primary', 'editor-save', t('editor.save'), () => { triggerSave(); });
-    saveOptsBtn = makeBtn('editor-btn editor-save-opts-btn', 'settings', null, () => {
+    saveOptsBtn = makeBtn('editor-btn editor-right-btn editor-save-opts-btn', 'settings', null, () => {
       if (!savePopover) return;
       const nextOpen = savePopover.hidden;
       closeMetaPopover();
+      if (nextOpen && isLayersOpen()) {
+        onToggleLayers();
+        syncTopbarMapControls();
+      }
       if (nextOpen) {
         buildSavePopoverContent();
         const rect = saveOptsBtn.getBoundingClientRect();
-        savePopover.style.left = `${Math.min(innerWidth - 280, Math.max(8, rect.right - 260))}px`;
+        const popW = 264;
+        const left = Math.max(8, Math.min(innerWidth - popW - 52, rect.left - popW - 8));
+        const top = Math.max(56, Math.min(innerHeight - 240, rect.top - 4));
+        savePopover.style.left = `${Math.round(left)}px`;
+        savePopover.style.top = `${Math.round(top)}px`;
         savePopover.style.transform = 'none';
       }
       savePopover.hidden = !nextOpen;
@@ -1185,13 +1339,16 @@ export function createEditorShell({
       redoBtn,
       resetBtn,
       el('span', 'editor-topbar-sep'),
-      layersBtn,
-      pinsBtn,
-      el('span', 'editor-topbar-sep'),
       saveBtn,
-      saveOptsBtn,
       exitBtn,
     );
+
+    rightControls = el('div', 'editor-right-controls');
+    rightControls.id = 'editor-right-controls';
+    rightControls.setAttribute('role', 'toolbar');
+    layersBtn.className = 'editor-btn editor-right-btn';
+    pinsBtn.className = 'editor-btn editor-right-btn';
+    rightControls.append(layersBtn, pinsBtn, saveOptsBtn);
 
     metaPopover = el('div', 'editor-meta-popover');
     metaPopover.hidden = true;
@@ -1272,32 +1429,27 @@ export function createEditorShell({
     const headActions = el('div', 'editor-drawer-head-actions');
     drawerHelp = el('button', 'editor-drawer-help', '?');
     drawerHelp.type = 'button';
-    drawerHelp.hidden = true;
+    drawerHelp.hidden = false;
+    drawerHelp.setAttribute('aria-haspopup', 'dialog');
+    drawerHelp.setAttribute('aria-expanded', 'false');
+    drawerHelp.setAttribute('aria-controls', 'editor-drawer-tooltip');
     drawerTooltip = el('div', 'editor-drawer-tooltip');
+    drawerTooltip.id = 'editor-drawer-tooltip';
+    drawerTooltip.setAttribute('role', 'tooltip');
     drawerTooltip.hidden = true;
-    const showHelpTip = () => {
-      if (!drawerHelp || !drawerTooltip || drawerHelp.hidden) return;
-      drawerTooltip.textContent = drawerHelp.dataset.hint || '';
-      if (!drawerTooltip.textContent) return;
-      const rect = drawerHelp.getBoundingClientRect();
-      const drawerRect = drawer?.getBoundingClientRect();
-      drawerTooltip.hidden = false;
-      const tipWidth = drawerTooltip.offsetWidth || 210;
-      const anchorRight = drawerRect ? drawerRect.right + 8 : rect.right + 10;
-      const left = Math.min(innerWidth - tipWidth - 10, anchorRight);
-      const top = Math.max(10, Math.min(innerHeight - 90, rect.top - 4));
-      drawerTooltip.style.left = `${Math.round(left)}px`;
-      drawerTooltip.style.top = `${Math.round(top)}px`;
-    };
-    const hideHelpTip = () => {
-      if (drawerTooltip) drawerTooltip.hidden = true;
-    };
-    drawerHelp.addEventListener('mouseenter', showHelpTip);
-    drawerHelp.addEventListener('focus', showHelpTip);
-    drawerHelp.addEventListener('mouseleave', hideHelpTip);
-    drawerHelp.addEventListener('blur', hideHelpTip);
+    drawerHelp.addEventListener('mouseenter', () => openHelpTooltip());
+    drawerHelp.addEventListener('focus', () => openHelpTooltip());
+    drawerHelp.addEventListener('mouseleave', scheduleHelpHide);
+    drawerHelp.addEventListener('blur', scheduleHelpHide);
+    drawerHelp.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (helpTooltipPinned) closeHelpTooltip();
+      else openHelpTooltip({ pin: true });
+    });
+    drawerTooltip.addEventListener('mouseenter', clearHelpHideTimer);
+    drawerTooltip.addEventListener('mouseleave', scheduleHelpHide);
     const collapseBtn = makeBtn('editor-btn', 'chevron-left', null, () => {
-      hideHelpTip();
+      closeHelpTooltip();
       drawerOpen = false;
       updateRail();
     });
@@ -1306,6 +1458,10 @@ export function createEditorShell({
     drawerBody = el('div', 'editor-drawer-section');
     drawer.append(head, drawerBody);
 
+    dock = el('div', 'editor-dock');
+    dock.id = 'editor-dock';
+    dock.append(rail, drawer);
+
     contextMenu = el('div', 'editor-context-menu');
     contextMenu.hidden = true;
 
@@ -1313,7 +1469,7 @@ export function createEditorShell({
     modeHint.hidden = true;
     modeHint.setAttribute('aria-live', 'polite');
 
-    root.append(topbar, metaPopover, savePopover, saveProgress, exitGuard, rail, drawer, drawerTooltip, contextMenu, modeHint);
+    root.append(topbar, rightControls, metaPopover, savePopover, saveProgress, exitGuard, dock, drawerTooltip, contextMenu, modeHint);
     document.body.append(root);
   }
 
@@ -1414,6 +1570,11 @@ export function createEditorShell({
       pinsBtn.title = t('pins.label');
       pinsBtn.setAttribute('aria-label', t('pins.label'));
     }
+    if (drawerHelp) {
+      const helpLabel = t('editor.help.buttonTitle');
+      drawerHelp.title = helpLabel;
+      drawerHelp.setAttribute('aria-label', helpLabel);
+    }
     RAIL_TOOLS.forEach((tool, index) => {
       const btn = railButtons.get(tool.id);
       if (btn) {
@@ -1472,6 +1633,17 @@ export function createEditorShell({
     lastOverwrittenTrack = null;
     excludedAnomalyKeys = new Set();
     excludedAnomalyTrackRef = store.getCurrent();
+    anomalySensitivity = 'standard';
+    inspectedAnomalyKey = '';
+    overlay.setAnomalySensitivity?.('standard', { render: false });
+    overlay.setOnToggleAnomaly?.((key) => {
+      if (!store.isActive() || !key) return;
+      if (excludedAnomalyKeys.has(key)) excludedAnomalyKeys.delete(key);
+      else excludedAnomalyKeys.add(key);
+      inspectedAnomalyKey = key;
+      overlay.setExcludedAnomalyKeys?.(excludedAnomalyKeys);
+      if (activeTool === 'clean' && drawerOpen) renderDrawer();
+    });
 
     if (closeAnimTimer) {
       clearTimeout(closeAnimTimer);
@@ -1485,6 +1657,7 @@ export function createEditorShell({
     hideExitGuard();
     closeSavePopover();
     closeMetaPopover();
+    closeHelpTooltip();
     setSaveProgressUi(null);
     closeContextMenu();
 
@@ -1512,12 +1685,17 @@ export function createEditorShell({
         && !metaPopover.contains(event.target) && !titleBtn?.contains(event.target)) {
         closeMetaPopover();
       }
+      if (drawerTooltip && !drawerTooltip.hidden && event.target instanceof Node
+        && !drawerTooltip.contains(event.target) && !drawerHelp?.contains(event.target)) {
+        closeHelpTooltip();
+      }
       requestAnimationFrame(syncTopbarMapControls);
     }, { signal, capture: true });
 
     window.addEventListener('resize', () => {
       updateCropOverlayPositions();
       renderSplitProfileMarkers();
+      if (drawerTooltip && !drawerTooltip.hidden) positionHelpTooltip();
     }, { signal });
     siblingTracks = [];
     if (typeof onListSiblingTracks === 'function') {
@@ -1555,6 +1733,7 @@ export function createEditorShell({
     cropResizeObserver = null;
     closeSavePopover();
     closeMetaPopover();
+    closeHelpTooltip();
     setSaveProgressUi(null);
     closeContextMenu();
     if (cropOverlay) cropOverlay.hidden = true;
@@ -1599,6 +1778,7 @@ export function createEditorShell({
       hideExitGuard();
       closeSavePopover();
       closeMetaPopover();
+      closeHelpTooltip();
       closeContextMenu();
       root.classList.add('is-closing');
       if (modeHint && !modeHint.hidden) modeHint.classList.add('is-closing');
@@ -1631,6 +1811,7 @@ export function createEditorShell({
       if (excludedAnomalyTrackRef !== current) {
         excludedAnomalyKeys = new Set();
         excludedAnomalyTrackRef = current;
+        inspectedAnomalyKey = '';
         overlay.setExcludedAnomalyKeys?.(excludedAnomalyKeys, { render: false });
       }
       if (pendingWptCoords) setPendingWaypointCoords(null);
@@ -1710,6 +1891,7 @@ export function createEditorShell({
     toggleDrawer() {
       if (!store.isActive()) return false;
       drawerOpen = !drawerOpen;
+      if (!drawerOpen) closeHelpTooltip();
       overlay.setTool(activeTool, activeSubMode);
       mountCropOverlay();
       updateRail();
@@ -1724,7 +1906,13 @@ export function createEditorShell({
       }));
     },
     handleKeyDown(event) {
-      if (!store.isActive() || activeTool !== 'draw' || (activeSubMode !== 'draw' && activeSubMode !== '')) {
+      if (!store.isActive()) return false;
+      if (event.key === 'Escape' && drawerTooltip && !drawerTooltip.hidden) {
+        event.preventDefault();
+        closeHelpTooltip();
+        return true;
+      }
+      if (activeTool !== 'draw' || (activeSubMode !== 'draw' && activeSubMode !== '')) {
         return false;
       }
       const draft = overlay.getDrawDraft?.();

@@ -627,16 +627,13 @@
   --toolbar-hover-tint: rgba(255, 255, 255, 0.14);
   --toolbar-surface-hover: rgba(255, 255, 255, 0.18);
   --toolbar-blur: blur(12px) saturate(1.9) brightness(1.08);
-  --toolbar-border: rgba(255, 255, 255, 0.28);
+  --toolbar-border: rgba(255, 255, 255, 0.26);
   --toolbar-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.50),
-    inset 1px 0 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.20),
-    inset 0 0 12px rgba(255, 255, 255, 0.07),
-    0 6px 20px rgba(0, 0, 0, 0.28);
-  --editor-surface: rgba(18, 22, 28, 0.38);
-  --editor-active-bg: rgba(255, 255, 255, 0.22);
-  --editor-active-border: rgba(255, 255, 255, 0.44);
+    inset 0 1px 2px rgba(255, 255, 255, 0.28),
+    0 4px 14px rgba(0, 0, 0, 0.28);
+  --editor-surface: rgba(18, 22, 28, 0.46);
+  --editor-active-bg: rgba(100, 210, 255, 0.26);
+  --editor-active-border: #64d2ff;
   --editor-active-fg: #ffffff;
   --editor-keep: #0a84ff;
   --editor-cut: #8e8e93;
@@ -791,13 +788,10 @@
   --toolbar-hover-tint: rgba(0, 122, 255, 0.09);
   --toolbar-surface-hover: rgba(255, 255, 255, 0.68);
   --toolbar-blur: blur(12px) saturate(1.9) brightness(1.05);
-  --toolbar-border: rgba(255, 255, 255, 0.72);
+  --toolbar-border: rgba(15, 23, 42, 0.13);
   --toolbar-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    inset 1px 0 0 rgba(255, 255, 255, 0.68),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.42),
-    0 0 0 0.5px rgba(15, 23, 42, 0.14),
-    0 4px 16px rgba(15, 23, 42, 0.12);
+    inset 0 1px 2px rgba(255, 255, 255, 0.76),
+    0 3px 12px rgba(15, 23, 42, 0.11);
   --editor-surface: rgba(255, 255, 255, 0.54);
   --editor-active-bg: rgba(0, 122, 255, 0.14);
   --editor-active-border: rgba(0, 122, 255, 0.42);
@@ -1570,6 +1564,7 @@ html.is-theme-switching .waypoint-overview,
 html.is-theme-switching .editor-topbar,
 html.is-theme-switching .editor-rail,
 html.is-theme-switching .editor-drawer,
+html.is-theme-switching .editor-right-controls,
 html.is-theme-switching .editor-save-popover,
 html.is-theme-switching .editor-mode-hint,
 html.is-theme-switching .toolbox-panel button,
@@ -1611,6 +1606,7 @@ body.is-map-dragging .coordinate-focus-label,
 body.is-map-dragging .editor-topbar,
 body.is-map-dragging .editor-rail,
 body.is-map-dragging .editor-drawer,
+body.is-map-dragging .editor-right-controls,
 body.is-map-dragging .editor-save-popover,
 body.is-map-dragging .editor-context-menu,
 body.is-map-dragging .editor-exit-guard,
@@ -1633,11 +1629,13 @@ body.is-map-dragging .editor-mode-hint {
 :root[data-theme="ios"] .editor-topbar,
 :root[data-theme="ios"] .editor-rail,
 :root[data-theme="ios"] .editor-drawer,
+:root[data-theme="ios"] .editor-right-controls,
 :root[data-theme="ios"] .editor-save-popover,
 :root[data-theme="ios"] .editor-save-progress,
 :root[data-theme="ios"] .editor-meta-popover,
 :root[data-theme="ios"] .editor-exit-guard,
 :root[data-theme="ios"] .editor-context-menu,
+:root[data-theme="ios"] .editor-drawer-tooltip,
 :root[data-theme="ios"] .map3d-popup .maplibregl-popup-content {
   -webkit-backdrop-filter: var(--tool-panel-filter);
   backdrop-filter: var(--tool-panel-filter);
@@ -1655,6 +1653,7 @@ body.is-map-dragging .editor-mode-hint {
 
 :root[data-theme="ios"] .layer-switch,
 :root[data-theme="ios"] .toolbox-switch > button,
+:root[data-theme="ios"] .map3d-toggle,
 :root[data-theme="ios"] .layer-menu-toggle {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
 }
@@ -1671,11 +1670,13 @@ body.is-map-dragging .editor-mode-hint {
 :root[data-theme="ios"][data-map-tone="light"] .editor-topbar,
 :root[data-theme="ios"][data-map-tone="light"] .editor-rail,
 :root[data-theme="ios"][data-map-tone="light"] .editor-drawer,
+:root[data-theme="ios"][data-map-tone="light"] .editor-right-controls,
 :root[data-theme="ios"][data-map-tone="light"] .editor-save-popover,
 :root[data-theme="ios"][data-map-tone="light"] .editor-save-progress,
 :root[data-theme="ios"][data-map-tone="light"] .editor-meta-popover,
 :root[data-theme="ios"][data-map-tone="light"] .editor-exit-guard,
 :root[data-theme="ios"][data-map-tone="light"] .editor-context-menu,
+:root[data-theme="ios"][data-map-tone="light"] .editor-drawer-tooltip,
 :root[data-theme="ios"][data-map-tone="light"] .map3d-popup .maplibregl-popup-content {
   background-image:
     var(--glass-rim-highlight),
@@ -1728,14 +1729,14 @@ body.is-map-dragging .editor-mode-hint {
   }
 }
 
-/* Liquid Glass spring micro-expansion on topbar capsules and profile climb toggle */
+/* Liquid Glass spring micro-lift & expansion on whole topbar capsules (GPU-composited, zero inner clipping) */
 :root[data-theme="ios"] .layer-switch > .layer-menu-toggle,
 :root[data-theme="ios"] .toolbox-switch > button,
-:root[data-theme="ios"] .map3d-toggle,
-:root[data-theme="ios"] .track-color-toggle,
-:root[data-theme="ios"] .pins-switch button,
-:root[data-theme="ios"] .waypoint-overview-switch button,
-:root[data-theme="ios"] .locate-switch button,
+:root[data-theme="ios"] .map3d-switch,
+:root[data-theme="ios"] .track-color-switch,
+:root[data-theme="ios"] .pins-switch,
+:root[data-theme="ios"] .waypoint-overview-switch,
+:root[data-theme="ios"] .locate-switch,
 :root[data-theme="ios"] #splits:not(.expanded),
 :root[data-theme="ios"] #track-selector:not(.expanded),
 :root[data-theme="ios"] #profile .profile-climbs-toggle {
@@ -1748,13 +1749,21 @@ body.is-map-dragging .editor-mode-hint {
     box-shadow var(--motion-panel);
 }
 
+:root[data-theme="ios"] .pins-switch.joined-left {
+  transform-origin: right center;
+}
+
+:root[data-theme="ios"] .waypoint-overview-switch.joined-right {
+  transform-origin: left center;
+}
+
 :root[data-theme="ios"] .layer-switch > .layer-menu-toggle:not(:disabled):hover,
 :root[data-theme="ios"] .toolbox-switch > button:not(:disabled):hover,
-:root[data-theme="ios"] .map3d-toggle:not(:disabled):hover,
-:root[data-theme="ios"] .track-color-toggle:not(:disabled):hover,
-:root[data-theme="ios"] .pins-switch button:not(:disabled):hover,
-:root[data-theme="ios"] .waypoint-overview-switch button:not(:disabled):hover,
-:root[data-theme="ios"] .locate-switch button:not(:disabled):hover,
+:root[data-theme="ios"] .map3d-switch:has(> button:not(:disabled):hover),
+:root[data-theme="ios"] .track-color-switch:has(> button:not(:disabled):hover),
+:root[data-theme="ios"] .pins-switch:not(.joined-left):has(> button:not(:disabled):hover),
+:root[data-theme="ios"] .leaflet-top.leaflet-right:has(.pins-switch.joined-left > button:not(:disabled):hover, .waypoint-overview-switch.joined-right > button:not(:disabled):hover) :is(.pins-switch.joined-left, .waypoint-overview-switch.joined-right),
+:root[data-theme="ios"] .locate-switch:has(> button:not(:disabled):hover),
 :root[data-theme="ios"] #splits:not(.expanded):hover,
 :root[data-theme="ios"] #track-selector:not(.expanded):hover,
 :root[data-theme="ios"] #profile .profile-climbs-toggle:not(:disabled):hover {
@@ -1763,11 +1772,11 @@ body.is-map-dragging .editor-mode-hint {
 
 :root[data-theme="ios"] .layer-switch > .layer-menu-toggle:not(:disabled):active,
 :root[data-theme="ios"] .toolbox-switch > button:not(:disabled):active,
-:root[data-theme="ios"] .map3d-toggle:not(:disabled):active,
-:root[data-theme="ios"] .track-color-toggle:not(:disabled):active,
-:root[data-theme="ios"] .pins-switch button:not(:disabled):active,
-:root[data-theme="ios"] .waypoint-overview-switch button:not(:disabled):active,
-:root[data-theme="ios"] .locate-switch button:not(:disabled):active,
+:root[data-theme="ios"] .map3d-switch:has(> button:not(:disabled):active),
+:root[data-theme="ios"] .track-color-switch:has(> button:not(:disabled):active),
+:root[data-theme="ios"] .pins-switch:not(.joined-left):has(> button:not(:disabled):active),
+:root[data-theme="ios"] .leaflet-top.leaflet-right:has(.pins-switch.joined-left > button:not(:disabled):active, .waypoint-overview-switch.joined-right > button:not(:disabled):active) :is(.pins-switch.joined-left, .waypoint-overview-switch.joined-right),
+:root[data-theme="ios"] .locate-switch:has(> button:not(:disabled):active),
 :root[data-theme="ios"] #splits:not(.expanded):active,
 :root[data-theme="ios"] #track-selector:not(.expanded):active,
 :root[data-theme="ios"] #profile .profile-climbs-toggle:not(:disabled):active {
@@ -1776,6 +1785,7 @@ body.is-map-dragging .editor-mode-hint {
 
 :root[data-theme="ios"][data-map-tone="light"] .layer-switch,
 :root[data-theme="ios"][data-map-tone="light"] .toolbox-switch > button,
+:root[data-theme="ios"][data-map-tone="light"] .map3d-toggle,
 :root[data-theme="ios"][data-map-tone="light"] .layer-menu-toggle {
   text-shadow: 0 1px 1px rgba(255, 255, 255, 0.65);
 }
@@ -1788,14 +1798,36 @@ body.is-map-dragging .editor-mode-hint {
   box-shadow: 0 0 0 1.8px var(--toolbox-footer-ring-gap), 0 0 0 3.4px var(--icon-active-line);
 }
 
+:root[data-theme="ios"] .editor-btn-primary:not(:disabled),
+:root[data-theme="ios"] .editor-btn-success:not(:disabled) {
+  background: var(--glass-selected-bg);
+  border-color: var(--glass-selected-border);
+  color: var(--glass-selected-fg);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.24);
+}
+
+:root[data-theme="ios"] .editor-btn-primary:hover:not(:disabled),
+:root[data-theme="ios"] .editor-btn-success:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--glass-selected-bg) 78%, var(--glass-selected-border) 22%);
+  border-color: var(--glass-selected-border);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .editor-btn-primary:not(:disabled),
+:root[data-theme="ios"][data-map-tone="light"] .editor-btn-success:not(:disabled) {
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.72);
+}
+
 :root[data-theme="ios"] body.is-map-dragging .toolbox-panel,
 :root[data-theme="ios"] body.is-map-dragging .layer-source-menu,
 :root[data-theme="ios"] body.is-map-dragging .waypoint-overview,
 :root[data-theme="ios"] body.is-map-dragging .editor-topbar,
 :root[data-theme="ios"] body.is-map-dragging .editor-rail,
 :root[data-theme="ios"] body.is-map-dragging .editor-drawer,
+:root[data-theme="ios"] body.is-map-dragging .editor-right-controls,
 :root[data-theme="ios"] body.is-map-dragging .editor-save-popover,
 :root[data-theme="ios"] body.is-map-dragging .editor-context-menu,
+:root[data-theme="ios"] body.is-map-dragging .editor-drawer-tooltip,
 :root[data-theme="ios"] body.is-map-dragging .editor-exit-guard,
 :root[data-theme="ios"] body.is-map-dragging .editor-mode-hint {
   -webkit-backdrop-filter: var(--tool-panel-filter);
@@ -1887,11 +1919,13 @@ html.is-window-resizing *::after {
   #profile .profile-climbs-toggle:active:not(:disabled),
   :root[data-theme="ios"] .layer-switch > .layer-menu-toggle:hover:not(:disabled),
   :root[data-theme="ios"] .toolbox-switch > button:hover:not(:disabled),
-  :root[data-theme="ios"] .map3d-toggle:hover:not(:disabled),
-  :root[data-theme="ios"] .track-color-toggle:hover:not(:disabled),
-  :root[data-theme="ios"] .pins-switch button:hover:not(:disabled),
-  :root[data-theme="ios"] .waypoint-overview-switch button:hover:not(:disabled),
-  :root[data-theme="ios"] .locate-switch button:hover:not(:disabled),
+  :root[data-theme="ios"] .map3d-switch:has(> button:not(:disabled):hover),
+  :root[data-theme="ios"] .track-color-switch:has(> button:not(:disabled):hover),
+  :root[data-theme="ios"] .pins-switch:not(.joined-left):has(> button:not(:disabled):hover),
+  :root[data-theme="ios"] .pins-switch:not(.joined-left):has(> button:not(:disabled):active),
+  :root[data-theme="ios"] .leaflet-top.leaflet-right:has(.pins-switch.joined-left > button:not(:disabled):hover, .waypoint-overview-switch.joined-right > button:not(:disabled):hover) :is(.pins-switch.joined-left, .waypoint-overview-switch.joined-right),
+  :root[data-theme="ios"] .leaflet-top.leaflet-right:has(.pins-switch.joined-left > button:not(:disabled):active, .waypoint-overview-switch.joined-right > button:not(:disabled):active) :is(.pins-switch.joined-left, .waypoint-overview-switch.joined-right),
+  :root[data-theme="ios"] .locate-switch:has(> button:not(:disabled):hover),
   :root[data-theme="ios"] #splits:not(.expanded):hover,
   :root[data-theme="ios"] #splits:not(.expanded):active,
   :root[data-theme="ios"] #track-selector:not(.expanded):hover,

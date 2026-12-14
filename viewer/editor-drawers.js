@@ -376,258 +376,364 @@ export function createEditorDrawers(ctx) {
         cancelBtn.disabled = !dirty;
       });
       updateCropStatTexts();
-      actions.append(applyBtn, cancelBtn);
-      drawerBody.append(statsBox, actions);
-      if (normalizedTracks(current).length > 1) {
-        drawerBody.append(el('div', 'editor-tab-divider'));
-        renderSegmentSection(drawerBody, current);
+      if (hasProfileChart?.()) {
+        statsBox.append(el('span', 'editor-card-sub', t('editor.crop.guide')));
       }
+      actions.append(applyBtn, cancelBtn);
+      statsBox.append(actions);
+      drawerBody.append(statsBox);
+      renderSegmentSection(drawerBody, current);
     } else {
+      const splitGuide = el('div', 'editor-stat-box');
+      splitGuide.append(el('span', 'editor-card-sub', t('editor.split.guide')));
+      drawerBody.append(splitGuide);
       renderSegmentSection(drawerBody, current);
     }
   }
 
   function renderCleanDrawer() {
     const drawerBody = getDrawerBody();
-    const modeList = el('div', 'editor-segmented-tabs');
-    const subMode = state.getSubMode();
-    const isSmooth = subMode === 'smooth-ele';
-    const isSimplify = subMode === 'simplify';
-    const isAuto = !isSmooth && !isSimplify;
-    const autoBtn = makeBtn(`editor-segmented-tab${isAuto ? ' is-active' : ''}`, null, t('editor.clean.autoMode'), () => {
-      state.setSubMode('clean');
-      overlay.setTool('clean', 'clean');
-      renderDrawer();
-    });
-    const smoothBtn = makeBtn(`editor-segmented-tab${isSmooth ? ' is-active' : ''}`, null, t('editor.clean.elevationTab'), () => {
-      state.setSubMode('smooth-ele');
-      overlay.setTool('clean', 'smooth-ele');
-      renderDrawer();
-    });
-    const simplifyBtn = makeBtn(`editor-segmented-tab${isSimplify ? ' is-active' : ''}`, null, t('editor.topology.simplify'), () => {
-      state.setSubMode('simplify');
-      overlay.setTool('clean', 'simplify');
-      renderDrawer();
-    });
-    modeList.append(autoBtn, smoothBtn, simplifyBtn);
-    attachSegmentedIndicator(modeList, 'clean-mode', isAuto ? 0 : (isSmooth ? 1 : 2));
-    drawerBody.append(modeList, el('div', 'editor-tab-divider'));
-
     const current = store.getCurrent();
 
-    if (isSimplify) {
-      const simplifyBox = el('div', 'editor-stat-box');
-      const tolRow = el('div', 'editor-wpt-row');
-      const tolSelect = el('select');
-      for (const meters of [3, 5, 10, 20]) {
-        const opt = el('option', '', formatDistance(meters));
-        opt.value = String(meters);
-        if (meters === 5) opt.selected = true;
-        tolSelect.append(opt);
-      }
-      const simBtn = makeBtn('editor-btn editor-btn-primary', 'editor-simplify', t('editor.topology.simplifyApply'), () => {
-        const tol = Number(tolSelect.value) || 5;
-        const { track, beforeCount, afterCount } = simplifyTrack(store.getCurrent(), tol);
-        if (afterCount < beforeCount) {
-          store.apply('simplify', track);
-          notifyToast(t('editor.topology.simplifyDone', { before: beforeCount, after: afterCount }));
-        } else {
-          notifyToast(t('editor.topology.simplifyNone'));
+    // Card 1: Anomaly detection & one-click clean
+    const anomalyCard = el('div', 'editor-stat-box');
+    const excludedKeys = state.getExcludedAnomalyKeys();
+    const sensitivity = state.getAnomalySensitivity?.() || 'standard';
+    const inspectedKey = state.getInspectedAnomalyKey?.() || '';
+    const anomalies = detectAnomalyPoints(current, { sensitivity });
+    const anomalyHead = el('div', 'editor-card-head');
+    anomalyHead.append(
+      el('strong', 'editor-section-title', t('editor.clean.autoMode')),
+      el(
+        'span',
+        `editor-card-badge${anomalies.length === 0 ? ' is-ok' : ''}`,
+        anomalies.length === 0 ? t('editor.clean.statusClean') : t('editor.clean.statusFound', { count: anomalies.length }),
+      ),
+    );
+    anomalyCard.append(anomalyHead);
+
+    const sensRow = el('div', 'editor-segmented-tabs');
+    const sensModes = [
+      ['strict', 'editor.clean.sensitivityStrict'],
+      ['standard', 'editor.clean.sensitivityStandard'],
+      ['relaxed', 'editor.clean.sensitivityRelaxed'],
+    ];
+    let activeSensIdx = 1;
+    for (let i = 0; i < sensModes.length; i += 1) {
+      const [mode, key] = sensModes[i];
+      if (sensitivity === mode) activeSensIdx = i;
+      const btn = makeBtn(
+        `editor-segmented-tab${sensitivity === mode ? ' is-active' : ''}`,
+        null,
+        t(key),
+        () => {
+          if (sensitivity === mode) return;
+          state.setAnomalySensitivity?.(mode);
+          overlay.setHoveredAnomalyKey?.('');
+          renderDrawer();
+        },
+      );
+      sensRow.append(btn);
+    }
+    attachSegmentedIndicator(sensRow, 'anomaly-sens', activeSensIdx);
+    anomalyCard.append(sensRow);
+
+    if (anomalies.length === 0) {
+      anomalyCard.append(el('span', 'editor-card-sub', t('editor.clean.none')));
+    } else {
+      const countSelected = () => anomalies.reduce((n, item) => n + (excludedKeys.has(item.key) ? 0 : 1), 0);
+      const list = el('div', 'editor-anomaly-list');
+      /** @type {Array<{ row: HTMLElement, chk: HTMLInputElement, item: any }>} */
+      const rowRefs = [];
+      let currentInspectedIdx = anomalies.findIndex((item) => item.key === inspectedKey);
+
+      const applyBtn = makeBtn('editor-btn editor-btn-primary', null, '', () => {
+        const { track, removedCount } = cleanAnomalies(store.getCurrent(), excludedKeys, { sensitivity });
+        if (removedCount > 0) {
+          store.apply('clean', track);
+          notifyToast(t('editor.clean.done', { count: removedCount }));
         }
       });
-      tolRow.append(tolSelect, simBtn);
-      simplifyBox.append(tolRow);
-      drawerBody.append(simplifyBox);
-      return;
-    }
 
-    if (isSmooth) {
-      const { total, missing } = countElevationCoverage(current);
-      const needsDem = missing > 0;
-      if (demOnlyMissing === null) {
-        demOnlyMissing = missing > 0 && missing < total;
-      } else if (missing === 0 && demOnlyMissing) {
-        demOnlyMissing = false;
-      }
-      const demBox = el('div', 'editor-stat-box');
-      const demModeRow = el('div', 'editor-segmented-tabs is-two');
-      const missingBtn = makeBtn(
-        `editor-segmented-tab${demOnlyMissing ? ' is-active' : ''}`,
-        null,
-        t('editor.clean.demMissing'),
-        () => {
-          if (demBusy || missing === 0) return;
-          demOnlyMissing = true;
-          renderDrawer();
-        },
-      );
-      const overwriteBtn = makeBtn(
-        `editor-segmented-tab${!demOnlyMissing ? ' is-active' : ''}`,
-        null,
-        t('editor.clean.demOverwrite'),
-        () => {
-          if (demBusy) return;
-          demOnlyMissing = false;
-          renderDrawer();
-        },
-      );
-      missingBtn.disabled = demBusy || missing === 0;
-      overwriteBtn.disabled = demBusy;
-      demModeRow.append(missingBtn, overwriteBtn);
-      attachSegmentedIndicator(demModeRow, 'dem-mode', demOnlyMissing ? 0 : 1);
-
-      const demHintText = demBusy
-        ? (demProgressText || t('editor.clean.demLoading', { done: 0, total: 1 }))
-        : (missing > 0
-          ? t('editor.clean.demStatsMissing', { missing, total })
-          : t('editor.clean.demStatsComplete', { total }));
-      const demBtn = makeBtn(
-        needsDem ? 'editor-btn editor-btn-primary' : 'editor-btn',
-        null,
-        demBusy ? t('editor.clean.demBusy') : t('editor.clean.demApply'),
-        async () => {
-          if (demBusy || !store.isActive()) return;
-          const startTrackRef = store.getCurrent();
-          const controller = new AbortController();
-          demAbortController = controller;
-          demBusy = true;
-          demProgressText = t('editor.clean.demLoading', { done: 0, total: 1 });
-          renderDrawer();
-          try {
-            const res = await fillTrackElevationFromDem(startTrackRef, {
-              onlyMissing: Boolean(demOnlyMissing),
-              signal: controller.signal,
-              onProgress: ({ completed, total: tileTotal }) => {
-                if (controller.signal.aborted || !store.isActive() || store.getCurrent() !== startTrackRef) return;
-                demProgressText = t('editor.clean.demLoading', { done: completed, total: Math.max(1, tileTotal) });
-                if (demHintEl && demHintEl.isConnected) {
-                  demHintEl.textContent = demProgressText;
-                }
-              },
-            });
-            if (controller.signal.aborted || !store.isActive() || store.getCurrent() !== startTrackRef) return;
-            if (res.filledCount > 0) {
-              store.apply('dem-ele', res.parsed);
-              notifyToast(t('editor.clean.demDone', { count: res.filledCount, zoom: res.zoom }));
-            } else if (res.totalPoints === 0) {
-              notifyToast(t('editor.clean.demNoneMissing'));
-            } else {
-              notifyToast(t('editor.clean.demFailed'));
-            }
-          } catch {
-            if (!controller.signal.aborted && store.isActive() && store.getCurrent() === startTrackRef) {
-              notifyToast(t('editor.clean.demFailed'));
-            }
-          } finally {
-            if (demAbortController === controller) {
-              demAbortController = null;
-              demBusy = false;
-              demProgressText = '';
-              if (store.isActive()) renderDrawer();
-            }
-          }
-        },
-      );
-      demBtn.disabled = demBusy || total === 0 || (demOnlyMissing && missing === 0);
-      demHintEl = el('span', 'editor-drawer-hint', demHintText);
-      demBox.append(
-        el('strong', 'editor-section-title', t('editor.clean.demTitle')),
-        demModeRow,
-        demHintEl,
-        demBtn,
-      );
-
-      const smoothBox = el('div', 'editor-stat-box');
-      const windowSize = state.getSmoothWindow?.() || 5;
-      const preview = smoothTrackElevation(current, { windowSize });
-      const levelRow = el('div', 'editor-segmented-tabs');
-      const smoothLevels = [[3, 'editor.clean.smoothLight'], [5, 'editor.clean.smoothStandard'], [9, 'editor.clean.smoothStrong']];
-      let activeSmoothIdx = 1;
-      for (let i = 0; i < smoothLevels.length; i += 1) {
-        const [win, key] = smoothLevels[i];
-        if (windowSize === win) activeSmoothIdx = i;
-        const btn = makeBtn(
-          `editor-segmented-tab${windowSize === win ? ' is-active' : ''}`,
-          null,
-          t(key),
-          () => {
-            state.setSmoothWindow?.(win);
-            renderDrawer();
-          },
-        );
-        levelRow.append(btn);
-      }
-      attachSegmentedIndicator(levelRow, 'smooth-level', activeSmoothIdx);
-      const previewText = preview.adjustedCount > 0
-        ? t('editor.clean.smoothPreview', {
-          before: formatElevation(preview.beforeAscent),
-          after: formatElevation(preview.afterAscent),
-        })
-        : t('editor.clean.smoothNoChange');
-      const smoothApplyBtn = makeBtn(
-        needsDem ? 'editor-btn' : 'editor-btn editor-btn-primary',
-        null,
-        t('editor.clean.smoothApply'),
-        () => {
-          const res = smoothTrackElevation(store.getCurrent(), { windowSize: state.getSmoothWindow?.() || 5 });
-          if (res.adjustedCount > 0) {
-            store.apply('smooth-ele', res.track);
-            notifyToast(t('editor.clean.smoothDone', {
-              before: formatElevation(res.beforeAscent),
-              after: formatElevation(res.afterAscent),
-            }));
-          } else {
-            notifyToast(t('editor.clean.smoothNoChange'));
-          }
-        },
-      );
-      smoothApplyBtn.disabled = preview.adjustedCount === 0;
-      smoothBox.append(
-        el('strong', 'editor-section-title', t('editor.clean.smoothTitle')),
-        levelRow,
-        el('span', 'editor-drawer-hint', previewText),
-        smoothApplyBtn,
-      );
-      drawerBody.append(smoothBox, el('div', 'editor-tab-divider'), demBox);
-      return;
-    }
-
-    const excludedKeys = state.getExcludedAnomalyKeys();
-    const anomalies = detectAnomalyPoints(current);
-    if (anomalies.length === 0) {
-      drawerBody.append(el('p', 'editor-drawer-hint', t('editor.clean.none')));
-      return;
-    }
-    drawerBody.append(el('p', 'editor-drawer-hint', t('editor.clean.found', { count: anomalies.length })));
-    const list = el('div', 'editor-seg-list');
-    const applyBtn = makeBtn('editor-btn editor-btn-success', null, t('editor.clean.apply'), () => {
-      const { track, removedCount } = cleanAnomalies(store.getCurrent(), excludedKeys);
-      if (removedCount > 0) {
-        store.apply('clean', track);
-        notifyToast(t('editor.clean.done', { count: removedCount }));
-      }
-    });
-    applyBtn.disabled = excludedKeys.size >= anomalies.length;
-    anomalies.forEach((item, idx) => {
-      const row = el('div', 'editor-list-row');
-      const chk = el('input');
-      chk.type = 'checkbox';
-      chk.checked = !excludedKeys.has(item.key);
-      chk.addEventListener('change', () => {
-        if (chk.checked) excludedKeys.delete(item.key);
-        else excludedKeys.add(item.key);
-        applyBtn.disabled = excludedKeys.size >= anomalies.length;
+      const toolbar = el('div', 'editor-anomaly-toolbar');
+      const selectGroup = el('div', 'editor-anomaly-toolbar-group');
+      const toggleAllBtn = makeBtn('editor-btn editor-anomaly-tool-btn', null, '', () => {
+        const allSelected = countSelected() === anomalies.length;
+        if (allSelected) {
+          for (const item of anomalies) excludedKeys.add(item.key);
+        } else {
+          for (const item of anomalies) excludedKeys.delete(item.key);
+        }
+        for (const ref of rowRefs) {
+          ref.chk.checked = !excludedKeys.has(ref.item.key);
+        }
         overlay.setExcludedAnomalyKeys?.(excludedKeys);
+        syncSelectionUi();
       });
-      const speedText = item.speedMps ? ` · ${formatSpeed(item.speedMps)}` : '';
-      const label = el('span', 'editor-list-row-main', `#${idx + 1} · ${formatDistance(item.distanceMeters)}${speedText}`);
-      label.addEventListener('click', () => overlay.focusLatLon?.(item.lat, item.lon));
-      row.addEventListener('pointerenter', () => overlay.setHoveredAnomalyKey?.(item.key));
-      row.addEventListener('pointerleave', () => overlay.setHoveredAnomalyKey?.(''));
-      row.append(chk, label);
-      list.append(row);
+      selectGroup.append(toggleAllBtn);
+
+      const navGroup = el('div', 'editor-anomaly-toolbar-group');
+      const navPos = el('span', 'editor-anomaly-nav-pos', '');
+      const focusAnomalyAt = (nextIdx) => {
+        if (anomalies.length === 0) return;
+        const wrapped = ((nextIdx % anomalies.length) + anomalies.length) % anomalies.length;
+        currentInspectedIdx = wrapped;
+        const target = anomalies[wrapped];
+        state.setInspectedAnomalyKey?.(target.key);
+        overlay.setHoveredAnomalyKey?.(target.key);
+        overlay.focusLatLon?.(target.lat, target.lon, { minZoom: 15 });
+        for (let i = 0; i < rowRefs.length; i += 1) {
+          rowRefs[i].row.classList.toggle('is-inspected', i === wrapped);
+        }
+        rowRefs[wrapped]?.row.scrollIntoView({ block: 'nearest' });
+        syncNavUi();
+      };
+      const prevBtn = makeBtn('editor-btn editor-anomaly-tool-btn editor-anomaly-nav-btn', 'chevron-left', null, () => {
+        focusAnomalyAt(currentInspectedIdx <= 0 ? anomalies.length - 1 : currentInspectedIdx - 1);
+      });
+      prevBtn.title = t('editor.clean.prevSpike');
+      prevBtn.setAttribute('aria-label', t('editor.clean.prevSpike'));
+      const nextBtn = makeBtn('editor-btn editor-anomaly-tool-btn editor-anomaly-nav-btn', 'chevron-right', null, () => {
+        focusAnomalyAt(currentInspectedIdx < 0 ? 0 : currentInspectedIdx + 1);
+      });
+      nextBtn.title = t('editor.clean.nextSpike');
+      nextBtn.setAttribute('aria-label', t('editor.clean.nextSpike'));
+      navGroup.append(prevBtn, navPos, nextBtn);
+      toolbar.append(selectGroup, navGroup);
+
+      const syncNavUi = () => {
+        navPos.textContent = currentInspectedIdx >= 0
+          ? `${currentInspectedIdx + 1}/${anomalies.length}`
+          : `-/${anomalies.length}`;
+      };
+      const syncSelectionUi = () => {
+        const selected = countSelected();
+        applyBtn.disabled = selected === 0;
+        const applySpan = applyBtn.querySelector('span');
+        const label = t('editor.clean.applyCount', { selected, total: anomalies.length });
+        if (applySpan) applySpan.textContent = label;
+        else applyBtn.textContent = label;
+        const toggleSpan = toggleAllBtn.querySelector('span');
+        const toggleLabel = selected === anomalies.length
+          ? t('editor.clean.clearSelection')
+          : t('editor.clean.selectAll');
+        if (toggleSpan) toggleSpan.textContent = toggleLabel;
+        else toggleAllBtn.textContent = toggleLabel;
+      };
+
+      anomalies.forEach((item, idx) => {
+        const row = el('div', `editor-list-row${idx === currentInspectedIdx ? ' is-inspected' : ''}`);
+        const chk = el('input');
+        chk.type = 'checkbox';
+        chk.checked = !excludedKeys.has(item.key);
+        chk.addEventListener('change', () => {
+          if (chk.checked) excludedKeys.delete(item.key);
+          else excludedKeys.add(item.key);
+          overlay.setExcludedAnomalyKeys?.(excludedKeys);
+          syncSelectionUi();
+        });
+        const speedText = item.speedMps ? ` · ${formatSpeed(item.speedMps)}` : '';
+        const label = el('span', 'editor-list-row-main', `#${idx + 1} · ${formatDistance(item.distanceMeters)}${speedText}`);
+        label.addEventListener('click', () => focusAnomalyAt(idx));
+        const reasonTag = el(
+          'span',
+          `editor-anomaly-reason${item.reason === 'geometry' ? ' is-geometry' : ''}`,
+          t(item.reason === 'geometry' ? 'editor.clean.reasonGeometry' : 'editor.clean.reasonSpeed'),
+        );
+        row.addEventListener('pointerenter', () => overlay.setHoveredAnomalyKey?.(item.key));
+        row.addEventListener('pointerleave', () => {
+          const activeKey = currentInspectedIdx >= 0 ? anomalies[currentInspectedIdx]?.key : '';
+          overlay.setHoveredAnomalyKey?.(activeKey || '');
+        });
+        row.append(chk, label, reasonTag);
+        list.append(row);
+        rowRefs.push({ row, chk, item });
+      });
+
+      syncSelectionUi();
+      syncNavUi();
+      anomalyCard.append(toolbar, list, applyBtn);
+    }
+
+    // Card 2: Elevation smoothing + DEM elevation fill
+    const { total, missing } = countElevationCoverage(current);
+    if (demOnlyMissing === null) {
+      demOnlyMissing = missing > 0 && missing < total;
+    } else if (missing === 0 && demOnlyMissing) {
+      demOnlyMissing = false;
+    }
+    const eleCard = el('div', 'editor-stat-box');
+    const windowSize = state.getSmoothWindow?.() || 5;
+    const preview = smoothTrackElevation(current, { windowSize });
+    const levelRow = el('div', 'editor-segmented-tabs');
+    const smoothLevels = [[3, 'editor.clean.smoothLight'], [5, 'editor.clean.smoothStandard'], [9, 'editor.clean.smoothStrong']];
+    let activeSmoothIdx = 1;
+    for (let i = 0; i < smoothLevels.length; i += 1) {
+      const [win, key] = smoothLevels[i];
+      if (windowSize === win) activeSmoothIdx = i;
+      const btn = makeBtn(
+        `editor-segmented-tab${windowSize === win ? ' is-active' : ''}`,
+        null,
+        t(key),
+        () => {
+          state.setSmoothWindow?.(win);
+          renderDrawer();
+        },
+      );
+      levelRow.append(btn);
+    }
+    attachSegmentedIndicator(levelRow, 'smooth-level', activeSmoothIdx);
+    const previewText = preview.adjustedCount > 0
+      ? t('editor.clean.smoothPreview', {
+        before: formatElevation(preview.beforeAscent),
+        after: formatElevation(preview.afterAscent),
+      })
+      : t('editor.clean.smoothNoChange');
+    const smoothApplyBtn = makeBtn(
+      'editor-btn editor-btn-primary',
+      null,
+      t('editor.clean.smoothApply'),
+      () => {
+        const res = smoothTrackElevation(store.getCurrent(), { windowSize: state.getSmoothWindow?.() || 5 });
+        if (res.adjustedCount > 0) {
+          store.apply('smooth-ele', res.track);
+          notifyToast(t('editor.clean.smoothDone', {
+            before: formatElevation(res.beforeAscent),
+            after: formatElevation(res.afterAscent),
+          }));
+        } else {
+          notifyToast(t('editor.clean.smoothNoChange'));
+        }
+      },
+    );
+    smoothApplyBtn.disabled = preview.adjustedCount === 0;
+
+    const demModeRow = el('div', 'editor-segmented-tabs is-two');
+    const missingBtn = makeBtn(
+      `editor-segmented-tab${demOnlyMissing ? ' is-active' : ''}`,
+      null,
+      t('editor.clean.demMissing'),
+      () => {
+        if (demBusy || missing === 0) return;
+        demOnlyMissing = true;
+        renderDrawer();
+      },
+    );
+    const overwriteBtn = makeBtn(
+      `editor-segmented-tab${!demOnlyMissing ? ' is-active' : ''}`,
+      null,
+      t('editor.clean.demOverwrite'),
+      () => {
+        if (demBusy) return;
+        demOnlyMissing = false;
+        renderDrawer();
+      },
+    );
+    missingBtn.disabled = demBusy || missing === 0;
+    overwriteBtn.disabled = demBusy;
+    demModeRow.append(missingBtn, overwriteBtn);
+    attachSegmentedIndicator(demModeRow, 'dem-mode', demOnlyMissing ? 0 : 1);
+
+    const demHintText = demBusy
+      ? (demProgressText || t('editor.clean.demLoading', { done: 0, total: 1 }))
+      : (missing > 0
+        ? t('editor.clean.demStatsMissing', { missing, total })
+        : t('editor.clean.demStatsComplete', { total }));
+    const demBtn = makeBtn(
+      'editor-btn editor-btn-primary',
+      null,
+      demBusy ? t('editor.clean.demBusy') : t('editor.clean.demApply'),
+      async () => {
+        if (demBusy || !store.isActive()) return;
+        const startTrackRef = store.getCurrent();
+        const controller = new AbortController();
+        demAbortController = controller;
+        demBusy = true;
+        demProgressText = t('editor.clean.demLoading', { done: 0, total: 1 });
+        renderDrawer();
+        try {
+          const res = await fillTrackElevationFromDem(startTrackRef, {
+            onlyMissing: Boolean(demOnlyMissing),
+            signal: controller.signal,
+            onProgress: ({ completed, total: tileTotal }) => {
+              if (controller.signal.aborted || !store.isActive() || store.getCurrent() !== startTrackRef) return;
+              demProgressText = t('editor.clean.demLoading', { done: completed, total: Math.max(1, tileTotal) });
+              if (demHintEl && demHintEl.isConnected) {
+                demHintEl.textContent = demProgressText;
+              }
+            },
+          });
+          if (controller.signal.aborted || !store.isActive() || store.getCurrent() !== startTrackRef) return;
+          if (res.filledCount > 0) {
+            store.apply('dem-ele', res.parsed);
+            notifyToast(t('editor.clean.demDone', { count: res.filledCount, zoom: res.zoom }));
+          } else if (res.totalPoints === 0) {
+            notifyToast(t('editor.clean.demNoneMissing'));
+          } else {
+            notifyToast(t('editor.clean.demFailed'));
+          }
+        } catch {
+          if (!controller.signal.aborted && store.isActive() && store.getCurrent() === startTrackRef) {
+            notifyToast(t('editor.clean.demFailed'));
+          }
+        } finally {
+          if (demAbortController === controller) {
+            demAbortController = null;
+            demBusy = false;
+            demProgressText = '';
+            if (store.isActive()) renderDrawer();
+          }
+        }
+      },
+    );
+    demBtn.disabled = demBusy || total === 0 || (demOnlyMissing && missing === 0);
+    demHintEl = el('span', 'editor-card-sub', demHintText);
+    eleCard.append(
+      el('strong', 'editor-section-title', t('editor.clean.smoothTitle')),
+      levelRow,
+      el('span', 'editor-card-sub', previewText),
+      smoothApplyBtn,
+      el('div', 'editor-tab-divider'),
+      el('strong', 'editor-section-title', t('editor.clean.demTitle')),
+      demModeRow,
+      demHintEl,
+      demBtn,
+    );
+
+    // Card 3: Simplify track points
+    const simplifyCard = el('div', 'editor-stat-box');
+    const tolRow = el('div', 'editor-wpt-row');
+    const tolSelect = el('select');
+    const tolPresets = [
+      [3, 'editor.clean.simplifyTagFine'],
+      [5, 'editor.clean.simplifyTagHiking'],
+      [10, 'editor.clean.simplifyTagCycling'],
+      [20, 'editor.clean.simplifyTagLight'],
+    ];
+    for (const [meters, tagKey] of tolPresets) {
+      const opt = el('option', '', `${formatDistance(meters)} · ${t(tagKey)}`);
+      opt.value = String(meters);
+      if (meters === 5) opt.selected = true;
+      tolSelect.append(opt);
+    }
+    const simBtn = makeBtn('editor-btn editor-btn-primary', 'editor-simplify', t('editor.topology.simplifyApply'), () => {
+      const tol = Number(tolSelect.value) || 5;
+      const { track, beforeCount, afterCount } = simplifyTrack(store.getCurrent(), tol);
+      if (afterCount < beforeCount) {
+        store.apply('simplify', track);
+        notifyToast(t('editor.topology.simplifyDone', { before: beforeCount, after: afterCount }));
+      } else {
+        notifyToast(t('editor.topology.simplifyNone'));
+      }
     });
-    drawerBody.append(list, applyBtn);
+    tolRow.append(tolSelect, simBtn);
+    simplifyCard.append(
+      el('strong', 'editor-section-title', t('editor.topology.simplify')),
+      el('span', 'editor-card-sub', t('editor.clean.simplifyDesc')),
+      tolRow,
+    );
+
+    drawerBody.append(anomalyCard, eleCard, simplifyCard);
   }
 
   function renderTopologyDrawer() {
@@ -639,38 +745,72 @@ export function createEditorDrawers(ctx) {
     const strictlyClosed = isTrackClosedLoop(current, 0.5);
     const loopReady = isTrackClosedLoop(current, 50);
     const list = el('div', 'editor-mode-list');
-    const revBtn = makeBtn('editor-mode-btn', 'editor-reverse', t('editor.topology.reverse'), () => {
-      const { track, clearedTimestamps } = reverseTrack(store.getCurrent());
-      store.apply('reverse', track);
-      if (clearedTimestamps) notifyToast(t('editor.topology.reverseCleared'));
-    });
-    const rtBtn = makeBtn('editor-mode-btn', 'editor-roundtrip', t('editor.topology.roundtrip'), () => {
-      const { track } = makeOutAndBack(store.getCurrent());
-      store.apply('roundtrip', track);
-    });
-    const loopBtn = makeBtn('editor-mode-btn', 'editor-loop-start', t('editor.topology.closeLoop'), () => {
-      const { track, closureMeters } = closeLoop(store.getCurrent());
-      if (closureMeters <= 0.5) return;
-      store.apply('close-loop', track);
-      notifyToast(t('editor.topology.closed', { dist: formatDistance(closureMeters) }));
-    });
-    loopBtn.disabled = strictlyClosed;
 
-    const loopStartBtn = makeBtn(
-      `editor-mode-btn${isLoopStart ? ' is-active' : ''}`,
-      'center-point',
-      t('editor.topology.loopStart'),
-      () => {
+    const buildActionCard = ({ icon, title, desc, badge = '', active = false, disabled = false, onClick }) => {
+      const btn = el('button', `editor-mode-btn editor-action-card${active ? ' is-active' : ''}`);
+      btn.type = 'button';
+      btn.disabled = disabled;
+      const head = el('div', 'editor-card-head');
+      const titleWrap = el('span', 'editor-action-card-title');
+      titleWrap.append(iconElement(icon, { size: 14 }), el('span', null, title));
+      head.append(titleWrap);
+      if (badge) {
+        head.append(el('span', `editor-card-badge${active ? '' : ' is-muted'}`, badge));
+      }
+      btn.append(head, el('span', 'editor-card-sub', desc));
+      btn.addEventListener('click', onClick);
+      return btn;
+    };
+
+    const revBtn = buildActionCard({
+      icon: 'editor-reverse',
+      title: t('editor.topology.reverse'),
+      desc: t('editor.topology.reverseDesc'),
+      onClick: () => {
+        const { track, clearedTimestamps } = reverseTrack(store.getCurrent());
+        store.apply('reverse', track);
+        if (clearedTimestamps) notifyToast(t('editor.topology.reverseCleared'));
+      },
+    });
+    const rtBtn = buildActionCard({
+      icon: 'editor-roundtrip',
+      title: t('editor.topology.roundtrip'),
+      desc: t('editor.topology.roundtripDesc'),
+      onClick: () => {
+        const { track } = makeOutAndBack(store.getCurrent());
+        store.apply('roundtrip', track);
+      },
+    });
+    const loopBtn = buildActionCard({
+      icon: 'editor-loop-start',
+      title: t('editor.topology.closeLoop'),
+      desc: strictlyClosed ? t('editor.topology.alreadyClosedDesc') : t('editor.topology.closeLoopDesc'),
+      badge: strictlyClosed ? t('editor.topology.alreadyClosed') : '',
+      disabled: strictlyClosed,
+      onClick: () => {
+        const { track, closureMeters } = closeLoop(store.getCurrent());
+        if (closureMeters <= 0.5) return;
+        store.apply('close-loop', track);
+        notifyToast(t('editor.topology.closed', { dist: formatDistance(closureMeters) }));
+      },
+    });
+    const loopStartBtn = buildActionCard({
+      icon: 'center-point',
+      title: t('editor.topology.loopStart'),
+      desc: loopReady
+        ? t('editor.topology.loopStartDesc')
+        : t('editor.topology.loopStartDisabled', { dist: formatDistance(50) }),
+      badge: isLoopStart ? t('editor.draw.activeBadge') : '',
+      active: isLoopStart,
+      disabled: !loopReady,
+      onClick: () => {
         const nextSub = isLoopStart ? 'topology' : 'loop-start';
         state.setSubMode(nextSub);
         overlay.setTool('topology', nextSub);
         renderDrawer();
       },
-    );
-    loopStartBtn.disabled = !loopReady;
-    if (!loopReady) {
-      loopStartBtn.title = t('editor.topology.loopStartDisabled', { dist: formatDistance(50) });
-    }
+    });
+
     list.append(revBtn, rtBtn, loopBtn, loopStartBtn);
     drawerBody.append(list);
   }
@@ -736,25 +876,56 @@ export function createEditorDrawers(ctx) {
     }
   }
 
-  function renderVertexDrawer() {
-    const drawerBody = getDrawerBody();
-    const status = overlay.getVertexStatus?.() || { zoom: 0, visibleCount: 0, hiddenMidpoints: false };
-    if (status.zoom < 15) {
-      drawerBody.append(el('p', 'editor-drawer-hint', t('editor.vertex.zoomNeeded', { zoom: Math.round(status.zoom) })));
-    } else {
-      drawerBody.append(el('div', 'editor-stat-box', t('editor.vertex.visible', { count: status.visibleCount })));
-      if (status.hiddenMidpoints) {
-        drawerBody.append(el('p', 'editor-drawer-hint', t('editor.vertex.zoomForInsert')));
-      }
-    }
-  }
-
   function renderTimeDrawer() {
     const drawerBody = getDrawerBody();
     const current = store.getCurrent();
     const hasTimestamps = hasTrackTimestamps(current);
     const imperial = isImperial();
     const speedUnit = t(imperial ? 'unit.mph' : 'unit.kmh');
+
+    // Card 0: Timeline status overview
+    const statusCard = el('div', 'editor-stat-box');
+    const statusHead = el('div', 'editor-card-head');
+    statusHead.append(
+      el('strong', 'editor-section-title', t('editor.time.statusTitle')),
+      el(
+        'span',
+        `editor-card-badge${hasTimestamps ? ' is-ok' : ' is-muted'}`,
+        t(hasTimestamps ? 'editor.time.statusHas' : 'editor.time.statusNone'),
+      ),
+    );
+    statusCard.append(statusHead);
+    if (hasTimestamps) {
+      let minMs = Infinity;
+      let maxMs = -Infinity;
+      for (const trk of normalizedTracks(current)) {
+        for (const seg of trk.segments || []) {
+          for (const pt of seg) {
+            if (pt?.time) {
+              const ms = Date.parse(pt.time);
+              if (Number.isFinite(ms)) {
+                if (ms < minMs) minMs = ms;
+                if (ms > maxMs) maxMs = ms;
+              }
+            }
+          }
+        }
+      }
+      if (Number.isFinite(minMs) && Number.isFinite(maxMs)) {
+        const d = new Date(minMs);
+        const startStr = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        const durSec = Math.max(0, Math.round((maxMs - minMs) / 1000));
+        const kpi = el('div', 'editor-kpi-grid');
+        const k1 = el('div', 'editor-kpi-cell');
+        k1.append(el('span', 'editor-kpi-label', t('editor.time.startLabel')), el('span', 'editor-kpi-value', startStr));
+        const k2 = el('div', 'editor-kpi-cell');
+        k2.append(el('span', 'editor-kpi-label', t('editor.time.durationLabel')), el('span', 'editor-kpi-value', formatDuration(durSec)));
+        kpi.append(k1, k2);
+        statusCard.append(kpi);
+      }
+    } else {
+      statusCard.append(el('span', 'editor-card-sub', t('editor.time.noTimestamps')));
+    }
 
     const shiftBox = el('div', `editor-stat-box${hasTimestamps ? '' : ' is-muted'}`);
     const shiftRow = el('div', 'editor-wpt-row');
@@ -783,11 +954,7 @@ export function createEditorDrawers(ctx) {
     shiftInput.addEventListener('input', syncShiftDisabled);
     syncShiftDisabled();
     shiftRow.append(shiftWrap, shiftBtn);
-    shiftBox.append(el('span', 'editor-stat-label', t('editor.time.shiftTitle')));
-    if (!hasTimestamps) {
-      shiftBox.append(el('span', 'editor-drawer-hint', t('editor.time.noTimestamps')));
-    }
-    shiftBox.append(shiftRow);
+    shiftBox.append(el('strong', 'editor-section-title', t('editor.time.shiftTitle')), shiftRow);
 
     const virtBox = el('div', 'editor-stat-box');
     const startInput = el('input');
@@ -833,11 +1000,11 @@ export function createEditorDrawers(ctx) {
       },
     );
     virtRow.append(speedWrap, virtBtn);
-    virtBox.append(el('span', 'editor-stat-label', t('editor.time.virtualTitle')), startInput, gradeRow, virtRow);
+    virtBox.append(el('strong', 'editor-section-title', t('editor.time.virtualTitle')), startInput, gradeRow, virtRow);
     if (hasTimestamps) {
-      drawerBody.append(shiftBox, virtBox);
+      drawerBody.append(statusCard, shiftBox, virtBox);
     } else {
-      drawerBody.append(virtBox, shiftBox);
+      drawerBody.append(statusCard, virtBox, shiftBox);
     }
   }
 
@@ -870,83 +1037,109 @@ export function createEditorDrawers(ctx) {
     const isBox = subMode === 'box-erase';
     const isDraw = !isVertex && !isBox;
 
-    const tabs = el('div', 'editor-segmented-tabs');
-    const drawTabBtn = makeBtn(
-      `editor-segmented-tab${isDraw ? ' is-active' : ''}`,
-      null,
-      t('editor.draw.tabDraw'),
-      () => {
-        state.setSubMode('draw');
-        overlay.setTool('draw', 'draw');
-        renderDrawer();
-      },
-    );
-    const vertexTabBtn = makeBtn(
-      `editor-segmented-tab${isVertex ? ' is-active' : ''}`,
-      null,
-      t('editor.rail.vertex'),
-      () => {
-        state.setSubMode('vertex');
-        overlay.setTool('draw', 'vertex');
-        renderDrawer();
-      },
-    );
-    const boxTabBtn = makeBtn(
-      `editor-segmented-tab${isBox ? ' is-active' : ''}`,
-      null,
-      t('editor.clean.boxMode'),
-      () => {
-        state.setSubMode('box-erase');
-        overlay.setTool('draw', 'box-erase');
-        renderDrawer();
-      },
-    );
-    tabs.append(drawTabBtn, vertexTabBtn, boxTabBtn);
-    attachSegmentedIndicator(tabs, 'draw-mode', isDraw ? 0 : (isVertex ? 1 : 2));
-    drawerBody.append(tabs, el('div', 'editor-tab-divider'));
+    const activateSub = (nextSub) => {
+      if (state.getSubMode() === nextSub) return;
+      state.setSubMode(nextSub);
+      overlay.setTool('draw', nextSub);
+      renderDrawer();
+    };
 
-    if (isVertex) {
-      renderVertexDrawer();
-      return;
-    }
-    if (isBox) {
-      const cur = store.getCurrent();
-      const ptCount = normalizedTracks(cur).reduce(
-        (sum, trk) => sum + (trk.segments || []).reduce((s, seg) => s + seg.length, 0),
-        0,
+    const buildModeCard = ({ active, icon, title, desc, onSelect }) => {
+      const card = el('div', `editor-stat-box editor-mode-card${active ? ' is-active' : ''}`);
+      card.setAttribute('role', 'button');
+      card.tabIndex = 0;
+      const head = el('div', 'editor-card-head');
+      const titleWrap = el('span', 'editor-action-card-title');
+      titleWrap.append(iconElement(icon, { size: 14 }), el('strong', 'editor-section-title', title));
+      head.append(
+        titleWrap,
+        el('span', `editor-card-badge${active ? '' : ' is-muted'}`, t(active ? 'editor.draw.activeBadge' : 'editor.draw.switchBadge')),
       );
-      const wptCount = cur?.waypoints?.length || 0;
-      const boxStat = el('div', 'editor-stat-box');
-      boxStat.append(el('span', 'editor-stat-label', t('editor.draw.boxReady', { points: ptCount, waypoints: wptCount })));
-      drawerBody.append(boxStat);
-      return;
+      card.append(head, el('span', 'editor-card-sub', desc));
+      card.addEventListener('click', (event) => {
+        if (event.target instanceof Element && event.target.closest('button, input, select')) return;
+        onSelect();
+      });
+      card.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          onSelect();
+        }
+      });
+      return card;
+    };
+
+    // Card 1: Freehand draw
+    const drawCard = buildModeCard({
+      active: isDraw,
+      icon: 'edit',
+      title: t('editor.draw.tabDraw'),
+      desc: t('editor.draw.drawDesc'),
+      onSelect: () => activateSub('draw'),
+    });
+    if (isDraw) {
+      const draft = overlay.getDrawDraft?.() || { points: [], startSnap: null, endSnap: null, distanceMeters: 0 };
+      const count = draft.points.length;
+      const kpi = el('div', 'editor-kpi-grid');
+      const k1 = el('div', 'editor-kpi-cell');
+      k1.append(el('span', 'editor-kpi-label', t('editor.draw.points', { count })));
+      const k2 = el('div', 'editor-kpi-cell');
+      k2.append(el('span', 'editor-kpi-value', formatDistance(draft.distanceMeters)));
+      kpi.append(k1, k2);
+      const applyBtn = makeBtn('editor-btn editor-btn-success editor-btn-block', null, t('editor.draw.apply'), () => {
+        commitDrawDraft();
+      });
+      applyBtn.disabled = count < 2;
+      const subActions = el('div', 'editor-draw-subactions');
+      const undoBtn = makeBtn('editor-btn', 'undo', t('editor.draw.undoPoint'), () => {
+        overlay.undoDrawPoint?.();
+      });
+      undoBtn.disabled = count < 1;
+      const clearBtn = makeBtn('editor-btn', 'clear', t('editor.draw.clear'), () => {
+        overlay.clearDrawDraft?.();
+      });
+      clearBtn.disabled = count < 1;
+      subActions.append(undoBtn, clearBtn);
+      drawCard.append(kpi, applyBtn, subActions);
     }
 
-    const draft = overlay.getDrawDraft?.() || { points: [], startSnap: null, endSnap: null, distanceMeters: 0 };
-    const count = draft.points.length;
+    // Card 2: Vertex refine
+    const vertexCard = buildModeCard({
+      active: isVertex,
+      icon: 'editor-vertex',
+      title: t('editor.rail.vertex'),
+      desc: t('editor.draw.vertexDesc'),
+      onSelect: () => activateSub('vertex'),
+    });
+    if (isVertex) {
+      const status = overlay.getVertexStatus?.() || { zoom: 0, visibleCount: 0, hiddenMidpoints: false };
+      if (status.zoom < 15) {
+        vertexCard.append(el('span', 'editor-card-sub is-emphasis', t('editor.vertex.zoomNeeded', { zoom: Math.round(status.zoom) })));
+      } else {
+        vertexCard.append(el('span', 'editor-card-sub is-emphasis', t('editor.vertex.visible', { count: status.visibleCount })));
+        if (status.hiddenMidpoints) {
+          vertexCard.append(el('span', 'editor-card-sub', t('editor.vertex.zoomForInsert')));
+        }
+      }
+    }
 
-    const statBox = el('div', 'editor-stat-box');
-    statBox.append(
-      el('span', 'editor-stat-label', t('editor.draw.points', { count })),
-      el('span', 'editor-stat-value', formatDistance(draft.distanceMeters)),
+    // Card 3: Box erase
+    const cur = store.getCurrent();
+    const ptCount = normalizedTracks(cur).reduce(
+      (sum, trk) => sum + (trk.segments || []).reduce((s, seg) => s + seg.length, 0),
+      0,
     );
-    drawerBody.append(statBox);
+    const wptCount = cur?.waypoints?.length || 0;
+    const boxCard = buildModeCard({
+      active: isBox,
+      icon: 'editor-box-erase',
+      title: t('editor.clean.boxMode'),
+      desc: t('editor.draw.boxDesc'),
+      onSelect: () => activateSub('box-erase'),
+    });
+    boxCard.append(el('span', 'editor-card-sub', t('editor.draw.boxReady', { points: ptCount, waypoints: wptCount })));
 
-    const actions = el('div', 'editor-action-grid');
-    const applyBtn = makeBtn('editor-btn editor-btn-success', null, t('editor.draw.apply'), () => {
-      commitDrawDraft();
-    });
-    applyBtn.disabled = count < 2;
-    const undoBtn = makeBtn('editor-btn', 'undo', t('editor.draw.undoPoint'), () => {
-      overlay.undoDrawPoint?.();
-    });
-    undoBtn.disabled = count < 1;
-    const clearBtn = makeBtn('editor-btn', 'clear', t('editor.draw.clear'), () => {
-      overlay.clearDrawDraft?.();
-    });
-    clearBtn.disabled = count < 1;
-    actions.append(applyBtn, undoBtn, clearBtn);
-    drawerBody.append(actions);
+    drawerBody.append(drawCard, vertexCard, boxCard);
   }
 
   function renderWaypointDrawer() {
@@ -959,7 +1152,7 @@ export function createEditorDrawers(ctx) {
     const listTabBtn = makeBtn(
       `editor-segmented-tab${!batchOpen ? ' is-active' : ''}`,
       null,
-      t('editor.wpt.listTab'),
+      wpts.length > 0 ? t('editor.wpt.listTabCount', { count: wpts.length }) : t('editor.wpt.listTab'),
       () => {
         state.setWptBatchOpen?.(false);
         renderDrawer();
@@ -1007,7 +1200,11 @@ export function createEditorDrawers(ctx) {
       });
       dedupeBtn.disabled = wpts.length < 2;
       quickRow.append(sortBtn, dedupeBtn);
-      organizeBox.append(el('span', 'editor-stat-label', t('editor.wpt.batchOrganize')), quickRow);
+      organizeBox.append(
+        el('strong', 'editor-section-title', t('editor.wpt.batchOrganize')),
+        el('span', 'editor-card-sub', t('editor.wpt.batchOrganizeDesc')),
+        quickRow,
+      );
 
       const mileBox = el('div', 'editor-stat-box');
       const mileRow = el('div', 'editor-wpt-mile-row');
@@ -1052,7 +1249,12 @@ export function createEditorDrawers(ctx) {
           notifyToast(t('editor.wpt.batchGenNone'));
         }
       });
-      mileBox.append(el('span', 'editor-stat-label', t('editor.wpt.batchMilestones')), mileRow, genBtn);
+      mileBox.append(
+        el('strong', 'editor-section-title', t('editor.wpt.batchMilestones')),
+        el('span', 'editor-card-sub', t('editor.wpt.batchMilestonesDesc')),
+        mileRow,
+        genBtn,
+      );
       drawerBody.append(organizeBox, mileBox);
       return;
     }
@@ -1143,8 +1345,11 @@ export function createEditorDrawers(ctx) {
       img.loading = 'lazy';
       img.decoding = 'async';
       img.referrerPolicy = 'no-referrer';
-      const count = el('span', 'editor-wpt-photo-count', String(urls.length));
-      photoChip.append(img, count);
+      const labelText = urls.length > 1
+        ? t('editor.wpt.photosCount', { count: urls.length })
+        : t('editor.wpt.photo');
+      const label = el('span', 'editor-wpt-photo-count', labelText);
+      photoChip.append(img, label);
     };
     renderPhotoChip(editingWpt);
     actions.append(photoChip);

@@ -7,8 +7,7 @@
   gap: 8px;
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
 }
 
 .layer-settings-tabs {
@@ -82,6 +81,12 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 
 .layer-settings-pane[hidden] {
@@ -105,6 +110,26 @@
   background: var(--icon-active-background);
   color: var(--icon-active);
   box-shadow: inset 0 -2px var(--icon-active-line);
+}
+
+:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-nomap-button.active {
+  border-color: var(--glass-selected-border);
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+  font-weight: 600;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.32);
+}
+
+:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-nomap-button.active:hover:not(:disabled) {
+  border-color: var(--glass-selected-border);
+  background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-nomap-button.active:hover:not(:disabled) {
+  border-color: var(--glass-selected-border);
+  background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
+  color: var(--glass-selected-fg);
 }
 
 .layer-setting-status,
@@ -1203,8 +1228,11 @@
 }
 
 .layer-custom-preset-list.is-regional {
-  max-height: 92px;
+  height: 92px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
   align-content: flex-start;
   padding-right: 2px;
 }
@@ -1348,8 +1376,11 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 192px;
+  height: 192px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
   padding-right: 2px;
 }
 
