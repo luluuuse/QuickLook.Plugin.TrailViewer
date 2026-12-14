@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ENDPOINT_STITCH_METERS, resolveTrackEndpoints } from '../../viewer/track-layer.js';
+import {
+  ENDPOINT_STITCH_METERS,
+  lodColorPoints,
+  mergeAdjacentColorSegments,
+  resolveTrackEndpoints,
+} from '../../viewer/track-layer.js';
 
 function groupOf(points) {
   return { segments: [{ points }] };
@@ -46,4 +51,33 @@ test('independent tracks separated by more than 500 m keep their own start and e
       { showStart: true, showEnd: true },
     ],
   );
+});
+
+test('lodColorPoints simplifies long tracks at low zoom while preserving endpoints and metadata', () => {
+  const points = Array.from({ length: 4000 }, (_, i) => ({
+    lat: 30 + i * 0.0001,
+    lon: 114 + Math.sin(i / 200) * 0.002,
+    ele: 500 + (i % 100),
+    hr: 120 + (i % 40),
+  }));
+  const lowZoom = lodColorPoints(points, 10);
+  const highZoom = lodColorPoints(points, 17);
+  assert.ok(lowZoom.length < points.length / 4, `expected strong LOD reduction at z10, got ${lowZoom.length}`);
+  assert.equal(lowZoom[0], points[0]);
+  assert.equal(lowZoom[lowZoom.length - 1], points[points.length - 1]);
+  assert.equal(lowZoom[0].ele, points[0].ele);
+  assert.equal(lowZoom[0].hr, points[0].hr);
+  assert.equal(highZoom.length, points.length);
+});
+
+test('mergeAdjacentColorSegments collapses consecutive same-color runs without duplicating shared vertices', () => {
+  const merged = mergeAdjacentColorSegments([
+    { color: '#22c55e', points: [{ lat: 30, lon: 114 }, { lat: 30.001, lon: 114 }] },
+    { color: '#22c55e', points: [{ lat: 30.001, lon: 114 }, { lat: 30.002, lon: 114 }] },
+    { color: '#ef4444', points: [{ lat: 30.002, lon: 114 }, { lat: 30.003, lon: 114 }] },
+  ]);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].color, '#22c55e');
+  assert.equal(merged[0].points.length, 3);
+  assert.equal(merged[1].color, '#ef4444');
 });

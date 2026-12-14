@@ -479,17 +479,48 @@ function attachScrub({
   document.addEventListener('pointercancel', onDocumentPointerCancel);
   document.addEventListener('keydown', onDocumentKeyDown);
 
+  let playbackScrubHandlers = {
+    isActive: () => false,
+    onSeekStart: null,
+    onSeek: null,
+    onSeekEnd: null,
+  };
+  let playbackDragPointerId = null;
+
+  const onPlaybackDragMove = (event) => {
+    if (playbackDragPointerId === null || event.pointerId !== playbackDragPointerId) return;
+    playbackScrubHandlers.onSeek?.(distanceAt(event.clientX));
+  };
+
+  const onPlaybackDragUp = (event) => {
+    if (playbackDragPointerId === null || event.pointerId !== playbackDragPointerId) return;
+    playbackDragPointerId = null;
+    removeEventListener('pointermove', onPlaybackDragMove);
+    removeEventListener('pointerup', onPlaybackDragUp);
+    removeEventListener('pointercancel', onPlaybackDragUp);
+    playbackScrubHandlers.onSeekEnd?.();
+  };
+
   svg.addEventListener('pointermove', (event) => {
-    if (!drag && !pinned) schedule(event.clientX, event.clientY);
+    if (!drag && !pinned && !playbackScrubHandlers.isActive()) schedule(event.clientX, event.clientY);
   });
   svg.addEventListener('pointerleave', () => {
     resetHoverGate();
-    if (!drag && !pinned) clear();
+    if (!drag && !pinned && !playbackScrubHandlers.isActive()) clear();
   });
   svg.addEventListener('pointerdown', (event) => {
     if (isEditingSuspended()) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.preventDefault();
+    if (playbackScrubHandlers.isActive()) {
+      playbackDragPointerId = event.pointerId;
+      playbackScrubHandlers.onSeekStart?.();
+      playbackScrubHandlers.onSeek?.(distanceAt(event.clientX));
+      addEventListener('pointermove', onPlaybackDragMove);
+      addEventListener('pointerup', onPlaybackDragUp);
+      addEventListener('pointercancel', onPlaybackDragUp);
+      return;
+    }
     drag = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -501,18 +532,99 @@ function attachScrub({
     addEventListener('pointercancel', onWindowPointerUp);
   });
 
+  let playbackArrow = null;
+  let playbackArrowOnMap = false;
+  let userCameraHandler = null;
+  const onUserMapMoveStart = () => {
+    if (playbackArrowOnMap) userCameraHandler?.();
+  };
+  map.on('dragstart', onUserMapMoveStart);
+  map.on('zoomstart', onUserMapMoveStart);
+
+  function hidePlaybackArrow() {
+    if (playbackArrow && playbackArrowOnMap) {
+      playbackArrow.remove();
+      playbackArrowOnMap = false;
+    }
+  }
+
+  function showPlaybackAt(distanceMeters, { bearingDeg = 0, follow = false, active2D = true } = {}) {
+    place(distanceMeters, { reveal: false });
+    if (!current || !active2D) {
+      hidePlaybackArrow();
+      return;
+    }
+    if (onMap) {
+      marker.remove();
+      onMap = false;
+    }
+    const latlng = [current.lat, current.lon];
+    if (!playbackArrow) {
+      playbackArrow = L.marker(latlng, {
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: 900,
+        icon: L.divIcon({
+          className: 'playback-map-arrow',
+          html: '<span class="playback-map-arrow-glyph"></span>',
+          iconSize: [22, 22],
+          iconAnchor: [11, 11],
+        }),
+      });
+    } else {
+      playbackArrow.setLatLng(latlng);
+    }
+    if (!playbackArrowOnMap) {
+      playbackArrow.addTo(map);
+      playbackArrowOnMap = true;
+    }
+    const elNode = playbackArrow.getElement();
+    if (elNode) {
+      elNode.style.setProperty('--playback-bearing', `${Math.round(bearingDeg)}deg`);
+    }
+    if (follow && !map._animatingZoom) {
+      const size = map.getSize();
+      const pt = map.latLngToContainerPoint(latlng);
+      const padX = Math.max(48, size.x * 0.2);
+      const padY = Math.max(48, size.y * 0.22);
+      if (pt.x < padX || pt.x > size.x - padX || pt.y < padY || pt.y > size.y - padY) {
+        map.panTo(latlng, { animate: true, duration: 0.28, easeLinearity: 0.25 });
+      }
+    }
+  }
+
   return {
     at: (meters) => place(meters),
-    hide: clear,
+    hide: () => {
+      hidePlaybackArrow();
+      clear();
+    },
     unpin: () => {
       pinned = false;
       plot.classList.remove('pinned');
+      hidePlaybackArrow();
       clear();
     },
     point: () => current,
     pinned: () => pinned,
     brushRange: () => activeRange,
     clearRange,
+    showPlaybackAt,
+    clearPlayback: () => {
+      hidePlaybackArrow();
+      clear();
+    },
+    setUserCameraHandler: (fn) => {
+      userCameraHandler = typeof fn === 'function' ? fn : null;
+    },
+    setPlaybackScrubHandlers: (handlers = {}) => {
+      playbackScrubHandlers = {
+        isActive: typeof handlers.isActive === 'function' ? handlers.isActive : () => false,
+        onSeekStart: typeof handlers.onSeekStart === 'function' ? handlers.onSeekStart : null,
+        onSeek: typeof handlers.onSeek === 'function' ? handlers.onSeek : null,
+        onSeekEnd: typeof handlers.onSeekEnd === 'function' ? handlers.onSeekEnd : null,
+      };
+    },
     refresh: () => {
       measureChart();
       if (current) place(current.along);
@@ -521,6 +633,14 @@ function attachScrub({
       marker.setStyle(scrubMarkerStyle());
     },
     destroy: () => {
+      map.off('dragstart', onUserMapMoveStart);
+      map.off('zoomstart', onUserMapMoveStart);
+      removeEventListener('pointermove', onPlaybackDragMove);
+      removeEventListener('pointerup', onPlaybackDragUp);
+      removeEventListener('pointercancel', onPlaybackDragUp);
+      playbackDragPointerId = null;
+      hidePlaybackArrow();
+      playbackArrow = null;
       if (frame) {
         cancelAnimationFrame(frame);
         frame = 0;

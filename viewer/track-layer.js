@@ -39,6 +39,90 @@ const CANVAS_BUFFER_PADDING = 0.5;
 const ZOOM_DEBOUNCE_MS = 100;
 export const ENDPOINT_STITCH_METERS = 500;
 
+function pointToSegmentDistMeters(pt, a, b, cosLat) {
+  const kx = 111320 * cosLat;
+  const ky = 111195;
+  const ax = a.lon * kx;
+  const ay = a.lat * ky;
+  const bx = b.lon * kx;
+  const by = b.lat * ky;
+  const px = pt.lon * kx;
+  const py = pt.lat * ky;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 0) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/**
+ * Zoom-aware Douglas-Peucker simplification that preserves original point objects
+ * (including ele/time/hr) and exact start/end points for colored track modes.
+ */
+export function lodColorPoints(points, zoom, {
+  minPoints = LONG_TRACK_LOD_POINTS,
+  maxZoom = LONG_TRACK_LOD_MAX_ZOOM,
+  pixelTolerance = LONG_TRACK_LOD_PIXELS,
+} = {}) {
+  if (!Array.isArray(points) || points.length < minPoints || zoom > maxZoom) {
+    return points || [];
+  }
+  const midLat = points[Math.floor(points.length / 2)]?.lat || 0;
+  const cosLat = Math.max(0.1, Math.cos((midLat * Math.PI) / 180));
+  const metersPerPixel = (156543.03392 * cosLat) / (2 ** Math.max(0, zoom));
+  const tolMeters = Math.max(1.5, metersPerPixel * pixelTolerance);
+  const keep = new Uint8Array(points.length);
+  keep[0] = 1;
+  keep[points.length - 1] = 1;
+  const stack = [[0, points.length - 1]];
+  while (stack.length > 0) {
+    const [start, end] = stack.pop();
+    if (end <= start + 1) continue;
+    let maxDist = -1;
+    let maxIdx = -1;
+    const a = points[start];
+    const b = points[end];
+    for (let i = start + 1; i < end; i += 1) {
+      const d = pointToSegmentDistMeters(points[i], a, b, cosLat);
+      if (d > maxDist) {
+        maxDist = d;
+        maxIdx = i;
+      }
+    }
+    if (maxIdx > start && maxDist > tolMeters) {
+      keep[maxIdx] = 1;
+      stack.push([start, maxIdx], [maxIdx, end]);
+    }
+  }
+  const out = [];
+  for (let i = 0; i < points.length; i += 1) {
+    if (keep[i]) out.push(points[i]);
+  }
+  return out.length >= 2 ? out : [points[0], points[points.length - 1]];
+}
+
+/** Merges consecutive colored segments that share the exact same color string. */
+export function mergeAdjacentColorSegments(segments) {
+  if (!Array.isArray(segments) || segments.length <= 1) return segments || [];
+  const merged = [];
+  for (const seg of segments) {
+    if (!seg?.points || seg.points.length < 2) continue;
+    const prev = merged[merged.length - 1];
+    if (prev && prev.color === seg.color) {
+      const tail = prev.points[prev.points.length - 1];
+      const head = seg.points[0];
+      const startIdx = (tail && head && tail.lat === head.lat && tail.lon === head.lon) ? 1 : 0;
+      for (let i = startIdx; i < seg.points.length; i += 1) {
+        prev.points.push(seg.points[i]);
+      }
+    } else {
+      merged.push({ color: seg.color, points: seg.points.slice() });
+    }
+  }
+  return merged;
+}
+
 function activeThemeName() {
   return typeof document !== 'undefined' ? (document.documentElement?.dataset?.theme || '') : '';
 }
@@ -641,16 +725,22 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         }
       };
       function syncLongTrackLod() {
-        if (lodTrackEntries.length === 0 || map._animatingZoom) return;
-        if (!baseVisible || colorMode !== 'single') return;
+        if (map._animatingZoom || !baseVisible) return;
         const zoom = Math.round(map.getZoom());
-        if (zoom === activeLongTrackLodZoom) return;
-        activeLongTrackLodZoom = zoom;
-        for (const entry of lodTrackEntries) {
-          const nextLatLngs = longTrackLatLngs(L, map, entry.points, zoom, entry.lodCache);
-          entry.casing.setLatLngs(nextLatLngs);
-          entry.polyline.setLatLngs(nextLatLngs);
+        if (colorMode === 'single') {
+          if (lodTrackEntries.length === 0 || zoom === activeLongTrackLodZoom) return;
+          activeLongTrackLodZoom = zoom;
+          for (const entry of lodTrackEntries) {
+            const nextLatLngs = longTrackLatLngs(L, map, entry.points, zoom, entry.lodCache);
+            entry.casing.setLatLngs(nextLatLngs);
+            entry.polyline.setLatLngs(nextLatLngs);
+          }
+          return;
         }
+        const zoomKey = zoom > LONG_TRACK_LOD_MAX_ZOOM ? 'full' : zoom;
+        if (zoomKey === activeColorLodZoom) return;
+        if (!singleTrackEntries.some((entry) => entry.points.length >= LONG_TRACK_LOD_POINTS)) return;
+        renderColorOverlay(colorMode, zoom);
       }
 
       const onMapViewportChange = () => {
@@ -966,25 +1056,47 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       gapEpisodes = recordings.episodes.filter((gap) => gap.kind === 'segment');
 
       const capabilities = trackColorCapabilities(gpx);
-      function setColorMode(nextMode) {
-        const normalized = normalizeTrackColorMode(nextMode);
-        const resolved = normalized !== 'single' && !capabilities[normalized] ? 'single' : normalized;
-        colorMode = resolved;
-        if (network || resolved === 'single') {
-          colorOverlayGroup.clearLayers();
-          colorOverlayGroup.remove();
-          if (baseVisible && !map.hasLayer(singleLineLayer)) {
-            singleLineLayer.addTo(map);
-          }
-          if (baseVisible) syncLongTrackLod();
-          return resolved;
+      const colorLodCache = new Map();
+      let activeColorLodZoom = null;
+
+      function getColorEntrySegments(entry, mode, range, zoom) {
+        const zoomKey = zoom > LONG_TRACK_LOD_MAX_ZOOM || entry.points.length < LONG_TRACK_LOD_POINTS
+          ? 'full'
+          : zoom;
+        const cacheKey = `${mode}:${zoomKey}`;
+        let entryCache = colorLodCache.get(entry);
+        if (!entryCache) {
+          entryCache = new Map();
+          colorLodCache.set(entry, entryCache);
         }
-        singleLineLayer.remove();
+        if (entryCache.has(cacheKey)) return entryCache.get(cacheKey);
+        const lodPts = zoomKey === 'full' ? entry.points : lodColorPoints(entry.points, zoom);
+        const colored = computeColorSegments(lodPts, mode, range);
+        const segmentsMerged = mergeAdjacentColorSegments(colored.segments);
+        const packed = {
+          haloLatLngs: mode === 'heartRate' ? lodPts.map((pt) => [pt.lat, pt.lon]) : null,
+          segments: segmentsMerged.map((sub) => ({
+            color: sub.color,
+            latLngs: sub.points.map((pt) => [pt.lat, pt.lon]),
+          })),
+        };
+        if (entryCache.size >= 8) {
+          const oldest = entryCache.keys().next().value;
+          if (oldest !== undefined) entryCache.delete(oldest);
+        }
+        entryCache.set(cacheKey, packed);
+        return packed;
+      }
+
+      function renderColorOverlay(resolved, zoom) {
         colorOverlayGroup.clearLayers();
+        activeColorLodZoom = zoom > LONG_TRACK_LOD_MAX_ZOOM ? 'full' : zoom;
         const range = trackColorRange(gpx.tracks, resolved);
+        const segWeight = resolved === 'speed' ? 4.5 : 4.2;
         for (const entry of singleTrackEntries) {
-          if (resolved === 'heartRate' && entry.points.length >= 2) {
-            L.polyline(entry.points.map((point) => [point.lat, point.lon]), {
+          const packed = getColorEntrySegments(entry, resolved, range, zoom);
+          if (resolved === 'heartRate' && packed.haloLatLngs && packed.haloLatLngs.length >= 2) {
+            L.polyline(packed.haloLatLngs, {
               color: '#ff4757',
               weight: 10,
               opacity: 0.24,
@@ -993,10 +1105,8 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
               className: 'gpx-track-halo',
             }).addTo(colorOverlayGroup);
           }
-          const colored = computeColorSegments(entry.points, resolved, range);
-          const segWeight = resolved === 'speed' ? 4.5 : 4.2;
-          for (const sub of colored.segments) {
-            const subLine = L.polyline(sub.points.map((point) => [point.lat, point.lon]), {
+          for (const sub of packed.segments) {
+            const subLine = L.polyline(sub.latLngs, {
               color: sub.color,
               weight: segWeight,
               opacity: 0.94,
@@ -1006,6 +1116,24 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             if (entry.tooltipNode) subLine.bindTooltip(entry.tooltipNode, { sticky: true });
           }
         }
+      }
+
+      function setColorMode(nextMode) {
+        const normalized = normalizeTrackColorMode(nextMode);
+        const resolved = normalized !== 'single' && !capabilities[normalized] ? 'single' : normalized;
+        colorMode = resolved;
+        if (network || resolved === 'single') {
+          activeColorLodZoom = null;
+          colorOverlayGroup.clearLayers();
+          colorOverlayGroup.remove();
+          if (baseVisible && !map.hasLayer(singleLineLayer)) {
+            singleLineLayer.addTo(map);
+          }
+          if (baseVisible) syncLongTrackLod();
+          return resolved;
+        }
+        singleLineLayer.remove();
+        renderColorOverlay(resolved, Math.round(map.getZoom()));
         if (baseVisible) colorOverlayGroup.addTo(map);
         return resolved;
       }
@@ -1194,6 +1322,8 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           networkLayer?.remove?.();
           distanceLayer.remove();
           colorOverlayGroup.remove();
+          colorLodCache.clear();
+          activeColorLodZoom = null;
           anomalyLineLayer.remove();
           gapLineLayer.remove();
           anomalyMarkerLayer.remove();

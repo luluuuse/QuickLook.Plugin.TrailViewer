@@ -919,6 +919,7 @@ export function createMap3D() {
     onWaypointClick = null,
     onScaleChange = null,
     onCompassChange = null,
+    onUserInteract = null,
     onFirstFrame = null,
   }) {
     if (!isWebGL2Supported()) {
@@ -1126,6 +1127,10 @@ export function createMap3D() {
       if (!map || !onCompassChange) return;
       onCompassChange(formatCompassHeading(map.getBearing()));
     };
+    if (typeof onUserInteract === 'function') {
+      map.on('dragstart', () => onUserInteract());
+      map.on('wheel', () => onUserInteract());
+    }
     if (onCompassChange) {
       map.on('rotate', emitCompass);
       map.on('move', emitCompass);
@@ -1227,6 +1232,24 @@ export function createMap3D() {
           properties: {},
           geometry: { type: 'Point', coordinates: [lon, lat] },
         }],
+      });
+    });
+  }
+
+  /** @param {{ lat?: number | null, lon?: number | null, camLat?: number | null, camLon?: number | null, bearing?: number, follow?: boolean }} [pose] */
+  function setPlaybackPose(pose = {}) {
+    const { lat, lon, camLat, camLon, bearing = 0, follow = false } = pose;
+    setHighlightPoint(lat, lon);
+    const targetLat = Number.isFinite(camLat) ? camLat : lat;
+    const targetLon = Number.isFinite(camLon) ? camLon : lon;
+    if (!follow || !Number.isFinite(targetLat) || !Number.isFinite(targetLon)) return;
+    runWhenReady(() => {
+      if (!map) return;
+      const targetPitch = Math.max(50, Math.min(62, map.getPitch() || 58));
+      map.jumpTo({
+        center: [targetLon, targetLat],
+        bearing: Number.isFinite(bearing) ? bearing : map.getBearing(),
+        pitch: targetPitch,
       });
     });
   }
@@ -1461,6 +1484,7 @@ export function createMap3D() {
     zoomOut,
     fitBounds,
     setHighlightPoint,
+    setPlaybackPose,
     setHighlightRange,
     updateBaseLayer,
     updateTracks,

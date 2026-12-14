@@ -210,6 +210,17 @@ export function create3DViewController(deps) {
     ctrl3d.showWaypointPopup(point.lat, point.lon, card, { focus });
   }
 
+  let userInteractHandler = null;
+
+  function setPlaybackPose(pose) {
+    const ctrl3d = get3DController(getViewMode());
+    ctrl3d?.setPlaybackPose?.(pose);
+  }
+
+  function setUserInteractHandler(fn) {
+    userInteractHandler = typeof fn === 'function' ? fn : null;
+  }
+
   function clear3DFadeTimer() {
     if (map3dFadeTimer) {
       clearTimeout(map3dFadeTimer);
@@ -352,6 +363,7 @@ export function create3DViewController(deps) {
         referenceTracks: [...(drawOptions.referenceTracks || []), ...(getComparisonRefEntries?.() || [])],
         exaggeration: 1.0,
         waypointsVisible: waypointController.visible(),
+        onUserInteract: () => userInteractHandler?.(),
         onWaypointClick: (hit) => {
           if (hit.kind === 'start' || hit.kind === 'end') {
             openWaypointCard({
@@ -440,6 +452,8 @@ export function create3DViewController(deps) {
     syncBaseLayer,
     syncTracks,
     openWaypointCard,
+    setPlaybackPose,
+    setUserInteractHandler,
     relabel,
     destroy,
   };

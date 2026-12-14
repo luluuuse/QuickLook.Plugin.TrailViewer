@@ -10,6 +10,7 @@ export function createKeyboardController({
   toolbox: getToolbox,
   trackColor: getTrackColor,
   profile: getProfile,
+  playback: getPlayback,
   editor: getEditor,
   commandPalette: getCommandPalette,
   fit,
@@ -53,7 +54,11 @@ export function createKeyboardController({
       return;
     }
     if (name === 'escape') {
-      if (palette?.isOpen?.()) palette.close();
+      if (palette?.isOpen?.()) {
+        palette.close();
+      } else if (!getEditor?.()?.isActive?.() && getPlayback?.()?.isActive?.()) {
+        getPlayback?.()?.stop?.();
+      }
       return;
     }
     if (palette?.isOpen?.()) return;
@@ -108,6 +113,18 @@ export function createKeyboardController({
     }
     if (name === 'p') {
       getProfile?.()?.toggleCollapsed?.();
+      return;
+    }
+    if (name === 'k') {
+      getPlayback?.()?.toggle?.();
+      return;
+    }
+    if (name === '[') {
+      getPlayback?.()?.stepSpeed?.(-1);
+      return;
+    }
+    if (name === ']') {
+      getPlayback?.()?.stepSpeed?.(1);
       return;
     }
     if (name === 'l') {
@@ -175,7 +192,9 @@ export function createKeyboardController({
     }
     const plainShortcut = !event.shiftKey
       && (key === 'w' || key === 's' || key === 'c' || key === 'm' || key === 't'
-        || key === 'p' || key === 'l' || key === 'x' || key === '3' || LAYER_KEYS[key]);
+        || key === 'p' || key === 'l' || key === 'x' || key === '3' || LAYER_KEYS[key]
+        || (!editorActive && (key === 'k' || key === '[' || key === ']'
+          || (key === 'escape' && Boolean(getPlayback?.()?.isActive?.())))));
     if (!photoOpen && plainShortcut) {
       if (event.repeat) return;
       event.preventDefault();

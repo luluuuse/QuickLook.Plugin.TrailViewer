@@ -167,6 +167,137 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   color: var(--text-bright);
 }
 
+#profile .profile-playback-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  pointer-events: auto;
+}
+
+#profile .profile-playback-group[hidden] {
+  display: none;
+}
+
+#profile .profile-playback-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--motion-panel), border-color var(--motion-panel), color var(--motion-panel);
+}
+
+#profile .profile-playback-btn[hidden] {
+  display: none;
+}
+
+#profile .profile-playback-btn:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  border-color: var(--border-control);
+  color: var(--text-bright);
+}
+
+#profile .profile-playback-btn.active {
+  background-color: var(--icon-active-background);
+  border-color: var(--icon-active-line);
+  color: var(--icon-active);
+  font-weight: 600;
+}
+
+#profile .profile-playback-btn.active:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--icon-active-background) 82%, var(--icon-active-line) 18%);
+  border-color: var(--icon-active-line);
+  color: var(--icon-active);
+}
+
+:root[data-theme="ios"] #profile .profile-playback-btn.active {
+  background-color: var(--glass-selected-bg);
+  border-color: var(--glass-selected-border);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"] #profile .profile-playback-btn.active:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--glass-selected-bg) 80%, var(--glass-selected-border) 20%);
+  border-color: var(--glass-selected-border);
+  color: var(--glass-selected-fg);
+}
+
+#profile .profile-playback-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+#profile .profile-playback-speed {
+  min-width: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+#profile .profile-playback-stop {
+  width: 20px;
+  padding: 0;
+  color: var(--muted);
+}
+
+#profile .profile-playback-stop:hover:not(:disabled) {
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+  background-color: var(--danger-tint);
+}
+
+@media (max-width: 540px) {
+  #profile .profile-playback-label {
+    display: none;
+  }
+
+  #profile .profile-playback-btn {
+    padding: 0 5px;
+  }
+}
+
+.playback-map-arrow {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+
+.playback-map-arrow-glyph {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--profile-dot-bg);
+  border: 2px solid var(--profile-dot-ring);
+  box-shadow: var(--shadow-sm);
+  transform: rotate(var(--playback-bearing, 0deg));
+  position: relative;
+}
+
+.playback-map-arrow-glyph::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -7px;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-bottom: 7px solid var(--profile-dot-bg);
+}
+
 #profile .profile-collapse-icon {
   transition: transform var(--motion-panel);
 }

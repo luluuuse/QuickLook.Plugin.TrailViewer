@@ -688,8 +688,78 @@ export function createProfileChart({
     localized(collapseButton, collapseTitle, 'title');
     localized(collapseButton, collapseTitle, 'aria-label');
     collapseButton.append(iconElement('chevron-down', { size: 12, className: 'profile-collapse-icon' }));
+    let playbackHandlers = { onToggle: null, onCycleSpeed: null, onToggleFollow: null, onStop: null };
+    let playbackState = { status: 'idle', speed: 1, follow: false, canPlay: false };
+    const playbackGroup = el('span', 'profile-playback-group');
+    playbackGroup.hidden = true;
+    const playBtn = el('button', 'profile-playback-btn profile-playback-toggle');
+    playBtn.type = 'button';
+    playBtn.dataset.playback = 'toggle';
+    const playIconWrap = el('span', 'profile-playback-icon');
+    playIconWrap.append(iconElement('play', { size: 11 }));
+    const playTextEl = el('span', 'profile-playback-label');
+    playBtn.append(playIconWrap, playTextEl);
+    playBtn.addEventListener('click', () => playbackHandlers.onToggle?.());
+
+    const speedBtn = el('button', 'profile-playback-btn profile-playback-speed', '1×');
+    speedBtn.type = 'button';
+    speedBtn.dataset.playback = 'speed';
+    speedBtn.hidden = true;
+    localized(speedBtn, () => t('playback.speedTitle'), 'title');
+    localized(speedBtn, () => t('playback.speedTitle'), 'aria-label');
+    speedBtn.addEventListener('click', () => playbackHandlers.onCycleSpeed?.());
+
+    const followBtn = el('button', 'profile-playback-btn profile-playback-follow');
+    followBtn.type = 'button';
+    followBtn.dataset.playback = 'follow';
+    followBtn.hidden = true;
+    followBtn.setAttribute('aria-pressed', 'false');
+    followBtn.append(iconElement('follow', { size: 11 }));
+    const followTextEl = el('span', 'profile-playback-label');
+    localized(followTextEl, () => t('playback.follow'));
+    followBtn.append(followTextEl);
+    followBtn.addEventListener('click', () => playbackHandlers.onToggleFollow?.());
+
+    const stopBtn = el('button', 'profile-playback-btn profile-playback-stop');
+    stopBtn.type = 'button';
+    stopBtn.dataset.playback = 'stop';
+    stopBtn.hidden = true;
+    stopBtn.append(iconElement('close', { size: 11 }));
+    localized(stopBtn, () => t('playback.stopTitle'), 'title');
+    localized(stopBtn, () => t('playback.stopTitle'), 'aria-label');
+    stopBtn.addEventListener('click', () => playbackHandlers.onStop?.());
+
+    playbackGroup.append(playBtn, speedBtn, followBtn, stopBtn);
+
+    function syncPlaybackUi() {
+      const { status, speed, follow, canPlay } = playbackState;
+      const isPlaying = status === 'playing';
+      const isActive = status !== 'idle';
+      playbackGroup.hidden = !canPlay;
+      playIconWrap.replaceChildren(iconElement(isPlaying ? 'pause' : 'play', { size: 11 }));
+      playTextEl.textContent = t(isPlaying ? 'playback.pause' : 'playback.play');
+      playBtn.classList.toggle('active', isPlaying);
+      playBtn.setAttribute('aria-pressed', String(isPlaying));
+      const playTitle = t(isPlaying ? 'playback.pauseTitle' : 'playback.playTitle');
+      playBtn.title = playTitle;
+      playBtn.setAttribute('aria-label', playTitle);
+      speedBtn.hidden = !isActive;
+      speedBtn.textContent = `${speed}×`;
+      followBtn.hidden = !isActive;
+      followBtn.classList.toggle('active', follow);
+      followBtn.setAttribute('aria-pressed', String(follow));
+      const followTitle = t(follow ? 'playback.followOnTitle' : 'playback.followOffTitle');
+      followBtn.title = followTitle;
+      followBtn.setAttribute('aria-label', followTitle);
+      stopBtn.hidden = !isActive;
+    }
+    localized(playBtn, () => {
+      syncPlaybackUi();
+      return t(playbackState.status === 'playing' ? 'playback.pauseTitle' : 'playback.playTitle');
+    }, 'title');
+
     const headRight = el('span', 'profile-head-right');
-    headRight.append(gradeItem, scaleNote, collapseButton);
+    headRight.append(playbackGroup, gradeItem, scaleNote, collapseButton);
     if (heartToggle) label.append(heartToggle);
     label.append(splitBadge, brushStats, headRight);
 
@@ -1327,6 +1397,19 @@ export function createProfileChart({
       setClimbHandler: (handler) => { climbSelectHandler = handler; },
       setDayHandler: (handler) => { daySelectHandler = handler; },
       setBrushCropHandler: (handler) => { brushCropHandler = handler; },
+      setPlaybackHandlers: (handlers = {}) => {
+        playbackHandlers = {
+          onToggle: typeof handlers.onToggle === 'function' ? handlers.onToggle : null,
+          onCycleSpeed: typeof handlers.onCycleSpeed === 'function' ? handlers.onCycleSpeed : null,
+          onToggleFollow: typeof handlers.onToggleFollow === 'function' ? handlers.onToggleFollow : null,
+          onStop: typeof handlers.onStop === 'function' ? handlers.onStop : null,
+        };
+      },
+      setPlaybackState: (next) => {
+        if (!next) return;
+        playbackState = { ...playbackState, ...next };
+        syncPlaybackUi();
+      },
       hasActiveRange: () => Boolean(splitFocusData && splitFocusData.kind !== 'split'),
       isCollapsed: () => collapsed,
       setCollapsed,

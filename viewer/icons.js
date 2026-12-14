@@ -27,6 +27,9 @@ const UI_ICONS = Object.freeze({
     + '<circle cx="12" cy="12" r="1.5"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
+  play: '<path d="M7.5 5.5 18.5 12l-11 6.5Z"/>',
+  pause: '<path d="M8 5.5v13"/><path d="M16 5.5v13"/>',
+  follow: '<path d="M12 3 19.5 19.5 12 16 4.5 19.5Z"/>',
   locate: '<path d="M9 4H6a2 2 0 0 0-2 2v3M15 4h3a2 2 0 0 1 2 2v3'
     + 'M20 15v3a2 2 0 0 1-2 2h-3M4 15v3a2 2 0 0 0 2 2h3"/>'
     + '<path d="M8 8h2M14 8h2M8 16h2M14 16h2"/>',

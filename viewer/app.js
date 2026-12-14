@@ -58,6 +58,7 @@ import { createTrackViewController } from './track-view-controller.js';
 import { createTrackColorControl, savedTrackColor } from './track-color-control.js';
 import { createWaypointController } from './waypoint-controller.js';
 import { createKeyboardController } from './keyboard-controller.js';
+import { createPlaybackController } from './playback-controller.js';
 import { createCommandPalette } from './command-palette.js';
 import { buildPaletteCommands } from './palette-commands.js';
 import { MAP_OVERLAYS } from './layer-registry.js';
@@ -446,6 +447,72 @@ let mapViewController = null;
 let layerSwitch = null;
 let trackColorControl = null;
 let activeScrub = null;
+let playbackController = null;
+/** @type {(pose: any) => void} */
+let set3DPlaybackPose = () => {};
+/** @type {(fn: (() => void) | null) => void} */
+let set3DUserInteractHandler = () => {};
+
+function bindPlaybackToProfile(prof, scrub) {
+  playbackController?.destroy?.();
+  playbackController = null;
+  if (!prof || !Array.isArray(prof.samples) || prof.samples.length < 2) return;
+  playbackController = createPlaybackController({
+    samples: prof.samples,
+    onFrame: (frame) => {
+      const in3D = Boolean(active3D());
+      activeScrub?.showPlaybackAt?.(frame.distanceMeters, {
+        bearingDeg: frame.bearingDeg,
+        follow: frame.follow,
+        active2D: !in3D,
+      });
+      if (in3D) {
+        set3DPlaybackPose({
+          lat: frame.lat,
+          lon: frame.lon,
+          camLat: frame.camLat,
+          camLon: frame.camLon,
+          bearing: frame.camBearingDeg,
+          follow: frame.follow,
+        });
+      }
+    },
+    onStateChange: (state) => {
+      activeProfile?.setPlaybackState?.(state);
+      if (state.status === 'idle') {
+        activeScrub?.clearPlayback?.();
+        active3D()?.setHighlightPoint?.(null, null);
+      }
+    },
+  });
+  let resumeAfterScrub = false;
+  prof.setPlaybackHandlers?.({
+    onToggle: () => {
+      if (activeProfile?.isCollapsed?.()) activeProfile.setCollapsed(false);
+      playbackController?.toggle();
+    },
+    onCycleSpeed: () => playbackController?.cycleSpeed(),
+    onToggleFollow: () => playbackController?.toggleFollow(),
+    onStop: () => playbackController?.stop(),
+  });
+  prof.setPlaybackState?.(playbackController.getState());
+  scrub?.setUserCameraHandler?.(() => playbackController?.setFollow(false));
+  scrub?.setPlaybackScrubHandlers?.({
+    isActive: () => Boolean(playbackController && playbackController.getState().status !== 'idle'),
+    onSeekStart: () => {
+      resumeAfterScrub = playbackController?.getState().status === 'playing';
+      if (resumeAfterScrub) playbackController?.pause();
+    },
+    onSeek: (meters) => playbackController?.seek(meters),
+    onSeekEnd: () => {
+      if (resumeAfterScrub) {
+        resumeAfterScrub = false;
+        playbackController?.play();
+      }
+    },
+  });
+  set3DUserInteractHandler(() => playbackController?.setFollow(false));
+}
 let mapInstance = null;
 let editorStore = null;
 let editorOverlay = null;
@@ -895,6 +962,7 @@ async function ensureEditorLoaded() {
             editorShell?.refresh();
           },
           onStateChange: (state) => {
+            if (state.active) playbackController?.pause();
             hostBridge.setEditorState(state.active);
             hostBridge.setEditorDirty(state.dirty);
           },
@@ -1101,8 +1169,10 @@ async function ensureEditorLoaded() {
               document.body.classList.add('with-profile');
               activeProfile = profileController.render(ctx.gpx, ctx.elevations);
               activeScrub = profileController.attach(ctx.map, activeProfile);
+              bindPlaybackToProfile(activeProfile, activeScrub);
             } else {
               activeProfile = null;
+              bindPlaybackToProfile(null, null);
               if (profileBox) profileBox.hidden = true;
               document.body.classList.remove('with-profile');
             }
@@ -1183,6 +1253,15 @@ const keyboardController = createKeyboardController({
   toolbox: () => toolboxController,
   trackColor: () => trackColorControl,
   profile: () => activeProfile,
+  playback: () => ({
+    toggle: () => {
+      if (activeProfile?.isCollapsed?.()) activeProfile.setCollapsed(false);
+      playbackController?.toggle();
+    },
+    stepSpeed: (delta) => playbackController?.stepSpeed(delta),
+    isActive: () => Boolean(playbackController && playbackController.getState().status !== 'idle'),
+    stop: () => playbackController?.stop(),
+  }),
   commandPalette: () => commandPalette,
   editor: () => ({
     isActive: () => Boolean(editorStore?.isActive()),
@@ -1598,7 +1677,10 @@ async function main() {
     getActiveProfile: () => activeProfile,
     setActiveProfile: (next) => { activeProfile = next; },
     getActiveScrub: () => activeScrub,
-    setActiveScrub: (next) => { activeScrub = next; },
+    setActiveScrub: (next) => {
+      activeScrub = next;
+      bindPlaybackToProfile(activeProfile, activeScrub);
+    },
     getTrackColorControl: () => trackColorControl,
     getMeasurementController: () => measurementController,
     getOverlayExport: () => overlayExport,
@@ -1876,6 +1958,8 @@ async function main() {
   open3DWaypointCard = (point, opts) => view3d.openWaypointCard(point, opts);
   exit3DView = (opts) => view3d.exit(opts);
   toggle3DView = () => view3d.toggle();
+  set3DPlaybackPose = (pose) => view3d.setPlaybackPose(pose);
+  set3DUserInteractHandler = (fn) => view3d.setUserInteractHandler(fn);
 
   map3dControl = createMap3DControl({
     L,
@@ -1910,6 +1994,10 @@ async function main() {
   document.fonts?.ready.then(() => mapViewController.refreshControls());
   const scrub = profile ? profileController.attach(map, profile) : null;
   activeScrub = scrub;
+  bindPlaybackToProfile(profile, scrub);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) playbackController?.pause();
+  });
   installSpaceGuard();
   const nonTextInputTypes = new Set([
     'button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit',
