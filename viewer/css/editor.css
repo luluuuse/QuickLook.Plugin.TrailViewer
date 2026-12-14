@@ -53,18 +53,8 @@ body.is-editing #map .locate-switch svg {
   height: 14px;
 }
 
-body.is-editing #map .leaflet-bottom.leaflet-left {
-  left: auto !important;
-  right: 44px !important;
-  bottom: calc(var(--profile-height, 0px) + 10px) !important;
-}
-
-body.is-editing #map .leaflet-bottom.leaflet-left .leaflet-control-scale {
-  margin: 0 !important;
-}
-
 body.is-editing .layer-source-menu {
-  top: 56px;
+  top: 54px;
   right: 52px;
 }
 
@@ -120,11 +110,6 @@ body.is-editing .layer-switch {
 
 body.is-editing .layer-source-menu:not([hidden]) {
   pointer-events: auto;
-  top: 54px;
-}
-
-body.is-editing .layer-source-menu {
-  top: 54px;
 }
 
 .editor-wpt-pin {
@@ -568,11 +553,11 @@ body.is-editing #map.editor-cursor-grabbing {
   color: var(--text-bright);
 }
 
-/* Zone 2: Safe-zone centered dock (no transform on ancestor so child backdrop-filter blurs cleanly) */
+/* Zone 2: Safe-zone centered dock (clears topbar and bottom-left map scale bar) */
 .editor-dock {
   position: fixed;
   top: 56px;
-  bottom: calc(var(--profile-height, 0px) + 18px);
+  bottom: calc(var(--profile-height, 0px) + 46px);
   left: 10px;
   z-index: var(--z-editor-drawer);
   display: flex;
@@ -706,7 +691,7 @@ body.is-editing #map.editor-cursor-grabbing {
   flex-direction: column;
   box-sizing: border-box;
   width: 260px;
-  height: min(520px, calc(100vh - var(--profile-height, 0px) - 74px));
+  height: min(520px, calc(100vh - var(--profile-height, 0px) - 102px));
   min-width: 0;
   min-height: 0;
   padding: 10px 10px 10px 12px;
@@ -2338,6 +2323,7 @@ body.is-editing #profile {
   }
 
   .editor-drawer {
+    flex: 0 0 232px;
     width: 232px;
   }
 }
@@ -2388,6 +2374,7 @@ body.is-editing #profile {
   }
 
   .editor-drawer {
+    flex: 0 0 min(236px, calc(100vw - 104px));
     width: min(236px, calc(100vw - 104px));
   }
 }

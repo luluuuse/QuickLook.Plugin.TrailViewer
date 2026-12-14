@@ -369,7 +369,7 @@ const DICT = {
     'editor.draw.drawDesc': 'Click the map to plot points and extend or replace a track span.',
     'editor.draw.vertexDesc': 'Zoom to ≥ 15 to drag individual points or right-click to delete.',
     'editor.draw.boxDesc': 'Drag a box on the map to erase drifted track points and waypoints.',
-    'editor.topology.reverseDesc': 'Swap start and end points and refresh km markers (clears timestamps).',
+    'editor.topology.reverseDesc': 'Swap start and end points and refresh distance markers (clears timestamps).',
     'editor.topology.roundtripDesc': 'Append a return leg along the same route to form an out-and-back.',
     'editor.topology.closeLoopDesc': 'Connect the end point straight back to the start to close the loop.',
     'editor.topology.alreadyClosed': 'Closed',

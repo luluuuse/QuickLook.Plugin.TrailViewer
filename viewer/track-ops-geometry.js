@@ -301,8 +301,11 @@ export function detectAnomalyPoints(parsed, options = {}) {
         const baseline = Math.max(dAC, 1);
         if ((dAB + dBC) < preset.geomDetourRatio * baseline) continue;
         if (Math.min(dAB, dBC) < preset.geomLegRatio * baseline) continue;
-        // Skip long timed side-trips (> 2 min out) so intentional out-and-back viewpoints aren't flagged
-        if (prevPt.time && pt.time && (pt.time - prevPt.time) > 120000) continue;
+        // Skip long timed side-trips (> 2 min inbound or stay/return) so intentional viewpoints aren't flagged
+        if ((prevPt.time && pt.time && (pt.time - prevPt.time) > 120000)
+          || (pt.time && nextPt.time && (nextPt.time - pt.time) > 120000)) {
+          continue;
+        }
         const secAB = prevPt.time && pt.time ? (pt.time - prevPt.time) / 1000 : null;
         const speedMps = secAB !== null && secAB > 0 ? dAB / secAB : null;
         seen.add(key);

@@ -2013,6 +2013,7 @@ async function main() {
     trackViewController?.refreshTheme?.();
     activeScrub?.refreshTheme?.();
     measurement?.refreshTheme?.();
+    editorOverlay?.refreshTheme?.();
     sync3DBaseLayer();
     sync3DTracks();
   });

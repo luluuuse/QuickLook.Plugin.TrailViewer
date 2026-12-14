@@ -1061,6 +1061,7 @@ export function createEditorDrawers(ctx) {
         onSelect();
       });
       card.addEventListener('keydown', (event) => {
+        if (event.target instanceof Element && event.target.closest('button, input, select')) return;
         if (event.key === 'Enter') {
           event.preventDefault();
           onSelect();

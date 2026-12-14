@@ -1236,11 +1236,11 @@ export function createMap3D() {
       const source = map?.getSource('tv-range-highlight');
       if (!source || typeof source.setData !== 'function') return;
       const syncDim = (dimmed) => {
-        if (map?.getLayer('tv-tracks-line')) {
-          map.setPaintProperty('tv-tracks-line', 'line-opacity', dimmed ? 0.58 : 0.96);
+        if (map?.getLayer('tv-track-line')) {
+          map.setPaintProperty('tv-track-line', 'line-opacity', dimmed ? 0.58 : 0.96);
         }
-        if (map?.getLayer('tv-tracks-casing')) {
-          map.setPaintProperty('tv-tracks-casing', 'line-opacity', dimmed ? 0.54 : 0.9);
+        if (map?.getLayer('tv-track-casing')) {
+          map.setPaintProperty('tv-track-casing', 'line-opacity', dimmed ? 0.54 : 0.9);
         }
       };
       if (!Array.isArray(segments) || segments.length === 0) {
@@ -1350,6 +1350,16 @@ export function createMap3D() {
       if (map.getLayer('tv-track-casing')) {
         map.setLayoutProperty('tv-track-casing', 'visibility', theme === 'classic' ? 'none' : 'visible');
         map.setPaintProperty('tv-track-casing', 'line-color', readCssVar('--track-casing', '#ffffff'));
+      }
+      if (map.getLayer('tv-range-highlight-casing')) {
+        map.setPaintProperty('tv-range-highlight-casing', 'line-color', readCssVar('--snap-casing', '#07141a'));
+      }
+      if (map.getLayer('tv-range-highlight-line')) {
+        map.setPaintProperty('tv-range-highlight-line', 'line-color', readCssVar('--profile-split-edge', '#72e7ff'));
+      }
+      if (map.getLayer('tv-highlight-circle')) {
+        map.setPaintProperty('tv-highlight-circle', 'circle-color', readCssVar('--profile-dot-bg', '#e5243b'));
+        map.setPaintProperty('tv-highlight-circle', 'circle-stroke-color', readCssVar('--profile-dot-ring', '#1b1b1b'));
       }
       registerPinIcons(map);
     });

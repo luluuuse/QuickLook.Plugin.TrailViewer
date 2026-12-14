@@ -501,7 +501,8 @@ export function createMeasurement({
     clear,
     relabel,
     refreshTheme() {
-      if (sections.length || hover) draw();
+      if (sections.length) draw();
+      if (hover) paintHover(hover);
     },
     /** @param {{ gpx?: any, segments?: any }} [next] */
     updateData(next = {}) {

@@ -905,17 +905,16 @@ internal sealed partial class TrailViewerPanel
             && string.Equals(sourceExt, expectedExt, StringComparison.OrdinalIgnoreCase);
         if (payload.Overwrite && isSameOverwritableFormat)
         {
-            _approvedSavePath = null;
-            _approvedSaveFormat = null;
+            ClearApprovedSave();
             targetPath = _sourcePath;
             createBackup = true;
         }
         else if (!string.IsNullOrWhiteSpace(_approvedSavePath)
+            && DateTime.UtcNow <= _approvedSaveExpiresUtc
             && string.Equals(_approvedSaveFormat, format, StringComparison.OrdinalIgnoreCase))
         {
             targetPath = _approvedSavePath;
-            _approvedSavePath = null;
-            _approvedSaveFormat = null;
+            ClearApprovedSave();
             if (!isSameOverwritableFormat && !string.IsNullOrEmpty(_sourcePath)
                 && string.Equals(targetPath, _sourcePath, StringComparison.OrdinalIgnoreCase))
             {
@@ -927,8 +926,7 @@ internal sealed partial class TrailViewerPanel
         }
         else
         {
-            _approvedSavePath = null;
-            _approvedSaveFormat = null;
+            ClearApprovedSave();
             var initialDir = !string.IsNullOrEmpty(_sourcePath)
                 ? (Path.GetDirectoryName(_sourcePath) ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments))
                 : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
@@ -954,6 +952,7 @@ internal sealed partial class TrailViewerPanel
             {
                 _approvedSavePath = picked.Path;
                 _approvedSaveFormat = picked.Format;
+                _approvedSaveExpiresUtc = DateTime.UtcNow.AddSeconds(10);
                 _ = PostToViewerMessageAsync(ViewerMessages.TrackSaveResult(payload.Id, 3, picked.Path, picked.Format));
                 return;
             }

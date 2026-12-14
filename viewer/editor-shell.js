@@ -1813,6 +1813,7 @@ export function createEditorShell({
         excludedAnomalyTrackRef = current;
         inspectedAnomalyKey = '';
         overlay.setExcludedAnomalyKeys?.(excludedAnomalyKeys, { render: false });
+        overlay.setHoveredAnomalyKey?.('');
       }
       if (pendingWptCoords) setPendingWaypointCoords(null);
       ensureWaypointSelection();

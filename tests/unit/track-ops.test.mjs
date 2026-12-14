@@ -1053,4 +1053,20 @@ test('detectAnomalyPoints detects untimed geometric spikes and respects sensitiv
     waypoints: [],
   };
   assert.equal(detectAnomalyPoints(sideTrip, { sensitivity: 'strict' }).length, 0);
+
+  // Quick walk out (< 2 min) followed by a long stay/return (> 2 min) is also NOT flagged as a geometric spike
+  const quickOutLongStay = {
+    name: 'quick-out-long-stay',
+    tracks: [{
+      name: 'Main',
+      segments: [[
+        { lat: 30.0000, lon: 114.0000, time: new Date(t0) },
+        { lat: 30.0011, lon: 114.0000, time: new Date(t0 + 45000) },
+        { lat: 30.0001, lon: 114.0001, time: new Date(t0 + 240000) },
+      ]],
+    }],
+    routes: [],
+    waypoints: [],
+  };
+  assert.equal(detectAnomalyPoints(quickOutLongStay, { sensitivity: 'strict' }).length, 0);
 });

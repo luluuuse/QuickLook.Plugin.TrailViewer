@@ -537,8 +537,8 @@
   box-shadow: inset 0 -2px var(--icon-active-line);
 }
 
-.layer-switch .layer-source-menu button:hover:not(:disabled) {
-  background: var(--surface-hover);
+.layer-switch .layer-source-menu button:hover:where(:not(:disabled):not(.active):not(.selected):not(.confirm):not(.layer-custom-save):not(.layer-overlay-opacity-toggle)) {
+  background-color: var(--surface-hover);
 }
 
 .layer-switch .layer-source-menu .layer-menu-icon-button {
@@ -550,6 +550,11 @@
   background: transparent;
   color: var(--muted);
   text-align: center;
+}
+
+.layer-switch .layer-source-menu .layer-menu-icon-button:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  color: var(--text-bright);
 }
 
 .layer-switch .layer-source-menu button.selected {

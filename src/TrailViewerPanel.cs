@@ -87,28 +87,27 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     private sealed class ModalTextInputScope : IDisposable
     {
         private readonly TrailViewerPanel _panel;
-        private readonly TextInputState _previous;
         private bool _restored;
 
         internal ModalTextInputScope(TrailViewerPanel panel)
         {
             _panel = panel;
-            _previous = panel._textInputState;
             System.Threading.Interlocked.Increment(ref panel._modalDialogDepth);
-            panel._textInputState = TextInputState.Focused;
+            panel._modalTextComposing = false;
         }
 
         public void Dispose()
         {
             if (_restored) return;
             _restored = true;
-            System.Threading.Interlocked.Decrement(ref _panel._modalDialogDepth);
-            _panel._textInputState = _previous;
+            if (System.Threading.Interlocked.Decrement(ref _panel._modalDialogDepth) <= 0)
+                _panel._modalTextComposing = false;
         }
     }
 
     private volatile bool _onScreen;
     private volatile TextInputState _textInputState;
+    private volatile bool _modalTextComposing;
     private int _modalDialogDepth;
     private volatile bool _measureActive;
     private volatile EditorSessionState _editorState;
@@ -119,8 +118,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     private bool _finished => _lifecycleState >= PanelLifecycleState.Active;
     private bool _initializingWebView => _lifecycleState == PanelLifecycleState.InitializingWebView;
     private bool _disposed => _lifecycleState == PanelLifecycleState.Disposed;
-    private bool IsTextInputActive => _textInputState != TextInputState.Inactive;
-    private bool IsTextComposing => _textInputState == TextInputState.Composing;
+    private bool IsTextInputActive => IsNativeModalActive || _textInputState != TextInputState.Inactive;
+    private bool IsTextComposing => IsNativeModalActive ? _modalTextComposing : _textInputState == TextInputState.Composing;
     private bool IsNativeModalActive => System.Threading.Volatile.Read(ref _modalDialogDepth) > 0;
     private bool IsEditorActive => _editorState != EditorSessionState.Inactive;
     private bool IsEditorDirty => _editorState == EditorSessionState.Dirty;
@@ -150,6 +149,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         var previous = _editorState;
         var next = TransitionEditorActive(previous, active);
         _editorState = next;
+        if (!active)
+            ClearApprovedSave();
         if ((previous == EditorSessionState.Dirty) != (next == EditorSessionState.Dirty))
             UpdateHostTitle();
     }
@@ -170,7 +171,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     {
         if (!IsNativeModalActive)
             return;
-        _textInputState = composing ? TextInputState.Composing : TextInputState.Focused;
+        _modalTextComposing = composing;
     }
     private DispatcherTimer? _revealTimer;
     private SizeChangedEventHandler? _revealSizeHandler;
@@ -179,6 +180,14 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     private string _titleMeta = string.Empty;
     private string? _approvedSavePath;
     private string? _approvedSaveFormat;
+    private DateTime _approvedSaveExpiresUtc;
+
+    private void ClearApprovedSave()
+    {
+        _approvedSavePath = null;
+        _approvedSaveFormat = null;
+        _approvedSaveExpiresUtc = DateTime.MinValue;
+    }
 
     public event Action<Themes>? HostThemeChanged;
     public event Action<string>? HostTitleChanged;
@@ -738,7 +747,9 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         _lifecycle.Cancel();
         _onScreen = false;
         _textInputState = TextInputState.Inactive;
+        _modalTextComposing = false;
         _editorState = EditorSessionState.Inactive;
+        ClearApprovedSave();
         _timeout.Stop();
         _focusRetryTimer.Stop();
         InputManager.Current.PreProcessInput -= OnPreProcessInput;

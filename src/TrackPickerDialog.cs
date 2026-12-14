@@ -736,6 +736,26 @@ internal static class TrackPickerDialog
         formatCombo.SelectionChanged += (_, _) =>
         {
             if (formatCombo.SelectedItem is not SaveFormatOption opt) return;
+            var prevExt = normExt;
+            var currentText = (fileNameBox.Text ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(currentText))
+            {
+                if (!string.IsNullOrEmpty(prevExt) && currentText.EndsWith(prevExt, StringComparison.OrdinalIgnoreCase))
+                {
+                    fileNameBox.Text = currentText.Substring(0, currentText.Length - prevExt.Length);
+                }
+                else
+                {
+                    foreach (var known in SaveFormatOptions)
+                    {
+                        if (currentText.EndsWith(known.Extension, StringComparison.OrdinalIgnoreCase))
+                        {
+                            fileNameBox.Text = currentText.Substring(0, currentText.Length - known.Extension.Length);
+                            break;
+                        }
+                    }
+                }
+            }
             selectedFormat = opt.Id;
             normExt = opt.Extension;
             UpdateDefaultStatus();
@@ -797,6 +817,13 @@ internal static class TrackPickerDialog
             if (isComposing) return;
             if (e.Key == Key.Escape)
             {
+                if (rootCombo.IsDropDownOpen || formatCombo.IsDropDownOpen)
+                {
+                    e.Handled = true;
+                    rootCombo.IsDropDownOpen = false;
+                    formatCombo.IsDropDownOpen = false;
+                    return;
+                }
                 e.Handled = true;
                 if (newFolderBar.Visibility == Visibility.Visible)
                     CloseNewFolderBar();

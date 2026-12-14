@@ -275,3 +275,18 @@ test('host TileCache whitelists AWS Terrarium DEM and sets CORS header for WebGL
   assert.ok(messagesCs.includes('CoreWebView2WebResourceContext.All'));
   assert.ok(messagesCs.includes('Access-Control-Allow-Origin: *'));
 });
+
+test('3D range highlight dims actual track layers and updateTracks refreshes highlight theme paints', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  const map3dJs = fs.readFileSync(path.join(root, 'viewer', 'map-3d.js'), 'utf8');
+  assert.ok(map3dJs.includes("id: 'tv-track-line'"));
+  assert.ok(map3dJs.includes("id: 'tv-track-casing'"));
+  assert.equal(map3dJs.includes('tv-tracks-line'), false);
+  assert.equal(map3dJs.includes('tv-tracks-casing'), false);
+  assert.ok(map3dJs.includes("map.setPaintProperty('tv-track-line', 'line-opacity'"));
+  assert.ok(map3dJs.includes("map.setPaintProperty('tv-track-casing', 'line-opacity'"));
+  assert.ok(map3dJs.includes("map.setPaintProperty('tv-range-highlight-casing', 'line-color'"));
+  assert.ok(map3dJs.includes("map.setPaintProperty('tv-range-highlight-line', 'line-color'"));
+  assert.ok(map3dJs.includes("map.setPaintProperty('tv-highlight-circle', 'circle-color'"));
+  assert.ok(map3dJs.includes("map.setPaintProperty('tv-highlight-circle', 'circle-stroke-color'"));
+});
