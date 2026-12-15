@@ -21,6 +21,31 @@ import {
 export const TERRARIUM_DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 export const EXAGGERATION_LEVELS = Object.freeze([1.0, 1.3, 1.8]);
 export const DEFAULT_EXAGGERATION = 1.0;
+
+/**
+ * Computes an optimal one-shot 3D follow zoom combining:
+ * 1) Log-distance adaptive forward visual span (short tracks closer, ultras wider),
+ * 2) Viewport-height & latitude Mercator projection so valley perspective stays consistent,
+ * 3) Basemap native maxzoom cap to avoid upscaling blurry tiles.
+ * @param {{ totalDistanceMeters?: number, lat?: number, viewportHeightPx?: number, baseMaxZoom?: number }} [opts]
+ */
+export function computeOptimalFollowZoom({
+  totalDistanceMeters = 10000,
+  lat = 30,
+  viewportHeightPx = 800,
+  baseMaxZoom = 18,
+} = {}) {
+  const km = Math.max(0.5, (Number.isFinite(totalDistanceMeters) && totalDistanceMeters > 0 ? totalDistanceMeters : 10000) / 1000);
+  const spanMeters = Math.max(480, Math.min(3600, 380 + Math.log2(km + 0.5) * 420));
+  const refPx = Math.max(360, (Number.isFinite(viewportHeightPx) && viewportHeightPx > 0 ? viewportHeightPx : 800) * 0.72);
+  const mpp = spanMeters / refPx;
+  const safeLat = Number.isFinite(lat) ? Math.max(-75, Math.min(75, lat)) : 30;
+  const cosLat = Math.max(0.25, Math.cos((safeLat * Math.PI) / 180));
+  const rawZoom = Math.log2((78271.51696 * cosLat) / mpp);
+  const cap = Number.isFinite(baseMaxZoom) && baseMaxZoom > 0 ? Math.min(16.2, baseMaxZoom) : 16.2;
+  const clamped = Math.max(13.2, Math.min(cap, rawZoom));
+  return Number(clamped.toFixed(2));
+}
 export const DEFAULT_PITCH = 55;
 export const MAX_PITCH = 70;
 export const DEFAULT_BEARING = 0;
@@ -937,6 +962,7 @@ export function createMap3D() {
     onScaleChange = null,
     onCompassChange = null,
     onUserInteract = null,
+    onFollowHoldChange = null,
     onFirstFrame = null,
   }) {
     if (!isWebGL2Supported()) {
@@ -968,6 +994,8 @@ export function createMap3D() {
     });
     currentRasterIds = Object.keys(style.sources)
       .filter((id) => id.startsWith('tv-base-') || id.startsWith('tv-overlay-'));
+    currentBaseMaxZoom = extractBaseMaxZoom(style.sources);
+    followHoldNotify = typeof onFollowHoldChange === 'function' ? onFollowHoldChange : null;
 
     const lng = Number(center?.lng ?? center?.[1] ?? 0);
     const lat = Number(center?.lat ?? center?.[0] ?? 20);
@@ -1011,6 +1039,7 @@ export function createMap3D() {
       event.preventDefault();
     }, { signal });
 
+    let rotateMoved = false;
     canvas.addEventListener('pointerdown', (event) => {
       const isRight = event.button === 2;
       const isModLeft = event.button === 0 && (event.ctrlKey || event.metaKey);
@@ -1018,7 +1047,7 @@ export function createMap3D() {
       event.preventDefault();
       event.stopPropagation();
       rotating = true;
-      onUserInteract?.();
+      rotateMoved = false;
       activePointerId = event.pointerId;
       lastX = event.clientX;
       lastY = event.clientY;
@@ -1030,6 +1059,12 @@ export function createMap3D() {
       if (!rotating || event.pointerId !== activePointerId || !map) return;
       const dx = event.clientX - lastX;
       const dy = event.clientY - lastY;
+      if (!rotateMoved && Math.hypot(dx, dy) < 2) return;
+      if (!rotateMoved) {
+        rotateMoved = true;
+        beginElasticFollowHold();
+        onUserInteract?.();
+      }
       lastX = event.clientX;
       lastY = event.clientY;
       const nextBearing = map.getBearing() + dx * ROTATE_BEARING_SENSITIVITY;
@@ -1040,6 +1075,10 @@ export function createMap3D() {
     const stopRotate = (event) => {
       if (!rotating || (event && event.pointerId !== activePointerId)) return;
       rotating = false;
+      if (rotateMoved) {
+        rotateMoved = false;
+        releaseElasticFollowHold();
+      }
       try { canvas.releasePointerCapture(activePointerId); } catch {}
       activePointerId = null;
       canvas.style.cursor = '';
@@ -1166,10 +1205,25 @@ export function createMap3D() {
       lastCompassBearingQ = roundedQ;
       onCompassChange(formatCompassHeading(bearing));
     };
-    if (typeof onUserInteract === 'function') {
-      map.on('dragstart', () => onUserInteract());
-      map.on('wheel', () => onUserInteract());
-    }
+    map.on('dragstart', () => {
+      beginElasticFollowHold();
+      onUserInteract?.();
+    });
+    map.on('dragend', () => {
+      releaseElasticFollowHold();
+    });
+    map.on('wheel', () => {
+      if (followEnabled) {
+        followWheelPending = true;
+      }
+      onUserInteract?.();
+    });
+    map.on('zoomend', () => {
+      if (followEnabled && followWheelPending && map) {
+        followWheelPending = false;
+        followUserZoom = map.getZoom();
+      }
+    });
     if (onCompassChange) {
       map.on('rotate', emitCompass);
       map.on('move', emitCompass);
@@ -1280,6 +1334,163 @@ export function createMap3D() {
     });
   }
 
+  const ELASTIC_FOLLOW_RESUME_MS = 1800;
+  let currentBaseMaxZoom = 18;
+  let followEnabled = false;
+  let followEngaging = false;
+  let followUserDragging = false;
+  let followManualHoldUntilMs = 0;
+  let followHoldingReported = false;
+  let followWheelPending = false;
+  let followTargetZoom = null;
+  let followUserZoom = null;
+  let followLastCamMs = 0;
+  let followTargetPose = null;
+  let followIdleRaf = 0;
+  let followHoldNotify = null;
+
+  function extractBaseMaxZoom(sources) {
+    if (!sources || typeof sources !== 'object') return 16.2;
+    let best = 0;
+    for (const [id, src] of Object.entries(sources)) {
+      if (!id.startsWith('tv-base-')) continue;
+      const mz = Number(src?.maxzoom);
+      if (Number.isFinite(mz) && mz > best) best = mz;
+    }
+    return best > 0 ? best : 16.2;
+  }
+
+  function reportFollowHolding(next) {
+    const val = Boolean(next);
+    if (val === followHoldingReported) return;
+    followHoldingReported = val;
+    followHoldNotify?.(val);
+  }
+
+  function cancelFollowIdleRaf() {
+    if (followIdleRaf) {
+      cancelAnimationFrame(followIdleRaf);
+      followIdleRaf = 0;
+    }
+  }
+
+  function beginElasticFollowHold() {
+    if (!followEnabled) return;
+    followUserDragging = true;
+    followEngaging = false;
+    followManualHoldUntilMs = Infinity;
+    cancelFollowIdleRaf();
+    reportFollowHolding(true);
+  }
+
+  function releaseElasticFollowHold() {
+    if (!followEnabled) return;
+    followUserDragging = false;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    followManualHoldUntilMs = nowMs + ELASTIC_FOLLOW_RESUME_MS;
+    reportFollowHolding(true);
+    if (!lastPlaybackPlaying) {
+      schedulePausedFollowTick();
+    }
+  }
+
+  function shortestAngleDiff(fromDeg, toDeg) {
+    return ((((toDeg - fromDeg) % 360) + 540) % 360) - 180;
+  }
+
+  function stepFollowCamera(nowMs) {
+    if (!map || !followEnabled || !followTargetPose) return false;
+    if (followUserDragging) return false;
+    if (followManualHoldUntilMs > 0) {
+      if (nowMs < followManualHoldUntilMs) return false;
+      followManualHoldUntilMs = 0;
+      followEngaging = true;
+      followLastCamMs = nowMs;
+      reportFollowHolding(false);
+    }
+
+    const { targetLat, targetLon, targetBearing, targetPitch } = followTargetPose;
+    if (!Number.isFinite(targetLat) || !Number.isFinite(targetLon)) return false;
+
+    const dtSec = followLastCamMs > 0
+      ? Math.max(0.008, Math.min(0.08, (nowMs - followLastCamMs) / 1000))
+      : 0.016;
+    followLastCamMs = nowMs;
+
+    const curCenter = map.getCenter();
+    const curBearing = map.getBearing();
+    const curPitch = map.getPitch();
+    const curZoom = map.getZoom();
+
+    const desiredZoom = Number.isFinite(followUserZoom)
+      ? followUserZoom
+      : (Number.isFinite(followTargetZoom) ? followTargetZoom : curZoom);
+
+    if (followEngaging) {
+      const alpha = 1 - Math.exp(-dtSec * 6.8);
+      const nextLng = curCenter.lng + (targetLon - curCenter.lng) * alpha;
+      const nextLat = curCenter.lat + (targetLat - curCenter.lat) * alpha;
+      const bearingDiff = shortestAngleDiff(curBearing, targetBearing);
+      const nextBearing = curBearing + bearingDiff * alpha;
+      const pitchDiff = targetPitch - curPitch;
+      const nextPitch = curPitch + pitchDiff * alpha;
+      const zoomDiff = desiredZoom - curZoom;
+      const nextZoom = curZoom + zoomDiff * alpha;
+
+      const settled = Math.abs(targetLat - nextLat) < 0.00003
+        && Math.abs(targetLon - nextLng) < 0.00003
+        && Math.abs(bearingDiff) < 0.6
+        && Math.abs(pitchDiff) < 0.5
+        && Math.abs(zoomDiff) < 0.03;
+
+      if (settled) {
+        followEngaging = false;
+        map.jumpTo({
+          center: [targetLon, targetLat],
+          bearing: targetBearing,
+          pitch: targetPitch,
+          zoom: desiredZoom,
+        });
+        return false;
+      }
+
+      map.jumpTo({
+        center: [nextLng, nextLat],
+        bearing: nextBearing,
+        pitch: nextPitch,
+        zoom: nextZoom,
+      });
+      return true;
+    }
+
+    // Locked-in steady follow: zero zoom churn so tile cache stays 100% warm at 60fps
+    map.jumpTo({
+      center: [targetLon, targetLat],
+      bearing: targetBearing,
+      pitch: targetPitch,
+    });
+    return false;
+  }
+
+  function schedulePausedFollowTick() {
+    if (followIdleRaf || lastPlaybackPlaying || !followEnabled) return;
+    const tick = (ts) => {
+      followIdleRaf = 0;
+      if (lastPlaybackPlaying || !followEnabled || !map) return;
+      const nowMs = Number.isFinite(ts) ? ts : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (followUserDragging) return;
+      if (followManualHoldUntilMs > 0 && nowMs < followManualHoldUntilMs) {
+        followIdleRaf = requestAnimationFrame(tick);
+        return;
+      }
+      const stillTransitioning = stepFollowCamera(nowMs);
+      if (stillTransitioning) {
+        followIdleRaf = requestAnimationFrame(tick);
+      }
+    };
+    followIdleRaf = requestAnimationFrame(tick);
+  }
+
   let playbackGroundMarker = null;
   let playbackGroundEl = null;
   let playbackActorMarker = null;
@@ -1318,6 +1529,17 @@ export function createMap3D() {
     lastPlaybackDirection = 1;
     lastPlaybackSpeed = 1;
     playbackFollowActive = false;
+    followEnabled = false;
+    followEngaging = false;
+    followUserDragging = false;
+    followManualHoldUntilMs = 0;
+    followWheelPending = false;
+    followTargetZoom = null;
+    followUserZoom = null;
+    followLastCamMs = 0;
+    followTargetPose = null;
+    cancelFollowIdleRaf();
+    reportFollowHolding(false);
     lastAppliedGroundDegKey = '';
     lastAppliedActorDegKey = '';
     lastAppliedDynamicsKey = '';
@@ -1464,7 +1686,7 @@ export function createMap3D() {
     applyPlaybackMarkerBearing();
   }
 
-  /** @param {{ lat?: number | null, lon?: number | null, camLat?: number | null, camLon?: number | null, bearing?: number, iconBearing?: number, grade?: number | null, speed?: number, direction?: number, follow?: boolean, isPlaying?: boolean }} [pose] */
+  /** @param {{ lat?: number | null, lon?: number | null, camLat?: number | null, camLon?: number | null, bearing?: number, iconBearing?: number, grade?: number | null, speed?: number, direction?: number, totalDistanceMeters?: number, follow?: boolean, isPlaying?: boolean }} [pose] */
   function setPlaybackPose(pose = {}) {
     const {
       lat,
@@ -1476,6 +1698,7 @@ export function createMap3D() {
       grade = null,
       speed = 1,
       direction = 1,
+      totalDistanceMeters = 10000,
       follow = false,
       isPlaying = true,
     } = pose;
@@ -1508,18 +1731,54 @@ export function createMap3D() {
     smoothedSlopeDeg += (targetSlopeDeg - smoothedSlopeDeg) * 0.22;
     lastPlaybackSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
     lastPlaybackPlaying = Boolean(isPlaying);
-    playbackFollowActive = Boolean(follow && isPlaying);
+    const nextFollow = Boolean(follow);
+    const followJustEnabled = nextFollow && !followEnabled;
+    if (!nextFollow && followEnabled) {
+      followEngaging = false;
+      followUserDragging = false;
+      followManualHoldUntilMs = 0;
+      followWheelPending = false;
+      followUserZoom = null;
+      followTargetZoom = null;
+      cancelFollowIdleRaf();
+      reportFollowHolding(false);
+    }
+    followEnabled = nextFollow;
+    playbackFollowActive = Boolean(nextFollow && isPlaying);
+    if (isPlaying) cancelFollowIdleRaf();
+
     const targetLat = Number.isFinite(camLat) ? camLat : lat;
     const targetLon = Number.isFinite(camLon) ? camLon : lon;
     runWhenReady(() => {
       if (!map) return;
-      if (follow && Number.isFinite(targetLat) && Number.isFinite(targetLon)) {
-        const targetPitch = Math.max(50, Math.min(62, map.getPitch() || 58));
-        map.jumpTo({
-          center: [targetLon, targetLat],
-          bearing: Number.isFinite(bearing) ? bearing : map.getBearing(),
-          pitch: targetPitch,
-        });
+      if (nextFollow && Number.isFinite(targetLat) && Number.isFinite(targetLon)) {
+        if (followJustEnabled) {
+          followUserZoom = null;
+          followManualHoldUntilMs = 0;
+          followUserDragging = false;
+          followEngaging = true;
+          followLastCamMs = nowMs;
+          reportFollowHolding(false);
+          const vh = hostContainer?.clientHeight || window.innerHeight || 800;
+          followTargetZoom = computeOptimalFollowZoom({
+            totalDistanceMeters,
+            lat: targetLat,
+            viewportHeightPx: vh,
+            baseMaxZoom: currentBaseMaxZoom,
+          });
+        }
+        const curPitch = map.getPitch() || 0;
+        const targetPitch = Math.max(52, Math.min(60, curPitch >= 48 && curPitch <= 64 ? curPitch : 56));
+        followTargetPose = {
+          targetLat,
+          targetLon,
+          targetBearing: Number.isFinite(bearing) ? bearing : map.getBearing(),
+          targetPitch,
+        };
+        const stillTransitioning = stepFollowCamera(nowMs);
+        if (stillTransitioning && !isPlaying) {
+          schedulePausedFollowTick();
+        }
       }
       ensurePlaybackMarkers(lat, lon);
       applyPlaybackMarkerBearing();
@@ -1569,6 +1828,7 @@ export function createMap3D() {
     runWhenReady(() => {
       if (!map) return;
       const raster = buildRasterSourcesAndLayers(layerSpec);
+      currentBaseMaxZoom = extractBaseMaxZoom(raster.sources);
       for (const id of currentRasterIds) {
         if (map.getLayer(id)) map.removeLayer(id);
         if (map.getSource(id)) map.removeSource(id);

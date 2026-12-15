@@ -20,6 +20,10 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **3D 回放图标立体感与动态拟真升级**：
   - **地形与镜头物理联动**：3D 回放图标新增坡度倾角（上坡前倾、下坡顺坡倾斜）、过弯自动压弯、镜头俯仰角联动柔和径向地面投影（零模糊滤镜开销）以及回放倍速联动动画节奏。
   - **6 款微缩 3D 精修图标与纯 GPU 微动画**：升级导航光束（立体球+探照光锥）、徒步者（双腿迈步+登山杖点地）、越野跑（跨步摆臂+速度风痕）、骑行者（轮辐旋转+过弯压弯）、越野车（悬挂微颠簸+车尾尘雾），并将原飞鹰升级为**萌系星际小飞碟**（半透明玻璃罩+探头小外星人+跑马灯+反重力光束+悬空山谷阴影，兼容旧版偏好自动映射）。
+- **3D 弹性跟随、平滑过渡与自动最优缩放**：
+  - 3D 模式下开始回放（或回放中切入 3D）默认开启镜头跟随（尊重本轮手动关闭），开启跟随后回放入口按钮与播放/暂停主按钮同步变色高亮。
+  - 升级为**弹性跟随**：单击地图不再打断跟随，支持临时拖拽/旋转查看周边山势，松手停顿约 1.8 秒后自动平滑归位（等待期间按钮柔和呼吸提示）；滚轮缩放不打断跟随并记住用户倍率。
+  - 采用复用回放主帧的轻量阻尼平滑追赶（零额外定时器），并融合“轨迹里程对数视野 + 窗口高度与纬度球面投影 + 底图清晰度上限”一次性锁定最优跟随放大倍数。
 
 #### 修复
 
@@ -44,6 +48,10 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Upgraded 3D playback marker realism & miniature animations:**
   - **Terrain & camera dynamics:** Added slope-reactive tilt, turn banking, camera-pitch-coupled soft radial ground/aerial shadows (zero blur filter overhead), and playback-speed-linked animation pacing.
   - **6 refined miniature 3D-shaded icons (pure GPU):** Upgraded Nav Beam (3D orb + spotlight cone), Hiker (alternating stride + trekking pole), Runner (sprint stride + speed streaks), Cyclist (spinning spokes + banking), and Off-Roader (suspension bounce + dust trail), and replaced Eagle with a playful **UFO** marker (glass dome alien, blinking rim lights, anti-gravity beam, and detached aerial shadow; legacy `eagle`/`plane` preferences map automatically).
+- **3D elastic camera follow, smooth damping & optimal auto-zoom:**
+  - Starting playback in 3D (or switching into 3D mid-playback) now enables camera follow by default (respecting explicit user disable for that session) and tints both the playback toggle and primary play/pause button to indicate follow lock.
+  - Upgraded to **elastic follow**: clicking the map never drops follow; dragging or rotating lets you look around freely and smoothly glides back ~1.8s after release (with a gentle button pulse while holding); wheel zooming stays in follow and remembers your chosen zoom.
+  - Reuses the main playback frame loop for zero-overhead exponential damping transitions and computes a one-shot optimal follow zoom from track distance, viewport height, latitude, and basemap maxzoom.
 
 #### Fixed
 

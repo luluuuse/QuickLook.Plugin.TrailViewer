@@ -1081,14 +1081,18 @@ export function createProfileChart({
     });
 
     function syncPlaybackUi() {
-      const { status, canPlay, speed, direction, loop, follow, distanceMeters, totalDistanceMeters } = playbackState;
+      const { status, canPlay, speed, direction, loop, follow, followHolding, distanceMeters, totalDistanceMeters } = playbackState;
       const isPlaying = status === 'playing';
       const isActive = status !== 'idle' && canPlay;
+      const isFollowOn = Boolean(follow && isActive);
+      const isFollowHold = Boolean(isFollowOn && followHolding);
       const atEnd = direction >= 0 && totalDistanceMeters > 0 && distanceMeters >= totalDistanceMeters - 0.5;
       playbackToggle.hidden = !canPlay;
       const toggleTitle = t(playbackOpen ? 'playback.stopTitle' : 'playback.playTitle');
       playbackToggle.title = toggleTitle;
       playbackToggle.setAttribute('aria-label', toggleTitle);
+      playbackToggle.classList.toggle('is-follow-active', isFollowOn);
+      playbackToggle.classList.toggle('is-follow-holding', isFollowHold);
 
       if ((isPlaying || (isActive && !prevPlaybackActive)) && !playbackOpen) {
         setPlaybackOpen?.(true, { expandProfile: false });
@@ -1103,6 +1107,8 @@ export function createProfileChart({
       pbRevBtn.setAttribute('aria-pressed', String(isReversing));
       pbPlayBtn.replaceChildren(iconElement(isPlaying ? 'pause' : 'play', { size: 12 }));
       pbPlayBtn.classList.toggle('active', isPlaying && !isReversing && !isFastForward);
+      pbPlayBtn.classList.toggle('is-follow-active', isFollowOn && !isReversing);
+      pbPlayBtn.classList.toggle('is-follow-holding', isFollowHold && !isReversing);
       pbPlayBtn.setAttribute('aria-pressed', String(isPlaying));
       const playTitle = t(isPlaying ? 'playback.pauseTitle' : (atEnd ? 'playback.replayTitle' : 'playback.playTitle'));
       pbPlayBtn.title = playTitle;
@@ -1120,6 +1126,8 @@ export function createProfileChart({
       pbLoopBtn.setAttribute('aria-label', loopTitle);
 
       pbFollowBtn.classList.toggle('active', Boolean(follow));
+      pbFollowBtn.classList.toggle('is-follow-active', Boolean(follow));
+      pbFollowBtn.classList.toggle('is-follow-holding', isFollowHold);
       pbFollowBtn.setAttribute('aria-pressed', String(Boolean(follow)));
       const followTitle = t(follow ? 'playback.followOnTitle' : 'playback.followOffTitle');
       pbFollowBtn.title = followTitle;

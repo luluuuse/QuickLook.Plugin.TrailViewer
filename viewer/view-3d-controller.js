@@ -82,6 +82,7 @@ export function create3DViewController(deps) {
   let map3dAttrib = null;
   let map3dFadeTimer = 0;
   let map3dClosingController = null;
+  let followHoldHandler = null;
 
   const active3D = () => get3DController(getViewMode());
 
@@ -231,6 +232,10 @@ export function create3DViewController(deps) {
     userInteractHandler = typeof fn === 'function' ? fn : null;
   }
 
+  function setFollowHoldHandler(fn) {
+    followHoldHandler = typeof fn === 'function' ? fn : null;
+  }
+
   function clear3DFadeTimer() {
     if (map3dFadeTimer) {
       clearTimeout(map3dFadeTimer);
@@ -374,6 +379,7 @@ export function create3DViewController(deps) {
         exaggeration: 1.0,
         waypointsVisible: waypointController.visible(),
         onUserInteract: () => userInteractHandler?.(),
+        onFollowHoldChange: (holding) => followHoldHandler?.(holding),
         onWaypointClick: (hit) => {
           if (hit.kind === 'start' || hit.kind === 'end') {
             openWaypointCard({
@@ -466,6 +472,7 @@ export function create3DViewController(deps) {
     clearPlaybackPose,
     setPlaybackMarkerStyle,
     setUserInteractHandler,
+    setFollowHoldHandler,
     relabel,
     destroy,
   };

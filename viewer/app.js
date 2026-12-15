@@ -464,12 +464,17 @@ let pending3DPlaybackPose = null;
 let set3DPlaybackPose = () => {};
 /** @type {(fn: (() => void) | null) => void} */
 let set3DUserInteractHandler = () => {};
+/** @type {(fn: ((holding: boolean) => void) | null) => void} */
+let set3DFollowHoldHandler = () => {};
+let userDisabled3DFollow = false;
 
 function bindPlaybackToProfile(prof, scrub) {
   playbackController?.destroy?.();
   playbackController = null;
   hostBridge.setPlaybackState(false);
   if (!prof || !Array.isArray(prof.samples) || prof.samples.length < 2) return;
+  userDisabled3DFollow = false;
+  let lastPlaybackStatus = 'idle';
   playbackController = createPlaybackController({
     samples: prof.samples,
     onFrame: (frame) => {
@@ -496,6 +501,7 @@ function bindPlaybackToProfile(prof, scrub) {
           iconBearing: frame.bearingDeg,
           grade: frame.grade,
           speed: frame.speed,
+          totalDistanceMeters: frame.totalDistanceMeters,
           follow: frame.follow,
           isPlaying: frame.status === 'playing',
           direction: frame.direction,
@@ -509,14 +515,23 @@ function bindPlaybackToProfile(prof, scrub) {
       }
     },
     onStateChange: (state) => {
+      const prevStatus = lastPlaybackStatus;
+      lastPlaybackStatus = state.status;
       hostBridge.setPlaybackState(state.status !== 'idle');
-      activeProfile?.setPlaybackState?.(state);
       if (state.status === 'idle') {
+        userDisabled3DFollow = false;
+        activeProfile?.setPlaybackState?.({ ...state, followHolding: false });
         pending3DPlaybackPose = null;
         activeScrub?.clearPlayback?.();
         active3D()?.clearPlaybackPose?.();
         active3D()?.setHighlightPoint?.(null, null);
       } else {
+        // Default follow ON when starting playback in 3D mode (unless user explicitly disabled it this session)
+        if (prevStatus === 'idle' && state.status === 'playing' && active3D() && !userDisabled3DFollow && !state.follow) {
+          playbackController?.setFollow?.(true);
+          return;
+        }
+        activeProfile?.setPlaybackState?.(state);
         activeScrub?.setPlaybackPlaying?.(state.status === 'playing');
         active3D()?.setPlaybackPlaying?.(state.status === 'playing');
       }
@@ -547,7 +562,10 @@ function bindPlaybackToProfile(prof, scrub) {
     },
     onCycleSpeed: () => playbackController?.cycleSpeed(),
     onToggleLoop: () => playbackController?.toggleLoop(),
-    onToggleFollow: () => playbackController?.toggleFollow(),
+    onToggleFollow: () => {
+      const nextFollow = playbackController?.toggleFollow?.();
+      if (active3D()) userDisabled3DFollow = !nextFollow;
+    },
     onSelectMarkerStyle: (styleId) => {
       const safe = savePlaybackMarkerStyle(styleId);
       currentPlaybackMarker = safe;
@@ -573,7 +591,10 @@ function bindPlaybackToProfile(prof, scrub) {
       }
     },
   });
-  set3DUserInteractHandler(() => playbackController?.setFollow(false));
+  set3DUserInteractHandler(null);
+  set3DFollowHoldHandler((holding) => {
+    activeProfile?.setPlaybackState?.({ followHolding: Boolean(holding) });
+  });
 }
 let mapInstance = null;
 let editorStore = null;
@@ -2008,7 +2029,15 @@ async function main() {
     setViewMode: (next) => {
       const was3D = is3DActive(viewMode);
       viewMode = next;
-      if (was3D !== is3DActive(viewMode)) {
+      const now3D = is3DActive(viewMode);
+      if (was3D !== now3D) {
+        if (now3D && playbackController && !userDisabled3DFollow) {
+          const st = playbackController.getState();
+          if (st.status !== 'idle' && !st.follow) {
+            playbackController.setFollow(true);
+            return;
+          }
+        }
         playbackController?.emitCurrentFrame?.();
       }
     },
@@ -2028,6 +2057,7 @@ async function main() {
   toggle3DView = () => view3d.toggle();
   set3DPlaybackPose = (pose) => view3d.setPlaybackPose(pose);
   set3DUserInteractHandler = (fn) => view3d.setUserInteractHandler(fn);
+  set3DFollowHoldHandler = (fn) => view3d.setFollowHoldHandler(fn);
 
   map3dControl = createMap3DControl({
     L,
