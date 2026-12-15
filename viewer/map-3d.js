@@ -2,7 +2,12 @@ import { distanceMeters } from './geo.js';
 import { formatScaleDenominator, roundScaleDenominator } from './swiss-scale.js';
 import { isImperial, FEET_PER_METER, METERS_PER_MILE } from './format.js';
 import { computeColorSegments, normalizeTrackColorMode } from './track-color.js';
-import { resolveTrackEndpoints, trackColorForIndex } from './track-layer.js';
+import {
+  lodColorPoints,
+  mergeAdjacentColorSegments,
+  resolveTrackEndpoints,
+  trackColorForIndex,
+} from './track-layer.js';
 import {
   getPlaybackMarkerMeta,
   getSavedPlaybackMarkerStyle,
@@ -199,12 +204,15 @@ export function buildTrackGeoJson(gpx, {
     const segments = Array.isArray(track?.segments) ? track.segments : [];
     const groupSegs = [];
     for (const segment of segments) {
-      const points = segmentPoints(segment);
-      if (points.length < 2) continue;
-      groupSegs.push({ points });
+      const rawPoints = segmentPoints(segment);
+      if (rawPoints.length < 2) continue;
+      groupSegs.push({ points: rawPoints });
+      const points = rawPoints.length >= 3000
+        ? lodColorPoints(rawPoints, 15, { minPoints: 3000, maxZoom: 16, pixelTolerance: 1.0 })
+        : rawPoints;
 
       if (normalizedMode !== 'single') {
-        const colored = computeColorSegments(points, normalizedMode)?.segments || [];
+        const colored = mergeAdjacentColorSegments(computeColorSegments(points, normalizedMode)?.segments || []);
         if (colored.length > 0) {
           for (const run of colored) {
             const coords = toCoordinates(run.points);
@@ -1094,9 +1102,16 @@ export function createMap3D() {
     });
 
     let scaleFrame = 0;
+    let lastScaleEmitMs = 0;
+    let lastScaleZoom = NaN;
+    let lastScalePitch = NaN;
+    let lastCompassBearingQ = NaN;
     const emitScale = () => {
       scaleFrame = 0;
       if (!map || !onScaleChange) return;
+      lastScaleEmitMs = performance.now();
+      lastScaleZoom = map.getZoom();
+      lastScalePitch = map.getPitch();
       const w = hostContainer?.clientWidth || 0;
       const h = hostContainer?.clientHeight || 0;
       let metersPerPx = 0;
@@ -1119,6 +1134,16 @@ export function createMap3D() {
     };
     const scheduleScale = () => {
       if (!onScaleChange || scaleFrame) return;
+      if (playbackFollowActive && map) {
+        const elapsed = performance.now() - lastScaleEmitMs;
+        if (
+          elapsed < 250
+          && Math.abs(map.getZoom() - lastScaleZoom) < 0.05
+          && Math.abs(map.getPitch() - lastScalePitch) < 0.5
+        ) {
+          return;
+        }
+      }
       scaleFrame = requestAnimationFrame(emitScale);
     };
     if (onScaleChange) {
@@ -1134,7 +1159,11 @@ export function createMap3D() {
 
     const emitCompass = () => {
       if (!map || !onCompassChange) return;
-      onCompassChange(formatCompassHeading(map.getBearing()));
+      const bearing = map.getBearing();
+      const roundedQ = Math.round(bearing * 4);
+      if (roundedQ === lastCompassBearingQ) return;
+      lastCompassBearingQ = roundedQ;
+      onCompassChange(formatCompassHeading(bearing));
     };
     if (typeof onUserInteract === 'function') {
       map.on('dragstart', () => onUserInteract());
@@ -1226,11 +1255,16 @@ export function createMap3D() {
     );
   }
 
+  let highlightActive = false;
+
   function setHighlightPoint(lat, lon) {
+    const hasPoint = Number.isFinite(lat) && Number.isFinite(lon);
+    if (!hasPoint && !highlightActive) return;
+    highlightActive = hasPoint;
     runWhenReady(() => {
       const source = map?.getSource('tv-highlight');
       if (!source || typeof source.setData !== 'function') return;
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      if (!hasPoint) {
         source.setData(EMPTY_FC);
         return;
       }
@@ -1253,6 +1287,9 @@ export function createMap3D() {
   let lastPlaybackLatLon = null;
   let lastPlaybackIconBearing = 0;
   let lastPlaybackPlaying = false;
+  let playbackFollowActive = false;
+  let lastAppliedGroundDegKey = '';
+  let lastAppliedActorDegKey = '';
   let playbackRotateHooked = false;
 
   function syncPlaybackMarkerClasses() {
@@ -1264,6 +1301,9 @@ export function createMap3D() {
 
   function clearPlaybackPose() {
     lastPlaybackLatLon = null;
+    playbackFollowActive = false;
+    lastAppliedGroundDegKey = '';
+    lastAppliedActorDegKey = '';
     if (playbackRotateHooked && map) {
       map.off?.('rotate', applyPlaybackMarkerBearing);
       playbackRotateHooked = false;
@@ -1287,6 +1327,7 @@ export function createMap3D() {
       groundNode.className = 'pb3d-shadow-layer';
       groundNode.innerHTML = playback3DShadowHtml(playbackMarkerStyle);
       playbackGroundEl = groundNode;
+      lastAppliedGroundDegKey = '';
       playbackGroundMarker = new maplibreLib.Marker({
         element: groundNode,
         anchor: 'center',
@@ -1303,6 +1344,7 @@ export function createMap3D() {
       actorNode.className = 'pb3d-actor';
       actorNode.innerHTML = playback3DActorHtml(playbackMarkerStyle);
       playbackActorEl = actorNode;
+      lastAppliedActorDegKey = '';
       playbackActorMarker = new maplibreLib.Marker({
         element: actorNode,
         anchor: 'center',
@@ -1325,18 +1367,30 @@ export function createMap3D() {
     if (!map) return;
     const meta = getPlaybackMarkerMeta(playbackMarkerStyle);
     const screenBearing = lastPlaybackIconBearing - (map.getBearing?.() || 0);
-    updatePlaybackMarkerBearing(playbackGroundEl, meta.rotatesWhole ? lastPlaybackIconBearing : screenBearing);
+    const groundDeg = meta.rotatesWhole ? lastPlaybackIconBearing : screenBearing;
+    const groundKey = groundDeg.toFixed(1);
+    if (playbackGroundEl && groundKey !== lastAppliedGroundDegKey) {
+      lastAppliedGroundDegKey = groundKey;
+      updatePlaybackMarkerBearing(playbackGroundEl, groundDeg);
+    }
     if (!playbackActorEl) return;
-    updatePlaybackMarkerBearing(playbackActorEl, screenBearing);
+    const actorKey = screenBearing.toFixed(1);
+    if (actorKey !== lastAppliedActorDegKey) {
+      lastAppliedActorDegKey = actorKey;
+      updatePlaybackMarkerBearing(playbackActorEl, screenBearing);
+    }
   }
 
   function setPlaybackPlaying(isPlaying) {
     lastPlaybackPlaying = Boolean(isPlaying);
+    if (!lastPlaybackPlaying) playbackFollowActive = false;
     syncPlaybackMarkerClasses();
   }
 
   function setPlaybackMarkerStyle(styleId) {
     playbackMarkerStyle = normalizePlaybackMarkerStyle(styleId);
+    lastAppliedGroundDegKey = '';
+    lastAppliedActorDegKey = '';
     if (playbackGroundEl && lastPlaybackLatLon) {
       playbackGroundEl.innerHTML = playback3DShadowHtml(playbackMarkerStyle);
     }
@@ -1367,6 +1421,7 @@ export function createMap3D() {
     lastPlaybackLatLon = [lat, lon];
     lastPlaybackIconBearing = Number.isFinite(iconBearing) ? iconBearing : 0;
     lastPlaybackPlaying = Boolean(isPlaying);
+    playbackFollowActive = Boolean(follow && isPlaying);
     const targetLat = Number.isFinite(camLat) ? camLat : lat;
     const targetLon = Number.isFinite(camLon) ? camLon : lon;
     runWhenReady(() => {

@@ -21,6 +21,8 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **消除快速连切文件时的闪旧帧与黑闪**：停止将旧窗口的 WebView2 控件跨窗口硬塞复用，改为仅保活后台浏览器进程温热、每次预览挂载干净的新控件，彻底消除“先闪一帧旧图 → 闪黑 → 再出画面”及跨窗口重挂载异常。
 - **全局按钮点击与单键快捷键焦点残留**：鼠标点击任意非输入按钮或按下单键地图快捷键时自动释放旧按钮焦点，杜绝再按快捷键时把之前点过的按钮点亮粗蓝框。
 - **3D 回放体验与稳定性细节**：修复 3D 图标后方偶现闪烁离散轨迹点、3D 右键 / `Ctrl+左键` 旋转俯仰不解除跟随、暂停态 2D ↔ 3D 切换丢失回放标记、进入编辑器未彻底停止回放、剖面收起态快捷键强行展开剖面，以及 3D 回放期间开关剖面或最大化窗口引起的明显卡顿。
+- **3D 跟随回放流畅度优化**：消除回放过程中的偶发卡顿与掉帧抖动——3D 视图跳过非激活高亮图层更新，对跟随期间的比例尺重算做 250ms 节流，并对指南针角度（`0.25°`）与回放角色朝向（`0.1°`）做增量去重；对 3,000 点以上 3D 轨迹启用几何降采样与相邻同色段合并。
+- **海拔剖面与回放渲染降载**：将剖面播放游标改为 GPU 合成位移/缩放（`transform: translate3d / scaleX`），移除逐帧强制回流测量并对遥测读数做脏检查写入；收紧回放单帧时间步长上限（`0.15s → 0.06s`），移除 3D 角色阴影高斯模糊滤镜并为阴影/角色层开启合成层提示（`will-change: transform`）。
 
 ### English
 
@@ -34,6 +36,8 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Eliminated stale-frame and black-flash flicker on rapid file reopen:** Kept the background WebView2 browser process warm via a detached shell while always mounting a fresh WebView2 control per preview, preventing stale-frame flashes, black navigation flashes, and cross-window `HwndHost` reparenting errors.
 - **Residual focus rings on clicked toolbar buttons:** Automatically clear pointer focus from non-input controls on click and single-key shortcuts so previously clicked buttons never light up with a stray focus ring.
 - **3D playback polish & stability:** Fixed stray flickering track dots behind the 3D playback icon, right-drag / `Ctrl+drag` 3D orbit not releasing Follow, paused playback markers disappearing across 2D ↔ 3D switches, entering the editor leaving 2D playback active, shortcuts force-expanding a collapsed profile, and frame drops when toggling the profile or maximizing the window during 3D playback.
+- **3D follow-playback smoothness:** Reduced intermittent stutters during 3D follow playback by guarding inactive highlight-layer updates, throttling scale-bar updates to 250 ms while following, deduplicating compass (`0.25°`) and marker bearing (`0.1°`) updates, and applying LOD downsampling with adjacent same-color segment merging for 3,000+ point 3D tracks.
+- **Profile scrubber & playback frame pacing:** Switched the elevation profile scrubber to GPU-composited `transform` (`translate3d` / `scaleX`) with deferred layout measurement and dirty-checked telemetry updates; tightened the playback frame `dt` cap (`0.15s → 0.06s`), removed the costly `blur(2px)` shadow filter, and added `will-change: transform` hints on the 3D playback actor/shadow layers.
 
 ## 1.53.0 — 2026-12-13
 

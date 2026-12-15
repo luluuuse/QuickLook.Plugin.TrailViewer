@@ -137,6 +137,7 @@ function attachScrub({
   let readoutKey = '';
   let readoutWidth = 0;
   let readoutHeight = 0;
+  let readoutMeasuredLen = 0;
 
   function resetHoverGate() {
     if (hoverRevealTimer) {
@@ -201,7 +202,7 @@ function attachScrub({
     return Math.min(total, Math.max(0, ratio * total));
   }
 
-  function place(distance, { reveal = true, highlight = true } = {}) {
+  function place(distance, { reveal = true, highlight = true, deferMeasure = false } = {}) {
     const point = pointNear(points, Math.max(0, Math.min(total, distance)));
     current = point;
     const x = (point.along / total) * chartRect.width;
@@ -261,8 +262,11 @@ function attachScrub({
         heart.value.textContent = heartText;
         heart.value.hidden = heartText === '';
       }
-      readoutWidth = readout.offsetWidth;
-      readoutHeight = readout.offsetHeight;
+      if (!deferMeasure || readoutWidth <= 0 || readoutHeight <= 0 || Math.abs(nextReadoutKey.length - readoutMeasuredLen) >= 3) {
+        readoutWidth = readout.offsetWidth;
+        readoutHeight = readout.offsetHeight;
+        readoutMeasuredLen = nextReadoutKey.length;
+      }
       readoutKey = nextReadoutKey;
     }
 
@@ -600,7 +604,7 @@ function attachScrub({
     } = {},
   ) {
     if (!profileHidden) {
-      place(distanceMeters, { reveal: false, highlight: false });
+      place(distanceMeters, { reveal: false, highlight: false, deferMeasure: true });
       // Override profile guide/dot with continuous interpolated position so cursor glides smoothly
       if (total > 0 && chartRect.width > 0) {
         const clampedDist = Math.max(0, Math.min(total, distanceMeters));

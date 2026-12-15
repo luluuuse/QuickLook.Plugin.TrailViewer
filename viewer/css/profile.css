@@ -243,10 +243,12 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 
 #profile .playback-scrub-fill {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
+  inset: 0;
   border-radius: var(--radius-pill);
   background: var(--highlight-fg);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
 }
 
 :root[data-theme="ios"] #profile .playback-scrub-fill {
@@ -255,6 +257,13 @@ body.chrome-hidden.with-profile .leaflet-bottom {
     color-mix(in srgb, var(--glass-selected-fg) 68%, transparent),
     var(--glass-selected-fg)
   );
+}
+
+#profile .playback-scrub-thumb-track {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
 }
 
 #profile .playback-scrub-thumb {
@@ -496,6 +505,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 .pb3d-shadow-layer,
 .pb3d-actor {
   pointer-events: none;
+  will-change: transform;
 }
 
 .pb3d-shadow-layer {
@@ -509,8 +519,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   display: grid;
   place-items: center;
   transform: translate3d(2px, 5px, 0);
-  opacity: 0.36;
-  filter: blur(2px);
+  opacity: 0.28;
 }
 
 .pb3d-silhouette-fill {

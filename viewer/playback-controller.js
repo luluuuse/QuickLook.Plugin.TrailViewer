@@ -275,7 +275,7 @@ export function createPlaybackController(options = {}) {
     rafId = 0;
     if (status !== 'playing') return;
     const now = Number.isFinite(ts) ? ts : nowFn();
-    const dtSec = lastTickMs > 0 ? Math.min(0.15, Math.max(0, (now - lastTickMs) / 1000)) : 0;
+    const dtSec = lastTickMs > 0 ? Math.min(0.06, Math.max(0, (now - lastTickMs) / 1000)) : 0;
     lastTickMs = now;
     const metersPerSec = (totalDistanceMeters / baseDurationSeconds) * PLAYBACK_SPEEDS[speedIndex];
     const nextDist = distanceMeters + direction * metersPerSec * dtSec;

@@ -787,9 +787,11 @@ export function createProfileChart({
     localized(pbScrubTrack, () => t('playback.scrubLabel'), 'aria-label');
     const pbScrubRail = el('div', 'playback-scrub-rail');
     const pbScrubFill = el('div', 'playback-scrub-fill');
+    const pbScrubThumbTrack = el('div', 'playback-scrub-thumb-track');
     const pbScrubThumb = el('div', 'playback-scrub-thumb');
     pbScrubRail.append(pbScrubFill);
-    pbScrubTrack.append(pbScrubRail, pbScrubThumb);
+    pbScrubThumbTrack.append(pbScrubThumb);
+    pbScrubTrack.append(pbScrubRail, pbScrubThumbTrack);
 
     const pbTelemetry = el('span', 'playback-telemetry');
     const pbDistCur = el('span', 'playback-dist-cur');
@@ -921,12 +923,21 @@ export function createProfileChart({
       pbModeGroup,
     );
 
+    let lastScrubKey = '';
+    let lastScrubAria = '';
     const setScrubVisual = (ratio) => {
       const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
-      const pct = `${(clamped * 100).toFixed(3)}%`;
-      pbScrubFill.style.width = pct;
-      pbScrubThumb.style.left = pct;
-      pbScrubTrack.setAttribute('aria-valuenow', String(Math.round(clamped * 100)));
+      const key = clamped.toFixed(4);
+      if (key !== lastScrubKey) {
+        lastScrubKey = key;
+        pbScrubFill.style.transform = `scaleX(${key})`;
+        pbScrubThumbTrack.style.transform = `translate3d(${(clamped * 100).toFixed(3)}%, 0, 0)`;
+      }
+      const ariaVal = String(Math.round(clamped * 100));
+      if (ariaVal !== lastScrubAria) {
+        lastScrubAria = ariaVal;
+        pbScrubTrack.setAttribute('aria-valuenow', ariaVal);
+      }
     };
     const ratioFromScrubPointer = (event) => {
       const rect = pbScrubTrack.getBoundingClientRect();
@@ -982,34 +993,60 @@ export function createProfileChart({
     pbFollowBtn.addEventListener('click', () => playbackHandlers.onToggleFollow?.());
 
     const pad2 = (n) => String(n).padStart(2, '0');
+    let lastDistCurText = '';
+    let lastDistTotalText = '';
+    let lastEleText = '';
+    let lastGradeText = '';
+    let lastGradeBand = '';
+    let lastTimeText = '';
     function updatePlaybackTelemetry(dist, totalMeters, frameMeta = playbackLastFrame) {
       const safeTotal = Number.isFinite(totalMeters) && totalMeters > 0 ? totalMeters : total;
       const safeDist = Number.isFinite(dist) ? Math.max(0, Math.min(safeTotal, dist)) : 0;
       const ratio = safeTotal > 0 ? safeDist / safeTotal : 0;
-      pbDistCur.textContent = formatDistance(safeDist);
-      pbDistTotal.textContent = formatDistance(safeTotal);
+      const distCurText = formatDistance(safeDist);
+      if (distCurText !== lastDistCurText) {
+        lastDistCurText = distCurText;
+        pbDistCur.textContent = distCurText;
+      }
+      const distTotalText = formatDistance(safeTotal);
+      if (distTotalText !== lastDistTotalText) {
+        lastDistTotalText = distTotalText;
+        pbDistTotal.textContent = distTotalText;
+      }
       if (playbackHasEle) {
         const ele = frameMeta?.ele;
-        pbEleWrap.textContent = Number.isFinite(ele) ? formatElevation(ele) : '—';
+        const eleText = Number.isFinite(ele) ? formatElevation(ele) : '—';
+        if (eleText !== lastEleText) {
+          lastEleText = eleText;
+          pbEleWrap.textContent = eleText;
+        }
         const grade = frameMeta?.grade;
+        let gradeText = '0%';
+        let gradeBand = 'easy';
         if (Number.isFinite(grade)) {
           const pct = Math.round(grade * 100);
           const absPct = Math.abs(pct);
-          pbGradeBadge.textContent = `${pct > 0 ? '+' : ''}${pct}%`;
-          pbGradeBadge.classList.toggle('is-steep', absPct >= 12);
-          pbGradeBadge.classList.toggle('is-mod', absPct >= 6 && absPct < 12);
-          pbGradeBadge.classList.toggle('is-easy', absPct < 6);
-        } else {
-          pbGradeBadge.textContent = '0%';
-          pbGradeBadge.classList.remove('is-steep', 'is-mod');
-          pbGradeBadge.classList.add('is-easy');
+          gradeText = `${pct > 0 ? '+' : ''}${pct}%`;
+          gradeBand = absPct >= 12 ? 'steep' : (absPct >= 6 ? 'mod' : 'easy');
+        }
+        if (gradeText !== lastGradeText) {
+          lastGradeText = gradeText;
+          pbGradeBadge.textContent = gradeText;
+        }
+        if (gradeBand !== lastGradeBand) {
+          lastGradeBand = gradeBand;
+          pbGradeBadge.classList.toggle('is-steep', gradeBand === 'steep');
+          pbGradeBadge.classList.toggle('is-mod', gradeBand === 'mod');
+          pbGradeBadge.classList.toggle('is-easy', gradeBand === 'easy');
         }
       }
       const frameTime = frameMeta?.time;
-      if (frameTime instanceof Date && !Number.isNaN(frameTime.getTime())) {
-        pbTimeSlot.textContent = `${pad2(frameTime.getHours())}:${pad2(frameTime.getMinutes())}`;
-      } else {
-        pbTimeSlot.textContent = `${Math.round(ratio * 100)}%`;
+      const timeText = frameTime instanceof Date && !Number.isNaN(frameTime.getTime())
+        ? `${pad2(frameTime.getHours())}:${pad2(frameTime.getMinutes())}`
+        : `${Math.round(ratio * 100)}%`;
+      if (timeText !== lastTimeText) {
+        lastTimeText = timeText;
+        pbTimeSlot.textContent = timeText;
       }
       if (!playbackSliderDragging) {
         setScrubVisual(ratio);
