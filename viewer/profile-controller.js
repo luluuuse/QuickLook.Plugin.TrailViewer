@@ -6,6 +6,7 @@ import { isValidHeartRate } from './track-analysis.js';
 import { createRouteModel } from './route-model.js';
 import {
   getSavedPlaybackMarkerStyle,
+  mapPlaybackAnimSpeed,
   normalizePlaybackMarkerStyle,
   playbackMarkerHtml,
   updatePlaybackMarkerBearing,
@@ -563,14 +564,15 @@ function attachScrub({
   let lastFollowPanMs = 0;
   let playbackMarkerStyle = getSavedPlaybackMarkerStyle();
   let lastPlaybackBearing = 0;
+  let lastPlaybackSpeed = 1;
   let lastPlaybackPlaying = false;
 
   function buildPlaybackDivIcon(styleId) {
     return L.divIcon({
       className: 'playback-map-arrow',
-      html: playbackMarkerHtml(styleId, { size: 34 }),
-      iconSize: [34, 34],
-      iconAnchor: [17, 17],
+      html: playbackMarkerHtml(styleId, { size: 36 }),
+      iconSize: [36, 36],
+      iconAnchor: [18, 18],
     });
   }
 
@@ -586,7 +588,10 @@ function attachScrub({
       playbackArrow.setIcon(buildPlaybackDivIcon(playbackMarkerStyle));
       const elNode = playbackArrow.getElement();
       updatePlaybackMarkerBearing(elNode, lastPlaybackBearing);
-      if (elNode) elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
+      if (elNode) {
+        elNode.style.setProperty('--pb-speed', String(mapPlaybackAnimSpeed(lastPlaybackSpeed)));
+        elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
+      }
     }
   }
 
@@ -597,6 +602,7 @@ function attachScrub({
       lon = null,
       ele = null,
       bearingDeg = 0,
+      speed = 1,
       follow = false,
       active2D = true,
       isPlaying = true,
@@ -642,10 +648,14 @@ function attachScrub({
       playbackArrowOnMap = true;
     }
     lastPlaybackBearing = Number(bearingDeg || 0);
+    lastPlaybackSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
     lastPlaybackPlaying = Boolean(isPlaying);
     const elNode = playbackArrow.getElement();
     updatePlaybackMarkerBearing(elNode, lastPlaybackBearing);
-    if (elNode) elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
+    if (elNode) {
+      elNode.style.setProperty('--pb-speed', String(mapPlaybackAnimSpeed(lastPlaybackSpeed)));
+      elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
+    }
     if (follow && !map._animatingZoom) {
       const nowMs = performance.now();
       if (nowMs - lastFollowPanMs >= 260) {

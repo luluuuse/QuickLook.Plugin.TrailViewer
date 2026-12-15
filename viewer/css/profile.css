@@ -501,7 +501,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   height: 32px;
 }
 
-/* 3D clean actor + shape-matched terrain silhouette shadow (GPU-composited only) */
+/* 3D clean actor + GPU-composited terrain shadow (zero blur filter, pitch/slope/bank/speed reactive) */
 .pb3d-shadow-layer,
 .pb3d-actor {
   pointer-events: none;
@@ -509,102 +509,78 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 }
 
 .pb3d-shadow-layer {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
 }
 
 .pb3d-shadow-wrap {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
-  transform: translate3d(2px, 5px, 0);
-  opacity: 0.28;
+  transform-origin: center center;
+  transform:
+    translate3d(var(--pb-sh-x, 3px), var(--pb-sh-y, 7px), 0)
+    scale(var(--pb-sh-sx, 0.92), var(--pb-sh-sy, 0.42));
+  opacity: var(--pb-sh-op, 0.42);
+  will-change: transform, opacity;
 }
 
-.pb3d-silhouette-fill {
-  fill: var(--panel-solid);
+.pb3d-shadow-oval {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(2, 6, 23, 0.88) 0%, rgba(2, 6, 23, 0.48) 52%, rgba(2, 6, 23, 0) 100%);
 }
 
 .pb3d-actor {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
+}
+
+.pb3d-actor-pose {
+  position: relative;
+  display: grid;
+  place-items: center;
+  transform-origin: 50% 68%;
+  transform:
+    translate3d(0, var(--pb-lift, -6px), 0)
+    rotate(var(--pb-tilt, 0deg));
+  will-change: transform;
+}
+
+.pb3d-actor-pose.is-aerial {
+  transform-origin: 50% 54%;
 }
 
 .pb3d-actor-float {
   position: relative;
   display: grid;
   place-items: center;
-  transform: translate3d(0, -8px, 0);
-  animation: pb3d-bob-float 2.2s ease-in-out infinite;
+  animation: pb3d-bob-float calc(2.2s / var(--pb-speed, 1)) ease-in-out infinite;
 }
 
-.pb3d-wing-l {
-  transform-origin: 14px 12px;
-  animation: pb3d-wing-l 0.9s ease-in-out infinite;
-}
-
-.pb3d-wing-r {
-  transform-origin: 14px 12px;
-  animation: pb3d-wing-r 0.9s ease-in-out infinite;
-}
-
-.pb3d-headlight {
-  animation: pb3d-headlight 1.2s ease-in-out infinite;
+.pb3d-actor-pose.is-aerial .pb3d-actor-float {
+  animation: pb3d-aerial-float calc(2.0s / var(--pb-speed, 1)) ease-in-out infinite;
 }
 
 @keyframes pb3d-bob-float {
-  0%, 100% {
-    transform: translate3d(0, -8px, 0);
-  }
-  50% {
-    transform: translate3d(0, -11px, 0);
-  }
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -2px, 0); }
 }
 
-@keyframes pb3d-wing-l {
-  0%, 100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(-10deg);
-  }
-}
-
-@keyframes pb3d-wing-r {
-  0%, 100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(10deg);
-  }
-}
-
-@keyframes pb3d-headlight {
-  0%, 100% {
-    opacity: 0.58;
-  }
-  50% {
-    opacity: 0.95;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pb3d-actor-float,
-  .pb3d-wing-l,
-  .pb3d-wing-r,
-  .pb3d-headlight {
-    animation: none;
-  }
+@keyframes pb3d-aerial-float {
+  0%, 100% { transform: translate3d(0, -2.5px, 0); }
+  50% { transform: translate3d(0, 2px, 0); }
 }
 
 .playback-marker-wrap {
   position: relative;
   display: grid;
   place-items: center;
-  filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--panel-solid) 65%, transparent));
+  filter: drop-shadow(0 1px 2.5px color-mix(in srgb, var(--panel-solid) 60%, transparent));
 }
 
 .playback-marker-rot {
@@ -618,78 +594,164 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   transform-origin: center;
 }
 
-/* Pure GPU-composited per-icon living animations (2D & 3D, freeze cleanly on pause) */
+/* Pure GPU-composited multi-part per-icon animations (2D & 3D, speed-linked, freeze cleanly on pause) */
 .playback-map-arrow.is-paused *,
 .pb3d-shadow-layer.is-paused *,
 .pb3d-actor.is-paused * {
-  animation-play-state: paused;
-}
-
-.pb-anim-hike {
-  transform-origin: 14px 20px;
-  animation: pb-hike-step 0.62s ease-in-out infinite;
-}
-
-.pb-anim-pole {
-  transform-origin: 20px 13px;
-  animation: pb-pole-swing 0.62s ease-in-out infinite;
-}
-
-.pb-anim-run {
-  transform-origin: 14px 20px;
-  animation: pb-run-sprint 0.36s ease-in-out infinite;
-}
-
-.pb-anim-bike {
-  animation: pb-bike-ride 0.45s ease-in-out infinite;
-}
-
-.pb-anim-wheel-l {
-  transform-origin: 7.4px 19.6px;
-  animation: pb-wheel-spin 0.65s linear infinite;
-}
-
-.pb-anim-wheel-r {
-  transform-origin: 20.6px 19.6px;
-  animation: pb-wheel-spin 0.65s linear infinite;
-}
-
-.pb-anim-wing-l {
-  transform-origin: 14px 12px;
-  animation: pb3d-wing-l 0.8s ease-in-out infinite;
-}
-
-.pb-anim-wing-r {
-  transform-origin: 14px 12px;
-  animation: pb3d-wing-r 0.8s ease-in-out infinite;
-}
-
-.pb-anim-suv {
-  animation: pb-suv-rumble 0.3s linear infinite;
+  animation-play-state: paused !important;
 }
 
 .pb-anim-beam {
-  animation: pb3d-headlight 1.1s ease-in-out infinite;
+  transform-origin: 48px 52px;
+  animation: pb-beam-pulse calc(1.5s / var(--pb-speed, 1)) ease-in-out infinite;
 }
 
-@keyframes pb-hike-step {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(-2.5deg); }
-  50% { transform: translate3d(0, -2.2px, 0) rotate(2.5deg); }
+.pb-anim-ring {
+  transform-origin: 48px 52px;
+  animation: pb-ring-out calc(1.5s / var(--pb-speed, 1)) ease-out infinite;
+}
+
+.pb-anim-bob {
+  animation: pb-hike-bob calc(0.38s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-leg-f {
+  transform-origin: 48px 51px;
+  animation: pb-leg-front calc(0.76s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-leg-b {
+  transform-origin: 48px 51px;
+  animation: pb-leg-back calc(0.76s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-pole {
+  transform-origin: 54px 37px;
+  animation: pb-pole-swing calc(0.76s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-run-f {
+  transform-origin: 48px 50px;
+  animation: pb-leg-front calc(0.52s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-run-b {
+  transform-origin: 48px 50px;
+  animation: pb-leg-back calc(0.52s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-arm-f {
+  transform-origin: 51px 36px;
+  animation: pb-arm-run calc(0.52s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-wind-1 {
+  animation: pb-wind-go calc(0.62s / var(--pb-speed, 1)) linear infinite;
+}
+
+.pb-anim-wind-2 {
+  animation: pb-wind-go calc(0.62s / var(--pb-speed, 1)) linear infinite;
+  animation-delay: 0.2s;
+}
+
+.pb-anim-wind-3 {
+  animation: pb-wind-go calc(0.62s / var(--pb-speed, 1)) linear infinite;
+  animation-delay: 0.4s;
+}
+
+.pb-anim-bike {
+  animation: pb-bike-ride calc(0.45s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-wheel-l {
+  transform-origin: 28px 63px;
+  animation: pb-wheel-spin calc(0.58s / var(--pb-speed, 1)) linear infinite;
+}
+
+.pb-anim-wheel-r {
+  transform-origin: 68px 63px;
+  animation: pb-wheel-spin calc(0.58s / var(--pb-speed, 1)) linear infinite;
+}
+
+.pb-anim-ufo {
+  transform-origin: 48px 48px;
+  animation: pb-ufo-hover calc(1.7s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-ufo-beam {
+  transform-origin: 48px 58px;
+  animation: pb-ufo-beam calc(1.4s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-ufo-l1 {
+  animation: pb-ufo-light-a calc(0.75s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-ufo-l2 {
+  animation: pb-ufo-light-b calc(0.75s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-alien {
+  animation: pb-alien-bob calc(1.3s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-suv {
+  animation: pb-suv-suspension calc(0.42s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb-anim-dust-1 {
+  animation: pb-dust-rise calc(0.72s / var(--pb-speed, 1)) ease-out infinite;
+}
+
+.pb-anim-dust-2 {
+  animation: pb-dust-rise calc(0.72s / var(--pb-speed, 1)) ease-out infinite;
+  animation-delay: 0.36s;
+}
+
+@keyframes pb-beam-pulse {
+  0%, 100% { opacity: 0.48; transform: scaleY(0.95); }
+  50% { opacity: 0.85; transform: scaleY(1.06); }
+}
+
+@keyframes pb-ring-out {
+  0% { transform: scale(0.72); opacity: 0.85; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+
+@keyframes pb-hike-bob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -2.8px, 0); }
+}
+
+@keyframes pb-leg-front {
+  0%, 100% { transform: rotate(-20deg); }
+  50% { transform: rotate(22deg); }
+}
+
+@keyframes pb-leg-back {
+  0%, 100% { transform: rotate(22deg); }
+  50% { transform: rotate(-20deg); }
 }
 
 @keyframes pb-pole-swing {
-  0%, 100% { transform: rotate(-7deg); }
-  50% { transform: rotate(8deg); }
+  0%, 100% { transform: rotate(-16deg); }
+  50% { transform: rotate(18deg); }
 }
 
-@keyframes pb-run-sprint {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(-4deg); }
-  50% { transform: translate3d(0, -3px, 0) rotate(4deg); }
+@keyframes pb-arm-run {
+  0%, 100% { transform: rotate(-24deg); }
+  50% { transform: rotate(24deg); }
+}
+
+@keyframes pb-wind-go {
+  0% { transform: translate3d(6px, 0, 0) scaleX(0.45); opacity: 0; }
+  30% { opacity: 0.9; }
+  100% { transform: translate3d(-18px, 0, 0) scaleX(1.1); opacity: 0; }
 }
 
 @keyframes pb-bike-ride {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -1.5px, 0); }
+  50% { transform: translate3d(0, -1.6px, 0); }
 }
 
 @keyframes pb-wheel-spin {
@@ -697,23 +759,67 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   to { transform: rotate(360deg); }
 }
 
-@keyframes pb-suv-rumble {
+@keyframes pb-ufo-hover {
+  0%, 100% { transform: translate3d(0, -4px, 0) rotate(-3deg); }
+  50% { transform: translate3d(0, 3.5px, 0) rotate(3deg); }
+}
+
+@keyframes pb-ufo-beam {
+  0%, 100% { opacity: 0.28; transform: scaleX(0.92); }
+  50% { opacity: 0.65; transform: scaleX(1.08); }
+}
+
+@keyframes pb-ufo-light-a {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+@keyframes pb-ufo-light-b {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+@keyframes pb-alien-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.8px); }
+}
+
+@keyframes pb-suv-suspension {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  25% { transform: translate3d(0.4px, -0.6px, 0); }
-  75% { transform: translate3d(-0.4px, 0.5px, 0); }
+  50% { transform: translate3d(0, -1.6px, 0); }
+}
+
+@keyframes pb-dust-rise {
+  0% { transform: translate3d(0, 0, 0) scale(0.5); opacity: 0.72; }
+  100% { transform: translate3d(0, 16px, 0) scale(1.65); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pb-anim-hike,
+  .pb3d-actor-float,
+  .pb3d-actor-pose.is-aerial .pb3d-actor-float,
+  .pb-anim-beam,
+  .pb-anim-ring,
+  .pb-anim-bob,
+  .pb-anim-leg-f,
+  .pb-anim-leg-b,
   .pb-anim-pole,
-  .pb-anim-run,
+  .pb-anim-run-f,
+  .pb-anim-run-b,
+  .pb-anim-arm-f,
+  .pb-anim-wind-1,
+  .pb-anim-wind-2,
+  .pb-anim-wind-3,
   .pb-anim-bike,
   .pb-anim-wheel-l,
   .pb-anim-wheel-r,
-  .pb-anim-wing-l,
-  .pb-anim-wing-r,
+  .pb-anim-ufo,
+  .pb-anim-ufo-beam,
+  .pb-anim-ufo-l1,
+  .pb-anim-ufo-l2,
+  .pb-anim-alien,
   .pb-anim-suv,
-  .pb-anim-beam {
+  .pb-anim-dust-1,
+  .pb-anim-dust-2 {
     animation: none;
   }
 }

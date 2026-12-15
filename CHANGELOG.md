@@ -15,6 +15,12 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 - **极简与高德免密钥图源预设**：在全球预设新增 **Carto 极简暗色 / 极简浅色**（高分屏低干扰底图，适合深色界面与彩色配速/心率轨迹），在东亚预设新增 **高德路网 / 高德卫星（GCJ-02）**。
 
+#### 变更
+
+- **3D 回放图标立体感与动态拟真升级**：
+  - **地形与镜头物理联动**：3D 回放图标新增坡度倾角（上坡前倾、下坡顺坡倾斜）、过弯自动压弯、镜头俯仰角联动柔和径向地面投影（零模糊滤镜开销）以及回放倍速联动动画节奏。
+  - **6 款微缩 3D 精修图标与纯 GPU 微动画**：升级导航光束（立体球+探照光锥）、徒步者（双腿迈步+登山杖点地）、越野跑（跨步摆臂+速度风痕）、骑行者（轮辐旋转+过弯压弯）、越野车（悬挂微颠簸+车尾尘雾），并将原飞鹰升级为**萌系星际小飞碟**（半透明玻璃罩+探头小外星人+跑马灯+反重力光束+悬空山谷阴影，兼容旧版偏好自动映射）。
+
 #### 修复
 
 - **Sentinel-2 无云卫星升级与地形提示同步**：将内置 Sentinel-2 无云卫星图源升级至 **2025** 年最新拼接版本，并移除地形图按钮提示中已下线的 Esri 国家地理旧文案。
@@ -32,6 +38,12 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 #### Added
 
 - **Minimalist & Amap no-key map presets:** Added **Carto Dark Matter / Positron Light** (`@2x` low-clutter basemaps) to Global presets and **Amap Road / Satellite (GCJ-02)** to East Asia presets.
+
+#### Changed
+
+- **Upgraded 3D playback marker realism & miniature animations:**
+  - **Terrain & camera dynamics:** Added slope-reactive tilt, turn banking, camera-pitch-coupled soft radial ground/aerial shadows (zero blur filter overhead), and playback-speed-linked animation pacing.
+  - **6 refined miniature 3D-shaded icons (pure GPU):** Upgraded Nav Beam (3D orb + spotlight cone), Hiker (alternating stride + trekking pole), Runner (sprint stride + speed streaks), Cyclist (spinning spokes + banking), and Off-Roader (suspension bounce + dust trail), and replaced Eagle with a playful **UFO** marker (glass dome alien, blinking rim lights, anti-gravity beam, and detached aerial shadow; legacy `eagle`/`plane` preferences map automatically).
 
 #### Fixed
 

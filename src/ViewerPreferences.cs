@@ -94,7 +94,7 @@ internal static class ViewerPreferences
         ["tileCacheDays"] = new[] { "0", "7", "30", "90" },
         ["coordSystem"] = new[] { "wgs84", "gcj02" },
         ["unitSystem"] = new[] { "metric", "imperial" },
-        ["playbackMarker"] = new[] { "pulse", "hiker", "runner", "cyclist", "eagle", "suv" },
+        ["playbackMarker"] = new[] { "pulse", "hiker", "runner", "cyclist", "ufo", "eagle", "suv" },
     };
 
     private static readonly string FilePath = Path.Combine(

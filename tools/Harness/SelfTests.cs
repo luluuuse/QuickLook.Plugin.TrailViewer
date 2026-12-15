@@ -373,13 +373,13 @@ internal static class SelfTests
         Check("malformed custom source IDs do not overwrite saved layer",
             ViewerPreferences.QueryFromFile(path).Contains("layer=custom.mwkubd7l0"),
             ViewerPreferences.QueryFromFile(path));
-        ViewerPreferences.SaveFromQueryToFile("playbackMarker=eagle", path);
-        Check("valid playbackMarker preference is persisted across previews",
-            ViewerPreferences.QueryFromFile(path).Contains("playbackMarker=eagle"),
-            ViewerPreferences.QueryFromFile(path));
         ViewerPreferences.SaveFromQueryToFile("playbackMarker=ufo", path);
+        Check("valid playbackMarker preference is persisted across previews",
+            ViewerPreferences.QueryFromFile(path).Contains("playbackMarker=ufo"),
+            ViewerPreferences.QueryFromFile(path));
+        ViewerPreferences.SaveFromQueryToFile("playbackMarker=submarine", path);
         Check("invalid playbackMarker preference is rejected without overwriting saved value",
-            ViewerPreferences.QueryFromFile(path).Contains("playbackMarker=eagle"),
+            ViewerPreferences.QueryFromFile(path).Contains("playbackMarker=ufo"),
             ViewerPreferences.QueryFromFile(path));
         Check("no temporary preference files are left",
             !Directory.GetFiles(Path.GetDirectoryName(path), "*.tmp").Any()

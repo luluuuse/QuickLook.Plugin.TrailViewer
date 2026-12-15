@@ -11,6 +11,7 @@ import {
 import {
   getPlaybackMarkerMeta,
   getSavedPlaybackMarkerStyle,
+  mapPlaybackAnimSpeed,
   normalizePlaybackMarkerStyle,
   playback3DActorHtml,
   playback3DShadowHtml,
@@ -1286,10 +1287,18 @@ export function createMap3D() {
   let playbackMarkerStyle = getSavedPlaybackMarkerStyle();
   let lastPlaybackLatLon = null;
   let lastPlaybackIconBearing = 0;
+  let prevPlaybackIconBearing = null;
+  let lastPlaybackBearingTimeMs = 0;
+  let smoothedBankDeg = 0;
+  let smoothedSlopeDeg = 0;
+  let lastPlaybackGrade = 0;
+  let lastPlaybackDirection = 1;
+  let lastPlaybackSpeed = 1;
   let lastPlaybackPlaying = false;
   let playbackFollowActive = false;
   let lastAppliedGroundDegKey = '';
   let lastAppliedActorDegKey = '';
+  let lastAppliedDynamicsKey = '';
   let playbackRotateHooked = false;
 
   function syncPlaybackMarkerClasses() {
@@ -1301,11 +1310,20 @@ export function createMap3D() {
 
   function clearPlaybackPose() {
     lastPlaybackLatLon = null;
+    prevPlaybackIconBearing = null;
+    lastPlaybackBearingTimeMs = 0;
+    smoothedBankDeg = 0;
+    smoothedSlopeDeg = 0;
+    lastPlaybackGrade = 0;
+    lastPlaybackDirection = 1;
+    lastPlaybackSpeed = 1;
     playbackFollowActive = false;
     lastAppliedGroundDegKey = '';
     lastAppliedActorDegKey = '';
+    lastAppliedDynamicsKey = '';
     if (playbackRotateHooked && map) {
       map.off?.('rotate', applyPlaybackMarkerBearing);
+      map.off?.('pitch', applyPlaybackMarkerBearing);
       playbackRotateHooked = false;
     }
     if (playbackGroundMarker) {
@@ -1328,6 +1346,7 @@ export function createMap3D() {
       groundNode.innerHTML = playback3DShadowHtml(playbackMarkerStyle);
       playbackGroundEl = groundNode;
       lastAppliedGroundDegKey = '';
+      lastAppliedDynamicsKey = '';
       playbackGroundMarker = new maplibreLib.Marker({
         element: groundNode,
         anchor: 'center',
@@ -1345,6 +1364,7 @@ export function createMap3D() {
       actorNode.innerHTML = playback3DActorHtml(playbackMarkerStyle);
       playbackActorEl = actorNode;
       lastAppliedActorDegKey = '';
+      lastAppliedDynamicsKey = '';
       playbackActorMarker = new maplibreLib.Marker({
         element: actorNode,
         anchor: 'center',
@@ -1358,6 +1378,7 @@ export function createMap3D() {
     }
     if (!playbackRotateHooked) {
       map.on?.('rotate', applyPlaybackMarkerBearing);
+      map.on?.('pitch', applyPlaybackMarkerBearing);
       playbackRotateHooked = true;
     }
     syncPlaybackMarkerClasses();
@@ -1373,11 +1394,53 @@ export function createMap3D() {
       lastAppliedGroundDegKey = groundKey;
       updatePlaybackMarkerBearing(playbackGroundEl, groundDeg);
     }
-    if (!playbackActorEl) return;
-    const actorKey = screenBearing.toFixed(1);
-    if (actorKey !== lastAppliedActorDegKey) {
-      lastAppliedActorDegKey = actorKey;
-      updatePlaybackMarkerBearing(playbackActorEl, screenBearing);
+    if (playbackActorEl) {
+      const actorKey = screenBearing.toFixed(1);
+      if (actorKey !== lastAppliedActorDegKey) {
+        lastAppliedActorDegKey = actorKey;
+        updatePlaybackMarkerBearing(playbackActorEl, screenBearing);
+      }
+    }
+
+    // Direction 1: pitch-reactive ground/aerial shadow + slope tilt + turn bank + speed-linked animation rate
+    const pitchDeg = Math.max(0, Math.min(68, Number(map.getPitch?.() || 0)));
+    const pitchRatio = pitchDeg / 65;
+    const normScreen = ((screenBearing % 360) + 360) % 360;
+    const flipSign = normScreen > 180 ? -1 : 1;
+
+    const slopeContribution = meta.rotatesWhole
+      ? 0
+      : -smoothedSlopeDeg * meta.slopeWeight * flipSign;
+    const bankContribution = smoothedBankDeg * meta.bankWeight;
+    const tiltDeg = Math.max(-18, Math.min(18, slopeContribution + bankContribution));
+
+    const climbBoost = meta.aerial ? Math.max(-2.5, Math.min(4.5, lastPlaybackGrade * 12)) : 0;
+    const liftPx = meta.aerial
+      ? -(12 + pitchRatio * 6 + climbBoost)
+      : -(4 + pitchRatio * 3.5);
+
+    const shX = meta.aerial ? (4 + pitchRatio * 7) : (1.5 + pitchRatio * 3.5);
+    const shY = meta.aerial ? (8 + pitchRatio * 9) : (3 + pitchRatio * 5.5);
+    const shSx = meta.aerial ? (0.86 + pitchRatio * 0.24) : (0.88 + pitchRatio * 0.2);
+    const shSy = meta.aerial ? (0.42 - pitchRatio * 0.14) : (0.52 - pitchRatio * 0.22);
+    const shOp = meta.aerial ? (0.32 - pitchRatio * 0.08) : (0.46 - pitchRatio * 0.08);
+    const animRate = mapPlaybackAnimSpeed(lastPlaybackSpeed);
+
+    const dynKey = `${tiltDeg.toFixed(1)}|${liftPx.toFixed(1)}|${shX.toFixed(1)}|${shY.toFixed(1)}|${shSx.toFixed(2)}|${shSy.toFixed(2)}|${shOp.toFixed(2)}|${animRate}`;
+    if (dynKey !== lastAppliedDynamicsKey) {
+      lastAppliedDynamicsKey = dynKey;
+      if (playbackActorEl) {
+        playbackActorEl.style.setProperty('--pb-tilt', `${tiltDeg.toFixed(1)}deg`);
+        playbackActorEl.style.setProperty('--pb-lift', `${liftPx.toFixed(1)}px`);
+        playbackActorEl.style.setProperty('--pb-speed', String(animRate));
+      }
+      if (playbackGroundEl) {
+        playbackGroundEl.style.setProperty('--pb-sh-x', `${shX.toFixed(1)}px`);
+        playbackGroundEl.style.setProperty('--pb-sh-y', `${shY.toFixed(1)}px`);
+        playbackGroundEl.style.setProperty('--pb-sh-sx', shSx.toFixed(2));
+        playbackGroundEl.style.setProperty('--pb-sh-sy', shSy.toFixed(2));
+        playbackGroundEl.style.setProperty('--pb-sh-op', shOp.toFixed(2));
+      }
     }
   }
 
@@ -1391,6 +1454,7 @@ export function createMap3D() {
     playbackMarkerStyle = normalizePlaybackMarkerStyle(styleId);
     lastAppliedGroundDegKey = '';
     lastAppliedActorDegKey = '';
+    lastAppliedDynamicsKey = '';
     if (playbackGroundEl && lastPlaybackLatLon) {
       playbackGroundEl.innerHTML = playback3DShadowHtml(playbackMarkerStyle);
     }
@@ -1400,7 +1464,7 @@ export function createMap3D() {
     applyPlaybackMarkerBearing();
   }
 
-  /** @param {{ lat?: number | null, lon?: number | null, camLat?: number | null, camLon?: number | null, bearing?: number, iconBearing?: number, follow?: boolean, isPlaying?: boolean }} [pose] */
+  /** @param {{ lat?: number | null, lon?: number | null, camLat?: number | null, camLon?: number | null, bearing?: number, iconBearing?: number, grade?: number | null, speed?: number, direction?: number, follow?: boolean, isPlaying?: boolean }} [pose] */
   function setPlaybackPose(pose = {}) {
     const {
       lat,
@@ -1409,6 +1473,9 @@ export function createMap3D() {
       camLon,
       bearing = 0,
       iconBearing = bearing,
+      grade = null,
+      speed = 1,
+      direction = 1,
       follow = false,
       isPlaying = true,
     } = pose;
@@ -1419,7 +1486,27 @@ export function createMap3D() {
     // Hide the plain static hover dot while the custom 3D playback actor is active
     setHighlightPoint(null, null);
     lastPlaybackLatLon = [lat, lon];
-    lastPlaybackIconBearing = Number.isFinite(iconBearing) ? iconBearing : 0;
+    const nextBearing = Number.isFinite(iconBearing) ? iconBearing : 0;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (prevPlaybackIconBearing !== null && lastPlaybackBearingTimeMs > 0) {
+      const dtSec = Math.max(0.016, Math.min(0.25, (nowMs - lastPlaybackBearingTimeMs) / 1000));
+      const deltaDeg = ((((nextBearing - prevPlaybackIconBearing) % 360) + 540) % 360) - 180;
+      const degPerSec = deltaDeg / dtSec;
+      const targetBank = isPlaying ? Math.max(-14, Math.min(14, degPerSec * 0.22)) : 0;
+      const bankAlpha = 1 - Math.exp(-dtSec * 6.5);
+      smoothedBankDeg += (targetBank - smoothedBankDeg) * bankAlpha;
+    } else {
+      smoothedBankDeg = 0;
+    }
+    prevPlaybackIconBearing = nextBearing;
+    lastPlaybackBearingTimeMs = nowMs;
+
+    lastPlaybackIconBearing = nextBearing;
+    lastPlaybackDirection = direction < 0 ? -1 : 1;
+    lastPlaybackGrade = Number.isFinite(grade) ? grade * lastPlaybackDirection : 0;
+    const targetSlopeDeg = Math.max(-14, Math.min(14, Math.atan(lastPlaybackGrade) * (180 / Math.PI) * 0.65));
+    smoothedSlopeDeg += (targetSlopeDeg - smoothedSlopeDeg) * 0.22;
+    lastPlaybackSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
     lastPlaybackPlaying = Boolean(isPlaying);
     playbackFollowActive = Boolean(follow && isPlaying);
     const targetLat = Number.isFinite(camLat) ? camLat : lat;
