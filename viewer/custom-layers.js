@@ -41,6 +41,18 @@ const KNOWN_PRESETS = Object.freeze([
     defaultNames: ['Hong Kong · LandsD', '香港 · 地政总署'],
   },
   {
+    id: 'amap-road',
+    labelKey: 'layer.preset.amapRoad',
+    urlMatch: 'is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8',
+    defaultNames: ['China · Amap Road (GCJ-02)', '中国 · 高德路网 (GCJ-02)'],
+  },
+  {
+    id: 'amap-sat',
+    labelKey: 'layer.preset.amapSat',
+    urlMatch: 'is.autonavi.com/appmaptile?style=6',
+    defaultNames: ['China · Amap Satellite (GCJ-02)', '中国 · 高德卫星 (GCJ-02)'],
+  },
+  {
     id: 'fr-ign',
     labelKey: 'layer.preset.frIgn',
     urlMatch: 'data.geopf.fr/wmts',
@@ -135,6 +147,18 @@ const KNOWN_PRESETS = Object.freeze([
     labelKey: 'layer.preset.googleTerrain',
     urlMatch: 'google.com/vt/lyrs=p',
     defaultNames: ['Global · Google Terrain', '全球 · Google 地形'],
+  },
+  {
+    id: 'carto-dark',
+    labelKey: 'layer.preset.cartoDark',
+    urlMatch: 'basemaps.cartocdn.com/dark_all/',
+    defaultNames: ['Global · Carto Dark Matter', '全球 · Carto 极简暗色'],
+  },
+  {
+    id: 'carto-light',
+    labelKey: 'layer.preset.cartoLight',
+    urlMatch: 'basemaps.cartocdn.com/light_all/',
+    defaultNames: ['Global · Carto Positron Light', '全球 · Carto 极简浅色'],
   },
   {
     id: 'esri-clarity',

@@ -11,8 +11,13 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+#### 新增
+
+- **极简与高德免密钥图源预设**：在全球预设新增 **Carto 极简暗色 / 极简浅色**（高分屏低干扰底图，适合深色界面与彩色配速/心率轨迹），在东亚预设新增 **高德路网 / 高德卫星（GCJ-02）**。
+
 #### 修复
 
+- **Sentinel-2 无云卫星升级与地形提示同步**：将内置 Sentinel-2 无云卫星图源升级至 **2025** 年最新拼接版本，并移除地形图按钮提示中已下线的 Esri 国家地理旧文案。
 - **全局快捷键与回放态 `Esc` 协同**：在底层全局键盘钩子与 WPF 预处理层补全回放及近期快捷键（`H / J / K / L / C / P / X / [ / ]`），并在回放激活时由前端向宿主同步 `playback-state`，使预览未获焦点时按 `Esc` 优先退出回放而非直接关闭 QuickLook 窗口。
 - **瓦片缓存异步卸载**：将 WebView2 `WebResourceRequested` 缓存读取与响应流读取/写入全部移至后台线程池，配合 `CoreWebView2Deferral` 消除快速平移/缩放时的 UI 线程阻塞。
 - **回放图标偏好跨版本持久化**：将 `playbackMarker` 纳入宿主 `ViewerPreferences` 白名单与前端 `syncPreferences()` 同步链路，启动时优先读取宿主透传参数并兼容旧版 `localStorage`，不再因 WebView2 虚拟源哈希变更而丢失。
@@ -24,8 +29,13 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### English
 
+#### Added
+
+- **Minimalist & Amap no-key map presets:** Added **Carto Dark Matter / Positron Light** (`@2x` low-clutter basemaps) to Global presets and **Amap Road / Satellite (GCJ-02)** to East Asia presets.
+
 #### Fixed
 
+- **Sentinel-2 2025 imagery & terrain tooltip cleanup:** Upgraded the built-in Sentinel-2 Cloudless satellite layer to the **2025** mosaic and removed the retired Esri National Geographic reference from the terrain button tooltip.
 - **Global keyboard hook & playback-aware `Esc` handling:** Added playback and recent shortcuts (`H / J / K / L / C / P / X / [ / ]`) to both `GlobalKeys` and WPF input pre-processing, and synced `playback-state` from the viewer to the host so pressing `Esc` while playback is active exits playback instead of closing the QuickLook window when unfocused.
 - **Non-blocking tile cache I/O:** Offloaded `TileCache.TryRead` and response-stream reading/writing off the WebView2 UI thread onto the thread pool using `CoreWebView2Deferral`, eliminating UI stalls during rapid panning and zooming.
 - **Durable `playbackMarker` preference persistence:** Added `playbackMarker` to host `ViewerPreferences` and `syncPreferences()`, reading the host query parameter first with `localStorage` fallback so marker style survives WebView2 virtual origin hash updates.

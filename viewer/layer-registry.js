@@ -111,7 +111,7 @@ export const LAYERS = {
       eoxS2: {
         key: 'satellite.eoxS2',
         label: 'layer.eoxS2',
-        url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg',
+        url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg',
         options: {
           maxZoom: 19,
           maxNativeZoom: 16,
@@ -346,7 +346,7 @@ export const SINGLE_NODE_SOURCES = Object.freeze([
   { id: 'terrain.cyclosm', labelKey: 'layer.cyclosm', url: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png' },
   { id: 'terrain.openHiking', labelKey: 'layer.openHiking', url: 'https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png' },
   { id: 'satellite.esriClarity', labelKey: 'layer.esriClarity', url: 'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}' },
-  { id: 'satellite.eoxS2', labelKey: 'layer.eoxS2', url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg' },
+  { id: 'satellite.eoxS2', labelKey: 'layer.eoxS2', url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg' },
   { id: 'overlay.waymarked', labelKey: 'layer.overlay.hiking', url: 'https://tile.waymarkedtrails.org/hiking/10/534/359.png' },
   { id: 'overlay.pistes', labelKey: 'layer.overlay.pistes', url: 'https://tiles.opensnowmap.org/pistes/10/534/359.png' },
   { id: 'tianditu', labelKey: 'layer.tiandituRoad', requiresKey: 'tianditu' },
