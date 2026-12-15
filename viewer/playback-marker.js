@@ -326,20 +326,93 @@ export function playbackMarkerHtml(styleId, { size = 36, staticPreview = false }
     + '</g></svg></div>';
 }
 
+export const PLAYBACK_SPRITE_FRAME_COUNT = 4;
+
 /**
- * Returns standalone SVG markup (with xmlns) suitable for rasterizing into WebGL symbol sprites.
+ * Returns standalone SVG markup (with xmlns) for a specific animation keyframe (0..3),
+ * suitable for baking into crisp 2x WebGL symbol sprites in 3D mode.
  * @param {string} styleId
  * @param {number} [size]
+ * @param {number} [frame]
  */
-export function playbackMarkerSvgMarkup(styleId, size = 88) {
-  const html = playbackMarkerHtml(styleId, { size, staticPreview: true });
+export function playbackMarkerSvgMarkup(styleId, size = 96, frame = 0) {
+  const id = normalizePlaybackMarkerStyle(styleId);
+  const f = ((Math.floor(Number(frame) || 0) % PLAYBACK_SPRITE_FRAME_COUNT) + PLAYBACK_SPRITE_FRAME_COUNT) % PLAYBACK_SPRITE_FRAME_COUNT;
+  const html = playbackMarkerHtml(id, { size, staticPreview: false });
   const start = html.indexOf('<svg');
   const end = html.lastIndexOf('</svg>');
   if (start < 0 || end < 0) return '';
-  const raw = html.slice(start, end + 6);
-  return raw.includes('xmlns=')
-    ? raw
-    : raw.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  let raw = html.slice(start, end + 6);
+  if (!raw.includes('xmlns=')) {
+    raw = raw.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+
+  // Inject deterministic per-frame SVG transforms/opacities so 3D WebGL sprites stay lively at 0 CSS cost.
+  if (id === 'hiker') {
+    const bob = [0, -2.4, 0, -2.4][f];
+    const legF = [14, 0, -14, 0][f];
+    const legB = [-14, 0, 14, 0][f];
+    const pole = [11, 0, -10, 0][f];
+    raw = raw
+      .replace('class="pb-anim-bob"', `transform="translate(0 ${bob})"`)
+      .replace('class="pb-anim-leg-f"', `transform="rotate(${legF} 48 51)"`)
+      .replace('class="pb-anim-leg-b"', `transform="rotate(${legB} 48 51)"`)
+      .replace('class="pb-anim-pole"', `transform="rotate(${pole} 52 36)"`);
+  } else if (id === 'runner') {
+    const bob = [-0.8, -3.4, -0.8, -3.4][f];
+    const runF = [20, 0, -20, 0][f];
+    const runB = [-22, 0, 22, 0][f];
+    const armF = [-16, 0, 16, 0][f];
+    const w1 = [0.85, 0.25, 0.65, 0.15][f];
+    const w2 = [0.25, 0.85, 0.2, 0.65][f];
+    const w3 = [0.6, 0.2, 0.85, 0.3][f];
+    const wx = [-2, -6, -1, -5][f];
+    raw = raw
+      .replace('class="pb-anim-bob"', `transform="translate(0 ${bob})"`)
+      .replace('class="pb-anim-run-f"', `transform="rotate(${runF} 49 50)"`)
+      .replace('class="pb-anim-run-b"', `transform="rotate(${runB} 47 50)"`)
+      .replace('class="pb-anim-arm-f"', `transform="rotate(${armF} 54 36)"`)
+      .replace('class="pb-anim-wind-1"', `opacity="${w1}" transform="translate(${wx} 0)"`)
+      .replace('class="pb-anim-wind-2"', `opacity="${w2}" transform="translate(${wx - 2} 0)"`)
+      .replace('class="pb-anim-wind-3"', `opacity="${w3}" transform="translate(${wx + 1} 0)"`);
+  } else if (id === 'cyclist') {
+    const deg = f * 22.5;
+    const bounce = [0, -1.2, 0, -0.8][f];
+    raw = raw
+      .replace('class="pb-anim-bike"', `transform="translate(0 ${bounce})"`)
+      .replace('class="pb-anim-wheel-l"', `transform="rotate(${deg} 28 63)"`)
+      .replace('class="pb-anim-wheel-r"', `transform="rotate(${deg} 68 63)"`);
+  } else if (id === 'ufo') {
+    const hover = [-2.2, 0, 2.2, 0][f];
+    const beamOp = [0.85, 0.55, 0.32, 0.62][f];
+    const alienY = [-1.6, 0, -1.6, 0.4][f];
+    const l1Op = [1, 0.45, 0.35, 0.85][f];
+    const l2Op = [0.35, 0.9, 1, 0.45][f];
+    raw = raw
+      .replace('class="pb-anim-ufo"', `transform="translate(0 ${hover})"`)
+      .replace('class="pb-anim-ufo-beam"', `opacity="${beamOp}"`)
+      .replace('class="pb-anim-alien"', `transform="translate(0 ${alienY})"`)
+      .replaceAll('class="pb-anim-ufo-l1"', `opacity="${l1Op}"`)
+      .replaceAll('class="pb-anim-ufo-l2"', `opacity="${l2Op}"`);
+  } else if (id === 'pulse') {
+    const beamOp = [0.92, 0.74, 0.56, 0.78][f];
+    const ringR = [15, 19.5, 24, 28][f];
+    const ringOp = [0.86, 0.56, 0.28, 0.08][f];
+    raw = raw
+      .replace('class="pb-anim-beam"', `opacity="${beamOp}"`)
+      .replace('class="pb-anim-ring" cx="48" cy="52" r="15"', `cx="48" cy="52" r="${ringR}" opacity="${ringOp}"`);
+  } else if (id === 'suv') {
+    const bounce = [0, -1.3, 0.6, -0.9][f];
+    const d1Op = [0.65, 0.35, 0.15, 0.48][f];
+    const d2Op = [0.22, 0.58, 0.4, 0.14][f];
+    const d1Y = [0, 3, 6, 1.5][f];
+    const d2Y = [4, 0, 2.5, 5.5][f];
+    raw = raw
+      .replace('class="pb-anim-suv"', `transform="translate(0 ${bounce})"`)
+      .replace('class="pb-anim-dust-1"', `opacity="${d1Op}" transform="translate(0 ${d1Y})"`)
+      .replace('class="pb-anim-dust-2"', `opacity="${d2Op}" transform="translate(0 ${d2Y})"`);
+  }
+  return raw;
 }
 
 /**

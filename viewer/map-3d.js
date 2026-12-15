@@ -9,9 +9,10 @@ import {
   trackColorForIndex,
 } from './track-layer.js';
 import {
-  PLAYBACK_MARKER_STYLES,
+  PLAYBACK_SPRITE_FRAME_COUNT,
   getPlaybackMarkerMeta,
   getSavedPlaybackMarkerStyle,
+  mapPlaybackAnimSpeed,
   normalizePlaybackMarkerStyle,
   playbackMarkerSvgMarkup,
 } from './playback-marker.js';
@@ -614,27 +615,28 @@ function registerPinIcons(mapInstance) {
   }
 }
 
+const PLAYBACK_SPRITE_SIZE = 96;
 const PLAYBACK_SPRITE_FOOT_SHIFT = Object.freeze({
-  hiker: 17,
-  runner: 19,
-  cyclist: 15,
+  hiker: 18,
+  runner: 20,
+  cyclist: 16,
 });
 
 function createPlaybackShadowImageData() {
   if (typeof document === 'undefined') return null;
-  const size = 64;
+  const size = 72;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 28);
-  grad.addColorStop(0, 'rgba(2, 6, 23, 0.78)');
-  grad.addColorStop(0.55, 'rgba(2, 6, 23, 0.38)');
+  const grad = ctx.createRadialGradient(36, 36, 3, 36, 36, 32);
+  grad.addColorStop(0, 'rgba(2, 6, 23, 0.82)');
+  grad.addColorStop(0.52, 'rgba(2, 6, 23, 0.42)');
   grad.addColorStop(1, 'rgba(2, 6, 23, 0)');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(32, 32, 28, 0, Math.PI * 2);
+  ctx.arc(36, 36, 32, 0, Math.PI * 2);
   ctx.fill();
   return ctx.getImageData(0, 0, size, size);
 }
@@ -648,7 +650,7 @@ function rasterizePlaybackSvg(svgMarkup, { dy = 0, flipX = false } = {}) {
     const img = new Image();
     img.onload = () => {
       try {
-        const size = 88;
+        const size = PLAYBACK_SPRITE_SIZE;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -658,9 +660,9 @@ function rasterizePlaybackSvg(svgMarkup, { dy = 0, flipX = false } = {}) {
           return;
         }
         ctx.save();
-        ctx.shadowColor = 'rgba(2, 6, 23, 0.36)';
-        ctx.shadowBlur = 3;
-        ctx.shadowOffsetY = 1.5;
+        ctx.shadowColor = 'rgba(2, 6, 23, 0.42)';
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetY = 2;
         if (flipX) {
           ctx.translate(size, 0);
           ctx.scale(-1, 1);
@@ -677,29 +679,40 @@ function rasterizePlaybackSvg(svgMarkup, { dy = 0, flipX = false } = {}) {
   });
 }
 
-function registerPlaybackIcons(mapInstance, onReady) {
+function registerPlaybackShadowIcon(mapInstance) {
   if (!mapInstance || typeof mapInstance.addImage !== 'function') return;
+  if (mapInstance.hasImage?.('tv-pb-shadow')) return;
   const shadow = createPlaybackShadowImageData();
   if (shadow) {
-    if (mapInstance.hasImage?.('tv-pb-shadow')) mapInstance.removeImage('tv-pb-shadow');
     mapInstance.addImage('tv-pb-shadow', shadow, { pixelRatio: 2 });
   }
+}
+
+function registerPlaybackStyleSprites(mapInstance, styleId, bakedSet, onReady) {
+  if (!mapInstance || typeof mapInstance.addImage !== 'function') return;
+  const meta = getPlaybackMarkerMeta(styleId);
+  if (bakedSet.has(meta.id)) return;
+  bakedSet.add(meta.id);
+  registerPlaybackShadowIcon(mapInstance);
+
+  const dy = PLAYBACK_SPRITE_FOOT_SHIFT[meta.id] || 0;
+  const needsFlip = !meta.rotatesWhole && !meta.aerial;
   const tasks = [];
-  for (const style of PLAYBACK_MARKER_STYLES) {
-    const svg = playbackMarkerSvgMarkup(style.id, 88);
+
+  for (let f = 0; f < PLAYBACK_SPRITE_FRAME_COUNT; f++) {
+    const svg = playbackMarkerSvgMarkup(meta.id, PLAYBACK_SPRITE_SIZE, f);
     if (!svg) continue;
-    const dy = PLAYBACK_SPRITE_FOOT_SHIFT[style.id] || 0;
-    if (!style.rotatesWhole && !style.aerial) {
+    if (needsFlip) {
       tasks.push(
         rasterizePlaybackSvg(svg, { dy, flipX: false }).then((data) => {
           if (!data || !mapInstance.addImage) return;
-          const id = `tv-pb-${style.id}-r`;
+          const id = `tv-pb-${meta.id}-r-${f}`;
           if (mapInstance.hasImage?.(id)) mapInstance.removeImage(id);
           mapInstance.addImage(id, data, { pixelRatio: 2 });
         }),
         rasterizePlaybackSvg(svg, { dy, flipX: true }).then((data) => {
           if (!data || !mapInstance.addImage) return;
-          const id = `tv-pb-${style.id}-l`;
+          const id = `tv-pb-${meta.id}-l-${f}`;
           if (mapInstance.hasImage?.(id)) mapInstance.removeImage(id);
           mapInstance.addImage(id, data, { pixelRatio: 2 });
         }),
@@ -708,7 +721,7 @@ function registerPlaybackIcons(mapInstance, onReady) {
       tasks.push(
         rasterizePlaybackSvg(svg, { dy, flipX: false }).then((data) => {
           if (!data || !mapInstance.addImage) return;
-          const id = `tv-pb-${style.id}`;
+          const id = `tv-pb-${meta.id}-${f}`;
           if (mapInstance.hasImage?.(id)) mapInstance.removeImage(id);
           mapInstance.addImage(id, data, { pixelRatio: 2 });
         }),
@@ -1016,8 +1029,9 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
       layout: {
         'icon-image': ['get', 'icon'],
         'icon-anchor': 'center',
-        'icon-pitch-alignment': 'map',
-        'icon-rotation-alignment': 'map',
+        'icon-offset': [0, -4],
+        'icon-pitch-alignment': 'viewport',
+        'icon-rotation-alignment': 'viewport',
         'icon-rotate': ['coalesce', ['get', 'bearing'], 0],
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
@@ -1193,7 +1207,23 @@ export function createMap3D() {
     }, { signal });
 
     let rotateMoved = false;
+    const releasePointerHold = () => {
+      if (!followPointerDown) return;
+      followPointerDown = false;
+      if (!followUserDragging && !lastPlaybackPlaying && followEnabled && (followEngaging || followManualHoldUntilMs > 0)) {
+        schedulePausedFollowTick();
+      }
+    };
+    window.addEventListener('pointerup', releasePointerHold, { signal });
+    window.addEventListener('pointercancel', releasePointerHold, { signal });
+    window.addEventListener('blur', releasePointerHold, { signal });
+
     canvas.addEventListener('pointerdown', (event) => {
+      if (followEnabled && (event.button === 0 || event.button === 2)) {
+        // Pause follow jumpTo() immediately on pointerdown so MapLibre's dragPan handler is never cancelled by map.stop()
+        followPointerDown = true;
+        cancelFollowIdleRaf();
+      }
       const isRight = event.button === 2;
       const isModLeft = event.button === 0 && (event.ctrlKey || event.metaKey);
       if (!isRight && !isModLeft) return;
@@ -1384,7 +1414,8 @@ export function createMap3D() {
 
     map.once('load', () => {
       registerPinIcons(map);
-      registerPlaybackIcons(map, () => {
+      bakedPlaybackStyles.clear();
+      registerPlaybackStyleSprites(map, playbackMarkerStyle, bakedPlaybackStyles, () => {
         if (lastPlaybackLatLon) syncPlaybackSymbolLayer(true);
       });
       flushPending();
@@ -1494,6 +1525,7 @@ export function createMap3D() {
   let currentBaseMaxZoom = 18;
   let followEnabled = false;
   let followEngaging = false;
+  let followPointerDown = false;
   let followUserDragging = false;
   let followManualHoldUntilMs = 0;
   let followHoldingReported = false;
@@ -1556,7 +1588,7 @@ export function createMap3D() {
 
   function stepFollowCamera(nowMs) {
     if (!map || !followEnabled || !followTargetPose) return false;
-    if (followUserDragging) return false;
+    if (followUserDragging || followPointerDown || followWheelPending || map.isZooming?.()) return false;
     if (followManualHoldUntilMs > 0) {
       if (nowMs < followManualHoldUntilMs) return false;
       followManualHoldUntilMs = 0;
@@ -1634,7 +1666,7 @@ export function createMap3D() {
       followIdleRaf = 0;
       if (lastPlaybackPlaying || !followEnabled || !map) return;
       const nowMs = Number.isFinite(ts) ? ts : (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      if (followUserDragging) return;
+      if (followUserDragging || followPointerDown) return;
       if (followManualHoldUntilMs > 0 && nowMs < followManualHoldUntilMs) {
         followIdleRaf = requestAnimationFrame(tick);
         return;
@@ -1648,6 +1680,7 @@ export function createMap3D() {
   }
 
   let playbackMarkerStyle = getSavedPlaybackMarkerStyle();
+  const bakedPlaybackStyles = new Set();
   let lastPlaybackLatLon = null;
   let lastPlaybackIconBearing = 0;
   let prevPlaybackIconBearing = null;
@@ -1656,6 +1689,8 @@ export function createMap3D() {
   let smoothedSlopeDeg = 0;
   let lastPlaybackGrade = 0;
   let lastPlaybackDirection = 1;
+  let lastPlaybackSpeed = 1;
+  let playbackAnimPhase = 0;
   let lastPlaybackPlaying = false;
   let playbackFollowActive = false;
   let lastAppliedSymbolKey = '';
@@ -1674,13 +1709,19 @@ export function createMap3D() {
     }
     const [lat, lon] = lastPlaybackLatLon;
     const meta = getPlaybackMarkerMeta(playbackMarkerStyle);
+    if (!bakedPlaybackStyles.has(meta.id)) {
+      registerPlaybackStyleSprites(map, meta.id, bakedPlaybackStyles, () => {
+        if (lastPlaybackLatLon) syncPlaybackSymbolLayer(true);
+      });
+    }
     const screenBearing = lastPlaybackIconBearing - (map.getBearing?.() || 0);
     const normScreen = ((screenBearing % 360) + 360) % 360;
     const flipSign = normScreen > 180 ? -1 : 1;
+    const frameIdx = Math.floor(playbackAnimPhase) % PLAYBACK_SPRITE_FRAME_COUNT;
 
     const icon = (!meta.rotatesWhole && !meta.aerial)
-      ? `tv-pb-${meta.id}-${flipSign < 0 ? 'l' : 'r'}`
-      : `tv-pb-${meta.id}`;
+      ? `tv-pb-${meta.id}-${flipSign < 0 ? 'l' : 'r'}-${frameIdx}`
+      : `tv-pb-${meta.id}-${frameIdx}`;
     const align = meta.rotatesWhole ? 'map' : 'viewport';
 
     const slopeContribution = meta.rotatesWhole
@@ -1688,14 +1729,15 @@ export function createMap3D() {
       : -smoothedSlopeDeg * meta.slopeWeight * flipSign;
     const bankContribution = smoothedBankDeg * meta.bankWeight;
     const tiltDeg = Math.max(-18, Math.min(18, slopeContribution + bankContribution));
-    const bearingDeg = ((lastPlaybackIconBearing % 360) + 360) % 360;
+    // Upright viewport-aligned map icons (pulse/suv) rotate smoothly along screen-relative travel heading
+    const bearingDeg = normScreen;
 
     const pitchDeg = Math.max(0, Math.min(68, Number(map.getPitch?.() || 0)));
     const pitchRatio = pitchDeg / 65;
     const climbBoost = meta.aerial ? Math.max(-2.5, Math.min(4.5, lastPlaybackGrade * 12)) : 0;
-    const offsetY = meta.aerial ? -(14 + pitchRatio * 4 + climbBoost) : 0;
-    const shadowScale = meta.aerial ? (0.86 + pitchRatio * 0.14) : (0.78 + pitchRatio * 0.1);
-    const shadowOpacity = meta.aerial ? (0.34 - pitchRatio * 0.06) : (0.42 - pitchRatio * 0.06);
+    const offsetY = meta.aerial ? -(16 + pitchRatio * 4 + climbBoost) : 0;
+    const shadowScale = meta.aerial ? (0.9 + pitchRatio * 0.14) : (0.86 + pitchRatio * 0.12);
+    const shadowOpacity = meta.aerial ? (0.36 - pitchRatio * 0.06) : (0.46 - pitchRatio * 0.06);
 
     const symKey = `${lat.toFixed(6)}|${lon.toFixed(6)}|${icon}|${align}|${bearingDeg.toFixed(1)}|${tiltDeg.toFixed(1)}|${offsetY.toFixed(1)}`;
     if (!force && symKey === lastAppliedSymbolKey) return;
@@ -1731,9 +1773,12 @@ export function createMap3D() {
     smoothedSlopeDeg = 0;
     lastPlaybackGrade = 0;
     lastPlaybackDirection = 1;
+    lastPlaybackSpeed = 1;
+    playbackAnimPhase = 0;
     playbackFollowActive = false;
     followEnabled = false;
     followEngaging = false;
+    followPointerDown = false;
     followUserDragging = false;
     followManualHoldUntilMs = 0;
     followWheelPending = false;
@@ -1758,6 +1803,11 @@ export function createMap3D() {
 
   function setPlaybackMarkerStyle(styleId) {
     playbackMarkerStyle = normalizePlaybackMarkerStyle(styleId);
+    if (map && !bakedPlaybackStyles.has(playbackMarkerStyle)) {
+      registerPlaybackStyleSprites(map, playbackMarkerStyle, bakedPlaybackStyles, () => {
+        if (lastPlaybackLatLon) syncPlaybackSymbolLayer(true);
+      });
+    }
     if (!lastPlaybackLatLon) return;
     syncPlaybackSymbolLayer(true);
   }
@@ -1772,6 +1822,7 @@ export function createMap3D() {
       bearing = 0,
       iconBearing = bearing,
       grade = null,
+      speed = 1,
       direction = 1,
       totalDistanceMeters = 10000,
       follow = false,
@@ -1786,6 +1837,7 @@ export function createMap3D() {
     lastPlaybackLatLon = [lat, lon];
     const nextBearing = Number.isFinite(iconBearing) ? iconBearing : 0;
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    lastPlaybackSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
     if (prevPlaybackIconBearing !== null && lastPlaybackBearingTimeMs > 0) {
       const dtSec = Math.max(0.016, Math.min(0.25, (nowMs - lastPlaybackBearingTimeMs) / 1000));
       const deltaDeg = ((((nextBearing - prevPlaybackIconBearing) % 360) + 540) % 360) - 180;
@@ -1793,6 +1845,10 @@ export function createMap3D() {
       const targetBank = isPlaying ? Math.max(-14, Math.min(14, degPerSec * 0.22)) : 0;
       const bankAlpha = 1 - Math.exp(-dtSec * 6.5);
       smoothedBankDeg += (targetBank - smoothedBankDeg) * bankAlpha;
+      if (isPlaying) {
+        const animRate = mapPlaybackAnimSpeed(lastPlaybackSpeed);
+        playbackAnimPhase = (playbackAnimPhase + dtSec * animRate * 5.2) % PLAYBACK_SPRITE_FRAME_COUNT;
+      }
     } else {
       smoothedBankDeg = 0;
     }
@@ -1809,6 +1865,7 @@ export function createMap3D() {
     const followJustEnabled = nextFollow && !followEnabled;
     if (!nextFollow && followEnabled) {
       followEngaging = false;
+      followPointerDown = false;
       followUserDragging = false;
       followManualHoldUntilMs = 0;
       followWheelPending = false;
