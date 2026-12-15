@@ -733,7 +733,6 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
     'tv-endpoints': { type: 'geojson', data: geojson.endpoints },
     'tv-waypoints': { type: 'geojson', data: geojson.waypoints },
     'tv-waypoint-selected': { type: 'geojson', data: EMPTY_FC },
-    'tv-playback-anchor': { type: 'geojson', data: EMPTY_FC },
     'tv-highlight': { type: 'geojson', data: EMPTY_FC },
   };
 
@@ -810,19 +809,6 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
         'line-color': readCssVar('--profile-split-edge', '#72e7ff'),
         'line-width': 6,
         'line-opacity': 1,
-      },
-    },
-    {
-      id: 'tv-playback-anchor-dot',
-      type: 'circle',
-      source: 'tv-playback-anchor',
-      paint: {
-        'circle-radius': 4.2,
-        'circle-color': '#38bdf8',
-        'circle-stroke-color': '#ffffff',
-        'circle-stroke-width': 1.6,
-        'circle-opacity': 0.92,
-        'circle-pitch-alignment': 'map',
       },
     },
     {
@@ -1525,31 +1511,9 @@ export function createMap3D() {
   let lastAppliedActorDegKey = '';
   let lastAppliedDynamicsKey = '';
   let playbackRotateHooked = false;
-  let lastPlaybackAnchorKey = '';
   let lastSyncedMarkerX = NaN;
   let lastSyncedMarkerY = NaN;
   let lastValidTerrainEle = null;
-
-  function setPlaybackAnchorPoint(lat, lon) {
-    const hasPoint = Number.isFinite(lat) && Number.isFinite(lon);
-    const nextKey = hasPoint ? `${lat.toFixed(6)},${lon.toFixed(6)}` : '';
-    if (nextKey === lastPlaybackAnchorKey) return;
-    lastPlaybackAnchorKey = nextKey;
-    const source = map?.getSource?.('tv-playback-anchor');
-    if (!source || typeof source.setData !== 'function') return;
-    if (!hasPoint) {
-      source.setData(EMPTY_FC);
-      return;
-    }
-    source.setData({
-      type: 'FeatureCollection',
-      features: [{
-        type: 'Feature',
-        properties: {},
-        geometry: { type: 'Point', coordinates: [lon, lat] },
-      }],
-    });
-  }
 
   function syncPlaybackMarkerProjection() {
     if (!map || !lastPlaybackLatLon || (!playbackGroundMarker && !playbackActorMarker)) return;
@@ -1612,7 +1576,6 @@ export function createMap3D() {
     lastSyncedMarkerX = NaN;
     lastSyncedMarkerY = NaN;
     lastValidTerrainEle = null;
-    setPlaybackAnchorPoint(null, null);
     if (playbackRotateHooked && map) {
       map.off?.('rotate', applyPlaybackMarkerBearing);
       map.off?.('pitch', applyPlaybackMarkerBearing);
@@ -1858,7 +1821,6 @@ export function createMap3D() {
           schedulePausedFollowTick();
         }
       }
-      setPlaybackAnchorPoint(lat, lon);
       ensurePlaybackMarkers(lat, lon);
       applyPlaybackMarkerBearing();
     });
