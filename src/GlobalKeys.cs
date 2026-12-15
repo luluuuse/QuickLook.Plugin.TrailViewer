@@ -58,6 +58,7 @@ internal sealed class GlobalKeys : IDisposable
     private readonly Func<bool> _measureActive;
     private readonly Func<bool> _editorActive;
     private readonly Func<bool> _editorDirty;
+    private readonly Func<bool> _playbackActive;
     private readonly Func<bool> _textInputActive;
     private readonly Func<bool> _textComposing;
     private readonly Func<bool> _nativeModalActive;
@@ -101,12 +102,14 @@ internal sealed class GlobalKeys : IDisposable
         Func<bool>? editorActive = null,
         Func<bool>? textComposing = null,
         Func<bool>? editorDirty = null,
-        Func<bool>? nativeModalActive = null)
+        Func<bool>? nativeModalActive = null,
+        Func<bool>? playbackActive = null)
     {
         _onScreen = onScreen;
         _measureActive = measureActive;
         _editorActive = editorActive ?? (() => false);
         _editorDirty = editorDirty ?? (() => false);
+        _playbackActive = playbackActive ?? (() => false);
         _textInputActive = textInputActive;
         _textComposing = textComposing ?? (() => false);
         _nativeModalActive = nativeModalActive ?? (() => false);
@@ -220,8 +223,8 @@ internal sealed class GlobalKeys : IDisposable
             var alt = Down(VkMenu);
             var win = Down(VkLWin) || Down(VkRWin);
             var plain = !control && !shift && !alt && !win;
-            var editorOnlyKey = name == "1" || name == "2" || name == "4" || name == "5" || name == "6" || name == "[";
-            var plainAction = plain && name != "z" && name != "k";
+            var editorOnlyKey = name == "1" || name == "2" || name == "4" || name == "5" || name == "6";
+            var plainAction = plain && name != "z";
             var measureHistory = control && !alt && !win && name == "z";
             var editorSave = control && !shift && !alt && !win && name == "s";
             var commandPalette = control && !shift && !alt && !win && name == "k";
@@ -344,7 +347,8 @@ internal sealed class GlobalKeys : IDisposable
 
         var dirtyEdit = _editorActive() && _editorDirty();
         var inText = TextInputActive() && OwnWindowIsForeground();
-        if (!dirtyEdit && !inText)
+        var inPlayback = _playbackActive();
+        if (!dirtyEdit && !inText && !inPlayback)
         {
             result = IntPtr.Zero;
             return false;
@@ -364,10 +368,12 @@ internal sealed class GlobalKeys : IDisposable
         {
             if (dirtyEdit)
                 _onKey("edit-guard-blocked");
-            else if (inText)
+            else if (inText || inPlayback)
                 _onKey("escape");
         }
-        Reason = dirtyEdit ? "edit-guard-blocked" : "esc-text-input-blocked";
+        Reason = dirtyEdit ? "edit-guard-blocked"
+            : inText ? "esc-text-input-blocked"
+            : "esc-playback-blocked";
         result = (IntPtr)1;
         return true;
     }
@@ -693,16 +699,22 @@ internal sealed class GlobalKeys : IDisposable
         0x34 => "4",
         0x35 => "5",
         0x36 => "6",
-        0x4B => "k",
-        0x57 => "w",
-        0x51 => "q",
-        0x45 => "e",
-        0x53 => "s",
         0x43 => "c",
+        0x45 => "e",
+        0x48 => "h",
+        0x4A => "j",
+        0x4B => "k",
+        0x4C => "l",
         0x4D => "m",
+        0x50 => "p",
+        0x51 => "q",
+        0x53 => "s",
         0x54 => "t",
+        0x57 => "w",
+        0x58 => "x",
         0x5A => "z",
         0xDB => "[",
+        0xDD => "]",
         _ => null,
     };
 

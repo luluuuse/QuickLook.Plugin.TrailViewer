@@ -31,7 +31,18 @@ export function getPlaybackMarkerMeta(id) {
   return STYLE_MAP.get(normalizePlaybackMarkerStyle(id)) || PLAYBACK_MARKER_STYLES[0];
 }
 
-export function getSavedPlaybackMarkerStyle() {
+export function getSavedPlaybackMarkerStyle(params = null) {
+  try {
+    const query = params && typeof params.get === 'function'
+      ? params
+      : (typeof window !== 'undefined' && window.location?.search
+        ? new URLSearchParams(window.location.search)
+        : null);
+    const fromUrl = query?.get('playbackMarker');
+    if (fromUrl) return normalizePlaybackMarkerStyle(fromUrl);
+  } catch {
+    // Ignore malformed query string
+  }
   try {
     return normalizePlaybackMarkerStyle(window.localStorage?.getItem(STORAGE_KEY));
   } catch {

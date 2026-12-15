@@ -286,11 +286,15 @@ test('contract: Host -> Viewer wire schema round-trips all ViewerMessages payloa
     // Simple toggle / update commands
     bridge.setEditorState(true);
     bridge.setEditorDirty(false);
+    bridge.setPlaybackState(true);
+    bridge.setPlaybackState(false);
     bridge.checkUpdate(true);
     bridge.ignoreUpdate('1.41.0');
-    assert.deepEqual(posted.slice(-4), [
+    assert.deepEqual(posted.slice(-6), [
       'editor-state\t1',
       'editor-dirty\t0',
+      'playback-state\t1',
+      'playback-state\t0',
       'update-check\t1',
       'update-ignore\t1.41.0',
     ]);

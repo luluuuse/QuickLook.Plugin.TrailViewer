@@ -11,7 +11,29 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+#### 修复
+
+- **全局快捷键与回放态 `Esc` 协同**：在底层全局键盘钩子与 WPF 预处理层补全回放及近期快捷键（`H / J / K / L / C / P / X / [ / ]`），并在回放激活时由前端向宿主同步 `playback-state`，使预览未获焦点时按 `Esc` 优先退出回放而非直接关闭 QuickLook 窗口。
+- **瓦片缓存异步卸载**：将 WebView2 `WebResourceRequested` 缓存读取与响应流读取/写入全部移至后台线程池，配合 `CoreWebView2Deferral` 消除快速平移/缩放时的 UI 线程阻塞。
+- **回放图标偏好跨版本持久化**：将 `playbackMarker` 纳入宿主 `ViewerPreferences` 白名单与前端 `syncPreferences()` 同步链路，启动时优先读取宿主透传参数并兼容旧版 `localStorage`，不再因 WebView2 虚拟源哈希变更而丢失。
+- **超大 GPX 混合快速解析器兼容性**：扩展 `tryFastParseGpx` 的 XML 标签与命名空间正则，正确解析带属性的 `<ele>`、`<time>`、`<hr>` 标签以及含连字符/点号的命名空间前缀（如 `gpx-1.1:`、`gpx-tpx:`）。
+
+#### 安全
+
+- **收紧 KML 描述图片 URL 白名单**：拒绝协议相对 URL（`//host/...`），仅允许显式 `http(s)://`、`data:image/` 及单斜杠/相对路径。
+
 ### English
+
+#### Fixed
+
+- **Global keyboard hook & playback-aware `Esc` handling:** Added playback and recent shortcuts (`H / J / K / L / C / P / X / [ / ]`) to both `GlobalKeys` and WPF input pre-processing, and synced `playback-state` from the viewer to the host so pressing `Esc` while playback is active exits playback instead of closing the QuickLook window when unfocused.
+- **Non-blocking tile cache I/O:** Offloaded `TileCache.TryRead` and response-stream reading/writing off the WebView2 UI thread onto the thread pool using `CoreWebView2Deferral`, eliminating UI stalls during rapid panning and zooming.
+- **Durable `playbackMarker` preference persistence:** Added `playbackMarker` to host `ViewerPreferences` and `syncPreferences()`, reading the host query parameter first with `localStorage` fallback so marker style survives WebView2 virtual origin hash updates.
+- **Large GPX fast-parser attribute & namespace support:** Updated `tryFastParseGpx` regexes to support XML attributes on `<ele>`, `<time>`, and `<hr>` tags as well as hyphenated/dotted namespace prefixes (e.g., `gpx-1.1:`, `gpx-tpx:`).
+
+#### Security
+
+- **Tightened KML description image URL allowlist:** Rejected protocol-relative `//host/...` URLs in `readImages`, requiring explicit `http(s)://`, `data:image/`, or safe relative paths.
 
 ## 1.54.0 — 2026-12-15
 

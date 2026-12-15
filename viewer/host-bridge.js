@@ -128,6 +128,10 @@ export function createHostBridge() {
     if (hasHost) post(`editor-dirty\t${dirty ? '1' : '0'}`);
   }
 
+  function setPlaybackState(active) {
+    if (hasHost) post(`playback-state\t${active ? '1' : '0'}`);
+  }
+
   function trackSaveResult(id, statusCode, path = '', detail = '') {
     const pending = pendingTrackSaves.get(id);
     if (!pending) return;
@@ -503,6 +507,7 @@ export function createHostBridge() {
     persistCustomSources,
     setEditorState,
     setEditorDirty,
+    setPlaybackState,
     saveTrackGpx,
     probeNode,
     listSiblingTracks,

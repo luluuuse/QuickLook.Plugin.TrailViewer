@@ -147,14 +147,14 @@ export function parseXml(text) {
 }
 
 const FAST_GPX_MIN_BYTES = 180_000;
-const TRKSEG_RE = /<(?:\w+:)?trkseg\b[^>]*>([\s\S]*?)<\/(?:\w+:)?trkseg>/g;
-const TRKPT_RE = /<(?:\w+:)?trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?trkpt>)/g;
+const TRKSEG_RE = /<(?:[\w.-]+:)?trkseg\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?trkseg>/g;
+const TRKPT_RE = /<(?:[\w.-]+:)?trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[\w.-]+:)?trkpt>)/g;
 const LAT_ATTR_RE = /\blat\s*=\s*(?:"([^"]+)"|'([^']+)')/;
 const LON_ATTR_RE = /\blon\s*=\s*(?:"([^"]+)"|'([^']+)')/;
-const ELE_TAG_RE = /<(?:\w+:)?ele>([^<]+)<\/(?:\w+:)?ele>/;
-const TIME_TAG_RE = /<(?:\w+:)?time>([^<]+)<\/(?:\w+:)?time>/;
-const HR_TAG_RE = /<(?:\w+:)?(?:hr|heartrate)>([^<]+)<\/(?:\w+:)?(?:hr|heartrate)>/i;
-const COMPLEX_TRKPT_RE = /<(?:\w+:)?(?:link|desc|cmt|name|sym|heartratebpm)\b/i;
+const ELE_TAG_RE = /<(?:[\w.-]+:)?ele\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?ele>/;
+const TIME_TAG_RE = /<(?:[\w.-]+:)?time\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?time>/;
+const HR_TAG_RE = /<(?:[\w.-]+:)?(?:hr|heartrate)\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?(?:hr|heartrate)>/i;
+const COMPLEX_TRKPT_RE = /<(?:[\w.-]+:)?(?:link|desc|cmt|name|sym|heartratebpm)\b/i;
 
 /**
  * Fast hybrid GPX parser for large tracks (>= 180 KB).
@@ -168,8 +168,8 @@ const COMPLEX_TRKPT_RE = /<(?:\w+:)?(?:link|desc|cmt|name|sym|heartratebpm)\b/i;
 export function tryFastParseGpx(text) {
   if (typeof text !== 'string' || text.length < FAST_GPX_MIN_BYTES) return null;
   const head = text.slice(0, 2048);
-  if (!/<(?:\w+:)?gpx\b/i.test(head)) return null;
-  if (!/<\/(?:\w+:)?gpx>\s*$/i.test(text.slice(-512))) return null;
+  if (!/<(?:[\w.-]+:)?gpx\b/i.test(head)) return null;
+  if (!/<\/(?:[\w.-]+:)?gpx>\s*$/i.test(text.slice(-512))) return null;
   if (text.includes('<!--') || text.includes('<![CDATA[')) return null;
 
   /** @type {TrackPoint[][]} */

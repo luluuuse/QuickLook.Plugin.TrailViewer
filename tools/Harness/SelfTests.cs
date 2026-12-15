@@ -373,6 +373,14 @@ internal static class SelfTests
         Check("malformed custom source IDs do not overwrite saved layer",
             ViewerPreferences.QueryFromFile(path).Contains("layer=custom.mwkubd7l0"),
             ViewerPreferences.QueryFromFile(path));
+        ViewerPreferences.SaveFromQueryToFile("playbackMarker=eagle", path);
+        Check("valid playbackMarker preference is persisted across previews",
+            ViewerPreferences.QueryFromFile(path).Contains("playbackMarker=eagle"),
+            ViewerPreferences.QueryFromFile(path));
+        ViewerPreferences.SaveFromQueryToFile("playbackMarker=ufo", path);
+        Check("invalid playbackMarker preference is rejected without overwriting saved value",
+            ViewerPreferences.QueryFromFile(path).Contains("playbackMarker=eagle"),
+            ViewerPreferences.QueryFromFile(path));
         Check("no temporary preference files are left",
             !Directory.GetFiles(Path.GetDirectoryName(path), "*.tmp").Any()
             && !Directory.GetFiles(Path.GetDirectoryName(path), "*.old").Any());
@@ -1072,19 +1080,25 @@ internal static class SelfTests
         string routed = null;
         var statsRequested = false;
         var cacheCleared = false;
+        var playbackEvents = new System.Collections.Generic.List<bool>();
         var router = new ViewerMessageRouter(new ViewerMessageActions
         {
             BeginAttachment = body => routed = body,
             RequestTileCacheStats = () => statsRequested = true,
             ClearTileCache = () => cacheCleared = true,
+            PlaybackState = active => playbackEvents.Add(active),
         });
         router.Route("attachmentbegin\tjob\theader");
         router.Route("tile-cache\tstats");
         router.Route("tile-cache\tclear");
+        router.Route("playback-state\t1");
+        router.Route("playback-state\t0");
         Check("the host message router dispatches attachment headers",
             routed == "job\theader", routed);
         Check("the host message router dispatches tile cache stats and clear commands",
             statsRequested && cacheCleared);
+        Check("the host message router dispatches playback-state toggles",
+            playbackEvents.Count == 2 && playbackEvents[0] && !playbackEvents[1]);
         Check("tile cache host messages format byte counts and tile totals",
             ViewerMessages.TileCacheStats(1024, 3) == "tileCacheStats\t1024\t3"
             && ViewerMessages.TileCacheCleared(0, 0) == "tileCacheCleared\t0\t0");

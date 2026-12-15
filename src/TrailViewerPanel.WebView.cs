@@ -189,6 +189,7 @@ internal sealed partial class TrailViewerPanel
     private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         _measureActive = false;
+        _playbackActive = false;
         Trace($"navigation completed: success={e.IsSuccess} status={e.WebErrorStatus}");
         if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
         {
@@ -273,6 +274,13 @@ internal sealed partial class TrailViewerPanel
             }
         }
 
+        if (key.Key == Key.Escape && modifiers == ModifierKeys.None && _playbackActive && !IsTextInputActive)
+        {
+            key.Handled = true;
+            SendKeyToViewer("escape");
+            return;
+        }
+
         string name;
         switch (key.Key)
         {
@@ -283,6 +291,14 @@ internal sealed partial class TrailViewerPanel
             case Key.M: name = "m"; break;
             case Key.T: name = "t"; break;
             case Key.X: name = "x"; break;
+            case Key.H: name = "h"; break;
+            case Key.J: name = "j"; break;
+            case Key.K: name = "k"; break;
+            case Key.L: name = "l"; break;
+            case Key.C: name = "c"; break;
+            case Key.P: name = "p"; break;
+            case Key.OemOpenBrackets: name = "["; break;
+            case Key.OemCloseBrackets: name = "]"; break;
             case Key.D3: name = "3"; break;
             case Key.Z when measureHistory:
                 name = (modifiers & ModifierKeys.Shift) != 0 ? "Z" : "z";

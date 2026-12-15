@@ -299,3 +299,39 @@ test('parseGpx strips waypoint telemetry, falls back to cmt, backfills missing t
   assert.equal(gpx.waypoints[2].description, 'Auto-generated');
   assert.equal(gpx.waypoints[2].time, undefined);
 });
+
+test('tryFastParseGpx handles tag attributes and hyphen/dot namespace prefixes on large GPX tracks', async () => {
+  const { tryFastParseGpx } = await import('../../viewer/gpx.js');
+  const pts = [];
+  for (let i = 0; i < 1200; i += 1) {
+    const lat = (30.5 + i * 0.0001).toFixed(5);
+    const lon = (114.3 + i * 0.0001).toFixed(5);
+    const ele = (500 + (i % 100)).toFixed(1);
+    const hr = 120 + (i % 40);
+    const sec = String(i % 60).padStart(2, '0');
+    const min = String(Math.floor(i / 60) % 60).padStart(2, '0');
+    pts.push(
+      `<gpx-1.1:trkpt lat="${lat}" lon="${lon}">`
+      + `<gpx-1.1:ele unit="m">${ele}</gpx-1.1:ele>`
+      + `<gpx-1.1:time tz="UTC">2026-10-03T08:${min}:${sec}Z</gpx-1.1:time>`
+      + `<gpx-1.1:extensions><gpx-tpx:TrackPointExtension><gpx-tpx:hr source="optical">${hr}</gpx-tpx:hr></gpx-tpx:TrackPointExtension></gpx-1.1:extensions>`
+      + '</gpx-1.1:trkpt>',
+    );
+  }
+  const xml = '<gpx-1.1:gpx version="1.1" xmlns:gpx-1.1="http://www.topografix.com/GPX/1/1" xmlns:gpx-tpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">'
+    + '<gpx-1.1:trk><gpx-1.1:name>Attr NS Track</gpx-1.1:name><gpx-1.1:trkseg>'
+    + pts.join('')
+    + '</gpx-1.1:trkseg></gpx-1.1:trk></gpx-1.1:gpx>';
+  assert.ok(xml.length >= 180_000, `expected >= 180KB GPX, got ${xml.length}`);
+
+  const parsed = tryFastParseGpx(xml);
+  assert.ok(parsed, 'expected fast GPX parser to accept hyphenated/dotted namespaces and tag attributes');
+  assert.equal(parsed.tracks.length, 1);
+  const seg = parsed.tracks[0].segments[0];
+  assert.equal(seg.length, 1200);
+  assert.equal(seg[0].ele, 500);
+  assert.equal(seg[0].heartRate, 120);
+  assert.equal(seg[0].time?.toISOString(), '2026-10-03T08:00:00.000Z');
+  assert.equal(seg[1199].ele, 599);
+  assert.equal(seg[1199].heartRate, 159);
+});

@@ -59,7 +59,7 @@ import { createTrackColorControl, savedTrackColor } from './track-color-control.
 import { createWaypointController } from './waypoint-controller.js';
 import { createKeyboardController } from './keyboard-controller.js';
 import { createPlaybackController } from './playback-controller.js';
-import { savePlaybackMarkerStyle } from './playback-marker.js';
+import { getSavedPlaybackMarkerStyle, savePlaybackMarkerStyle } from './playback-marker.js';
 import { createCommandPalette } from './command-palette.js';
 import { buildPaletteCommands } from './palette-commands.js';
 import { MAP_OVERLAYS } from './layer-registry.js';
@@ -457,6 +457,7 @@ let layerSwitch = null;
 let trackColorControl = null;
 let activeScrub = null;
 let playbackController = null;
+let currentPlaybackMarker = '';
 let isWindowResizing = false;
 let pending3DPlaybackPose = null;
 /** @type {(pose: any) => void} */
@@ -467,6 +468,7 @@ let set3DUserInteractHandler = () => {};
 function bindPlaybackToProfile(prof, scrub) {
   playbackController?.destroy?.();
   playbackController = null;
+  hostBridge.setPlaybackState(false);
   if (!prof || !Array.isArray(prof.samples) || prof.samples.length < 2) return;
   playbackController = createPlaybackController({
     samples: prof.samples,
@@ -504,6 +506,7 @@ function bindPlaybackToProfile(prof, scrub) {
       }
     },
     onStateChange: (state) => {
+      hostBridge.setPlaybackState(state.status !== 'idle');
       activeProfile?.setPlaybackState?.(state);
       if (state.status === 'idle') {
         pending3DPlaybackPose = null;
@@ -544,8 +547,10 @@ function bindPlaybackToProfile(prof, scrub) {
     onToggleFollow: () => playbackController?.toggleFollow(),
     onSelectMarkerStyle: (styleId) => {
       const safe = savePlaybackMarkerStyle(styleId);
+      currentPlaybackMarker = safe;
       activeScrub?.setPlaybackMarkerStyle?.(safe);
       active3D()?.setPlaybackMarkerStyle?.(safe);
+      syncPreferences();
     },
     onStop: () => playbackController?.stop(),
   });
@@ -1369,6 +1374,7 @@ function syncPreferences(layerOverride = null) {
     trackColor: trackColorControl?.mode() || savedTrackColor(params),
     coordSystem: currentCoordSystem,
     unitSystem: getUnitSystem(),
+    playbackMarker: currentPlaybackMarker || getSavedPlaybackMarkerStyle(params),
   });
   post(`settings\t${values.toString()}`);
 }

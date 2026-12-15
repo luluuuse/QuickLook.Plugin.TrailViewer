@@ -197,7 +197,8 @@ function readImages(raw) {
     const url = match[1].trim().replace(/&amp;/g, '&');
     if (url === '' || seen.has(url)) continue;
     // A relative path has no colon before its first slash, question mark or hash.
-    if (!/^(?:https?:\/\/|data:image\/|\/|[^:/?#]+(?:[/?#]|$))/i.test(url)) continue;
+    // Reject protocol-relative URLs (//host/...) so external hosts require an explicit http(s) scheme.
+    if (!/^(?:https?:\/\/|data:image\/|\/(?!\/)|[^:/?#]+(?:[/?#]|$))/i.test(url)) continue;
     seen.add(url);
     images.push(url);
     if (images.length === MAX_IMAGES) break;

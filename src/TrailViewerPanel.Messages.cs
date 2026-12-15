@@ -373,21 +373,57 @@ internal sealed partial class TrailViewerPanel
         if (!Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri)) return;
         if (!TileCache.TryBuildKey(uri, _customHostMatchers, out var key)) return;
 
-        var kind = TileCache.Shared.TryRead(key, options, DateTime.UtcNow, out var cached);
-        if (kind == TileLookupKind.Fresh && cached != null)
+        var deferral = args.GetDeferral();
+        _ = ServeCachedTileAsync(core, args, deferral, uri, key, options);
+    }
+
+    private async Task ServeCachedTileAsync(
+        CoreWebView2 core,
+        CoreWebView2WebResourceRequestedEventArgs args,
+        CoreWebView2Deferral deferral,
+        Uri uri,
+        string key,
+        TileCacheOptions options)
+    {
+        var handedOff = false;
+        try
         {
-            args.Response = CreateCachedTileResponse(core.Environment, cached, "hit");
-            return;
-        }
-        if (kind == TileLookupKind.Expired && cached != null)
-        {
-            if (!TileCache.IsNetworkAvailable())
+            TileCacheEntry? cached = null;
+            var kind = await Task.Run(() => TileCache.Shared.TryRead(key, options, DateTime.UtcNow, out cached));
+            if (_disposed) return;
+
+            if (kind == TileLookupKind.Fresh && cached != null)
             {
-                args.Response = CreateCachedTileResponse(core.Environment, cached, "stale");
+                args.Response = CreateCachedTileResponse(core.Environment, cached, "hit");
                 return;
             }
-            var deferral = args.GetDeferral();
-            _ = RefreshExpiredTileAsync(core, args, deferral, uri, key, cached, options);
+            if (kind == TileLookupKind.Expired && cached != null)
+            {
+                if (!TileCache.IsNetworkAvailable())
+                {
+                    args.Response = CreateCachedTileResponse(core.Environment, cached, "stale");
+                    return;
+                }
+                handedOff = true;
+                await RefreshExpiredTileAsync(core, args, deferral, uri, key, cached, options);
+            }
+        }
+        catch (Exception ex) when (IsViewerShutdown(ex) || ex is IOException)
+        {
+            // Cache read failures or shutdown races fall back to the live network request.
+        }
+        finally
+        {
+            if (!handedOff)
+            {
+                try
+                {
+                    deferral.Complete();
+                }
+                catch (Exception ex) when (IsViewerShutdown(ex))
+                {
+                }
+            }
         }
     }
 
@@ -432,7 +468,8 @@ internal sealed partial class TrailViewerPanel
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 using var stream = await response.Content.ReadAsStreamAsync();
-                var bytes = ReadBoundedBytes(stream, TileCache.MaxTileBytes);
+                var bytes = await Task.Run(() => ReadBoundedBytes(stream, TileCache.MaxTileBytes));
+                if (_disposed) return;
                 var headerContentType = response.Content.Headers.ContentType?.MediaType;
                 if (bytes != null && TileCache.TryDetectImageContentType(
                     bytes, headerContentType, out _, out var detectedType))
@@ -568,9 +605,13 @@ internal sealed partial class TrailViewerPanel
         {
             using var stream = await response.GetContentAsync();
             if (stream == null || _disposed) return;
-            var bytes = ReadBoundedBytes(stream, TileCache.MaxTileBytes);
-            if (bytes == null || _disposed) return;
-            await Task.Run(() => TileCache.Shared.Store(key, bytes, contentType, options, DateTime.UtcNow));
+            await Task.Run(() =>
+            {
+                if (_disposed) return;
+                var bytes = ReadBoundedBytes(stream, TileCache.MaxTileBytes);
+                if (bytes == null || _disposed) return;
+                TileCache.Shared.Store(key, bytes, contentType, options, DateTime.UtcNow);
+            });
         }
         catch (Exception ex) when (IsViewerShutdown(ex) || ex is IOException or ArgumentException)
         {

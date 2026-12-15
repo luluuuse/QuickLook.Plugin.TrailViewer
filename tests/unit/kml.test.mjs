@@ -437,3 +437,31 @@ test('parseKml handles real-world Placemarks with descriptions on tracks, polygo
     }
   }
 });
+
+test('parseKml rejects protocol-relative // image URLs while preserving safe relative and explicit http(s)/data URLs', () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+  <kml xmlns="http://www.opengis.net/kml/2.2">
+    <Document>
+      <Placemark>
+        <name>Image Safety</name>
+        <description><![CDATA[
+          <img src="//evil.example.com/tracker.png"/>
+          <img src="/local/root-photo.jpg"/>
+          <img src="photos/camp.jpg"/>
+          <img src="https://example.com/summit.png"/>
+          <img src="data:image/png;base64,AA=="/>
+          <img src="javascript:alert(1)"/>
+        ]]></description>
+        <Point><coordinates>114.3,30.5,500</coordinates></Point>
+      </Placemark>
+    </Document>
+  </kml>`;
+
+  const kml = parseKml(xml);
+  assert.deepEqual(kml.waypoints[0].images, [
+    '/local/root-photo.jpg',
+    'photos/camp.jpg',
+    'https://example.com/summit.png',
+    'data:image/png;base64,AA==',
+  ]);
+});
