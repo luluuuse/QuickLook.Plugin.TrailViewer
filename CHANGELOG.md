@@ -27,6 +27,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 修复
 
+- **3D 回放缩放/旋转时图标脱轨漂移**：在 3D 地形渲染帧完成后同步回放图标投影并跳过瓦片切换期的瞬时零高程回落，消除缩放与旋转时的地形高程不同步偏移；同时将徒步者、越野跑、骑行者改为脚底/轮底精准贴地对齐并叠加同层 GPU 贴地定位圆点，确保任意视角下始终牢牢锁在 3D 轨迹线上。
 - **Sentinel-2 无云卫星升级与地形提示同步**：将内置 Sentinel-2 无云卫星图源升级至 **2025** 年最新拼接版本，并移除地形图按钮提示中已下线的 Esri 国家地理旧文案。
 - **全局快捷键与回放态 `Esc` 协同**：在底层全局键盘钩子与 WPF 预处理层补全回放及近期快捷键（`H / J / K / L / C / P / X / [ / ]`），并在回放激活时由前端向宿主同步 `playback-state`，使预览未获焦点时按 `Esc` 优先退出回放而非直接关闭 QuickLook 窗口。
 - **瓦片缓存异步卸载**：将 WebView2 `WebResourceRequested` 缓存读取与响应流读取/写入全部移至后台线程池，配合 `CoreWebView2Deferral` 消除快速平移/缩放时的 UI 线程阻塞。
@@ -55,6 +56,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Fixed
 
+- **3D playback marker terrain drift during zoom/rotate:** Synced 3D playback marker projection right after each WebGL terrain render frame (with subpixel positioning and transient zero-elevation guard), calibrated foot/wheel-bottom ground alignment for grounded figures, and added a subtle GPU-draped ground anchor dot so the marker stays locked to the 3D track at all zoom and rotation angles.
 - **Sentinel-2 2025 imagery & terrain tooltip cleanup:** Upgraded the built-in Sentinel-2 Cloudless satellite layer to the **2025** mosaic and removed the retired Esri National Geographic reference from the terrain button tooltip.
 - **Global keyboard hook & playback-aware `Esc` handling:** Added playback and recent shortcuts (`H / J / K / L / C / P / X / [ / ]`) to both `GlobalKeys` and WPF input pre-processing, and synced `playback-state` from the viewer to the host so pressing `Esc` while playback is active exits playback instead of closing the QuickLook window when unfocused.
 - **Non-blocking tile cache I/O:** Offloaded `TileCache.TryRead` and response-stream reading/writing off the WebView2 UI thread onto the thread pool using `CoreWebView2Deferral`, eliminating UI stalls during rapid panning and zooming.

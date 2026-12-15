@@ -11,17 +11,19 @@ let svgUid = 0;
  *   aerial: boolean,
  *   bankWeight: number,
  *   slopeWeight: number,
+ *   groundLiftPx: number,
+ *   originY: string,
  * }} PlaybackMarkerStyle
  */
 
 /** @type {ReadonlyArray<PlaybackMarkerStyle>} */
 export const PLAYBACK_MARKER_STYLES = Object.freeze([
-  { id: 'pulse', labelKey: 'playback.marker.pulse', rotatesWhole: true, aerial: false, bankWeight: 0.45, slopeWeight: 0 },
-  { id: 'hiker', labelKey: 'playback.marker.hiker', rotatesWhole: false, aerial: false, bankWeight: 0.35, slopeWeight: 0.85 },
-  { id: 'runner', labelKey: 'playback.marker.runner', rotatesWhole: false, aerial: false, bankWeight: 0.4, slopeWeight: 0.9 },
-  { id: 'cyclist', labelKey: 'playback.marker.cyclist', rotatesWhole: false, aerial: false, bankWeight: 1.0, slopeWeight: 0.95 },
-  { id: 'ufo', labelKey: 'playback.marker.ufo', rotatesWhole: false, aerial: true, bankWeight: 1.0, slopeWeight: 0.35 },
-  { id: 'suv', labelKey: 'playback.marker.suv', rotatesWhole: true, aerial: false, bankWeight: 0.5, slopeWeight: 0 },
+  { id: 'pulse', labelKey: 'playback.marker.pulse', rotatesWhole: true, aerial: false, bankWeight: 0.45, slopeWeight: 0, groundLiftPx: -1.5, originY: '54%' },
+  { id: 'hiker', labelKey: 'playback.marker.hiker', rotatesWhole: false, aerial: false, bankWeight: 0.35, slopeWeight: 0.85, groundLiftPx: -11, originY: '77%' },
+  { id: 'runner', labelKey: 'playback.marker.runner', rotatesWhole: false, aerial: false, bankWeight: 0.4, slopeWeight: 0.9, groundLiftPx: -10, originY: '75%' },
+  { id: 'cyclist', labelKey: 'playback.marker.cyclist', rotatesWhole: false, aerial: false, bankWeight: 1.0, slopeWeight: 0.95, groundLiftPx: -12, originY: '80%' },
+  { id: 'ufo', labelKey: 'playback.marker.ufo', rotatesWhole: false, aerial: true, bankWeight: 1.0, slopeWeight: 0.35, groundLiftPx: 0, originY: '54%' },
+  { id: 'suv', labelKey: 'playback.marker.suv', rotatesWhole: true, aerial: false, bankWeight: 0.5, slopeWeight: 0, groundLiftPx: 0, originY: '50%' },
 ]);
 
 const STYLE_MAP = new Map(PLAYBACK_MARKER_STYLES.map((item) => [item.id, item]));
@@ -340,8 +342,8 @@ export function playback3DShadowHtml(styleId) {
  */
 export function playback3DActorHtml(styleId) {
   const meta = getPlaybackMarkerMeta(styleId);
-  const aerialClass = meta.aerial ? ' is-aerial' : '';
-  return `<div class="pb3d-actor-pose${aerialClass}"><div class="pb3d-actor-float">${playbackMarkerHtml(styleId, { size: 40, staticPreview: false })}</div></div>`;
+  const modeClass = meta.aerial ? ' is-aerial' : ' is-grounded';
+  return `<div class="pb3d-actor-pose${modeClass}"><div class="pb3d-actor-float">${playbackMarkerHtml(styleId, { size: 40, staticPreview: false })}</div></div>`;
 }
 
 /**

@@ -602,9 +602,9 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   position: relative;
   display: grid;
   place-items: center;
-  transform-origin: 50% 68%;
+  transform-origin: 50% var(--pb-origin-y, 75%);
   transform:
-    translate3d(0, var(--pb-lift, -6px), 0)
+    translate3d(0, var(--pb-lift, 0px), 0)
     rotate(var(--pb-tilt, 0deg));
   will-change: transform;
 }
@@ -617,7 +617,10 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   position: relative;
   display: grid;
   place-items: center;
-  animation: pb3d-bob-float calc(2.2s / var(--pb-speed, 1)) ease-in-out infinite;
+}
+
+.pb3d-actor-pose.is-grounded .pb3d-actor-float {
+  animation: none;
 }
 
 .pb3d-actor-pose.is-aerial .pb3d-actor-float {

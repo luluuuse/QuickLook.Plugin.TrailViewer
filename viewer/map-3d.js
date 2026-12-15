@@ -733,6 +733,7 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
     'tv-endpoints': { type: 'geojson', data: geojson.endpoints },
     'tv-waypoints': { type: 'geojson', data: geojson.waypoints },
     'tv-waypoint-selected': { type: 'geojson', data: EMPTY_FC },
+    'tv-playback-anchor': { type: 'geojson', data: EMPTY_FC },
     'tv-highlight': { type: 'geojson', data: EMPTY_FC },
   };
 
@@ -809,6 +810,19 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
         'line-color': readCssVar('--profile-split-edge', '#72e7ff'),
         'line-width': 6,
         'line-opacity': 1,
+      },
+    },
+    {
+      id: 'tv-playback-anchor-dot',
+      type: 'circle',
+      source: 'tv-playback-anchor',
+      paint: {
+        'circle-radius': 4.2,
+        'circle-color': '#38bdf8',
+        'circle-stroke-color': '#ffffff',
+        'circle-stroke-width': 1.6,
+        'circle-opacity': 0.92,
+        'circle-pitch-alignment': 'map',
       },
     },
     {
@@ -1511,6 +1525,58 @@ export function createMap3D() {
   let lastAppliedActorDegKey = '';
   let lastAppliedDynamicsKey = '';
   let playbackRotateHooked = false;
+  let lastPlaybackAnchorKey = '';
+  let lastSyncedMarkerX = NaN;
+  let lastSyncedMarkerY = NaN;
+  let lastValidTerrainEle = null;
+
+  function setPlaybackAnchorPoint(lat, lon) {
+    const hasPoint = Number.isFinite(lat) && Number.isFinite(lon);
+    const nextKey = hasPoint ? `${lat.toFixed(6)},${lon.toFixed(6)}` : '';
+    if (nextKey === lastPlaybackAnchorKey) return;
+    lastPlaybackAnchorKey = nextKey;
+    const source = map?.getSource?.('tv-playback-anchor');
+    if (!source || typeof source.setData !== 'function') return;
+    if (!hasPoint) {
+      source.setData(EMPTY_FC);
+      return;
+    }
+    source.setData({
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Point', coordinates: [lon, lat] },
+      }],
+    });
+  }
+
+  function syncPlaybackMarkerProjection() {
+    if (!map || !lastPlaybackLatLon || (!playbackGroundMarker && !playbackActorMarker)) return;
+    const [lat, lon] = lastPlaybackLatLon;
+    if (typeof map.queryTerrainElevation === 'function' && map.getTerrain?.()) {
+      const ele = map.queryTerrainElevation([lon, lat]);
+      if (Number.isFinite(ele) && Math.abs(ele) > 1) {
+        lastValidTerrainEle = ele;
+      } else if (lastValidTerrainEle !== null && (!Number.isFinite(ele) || Math.abs(ele) <= 1)) {
+        // Skip transient zero-elevation frames while DEM tiles swap LOD during rapid zoom
+        return;
+      }
+    }
+    const projected = map.project?.([lon, lat]);
+    if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return;
+    if (
+      Number.isFinite(lastSyncedMarkerX)
+      && Math.abs(projected.x - lastSyncedMarkerX) < 0.15
+      && Math.abs(projected.y - lastSyncedMarkerY) < 0.15
+    ) {
+      return;
+    }
+    lastSyncedMarkerX = projected.x;
+    lastSyncedMarkerY = projected.y;
+    playbackGroundMarker?.setLngLat([lon, lat]);
+    playbackActorMarker?.setLngLat([lon, lat]);
+  }
 
   function syncPlaybackMarkerClasses() {
     for (const node of [playbackGroundEl, playbackActorEl]) {
@@ -1543,9 +1609,14 @@ export function createMap3D() {
     lastAppliedGroundDegKey = '';
     lastAppliedActorDegKey = '';
     lastAppliedDynamicsKey = '';
+    lastSyncedMarkerX = NaN;
+    lastSyncedMarkerY = NaN;
+    lastValidTerrainEle = null;
+    setPlaybackAnchorPoint(null, null);
     if (playbackRotateHooked && map) {
       map.off?.('rotate', applyPlaybackMarkerBearing);
       map.off?.('pitch', applyPlaybackMarkerBearing);
+      map.off?.('render', syncPlaybackMarkerProjection);
       playbackRotateHooked = false;
     }
     if (playbackGroundMarker) {
@@ -1574,6 +1645,7 @@ export function createMap3D() {
         anchor: 'center',
         rotationAlignment: 'map',
         pitchAlignment: 'map',
+        subpixelPositioning: true,
       })
         .setLngLat([lon, lat])
         .addTo(map);
@@ -1592,15 +1664,19 @@ export function createMap3D() {
         anchor: 'center',
         rotationAlignment: 'viewport',
         pitchAlignment: 'viewport',
+        subpixelPositioning: true,
       })
         .setLngLat([lon, lat])
         .addTo(map);
     } else {
       playbackActorMarker.setLngLat([lon, lat]);
     }
+    lastSyncedMarkerX = NaN;
+    lastSyncedMarkerY = NaN;
     if (!playbackRotateHooked) {
       map.on?.('rotate', applyPlaybackMarkerBearing);
       map.on?.('pitch', applyPlaybackMarkerBearing);
+      map.on?.('render', syncPlaybackMarkerProjection);
       playbackRotateHooked = true;
     }
     syncPlaybackMarkerClasses();
@@ -1638,22 +1714,24 @@ export function createMap3D() {
 
     const climbBoost = meta.aerial ? Math.max(-2.5, Math.min(4.5, lastPlaybackGrade * 12)) : 0;
     const liftPx = meta.aerial
-      ? -(12 + pitchRatio * 6 + climbBoost)
-      : -(4 + pitchRatio * 3.5);
+      ? -(13 + pitchRatio * 5 + climbBoost)
+      : meta.groundLiftPx;
+    const originY = meta.originY || '75%';
 
-    const shX = meta.aerial ? (4 + pitchRatio * 7) : (1.5 + pitchRatio * 3.5);
-    const shY = meta.aerial ? (8 + pitchRatio * 9) : (3 + pitchRatio * 5.5);
-    const shSx = meta.aerial ? (0.86 + pitchRatio * 0.24) : (0.88 + pitchRatio * 0.2);
-    const shSy = meta.aerial ? (0.42 - pitchRatio * 0.14) : (0.52 - pitchRatio * 0.22);
-    const shOp = meta.aerial ? (0.32 - pitchRatio * 0.08) : (0.46 - pitchRatio * 0.08);
+    const shX = meta.aerial ? (4 + pitchRatio * 7) : (0.5 + pitchRatio * 1.5);
+    const shY = meta.aerial ? (8 + pitchRatio * 9) : (0.5 + pitchRatio * 1.5);
+    const shSx = meta.aerial ? (0.86 + pitchRatio * 0.24) : (0.84 + pitchRatio * 0.16);
+    const shSy = meta.aerial ? (0.42 - pitchRatio * 0.14) : (0.54 - pitchRatio * 0.18);
+    const shOp = meta.aerial ? (0.32 - pitchRatio * 0.08) : (0.42 - pitchRatio * 0.08);
     const animRate = mapPlaybackAnimSpeed(lastPlaybackSpeed);
 
-    const dynKey = `${tiltDeg.toFixed(1)}|${liftPx.toFixed(1)}|${shX.toFixed(1)}|${shY.toFixed(1)}|${shSx.toFixed(2)}|${shSy.toFixed(2)}|${shOp.toFixed(2)}|${animRate}`;
+    const dynKey = `${tiltDeg.toFixed(1)}|${liftPx.toFixed(1)}|${originY}|${shX.toFixed(1)}|${shY.toFixed(1)}|${shSx.toFixed(2)}|${shSy.toFixed(2)}|${shOp.toFixed(2)}|${animRate}`;
     if (dynKey !== lastAppliedDynamicsKey) {
       lastAppliedDynamicsKey = dynKey;
       if (playbackActorEl) {
         playbackActorEl.style.setProperty('--pb-tilt', `${tiltDeg.toFixed(1)}deg`);
         playbackActorEl.style.setProperty('--pb-lift', `${liftPx.toFixed(1)}px`);
+        playbackActorEl.style.setProperty('--pb-origin-y', originY);
         playbackActorEl.style.setProperty('--pb-speed', String(animRate));
       }
       if (playbackGroundEl) {
@@ -1780,6 +1858,7 @@ export function createMap3D() {
           schedulePausedFollowTick();
         }
       }
+      setPlaybackAnchorPoint(lat, lon);
       ensurePlaybackMarkers(lat, lon);
       applyPlaybackMarkerBearing();
     });
