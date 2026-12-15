@@ -440,19 +440,57 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   color: var(--profile-extremum-high);
 }
 
-/* Follow-locked highlight across playback toggle, play/pause primary button, and follow button */
+:root[data-theme="ios"] #profile .playback-btn.active {
+  background-color: var(--glass-selected-bg);
+  border-color: var(--glass-selected-border);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"] #profile .playback-btn.active:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--glass-selected-bg) 80%, var(--glass-selected-border) 20%);
+  border-color: var(--glass-selected-border);
+  color: var(--glass-selected-fg);
+}
+
+/* Follow-locked emerald highlight (theme-native success tokens, higher specificity than iOS .active) */
 #profile .playback-btn.is-follow-active,
-#profile .profile-playback-toggle.is-follow-active {
-  background-color: color-mix(in srgb, var(--track-start) 20%, transparent);
-  border-color: color-mix(in srgb, var(--track-start) 64%, transparent);
-  color: var(--track-start);
+#profile .profile-playback-toggle.is-follow-active,
+:root[data-theme="ios"] #profile .playback-btn.is-follow-active,
+:root[data-theme="ios"] #profile .profile-playback-toggle.is-follow-active {
+  background-color: var(--success-tint);
+  border-color: var(--success-border);
+  color: var(--success-text);
 }
 
 #profile .playback-btn.is-follow-active:hover:not(:disabled),
-#profile .profile-playback-toggle.is-follow-active:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--track-start) 28%, transparent);
-  border-color: var(--track-start);
-  color: var(--track-start);
+#profile .profile-playback-toggle.is-follow-active:hover:not(:disabled),
+:root[data-theme="ios"] #profile .playback-btn.is-follow-active:hover:not(:disabled),
+:root[data-theme="ios"] #profile .profile-playback-toggle.is-follow-active:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--success-tint) 72%, var(--success-border) 28%);
+  border-color: var(--success-text);
+  color: var(--success-text);
+}
+
+/* Primary play/pause sits inside the shuttle capsule: borderless soft fill avoids double-border clutter */
+#profile .playback-btn.is-primary.is-follow-active,
+:root[data-theme="ios"] #profile .playback-btn.is-primary.is-follow-active {
+  background-color: color-mix(in srgb, var(--success-tint) 75%, transparent);
+  border-color: transparent;
+  color: var(--success-text);
+}
+
+#profile .playback-btn.is-primary.active.is-follow-active,
+:root[data-theme="ios"] #profile .playback-btn.is-primary.active.is-follow-active {
+  background-color: color-mix(in srgb, var(--success-tint) 82%, var(--success-border) 18%);
+  border-color: transparent;
+  color: var(--success-text);
+}
+
+#profile .playback-btn.is-primary.is-follow-active:hover:not(:disabled),
+:root[data-theme="ios"] #profile .playback-btn.is-primary.is-follow-active:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--success-tint) 68%, var(--success-border) 32%);
+  border-color: transparent;
+  color: var(--success-text);
 }
 
 #profile .playback-btn.is-follow-holding,
@@ -470,18 +508,6 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   #profile .profile-playback-toggle.is-follow-holding {
     animation: none;
   }
-}
-
-:root[data-theme="ios"] #profile .playback-btn.active {
-  background-color: var(--glass-selected-bg);
-  border-color: var(--glass-selected-border);
-  color: var(--glass-selected-fg);
-}
-
-:root[data-theme="ios"] #profile .playback-btn.active:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--glass-selected-bg) 80%, var(--glass-selected-border) 20%);
-  border-color: var(--glass-selected-border);
-  color: var(--glass-selected-fg);
 }
 
 #profile .playback-speed {
