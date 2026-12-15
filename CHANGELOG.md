@@ -27,7 +27,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 修复
 
-- **3D 回放缩放/旋转时图标脱轨漂移**：在 3D 地形渲染帧完成后同步回放图标投影并跳过瓦片切换期的瞬时零高程回落，消除缩放与旋转时的地形高程不同步偏移；同时将徒步者、越野跑、骑行者改为脚底/轮底精准贴地对齐，确保任意视角下始终牢牢锁在 3D 轨迹线上。
+- **3D 回放拖动/缩放/旋转时图标脱轨漂移**：将 3D 回放图标与贴地投影从 DOM 悬浮覆盖层彻底重构为原生 WebGL 地图符号层，与 3D 地形网格和轨迹线共用同一套 GPU 顶点高程采样，根治拖动、缩放、旋转及瓦片加载期的图标飘移；同时保留 6 款微缩图标、左右自动转向、坡度/过弯倾角与飞碟悬空效果。
 - **Sentinel-2 无云卫星升级与地形提示同步**：将内置 Sentinel-2 无云卫星图源升级至 **2025** 年最新拼接版本，并移除地形图按钮提示中已下线的 Esri 国家地理旧文案。
 - **全局快捷键与回放态 `Esc` 协同**：在底层全局键盘钩子与 WPF 预处理层补全回放及近期快捷键（`H / J / K / L / C / P / X / [ / ]`），并在回放激活时由前端向宿主同步 `playback-state`，使预览未获焦点时按 `Esc` 优先退出回放而非直接关闭 QuickLook 窗口。
 - **瓦片缓存异步卸载**：将 WebView2 `WebResourceRequested` 缓存读取与响应流读取/写入全部移至后台线程池，配合 `CoreWebView2Deferral` 消除快速平移/缩放时的 UI 线程阻塞。
@@ -56,7 +56,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Fixed
 
-- **3D playback marker terrain drift during zoom/rotate:** Synced 3D playback marker projection right after each WebGL terrain render frame (with subpixel positioning and transient zero-elevation guard) and calibrated foot/wheel-bottom ground alignment for grounded figures so the marker stays locked to the 3D track at all zoom and rotation angles.
+- **3D playback marker terrain drift during drag/zoom/rotate:** Rebuilt the 3D playback actor and ground shadow as native WebGL symbol layers sampling the exact same GPU terrain elevation shader as the 3D track mesh, eliminating all marker drift while dragging, zooming, or rotating—while keeping all 6 miniature icons, auto-flipping, slope/bank tilt, and aerial UFO offset.
 - **Sentinel-2 2025 imagery & terrain tooltip cleanup:** Upgraded the built-in Sentinel-2 Cloudless satellite layer to the **2025** mosaic and removed the retired Esri National Geographic reference from the terrain button tooltip.
 - **Global keyboard hook & playback-aware `Esc` handling:** Added playback and recent shortcuts (`H / J / K / L / C / P / X / [ / ]`) to both `GlobalKeys` and WPF input pre-processing, and synced `playback-state` from the viewer to the host so pressing `Esc` while playback is active exits playback instead of closing the QuickLook window when unfocused.
 - **Non-blocking tile cache I/O:** Offloaded `TileCache.TryRead` and response-stream reading/writing off the WebView2 UI thread onto the thread pool using `CoreWebView2Deferral`, eliminating UI stalls during rapid panning and zooming.

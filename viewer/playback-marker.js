@@ -327,6 +327,22 @@ export function playbackMarkerHtml(styleId, { size = 36, staticPreview = false }
 }
 
 /**
+ * Returns standalone SVG markup (with xmlns) suitable for rasterizing into WebGL symbol sprites.
+ * @param {string} styleId
+ * @param {number} [size]
+ */
+export function playbackMarkerSvgMarkup(styleId, size = 88) {
+  const html = playbackMarkerHtml(styleId, { size, staticPreview: true });
+  const start = html.indexOf('<svg');
+  const end = html.lastIndexOf('</svg>');
+  if (start < 0 || end < 0) return '';
+  const raw = html.slice(start, end + 6);
+  return raw.includes('xmlns=')
+    ? raw
+    : raw.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+}
+
+/**
  * Returns trusted static markup for a GPU-composited soft radial terrain shadow in 3D (zero blur filter).
  * @param {string} styleId
  */

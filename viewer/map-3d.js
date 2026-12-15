@@ -9,13 +9,11 @@ import {
   trackColorForIndex,
 } from './track-layer.js';
 import {
+  PLAYBACK_MARKER_STYLES,
   getPlaybackMarkerMeta,
   getSavedPlaybackMarkerStyle,
-  mapPlaybackAnimSpeed,
   normalizePlaybackMarkerStyle,
-  playback3DActorHtml,
-  playback3DShadowHtml,
-  updatePlaybackMarkerBearing,
+  playbackMarkerSvgMarkup,
 } from './playback-marker.js';
 
 export const TERRARIUM_DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
@@ -616,6 +614,112 @@ function registerPinIcons(mapInstance) {
   }
 }
 
+const PLAYBACK_SPRITE_FOOT_SHIFT = Object.freeze({
+  hiker: 17,
+  runner: 19,
+  cyclist: 15,
+});
+
+function createPlaybackShadowImageData() {
+  if (typeof document === 'undefined') return null;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 28);
+  grad.addColorStop(0, 'rgba(2, 6, 23, 0.78)');
+  grad.addColorStop(0.55, 'rgba(2, 6, 23, 0.38)');
+  grad.addColorStop(1, 'rgba(2, 6, 23, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(32, 32, 28, 0, Math.PI * 2);
+  ctx.fill();
+  return ctx.getImageData(0, 0, size, size);
+}
+
+function rasterizePlaybackSvg(svgMarkup, { dy = 0, flipX = false } = {}) {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined' || typeof Image === 'undefined' || !svgMarkup) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const size = 88;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.save();
+        ctx.shadowColor = 'rgba(2, 6, 23, 0.36)';
+        ctx.shadowBlur = 3;
+        ctx.shadowOffsetY = 1.5;
+        if (flipX) {
+          ctx.translate(size, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(img, 0, dy, size, size);
+        ctx.restore();
+        resolve(ctx.getImageData(0, 0, size, size));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
+  });
+}
+
+function registerPlaybackIcons(mapInstance, onReady) {
+  if (!mapInstance || typeof mapInstance.addImage !== 'function') return;
+  const shadow = createPlaybackShadowImageData();
+  if (shadow) {
+    if (mapInstance.hasImage?.('tv-pb-shadow')) mapInstance.removeImage('tv-pb-shadow');
+    mapInstance.addImage('tv-pb-shadow', shadow, { pixelRatio: 2 });
+  }
+  const tasks = [];
+  for (const style of PLAYBACK_MARKER_STYLES) {
+    const svg = playbackMarkerSvgMarkup(style.id, 88);
+    if (!svg) continue;
+    const dy = PLAYBACK_SPRITE_FOOT_SHIFT[style.id] || 0;
+    if (!style.rotatesWhole && !style.aerial) {
+      tasks.push(
+        rasterizePlaybackSvg(svg, { dy, flipX: false }).then((data) => {
+          if (!data || !mapInstance.addImage) return;
+          const id = `tv-pb-${style.id}-r`;
+          if (mapInstance.hasImage?.(id)) mapInstance.removeImage(id);
+          mapInstance.addImage(id, data, { pixelRatio: 2 });
+        }),
+        rasterizePlaybackSvg(svg, { dy, flipX: true }).then((data) => {
+          if (!data || !mapInstance.addImage) return;
+          const id = `tv-pb-${style.id}-l`;
+          if (mapInstance.hasImage?.(id)) mapInstance.removeImage(id);
+          mapInstance.addImage(id, data, { pixelRatio: 2 });
+        }),
+      );
+    } else {
+      tasks.push(
+        rasterizePlaybackSvg(svg, { dy, flipX: false }).then((data) => {
+          if (!data || !mapInstance.addImage) return;
+          const id = `tv-pb-${style.id}`;
+          if (mapInstance.hasImage?.(id)) mapInstance.removeImage(id);
+          mapInstance.addImage(id, data, { pixelRatio: 2 });
+        }),
+      );
+    }
+  }
+  Promise.all(tasks).then(() => {
+    onReady?.();
+  }).catch(() => {});
+}
+
 /** Build sky & atmospheric fog colors adapted to basemap brightness and no-map themes. */
 export function buildSkyConfig({ noMap = false, isDark = false, isDarkBasemap = false } = {}) {
   if (isDarkBasemap || (noMap && isDark)) {
@@ -733,6 +837,7 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
     'tv-endpoints': { type: 'geojson', data: geojson.endpoints },
     'tv-waypoints': { type: 'geojson', data: geojson.waypoints },
     'tv-waypoint-selected': { type: 'geojson', data: EMPTY_FC },
+    'tv-playback-actor': { type: 'geojson', data: EMPTY_FC },
     'tv-highlight': { type: 'geojson', data: EMPTY_FC },
   };
 
@@ -884,6 +989,54 @@ function buildStyle({ layerSpec, geojson, exaggeration, waypointsVisible, casing
         'circle-color': readCssVar('--profile-dot-bg', '#e5243b'),
         'circle-stroke-color': readCssVar('--profile-dot-ring', '#1b1b1b'),
         'circle-stroke-width': 2,
+      },
+    },
+    {
+      id: 'tv-playback-shadow',
+      type: 'symbol',
+      source: 'tv-playback-actor',
+      layout: {
+        'icon-image': 'tv-pb-shadow',
+        'icon-anchor': 'center',
+        'icon-pitch-alignment': 'map',
+        'icon-rotation-alignment': 'map',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'icon-size': ['coalesce', ['get', 'shadowScale'], 0.85],
+      },
+      paint: {
+        'icon-opacity': ['coalesce', ['get', 'shadowOpacity'], 0.42],
+      },
+    },
+    {
+      id: 'tv-playback-map-icon',
+      type: 'symbol',
+      source: 'tv-playback-actor',
+      filter: ['==', ['get', 'align'], 'map'],
+      layout: {
+        'icon-image': ['get', 'icon'],
+        'icon-anchor': 'center',
+        'icon-pitch-alignment': 'map',
+        'icon-rotation-alignment': 'map',
+        'icon-rotate': ['coalesce', ['get', 'bearing'], 0],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    },
+    {
+      id: 'tv-playback-viewport-icon',
+      type: 'symbol',
+      source: 'tv-playback-actor',
+      filter: ['==', ['get', 'align'], 'viewport'],
+      layout: {
+        'icon-image': ['get', 'icon'],
+        'icon-anchor': 'bottom',
+        'icon-offset': ['coalesce', ['get', 'offset'], ['literal', [0, 0]]],
+        'icon-pitch-alignment': 'viewport',
+        'icon-rotation-alignment': 'viewport',
+        'icon-rotate': ['coalesce', ['get', 'tilt'], 0],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
       },
     },
   ];
@@ -1231,6 +1384,9 @@ export function createMap3D() {
 
     map.once('load', () => {
       registerPinIcons(map);
+      registerPlaybackIcons(map, () => {
+        if (lastPlaybackLatLon) syncPlaybackSymbolLayer(true);
+      });
       flushPending();
       emitScale();
       emitCompass();
@@ -1491,10 +1647,6 @@ export function createMap3D() {
     followIdleRaf = requestAnimationFrame(tick);
   }
 
-  let playbackGroundMarker = null;
-  let playbackGroundEl = null;
-  let playbackActorMarker = null;
-  let playbackActorEl = null;
   let playbackMarkerStyle = getSavedPlaybackMarkerStyle();
   let lastPlaybackLatLon = null;
   let lastPlaybackIconBearing = 0;
@@ -1504,49 +1656,71 @@ export function createMap3D() {
   let smoothedSlopeDeg = 0;
   let lastPlaybackGrade = 0;
   let lastPlaybackDirection = 1;
-  let lastPlaybackSpeed = 1;
   let lastPlaybackPlaying = false;
   let playbackFollowActive = false;
-  let lastAppliedGroundDegKey = '';
-  let lastAppliedActorDegKey = '';
-  let lastAppliedDynamicsKey = '';
+  let lastAppliedSymbolKey = '';
   let playbackRotateHooked = false;
-  let lastSyncedMarkerX = NaN;
-  let lastSyncedMarkerY = NaN;
-  let lastValidTerrainEle = null;
 
-  function syncPlaybackMarkerProjection() {
-    if (!map || !lastPlaybackLatLon || (!playbackGroundMarker && !playbackActorMarker)) return;
-    const [lat, lon] = lastPlaybackLatLon;
-    if (typeof map.queryTerrainElevation === 'function' && map.getTerrain?.()) {
-      const ele = map.queryTerrainElevation([lon, lat]);
-      if (Number.isFinite(ele) && Math.abs(ele) > 1) {
-        lastValidTerrainEle = ele;
-      } else if (lastValidTerrainEle !== null && (!Number.isFinite(ele) || Math.abs(ele) <= 1)) {
-        // Skip transient zero-elevation frames while DEM tiles swap LOD during rapid zoom
-        return;
+  function syncPlaybackSymbolLayer(force = false) {
+    if (!map) return;
+    const source = map.getSource?.('tv-playback-actor');
+    if (!source || typeof source.setData !== 'function') return;
+    if (!lastPlaybackLatLon) {
+      if (lastAppliedSymbolKey !== '') {
+        lastAppliedSymbolKey = '';
+        source.setData(EMPTY_FC);
       }
-    }
-    const projected = map.project?.([lon, lat]);
-    if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return;
-    if (
-      Number.isFinite(lastSyncedMarkerX)
-      && Math.abs(projected.x - lastSyncedMarkerX) < 0.15
-      && Math.abs(projected.y - lastSyncedMarkerY) < 0.15
-    ) {
       return;
     }
-    lastSyncedMarkerX = projected.x;
-    lastSyncedMarkerY = projected.y;
-    playbackGroundMarker?.setLngLat([lon, lat]);
-    playbackActorMarker?.setLngLat([lon, lat]);
+    const [lat, lon] = lastPlaybackLatLon;
+    const meta = getPlaybackMarkerMeta(playbackMarkerStyle);
+    const screenBearing = lastPlaybackIconBearing - (map.getBearing?.() || 0);
+    const normScreen = ((screenBearing % 360) + 360) % 360;
+    const flipSign = normScreen > 180 ? -1 : 1;
+
+    const icon = (!meta.rotatesWhole && !meta.aerial)
+      ? `tv-pb-${meta.id}-${flipSign < 0 ? 'l' : 'r'}`
+      : `tv-pb-${meta.id}`;
+    const align = meta.rotatesWhole ? 'map' : 'viewport';
+
+    const slopeContribution = meta.rotatesWhole
+      ? 0
+      : -smoothedSlopeDeg * meta.slopeWeight * flipSign;
+    const bankContribution = smoothedBankDeg * meta.bankWeight;
+    const tiltDeg = Math.max(-18, Math.min(18, slopeContribution + bankContribution));
+    const bearingDeg = ((lastPlaybackIconBearing % 360) + 360) % 360;
+
+    const pitchDeg = Math.max(0, Math.min(68, Number(map.getPitch?.() || 0)));
+    const pitchRatio = pitchDeg / 65;
+    const climbBoost = meta.aerial ? Math.max(-2.5, Math.min(4.5, lastPlaybackGrade * 12)) : 0;
+    const offsetY = meta.aerial ? -(14 + pitchRatio * 4 + climbBoost) : 0;
+    const shadowScale = meta.aerial ? (0.86 + pitchRatio * 0.14) : (0.78 + pitchRatio * 0.1);
+    const shadowOpacity = meta.aerial ? (0.34 - pitchRatio * 0.06) : (0.42 - pitchRatio * 0.06);
+
+    const symKey = `${lat.toFixed(6)}|${lon.toFixed(6)}|${icon}|${align}|${bearingDeg.toFixed(1)}|${tiltDeg.toFixed(1)}|${offsetY.toFixed(1)}`;
+    if (!force && symKey === lastAppliedSymbolKey) return;
+    lastAppliedSymbolKey = symKey;
+
+    source.setData({
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        properties: {
+          icon,
+          align,
+          bearing: Number(bearingDeg.toFixed(1)),
+          tilt: Number(tiltDeg.toFixed(1)),
+          offset: [0, Number(offsetY.toFixed(1))],
+          shadowScale: Number(shadowScale.toFixed(2)),
+          shadowOpacity: Number(shadowOpacity.toFixed(2)),
+        },
+        geometry: { type: 'Point', coordinates: [lon, lat] },
+      }],
+    });
   }
 
-  function syncPlaybackMarkerClasses() {
-    for (const node of [playbackGroundEl, playbackActorEl]) {
-      if (!node) continue;
-      node.classList.toggle('is-paused', !lastPlaybackPlaying);
-    }
+  function handlePlaybackCameraRotate() {
+    syncPlaybackSymbolLayer(false);
   }
 
   function clearPlaybackPose() {
@@ -1557,7 +1731,6 @@ export function createMap3D() {
     smoothedSlopeDeg = 0;
     lastPlaybackGrade = 0;
     lastPlaybackDirection = 1;
-    lastPlaybackSpeed = 1;
     playbackFollowActive = false;
     followEnabled = false;
     followEngaging = false;
@@ -1570,161 +1743,23 @@ export function createMap3D() {
     followTargetPose = null;
     cancelFollowIdleRaf();
     reportFollowHolding(false);
-    lastAppliedGroundDegKey = '';
-    lastAppliedActorDegKey = '';
-    lastAppliedDynamicsKey = '';
-    lastSyncedMarkerX = NaN;
-    lastSyncedMarkerY = NaN;
-    lastValidTerrainEle = null;
     if (playbackRotateHooked && map) {
-      map.off?.('rotate', applyPlaybackMarkerBearing);
-      map.off?.('pitch', applyPlaybackMarkerBearing);
-      map.off?.('render', syncPlaybackMarkerProjection);
+      map.off?.('rotate', handlePlaybackCameraRotate);
+      map.off?.('pitch', handlePlaybackCameraRotate);
       playbackRotateHooked = false;
     }
-    if (playbackGroundMarker) {
-      try { playbackGroundMarker.remove(); } catch {}
-      playbackGroundMarker = null;
-      playbackGroundEl = null;
-    }
-    if (playbackActorMarker) {
-      try { playbackActorMarker.remove(); } catch {}
-      playbackActorMarker = null;
-      playbackActorEl = null;
-    }
-  }
-
-  function ensurePlaybackMarkers(lat, lon) {
-    if (!map || !maplibreLib?.Marker) return;
-    if (!playbackGroundMarker) {
-      const groundNode = document.createElement('div');
-      groundNode.className = 'pb3d-shadow-layer';
-      groundNode.innerHTML = playback3DShadowHtml(playbackMarkerStyle);
-      playbackGroundEl = groundNode;
-      lastAppliedGroundDegKey = '';
-      lastAppliedDynamicsKey = '';
-      playbackGroundMarker = new maplibreLib.Marker({
-        element: groundNode,
-        anchor: 'center',
-        rotationAlignment: 'map',
-        pitchAlignment: 'map',
-        subpixelPositioning: true,
-      })
-        .setLngLat([lon, lat])
-        .addTo(map);
-    } else {
-      playbackGroundMarker.setLngLat([lon, lat]);
-    }
-    if (!playbackActorMarker) {
-      const actorNode = document.createElement('div');
-      actorNode.className = 'pb3d-actor';
-      actorNode.innerHTML = playback3DActorHtml(playbackMarkerStyle);
-      playbackActorEl = actorNode;
-      lastAppliedActorDegKey = '';
-      lastAppliedDynamicsKey = '';
-      playbackActorMarker = new maplibreLib.Marker({
-        element: actorNode,
-        anchor: 'center',
-        rotationAlignment: 'viewport',
-        pitchAlignment: 'viewport',
-        subpixelPositioning: true,
-      })
-        .setLngLat([lon, lat])
-        .addTo(map);
-    } else {
-      playbackActorMarker.setLngLat([lon, lat]);
-    }
-    lastSyncedMarkerX = NaN;
-    lastSyncedMarkerY = NaN;
-    if (!playbackRotateHooked) {
-      map.on?.('rotate', applyPlaybackMarkerBearing);
-      map.on?.('pitch', applyPlaybackMarkerBearing);
-      map.on?.('render', syncPlaybackMarkerProjection);
-      playbackRotateHooked = true;
-    }
-    syncPlaybackMarkerClasses();
-  }
-
-  function applyPlaybackMarkerBearing() {
-    if (!map) return;
-    const meta = getPlaybackMarkerMeta(playbackMarkerStyle);
-    const screenBearing = lastPlaybackIconBearing - (map.getBearing?.() || 0);
-    const groundDeg = meta.rotatesWhole ? lastPlaybackIconBearing : screenBearing;
-    const groundKey = groundDeg.toFixed(1);
-    if (playbackGroundEl && groundKey !== lastAppliedGroundDegKey) {
-      lastAppliedGroundDegKey = groundKey;
-      updatePlaybackMarkerBearing(playbackGroundEl, groundDeg);
-    }
-    if (playbackActorEl) {
-      const actorKey = screenBearing.toFixed(1);
-      if (actorKey !== lastAppliedActorDegKey) {
-        lastAppliedActorDegKey = actorKey;
-        updatePlaybackMarkerBearing(playbackActorEl, screenBearing);
-      }
-    }
-
-    // Direction 1: pitch-reactive ground/aerial shadow + slope tilt + turn bank + speed-linked animation rate
-    const pitchDeg = Math.max(0, Math.min(68, Number(map.getPitch?.() || 0)));
-    const pitchRatio = pitchDeg / 65;
-    const normScreen = ((screenBearing % 360) + 360) % 360;
-    const flipSign = normScreen > 180 ? -1 : 1;
-
-    const slopeContribution = meta.rotatesWhole
-      ? 0
-      : -smoothedSlopeDeg * meta.slopeWeight * flipSign;
-    const bankContribution = smoothedBankDeg * meta.bankWeight;
-    const tiltDeg = Math.max(-18, Math.min(18, slopeContribution + bankContribution));
-
-    const climbBoost = meta.aerial ? Math.max(-2.5, Math.min(4.5, lastPlaybackGrade * 12)) : 0;
-    const liftPx = meta.aerial
-      ? -(13 + pitchRatio * 5 + climbBoost)
-      : meta.groundLiftPx;
-    const originY = meta.originY || '75%';
-
-    const shX = meta.aerial ? (4 + pitchRatio * 7) : (0.5 + pitchRatio * 1.5);
-    const shY = meta.aerial ? (8 + pitchRatio * 9) : (0.5 + pitchRatio * 1.5);
-    const shSx = meta.aerial ? (0.86 + pitchRatio * 0.24) : (0.84 + pitchRatio * 0.16);
-    const shSy = meta.aerial ? (0.42 - pitchRatio * 0.14) : (0.54 - pitchRatio * 0.18);
-    const shOp = meta.aerial ? (0.32 - pitchRatio * 0.08) : (0.42 - pitchRatio * 0.08);
-    const animRate = mapPlaybackAnimSpeed(lastPlaybackSpeed);
-
-    const dynKey = `${tiltDeg.toFixed(1)}|${liftPx.toFixed(1)}|${originY}|${shX.toFixed(1)}|${shY.toFixed(1)}|${shSx.toFixed(2)}|${shSy.toFixed(2)}|${shOp.toFixed(2)}|${animRate}`;
-    if (dynKey !== lastAppliedDynamicsKey) {
-      lastAppliedDynamicsKey = dynKey;
-      if (playbackActorEl) {
-        playbackActorEl.style.setProperty('--pb-tilt', `${tiltDeg.toFixed(1)}deg`);
-        playbackActorEl.style.setProperty('--pb-lift', `${liftPx.toFixed(1)}px`);
-        playbackActorEl.style.setProperty('--pb-origin-y', originY);
-        playbackActorEl.style.setProperty('--pb-speed', String(animRate));
-      }
-      if (playbackGroundEl) {
-        playbackGroundEl.style.setProperty('--pb-sh-x', `${shX.toFixed(1)}px`);
-        playbackGroundEl.style.setProperty('--pb-sh-y', `${shY.toFixed(1)}px`);
-        playbackGroundEl.style.setProperty('--pb-sh-sx', shSx.toFixed(2));
-        playbackGroundEl.style.setProperty('--pb-sh-sy', shSy.toFixed(2));
-        playbackGroundEl.style.setProperty('--pb-sh-op', shOp.toFixed(2));
-      }
-    }
+    syncPlaybackSymbolLayer(true);
   }
 
   function setPlaybackPlaying(isPlaying) {
     lastPlaybackPlaying = Boolean(isPlaying);
     if (!lastPlaybackPlaying) playbackFollowActive = false;
-    syncPlaybackMarkerClasses();
   }
 
   function setPlaybackMarkerStyle(styleId) {
     playbackMarkerStyle = normalizePlaybackMarkerStyle(styleId);
-    lastAppliedGroundDegKey = '';
-    lastAppliedActorDegKey = '';
-    lastAppliedDynamicsKey = '';
-    if (playbackGroundEl && lastPlaybackLatLon) {
-      playbackGroundEl.innerHTML = playback3DShadowHtml(playbackMarkerStyle);
-    }
-    if (!playbackActorEl || !lastPlaybackLatLon) return;
-    playbackActorEl.innerHTML = playback3DActorHtml(playbackMarkerStyle);
-    syncPlaybackMarkerClasses();
-    applyPlaybackMarkerBearing();
+    if (!lastPlaybackLatLon) return;
+    syncPlaybackSymbolLayer(true);
   }
 
   /** @param {{ lat?: number | null, lon?: number | null, camLat?: number | null, camLon?: number | null, bearing?: number, iconBearing?: number, grade?: number | null, speed?: number, direction?: number, totalDistanceMeters?: number, follow?: boolean, isPlaying?: boolean }} [pose] */
@@ -1737,7 +1772,6 @@ export function createMap3D() {
       bearing = 0,
       iconBearing = bearing,
       grade = null,
-      speed = 1,
       direction = 1,
       totalDistanceMeters = 10000,
       follow = false,
@@ -1770,7 +1804,6 @@ export function createMap3D() {
     lastPlaybackGrade = Number.isFinite(grade) ? grade * lastPlaybackDirection : 0;
     const targetSlopeDeg = Math.max(-14, Math.min(14, Math.atan(lastPlaybackGrade) * (180 / Math.PI) * 0.65));
     smoothedSlopeDeg += (targetSlopeDeg - smoothedSlopeDeg) * 0.22;
-    lastPlaybackSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
     lastPlaybackPlaying = Boolean(isPlaying);
     const nextFollow = Boolean(follow);
     const followJustEnabled = nextFollow && !followEnabled;
@@ -1821,8 +1854,12 @@ export function createMap3D() {
           schedulePausedFollowTick();
         }
       }
-      ensurePlaybackMarkers(lat, lon);
-      applyPlaybackMarkerBearing();
+      if (!playbackRotateHooked) {
+        map.on?.('rotate', handlePlaybackCameraRotate);
+        map.on?.('pitch', handlePlaybackCameraRotate);
+        playbackRotateHooked = true;
+      }
+      syncPlaybackSymbolLayer(false);
     });
   }
 
