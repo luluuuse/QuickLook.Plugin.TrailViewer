@@ -296,7 +296,7 @@ async function main() {
     };
   });
   check('the map scrubber follows the data-symbol outline and semantic fill',
-    scrub.stroke === '1.5' && scrub.fill === '#e5243b', JSON.stringify(scrub));
+    scrub.stroke === '1.5' && scrub.fill === '#df2b1d', JSON.stringify(scrub));
 
   await openViewer(page, base, 'multi-segment.gpx');
   await waitForLayout(page);

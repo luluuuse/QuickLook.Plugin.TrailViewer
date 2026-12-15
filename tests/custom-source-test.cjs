@@ -91,8 +91,8 @@ async function main() {
   });
   check('cancel and save use clearly different primary/secondary styles',
     formActions.cancel.background !== formActions.save.background
-      && formActions.save.background === 'rgb(35, 79, 121)'
-      && formActions.save.border === 'rgb(53, 109, 157)'
+      && formActions.save.background === 'rgb(22, 110, 199)'
+      && formActions.save.border === 'rgb(30, 126, 224)'
       && formActions.save.weight === '600'
       && formActions.save.width > formActions.cancel.width,
     JSON.stringify(formActions));
