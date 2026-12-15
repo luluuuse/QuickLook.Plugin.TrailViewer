@@ -11,7 +11,29 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+#### 新增
+
+- **2D / 3D 轨迹动态回放与达芬奇同款 `H / J / K` 穿梭控制**：在海拔剖面顶栏新增与主坡段同款的 **▶ 回放 ⌄** 展开抽屉，内置回到起点、三联穿梭胶囊（`« / ⏸ / »` 对应 `H` 倒放加速、`J` 暂停/恢复、`K` 正放加速）、自绘细轨进度条、固定等宽实时遥测（当前/总里程、海拔、坡度色标与时刻/进度，全程零横向跳动）、`0.5×`–`8×` 等比倍速（`[ / ]`）、循环播放与镜头跟随；支持鼠标直接拖动剖面或细轨跳转，退出回放按 `Esc` 或再点顶栏按钮。
+- **6 款无圆框活态户外回放图标（3×2 六宫格）**：支持在 **脉冲光环（默认）、徒步者、越野跑、骑行者、展翅飞鹰、越野车** 间一键切换并自动记忆偏好；徒步/越野跑/骑行采用高对比真实彩色剪影并随折返或倒放自动左右转身，全部图标均配备纯 GPU 合成微动效（暂停自动冻结）；3D 模式下按各图标自身轮廓投射贴地软影，告别压扁贴纸感。
+
+#### 修复
+
+- **消除快速连切文件时的闪旧帧与黑闪**：停止将旧窗口的 WebView2 控件跨窗口硬塞复用，改为仅保活后台浏览器进程温热、每次预览挂载干净的新控件，彻底消除“先闪一帧旧图 → 闪黑 → 再出画面”及跨窗口重挂载异常。
+- **全局按钮点击与单键快捷键焦点残留**：鼠标点击任意非输入按钮或按下单键地图快捷键时自动释放旧按钮焦点，杜绝再按快捷键时把之前点过的按钮点亮粗蓝框。
+- **3D 回放体验与稳定性细节**：修复 3D 图标后方偶现闪烁离散轨迹点、3D 右键 / `Ctrl+左键` 旋转俯仰不解除跟随、暂停态 2D ↔ 3D 切换丢失回放标记、进入编辑器未彻底停止回放、剖面收起态快捷键强行展开剖面，以及 3D 回放期间开关剖面或最大化窗口引起的明显卡顿。
+
 ### English
+
+#### Added
+
+- **2D / 3D track playback with DaVinci-style `H / J / K` shuttle controls:** Added an inline single-row **▶ Play ⌄** drawer in the elevation profile header matching the ClimbPro drawer, featuring Reset-to-start, a unified `H / J / K` shuttle capsule (reverse/accelerate, pause/resume, forward/accelerate), a custom slim scrubber, zero-jitter fixed-slot telemetry (distance, elevation, color-coded live grade, and time/progress), geometric `0.5×`–`8×` speeds (`[ / ]`), loop playback, and camera follow (`Esc` or header toggle to exit).
+- **6 frameless animated outdoor playback markers (3×2 picker):** Switch seamlessly between **Pulse Ring (default), Hiker, Runner, Cyclist, Eagle, and Off-Roader** with persisted preferences; side-view figures automatically mirror left/right along the trail and all 6 icons use pure GPU-composited animations (frozen on pause) with shape-matched ground silhouette shadows in 3D.
+
+#### Fixed
+
+- **Eliminated stale-frame and black-flash flicker on rapid file reopen:** Kept the background WebView2 browser process warm via a detached shell while always mounting a fresh WebView2 control per preview, preventing stale-frame flashes, black navigation flashes, and cross-window `HwndHost` reparenting errors.
+- **Residual focus rings on clicked toolbar buttons:** Automatically clear pointer focus from non-input controls on click and single-key shortcuts so previously clicked buttons never light up with a stray focus ring.
+- **3D playback polish & stability:** Fixed stray flickering track dots behind the 3D playback icon, right-drag / `Ctrl+drag` 3D orbit not releasing Follow, paused playback markers disappearing across 2D ↔ 3D switches, entering the editor leaving 2D playback active, shortcuts force-expanding a collapsed profile, and frame drops when toggling the profile or maximizing the window during 3D playback.
 
 ## 1.53.0 — 2026-12-13
 

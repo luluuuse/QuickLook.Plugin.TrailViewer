@@ -4,6 +4,12 @@ import { FEET_PER_METER, isImperial } from './format.js';
 import { createProfileChart } from './profile-chart.js';
 import { isValidHeartRate } from './track-analysis.js';
 import { createRouteModel } from './route-model.js';
+import {
+  getSavedPlaybackMarkerStyle,
+  normalizePlaybackMarkerStyle,
+  playbackMarkerHtml,
+  updatePlaybackMarkerBearing,
+} from './playback-marker.js';
 
 function trackPoints(model) {
   const points = [];
@@ -195,7 +201,7 @@ function attachScrub({
     return Math.min(total, Math.max(0, ratio * total));
   }
 
-  function place(distance, { reveal = true } = {}) {
+  function place(distance, { reveal = true, highlight = true } = {}) {
     const point = pointNear(points, Math.max(0, Math.min(total, distance)));
     current = point;
     const x = (point.along / total) * chartRect.width;
@@ -267,14 +273,16 @@ function attachScrub({
     const top = Math.max(0, y - readoutHeight - 12);
     readout.style.transform = `translate3d(${left}px, ${top}px, 0) translateX(-50%)`;
 
-    const latlng = [point.lat, point.lon];
-    marker.setLatLng(latlng);
-    if (!onMap) {
-      marker.addTo(map);
-      onMap = true;
+    if (highlight) {
+      const latlng = [point.lat, point.lon];
+      marker.setLatLng(latlng);
+      if (!onMap) {
+        marker.addTo(map);
+        onMap = true;
+      }
+      onHighlight?.(point.lat, point.lon);
+      if (reveal) revealPoint?.(latlng, { remember: pinned, follow: true });
     }
-    onHighlight?.(point.lat, point.lon);
-    if (reveal) revealPoint?.(latlng, { remember: pinned, follow: true });
   }
 
   function clear() {
@@ -548,9 +556,65 @@ function attachScrub({
     }
   }
 
-  function showPlaybackAt(distanceMeters, { bearingDeg = 0, follow = false, active2D = true } = {}) {
-    place(distanceMeters, { reveal: false });
-    if (!current || !active2D) {
+  let lastFollowPanMs = 0;
+  let playbackMarkerStyle = getSavedPlaybackMarkerStyle();
+  let lastPlaybackBearing = 0;
+  let lastPlaybackPlaying = false;
+
+  function buildPlaybackDivIcon(styleId) {
+    return L.divIcon({
+      className: 'playback-map-arrow',
+      html: playbackMarkerHtml(styleId, { size: 34 }),
+      iconSize: [34, 34],
+      iconAnchor: [17, 17],
+    });
+  }
+
+  function setPlaybackPlaying(isPlaying) {
+    lastPlaybackPlaying = Boolean(isPlaying);
+    const elNode = playbackArrow?.getElement?.();
+    if (elNode) elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
+  }
+
+  function setPlaybackMarkerStyle(styleId) {
+    playbackMarkerStyle = normalizePlaybackMarkerStyle(styleId);
+    if (playbackArrow) {
+      playbackArrow.setIcon(buildPlaybackDivIcon(playbackMarkerStyle));
+      const elNode = playbackArrow.getElement();
+      updatePlaybackMarkerBearing(elNode, lastPlaybackBearing);
+      if (elNode) elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
+    }
+  }
+
+  function showPlaybackAt(
+    distanceMeters,
+    {
+      lat = null,
+      lon = null,
+      ele = null,
+      bearingDeg = 0,
+      follow = false,
+      active2D = true,
+      isPlaying = true,
+      profileHidden = false,
+    } = {},
+  ) {
+    if (!profileHidden) {
+      place(distanceMeters, { reveal: false, highlight: false });
+      // Override profile guide/dot with continuous interpolated position so cursor glides smoothly
+      if (total > 0 && chartRect.width > 0) {
+        const clampedDist = Math.max(0, Math.min(total, distanceMeters));
+        const x = (clampedDist / total) * chartRect.width;
+        guide.style.transform = `translate3d(${x}px, 0, 0)`;
+        if (Number.isFinite(ele)) {
+          const y = (yOf(ele) / 100) * chartRect.height;
+          dot.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+          dot.hidden = false;
+        }
+      }
+    }
+    const hasInterpLatLng = Number.isFinite(lat) && Number.isFinite(lon);
+    if ((!hasInterpLatLng && !current) || !active2D) {
       hidePlaybackArrow();
       return;
     }
@@ -558,18 +622,13 @@ function attachScrub({
       marker.remove();
       onMap = false;
     }
-    const latlng = [current.lat, current.lon];
+    const latlng = hasInterpLatLng ? [lat, lon] : [current.lat, current.lon];
     if (!playbackArrow) {
       playbackArrow = L.marker(latlng, {
         interactive: false,
         keyboard: false,
         zIndexOffset: 900,
-        icon: L.divIcon({
-          className: 'playback-map-arrow',
-          html: '<span class="playback-map-arrow-glyph"></span>',
-          iconSize: [22, 22],
-          iconAnchor: [11, 11],
-        }),
+        icon: buildPlaybackDivIcon(playbackMarkerStyle),
       });
     } else {
       playbackArrow.setLatLng(latlng);
@@ -578,17 +637,22 @@ function attachScrub({
       playbackArrow.addTo(map);
       playbackArrowOnMap = true;
     }
+    lastPlaybackBearing = Number(bearingDeg || 0);
+    lastPlaybackPlaying = Boolean(isPlaying);
     const elNode = playbackArrow.getElement();
-    if (elNode) {
-      elNode.style.setProperty('--playback-bearing', `${Math.round(bearingDeg)}deg`);
-    }
+    updatePlaybackMarkerBearing(elNode, lastPlaybackBearing);
+    if (elNode) elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
     if (follow && !map._animatingZoom) {
-      const size = map.getSize();
-      const pt = map.latLngToContainerPoint(latlng);
-      const padX = Math.max(48, size.x * 0.2);
-      const padY = Math.max(48, size.y * 0.22);
-      if (pt.x < padX || pt.x > size.x - padX || pt.y < padY || pt.y > size.y - padY) {
-        map.panTo(latlng, { animate: true, duration: 0.28, easeLinearity: 0.25 });
+      const nowMs = performance.now();
+      if (nowMs - lastFollowPanMs >= 260) {
+        const size = map.getSize();
+        const pt = map.latLngToContainerPoint(latlng);
+        const padX = Math.max(52, size.x * 0.22);
+        const padY = Math.max(52, size.y * 0.24);
+        if (pt.x < padX || pt.x > size.x - padX || pt.y < padY || pt.y > size.y - padY) {
+          lastFollowPanMs = nowMs;
+          map.panTo(latlng, { animate: true, duration: 0.35, easeLinearity: 0.2 });
+        }
       }
     }
   }
@@ -610,6 +674,8 @@ function attachScrub({
     brushRange: () => activeRange,
     clearRange,
     showPlaybackAt,
+    setPlaybackPlaying,
+    setPlaybackMarkerStyle,
     clearPlayback: () => {
       hidePlaybackArrow();
       clear();

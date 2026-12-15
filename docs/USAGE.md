@@ -60,6 +60,7 @@
 - **异常清洗与断点隔离**：段内短距孤立毛刺及首尾气压计冷启动归零毛刺自动修复；跨段高差或段内垂直阶跃断点在剖面图上断开留白并以细虚线连接（断点后子段保持独立全宽分辨率），不计入累计爬升、最陡坡度与 ClimbPro 主坡段，悬停摘要卡“爬升/下降”可查看按方向剔除的断点数与高度。
 - **区间刷选分析**：在剖面绘图区水平拖拽框选任意区间，实时统计里程、爬升/下降、平均坡度、用时、有效运动均速与平均心率，并同步高亮地图轨迹（点击关闭按钮或画布空白处清除）。
 - **ClimbPro 主坡段**：自动识别主要爬坡段并在标题栏展示横滑列表，点击任一坡段同步聚焦地图与剖面。
+- **2D / 3D 轨迹动态回放**：点击剖面顶栏 **▶ 回放 ⌄** 展开内嵌单行回放抽屉，支持达芬奇同款 <kbd>H</kbd>（倒放/加速）、<kbd>J</kbd>（暂停/恢复）、<kbd>K</kbd>（正放/加速）穿梭节奏与 <kbd>[</kbd>/<kbd>]</kbd> 调速（`0.5×`–`8×`），可随时拖动细轨或剖面定位、开启循环与 2D/3D 平滑镜头跟随（手动拖图/右键旋转自动解除跟随），并在右侧六宫格切换 **脉冲光环、徒步者、越野跑、骑行者、展翅飞鹰、越野车** 6 款活态图标；再次点击顶栏 **▶ 回放 ⌄** 按钮即可停止并收起。
 - **心率叠加与一键折叠**：含逐点心率时可点击 **心率** 开关叠加独立纵轴曲线与全程平均心率虚线（缺失点断开不插值）；点击折叠按钮或按 <kbd>P</kbd> 可收起/展开剖面。
 
 #### 每公里分段
@@ -204,6 +205,7 @@ Click the gear icon in the layer panel header to open **Map settings**:
 - **Spike cleaning & break isolation:** isolated in-segment spikes and start/end barometer cold-start zero spikes are repaired automatically, while cross-segment or vertical step jumps break cleanly with dashed connectors (preserving full per-segment bucket resolution) and are excluded from ascent, steepest grade, and ClimbPro climbs (hover Ascent/Descent in the summary card to inspect per-direction excluded breaks).
 - **Range brush analysis:** drag horizontally across the chart to inspect distance, ascent/descent, average grade, duration, moving average speed and average heart rate while highlighting the matching map segment (clear via the close button or clicking outside the chart).
 - **ClimbPro major climbs:** automatically detects major climbs in a scrollable header strip; click any climb chip to focus both map and profile.
+- **2D / 3D track playback:** click **▶ Play ⌄** in the profile header to open the inline single-row playback drawer with DaVinci-style <kbd>H</kbd> (reverse/accelerate), <kbd>J</kbd> (pause/resume), <kbd>K</kbd> (forward/accelerate) shuttle control and <kbd>[</kbd>/<kbd>]</kbd> speed stepping (`0.5×`–`8×`); drag the slim scrubber or profile to seek, toggle Loop or smooth 2D/3D Follow (automatically released on manual pan or 3D orbit), and pick from 6 animated outdoor markers (**Pulse Ring, Hiker, Runner, Cyclist, Eagle, Off-Roader**); click the **▶ Play ⌄** header toggle again to stop and close.
 - **Heart-rate overlay & collapse:** toggle **Heart rate** when per-point data is available to plot a dual-axis curve with a whole-route average line (gaps stay broken, never interpolated); click the collapse toggle or press <kbd>P</kbd> to fold/expand the profile.
 
 #### Per-kilometre splits

@@ -3,6 +3,14 @@ import { formatScaleDenominator, roundScaleDenominator } from './swiss-scale.js'
 import { isImperial, FEET_PER_METER, METERS_PER_MILE } from './format.js';
 import { computeColorSegments, normalizeTrackColorMode } from './track-color.js';
 import { resolveTrackEndpoints, trackColorForIndex } from './track-layer.js';
+import {
+  getPlaybackMarkerMeta,
+  getSavedPlaybackMarkerStyle,
+  normalizePlaybackMarkerStyle,
+  playback3DActorHtml,
+  playback3DShadowHtml,
+  updatePlaybackMarkerBearing,
+} from './playback-marker.js';
 
 export const TERRARIUM_DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 export const EXAGGERATION_LEVELS = Object.freeze([1.0, 1.3, 1.8]);
@@ -1001,6 +1009,7 @@ export function createMap3D() {
       event.preventDefault();
       event.stopPropagation();
       rotating = true;
+      onUserInteract?.();
       activePointerId = event.pointerId;
       lastX = event.clientX;
       lastY = event.clientY;
@@ -1236,21 +1245,142 @@ export function createMap3D() {
     });
   }
 
-  /** @param {{ lat?: number | null, lon?: number | null, camLat?: number | null, camLon?: number | null, bearing?: number, follow?: boolean }} [pose] */
+  let playbackGroundMarker = null;
+  let playbackGroundEl = null;
+  let playbackActorMarker = null;
+  let playbackActorEl = null;
+  let playbackMarkerStyle = getSavedPlaybackMarkerStyle();
+  let lastPlaybackLatLon = null;
+  let lastPlaybackIconBearing = 0;
+  let lastPlaybackPlaying = false;
+  let playbackRotateHooked = false;
+
+  function syncPlaybackMarkerClasses() {
+    for (const node of [playbackGroundEl, playbackActorEl]) {
+      if (!node) continue;
+      node.classList.toggle('is-paused', !lastPlaybackPlaying);
+    }
+  }
+
+  function clearPlaybackPose() {
+    lastPlaybackLatLon = null;
+    if (playbackRotateHooked && map) {
+      map.off?.('rotate', applyPlaybackMarkerBearing);
+      playbackRotateHooked = false;
+    }
+    if (playbackGroundMarker) {
+      try { playbackGroundMarker.remove(); } catch {}
+      playbackGroundMarker = null;
+      playbackGroundEl = null;
+    }
+    if (playbackActorMarker) {
+      try { playbackActorMarker.remove(); } catch {}
+      playbackActorMarker = null;
+      playbackActorEl = null;
+    }
+  }
+
+  function ensurePlaybackMarkers(lat, lon) {
+    if (!map || !maplibreLib?.Marker) return;
+    if (!playbackGroundMarker) {
+      const groundNode = document.createElement('div');
+      groundNode.className = 'pb3d-shadow-layer';
+      groundNode.innerHTML = playback3DShadowHtml(playbackMarkerStyle);
+      playbackGroundEl = groundNode;
+      playbackGroundMarker = new maplibreLib.Marker({
+        element: groundNode,
+        anchor: 'center',
+        rotationAlignment: 'map',
+        pitchAlignment: 'map',
+      })
+        .setLngLat([lon, lat])
+        .addTo(map);
+    } else {
+      playbackGroundMarker.setLngLat([lon, lat]);
+    }
+    if (!playbackActorMarker) {
+      const actorNode = document.createElement('div');
+      actorNode.className = 'pb3d-actor';
+      actorNode.innerHTML = playback3DActorHtml(playbackMarkerStyle);
+      playbackActorEl = actorNode;
+      playbackActorMarker = new maplibreLib.Marker({
+        element: actorNode,
+        anchor: 'center',
+        rotationAlignment: 'viewport',
+        pitchAlignment: 'viewport',
+      })
+        .setLngLat([lon, lat])
+        .addTo(map);
+    } else {
+      playbackActorMarker.setLngLat([lon, lat]);
+    }
+    if (!playbackRotateHooked) {
+      map.on?.('rotate', applyPlaybackMarkerBearing);
+      playbackRotateHooked = true;
+    }
+    syncPlaybackMarkerClasses();
+  }
+
+  function applyPlaybackMarkerBearing() {
+    if (!map) return;
+    const meta = getPlaybackMarkerMeta(playbackMarkerStyle);
+    const screenBearing = lastPlaybackIconBearing - (map.getBearing?.() || 0);
+    updatePlaybackMarkerBearing(playbackGroundEl, meta.rotatesWhole ? lastPlaybackIconBearing : screenBearing);
+    if (!playbackActorEl) return;
+    updatePlaybackMarkerBearing(playbackActorEl, screenBearing);
+  }
+
+  function setPlaybackPlaying(isPlaying) {
+    lastPlaybackPlaying = Boolean(isPlaying);
+    syncPlaybackMarkerClasses();
+  }
+
+  function setPlaybackMarkerStyle(styleId) {
+    playbackMarkerStyle = normalizePlaybackMarkerStyle(styleId);
+    if (playbackGroundEl && lastPlaybackLatLon) {
+      playbackGroundEl.innerHTML = playback3DShadowHtml(playbackMarkerStyle);
+    }
+    if (!playbackActorEl || !lastPlaybackLatLon) return;
+    playbackActorEl.innerHTML = playback3DActorHtml(playbackMarkerStyle);
+    syncPlaybackMarkerClasses();
+    applyPlaybackMarkerBearing();
+  }
+
+  /** @param {{ lat?: number | null, lon?: number | null, camLat?: number | null, camLon?: number | null, bearing?: number, iconBearing?: number, follow?: boolean, isPlaying?: boolean }} [pose] */
   function setPlaybackPose(pose = {}) {
-    const { lat, lon, camLat, camLon, bearing = 0, follow = false } = pose;
-    setHighlightPoint(lat, lon);
+    const {
+      lat,
+      lon,
+      camLat,
+      camLon,
+      bearing = 0,
+      iconBearing = bearing,
+      follow = false,
+      isPlaying = true,
+    } = pose;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      clearPlaybackPose();
+      return;
+    }
+    // Hide the plain static hover dot while the custom 3D playback actor is active
+    setHighlightPoint(null, null);
+    lastPlaybackLatLon = [lat, lon];
+    lastPlaybackIconBearing = Number.isFinite(iconBearing) ? iconBearing : 0;
+    lastPlaybackPlaying = Boolean(isPlaying);
     const targetLat = Number.isFinite(camLat) ? camLat : lat;
     const targetLon = Number.isFinite(camLon) ? camLon : lon;
-    if (!follow || !Number.isFinite(targetLat) || !Number.isFinite(targetLon)) return;
     runWhenReady(() => {
       if (!map) return;
-      const targetPitch = Math.max(50, Math.min(62, map.getPitch() || 58));
-      map.jumpTo({
-        center: [targetLon, targetLat],
-        bearing: Number.isFinite(bearing) ? bearing : map.getBearing(),
-        pitch: targetPitch,
-      });
+      if (follow && Number.isFinite(targetLat) && Number.isFinite(targetLon)) {
+        const targetPitch = Math.max(50, Math.min(62, map.getPitch() || 58));
+        map.jumpTo({
+          center: [targetLon, targetLat],
+          bearing: Number.isFinite(bearing) ? bearing : map.getBearing(),
+          pitch: targetPitch,
+        });
+      }
+      ensurePlaybackMarkers(lat, lon);
+      applyPlaybackMarkerBearing();
     });
   }
 
@@ -1463,6 +1593,7 @@ export function createMap3D() {
     styleReady = false;
     mounted = false;
     currentRasterIds = [];
+    clearPlaybackPose();
     if (map) {
       try { map.remove(); } catch {}
       map = null;
@@ -1485,6 +1616,9 @@ export function createMap3D() {
     fitBounds,
     setHighlightPoint,
     setPlaybackPose,
+    setPlaybackPlaying,
+    clearPlaybackPose,
+    setPlaybackMarkerStyle,
     setHighlightRange,
     updateBaseLayer,
     updateTracks,

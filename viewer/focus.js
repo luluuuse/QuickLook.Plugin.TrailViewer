@@ -9,15 +9,39 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+const NON_INPUT_CONTROL = 'button, a, [role="button"], [role="slider"], [role="tab"]';
+
+function blurActiveNonInputControl() {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active.matches(NON_INPUT_CONTROL)) {
+    active.blur();
+  }
+}
+
 /**
- * QuickLook owns Space. Preventing the browser's default button activation keeps Space as "close preview"
- * even after Tab has moved focus onto a viewer control. Enter still activates the focused button normally.
+ * QuickLook owns Space, Esc, and Enter in preview mode. Preventing default button activation on Space keeps
+ * Space as "close preview", and clearing residual pointer focus on non-input controls stops single-key
+ * viewer shortcuts (H/J/K/P/3/etc.) from lighting up a previously clicked button with a focus ring.
  */
 export function installSpaceGuard() {
+  document.addEventListener('click', (event) => {
+    if (event.detail > 0 && event.target instanceof Element && event.target.closest(NON_INPUT_CONTROL)) {
+      queueMicrotask(blurActiveNonInputControl);
+    }
+  }, { capture: true });
+
   document.addEventListener('keydown', (event) => {
     if (event.key === ' ' && event.target instanceof Element
         && event.target.closest('button, a, [role="button"]')) {
       event.preventDefault();
+    }
+    if (!event.ctrlKey && !event.altKey && !event.metaKey && event.key.length === 1 && event.key !== ' ') {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement
+          && active.matches(NON_INPUT_CONTROL)
+          && !active.closest('input, textarea, select, [contenteditable="true"]')) {
+        active.blur();
+      }
     }
   }, { capture: true });
 }

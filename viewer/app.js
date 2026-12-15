@@ -59,6 +59,7 @@ import { createTrackColorControl, savedTrackColor } from './track-color-control.
 import { createWaypointController } from './waypoint-controller.js';
 import { createKeyboardController } from './keyboard-controller.js';
 import { createPlaybackController } from './playback-controller.js';
+import { savePlaybackMarkerStyle } from './playback-marker.js';
 import { createCommandPalette } from './command-palette.js';
 import { buildPaletteCommands } from './palette-commands.js';
 import { MAP_OVERLAYS } from './layer-registry.js';
@@ -404,7 +405,11 @@ const waypointController = createWaypointController({
       { popup },
     );
   },
-  onLayoutChange: () => mapViewController?.refreshControls({ refitHome: true, animate: true }),
+  onLayoutChange: () => {
+    if (!is3DActive(viewMode)) {
+      mapViewController?.refreshControls({ refitHome: true, animate: true });
+    }
+  },
   onOverviewOpen: () => {
     toolboxController?.close();
     layerSwitch?.close();
@@ -435,7 +440,11 @@ const profileController = createProfileController({
   onHighlight: (lat, lon) => {
     active3D()?.setHighlightPoint?.(lat, lon);
   },
-  onLayoutChange: () => mapViewController?.refreshControls({ refitHome: true, animate: true }),
+  onLayoutChange: () => {
+    if (!is3DActive(viewMode)) {
+      mapViewController?.refreshControls({ refitHome: true, animate: true });
+    }
+  },
   onRangeSelect: (range) => focusProfileRange(range),
   onCropRange: (fromMeters, toMeters) => openTrackEditor({ initialTool: 'crop', cropRange: [fromMeters, toMeters] }),
   isEditingSuspended: () => Boolean(editorStore?.isActive()),
@@ -448,6 +457,8 @@ let layerSwitch = null;
 let trackColorControl = null;
 let activeScrub = null;
 let playbackController = null;
+let isWindowResizing = false;
+let pending3DPlaybackPose = null;
 /** @type {(pose: any) => void} */
 let set3DPlaybackPose = () => {};
 /** @type {(fn: (() => void) | null) => void} */
@@ -460,39 +471,82 @@ function bindPlaybackToProfile(prof, scrub) {
   playbackController = createPlaybackController({
     samples: prof.samples,
     onFrame: (frame) => {
+      activeProfile?.setPlaybackFrame?.(frame);
       const in3D = Boolean(active3D());
       activeScrub?.showPlaybackAt?.(frame.distanceMeters, {
+        lat: frame.lat,
+        lon: frame.lon,
+        ele: frame.ele,
         bearingDeg: frame.bearingDeg,
         follow: frame.follow,
         active2D: !in3D,
+        isPlaying: frame.status === 'playing',
+        profileHidden: Boolean(activeProfile?.isCollapsed?.()),
       });
       if (in3D) {
-        set3DPlaybackPose({
+        const pose = {
           lat: frame.lat,
           lon: frame.lon,
           camLat: frame.camLat,
           camLon: frame.camLon,
           bearing: frame.camBearingDeg,
+          iconBearing: frame.bearingDeg,
           follow: frame.follow,
-        });
+          isPlaying: frame.status === 'playing',
+          direction: frame.direction,
+        };
+        if (isWindowResizing) {
+          pending3DPlaybackPose = pose;
+        } else {
+          pending3DPlaybackPose = null;
+          set3DPlaybackPose(pose);
+        }
       }
     },
     onStateChange: (state) => {
       activeProfile?.setPlaybackState?.(state);
       if (state.status === 'idle') {
+        pending3DPlaybackPose = null;
         activeScrub?.clearPlayback?.();
+        active3D()?.clearPlaybackPose?.();
         active3D()?.setHighlightPoint?.(null, null);
+      } else {
+        activeScrub?.setPlaybackPlaying?.(state.status === 'playing');
+        active3D()?.setPlaybackPlaying?.(state.status === 'playing');
       }
     },
   });
   let resumeAfterScrub = false;
+  let resumeAfterSlider = false;
   prof.setPlaybackHandlers?.({
-    onToggle: () => {
-      if (activeProfile?.isCollapsed?.()) activeProfile.setCollapsed(false);
-      playbackController?.toggle();
+    onToggle: () => playbackController?.toggle(),
+    onPause: () => playbackController?.pause(),
+    onRestart: () => playbackController?.restart(),
+    onShuttleReverse: () => playbackController?.shuttleReverse(),
+    onShuttleForward: () => playbackController?.shuttleForward(),
+    onScrubStart: () => {
+      resumeAfterSlider = playbackController?.getState().status === 'playing';
+      if (resumeAfterSlider) playbackController?.pause();
+    },
+    onScrub: (ratio) => {
+      const st = playbackController?.getState();
+      if (!st || !(st.totalDistanceMeters > 0)) return;
+      playbackController?.seek(st.totalDistanceMeters * ratio);
+    },
+    onScrubEnd: () => {
+      if (resumeAfterSlider) {
+        resumeAfterSlider = false;
+        playbackController?.play();
+      }
     },
     onCycleSpeed: () => playbackController?.cycleSpeed(),
+    onToggleLoop: () => playbackController?.toggleLoop(),
     onToggleFollow: () => playbackController?.toggleFollow(),
+    onSelectMarkerStyle: (styleId) => {
+      const safe = savePlaybackMarkerStyle(styleId);
+      activeScrub?.setPlaybackMarkerStyle?.(safe);
+      active3D()?.setPlaybackMarkerStyle?.(safe);
+    },
     onStop: () => playbackController?.stop(),
   });
   prof.setPlaybackState?.(playbackController.getState());
@@ -962,7 +1016,7 @@ async function ensureEditorLoaded() {
             editorShell?.refresh();
           },
           onStateChange: (state) => {
-            if (state.active) playbackController?.pause();
+            if (state.active) playbackController?.stop();
             hostBridge.setEditorState(state.active);
             hostBridge.setEditorDirty(state.dirty);
           },
@@ -1254,10 +1308,9 @@ const keyboardController = createKeyboardController({
   trackColor: () => trackColorControl,
   profile: () => activeProfile,
   playback: () => ({
-    toggle: () => {
-      if (activeProfile?.isCollapsed?.()) activeProfile.setCollapsed(false);
-      playbackController?.toggle();
-    },
+    toggle: () => playbackController?.toggle(),
+    shuttleForward: () => playbackController?.shuttleForward(),
+    shuttleReverse: () => playbackController?.shuttleReverse(),
     stepSpeed: (delta) => playbackController?.stepSpeed(delta),
     isActive: () => Boolean(playbackController && playbackController.getState().status !== 'idle'),
     stop: () => playbackController?.stop(),
@@ -1943,7 +1996,13 @@ async function main() {
     createCollapsibleAttribution,
     showToast,
     getViewMode: () => viewMode,
-    setViewMode: (next) => { viewMode = next; },
+    setViewMode: (next) => {
+      const was3D = is3DActive(viewMode);
+      viewMode = next;
+      if (was3D !== is3DActive(viewMode)) {
+        playbackController?.emitCurrentFrame?.();
+      }
+    },
     getMap3dControl: () => map3dControl,
     getEditorStore: () => editorStore,
     getToolboxController: () => toolboxController,
@@ -2287,14 +2346,21 @@ async function main() {
     }
     lastViewportWidth = nextWidth;
     lastViewportHeight = nextHeight;
+    isWindowResizing = true;
     document.documentElement.classList.add('is-window-resizing');
     layoutCompareBanner();
     if (resizeMotionTimer) clearTimeout(resizeMotionTimer);
     resizeMotionTimer = setTimeout(() => {
       resizeMotionTimer = 0;
+      isWindowResizing = false;
       document.documentElement.classList.remove('is-window-resizing');
       layoutCompareBanner();
-    }, 140);
+      if (pending3DPlaybackPose && is3DActive(viewMode)) {
+        const pose = pending3DPlaybackPose;
+        pending3DPlaybackPose = null;
+        set3DPlaybackPose(pose);
+      }
+    }, 180);
   }
   window.addEventListener('error', (event) => {
     recordDiagnostic('runtime', 'uncaught-error', {

@@ -115,8 +115,16 @@ export function createKeyboardController({
       getProfile?.()?.toggleCollapsed?.();
       return;
     }
-    if (name === 'k') {
+    if (name === 'h') {
+      getPlayback?.()?.shuttleReverse?.();
+      return;
+    }
+    if (name === 'j') {
       getPlayback?.()?.toggle?.();
+      return;
+    }
+    if (name === 'k') {
+      getPlayback?.()?.shuttleForward?.();
       return;
     }
     if (name === '[') {
@@ -193,7 +201,7 @@ export function createKeyboardController({
     const plainShortcut = !event.shiftKey
       && (key === 'w' || key === 's' || key === 'c' || key === 'm' || key === 't'
         || key === 'p' || key === 'l' || key === 'x' || key === '3' || LAYER_KEYS[key]
-        || (!editorActive && (key === 'k' || key === '[' || key === ']'
+        || (!editorActive && (key === 'h' || key === 'j' || key === 'k' || key === '[' || key === ']'
           || (key === 'escape' && Boolean(getPlayback?.()?.isActive?.())))));
     if (!photoOpen && plainShortcut) {
       if (event.repeat) return;

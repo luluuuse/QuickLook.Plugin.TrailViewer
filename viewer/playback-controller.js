@@ -1,6 +1,7 @@
 import { bearingDegrees } from './geo.js';
 
-export const PLAYBACK_SPEEDS = Object.freeze([1, 2, 5, 10, 20]);
+export const PLAYBACK_SPEEDS = Object.freeze([0.5, 1, 2, 4, 8]);
+const DEFAULT_SPEED_INDEX = 1; // 1x
 
 /**
  * Computes shortest signed angular delta in degrees in [-180, 180).
@@ -19,11 +20,25 @@ export function shortestAngleDelta(fromDeg, toDeg) {
 export function samplePositionAtDistance(samples, targetMeters) {
   if (!Array.isArray(samples) || samples.length === 0) return null;
   if (samples.length === 1 || targetMeters <= samples[0].distanceMeters) {
-    return { lat: samples[0].lat, lon: samples[0].lon, index: 0, distanceMeters: samples[0].distanceMeters };
+    return {
+      lat: samples[0].lat,
+      lon: samples[0].lon,
+      ele: Number.isFinite(samples[0].ele) ? samples[0].ele : null,
+      time: samples[0].time instanceof Date ? samples[0].time : null,
+      index: 0,
+      distanceMeters: samples[0].distanceMeters,
+    };
   }
   const lastIdx = samples.length - 1;
   if (targetMeters >= samples[lastIdx].distanceMeters) {
-    return { lat: samples[lastIdx].lat, lon: samples[lastIdx].lon, index: lastIdx, distanceMeters: samples[lastIdx].distanceMeters };
+    return {
+      lat: samples[lastIdx].lat,
+      lon: samples[lastIdx].lon,
+      ele: Number.isFinite(samples[lastIdx].ele) ? samples[lastIdx].ele : null,
+      time: samples[lastIdx].time instanceof Date ? samples[lastIdx].time : null,
+      index: lastIdx,
+      distanceMeters: samples[lastIdx].distanceMeters,
+    };
   }
   let lo = 0;
   let hi = lastIdx;
@@ -36,9 +51,17 @@ export function samplePositionAtDistance(samples, targetMeters) {
   const b = samples[hi];
   const span = b.distanceMeters - a.distanceMeters;
   const ratio = span > 0 ? Math.max(0, Math.min(1, (targetMeters - a.distanceMeters) / span)) : 0;
+  const ele = Number.isFinite(a.ele) && Number.isFinite(b.ele)
+    ? a.ele + (b.ele - a.ele) * ratio
+    : (Number.isFinite(a.ele) ? a.ele : (Number.isFinite(b.ele) ? b.ele : null));
+  const time = a.time instanceof Date && b.time instanceof Date
+    ? new Date(a.time.getTime() + (b.time.getTime() - a.time.getTime()) * ratio)
+    : (a.time instanceof Date ? a.time : (b.time instanceof Date ? b.time : null));
   return {
     lat: a.lat + (b.lat - a.lat) * ratio,
     lon: a.lon + (b.lon - a.lon) * ratio,
+    ele,
+    time,
     index: ratio >= 0.5 ? hi : lo,
     distanceMeters: targetMeters,
   };
@@ -64,14 +87,18 @@ export function createPlaybackController(options = {}) {
 
   let samples = [];
   let totalDistanceMeters = 0;
-  let baseDurationSeconds = 40;
+  let baseDurationSeconds = 50;
   let lookaheadMeters = 50;
   let camLookaheadMeters = 180;
+  let gradeHalfSpanMeters = 25;
   let distanceMeters = 0;
   /** @type {'idle' | 'playing' | 'paused'} */
   let status = 'idle';
-  let speedIndex = 0;
+  let speedIndex = DEFAULT_SPEED_INDEX;
+  /** @type {1 | -1} */
+  let direction = 1;
   let follow = false;
+  let loop = false;
   let rafId = 0;
   let lastTickMs = 0;
   let smoothedBearing = null;
@@ -91,16 +118,42 @@ export function createPlaybackController(options = {}) {
       }
     }
     totalDistanceMeters = samples.length >= 2 ? samples[samples.length - 1].distanceMeters : 0;
-    // Scale 1x duration smoothly from 20s (short tracks) to 75s (100km+ ultras)
+    // Scale 1x duration smoothly from 30s (short tracks) to 120s (100km+ ultras)
     const km = Math.max(0.5, totalDistanceMeters / 1000);
-    baseDurationSeconds = Math.max(20, Math.min(75, 18 + Math.sqrt(km) * 6));
+    baseDurationSeconds = Math.max(30, Math.min(120, 18 + Math.sqrt(km) * 10));
     lookaheadMeters = Math.max(30, Math.min(80, totalDistanceMeters * 0.008));
     camLookaheadMeters = Math.max(120, Math.min(320, totalDistanceMeters * 0.02));
+    gradeHalfSpanMeters = Math.max(15, Math.min(45, totalDistanceMeters * 0.004));
   }
 
-  function rawBearingAt(distMeters, aheadSpan) {
+  function computeGradeAt(distMeters) {
+    if (samples.length < 2 || totalDistanceMeters <= 0) return null;
+    const dA = Math.max(0, distMeters - gradeHalfSpanMeters);
+    const dB = Math.min(totalDistanceMeters, distMeters + gradeHalfSpanMeters);
+    const run = dB - dA;
+    if (!(run > 1)) return null;
+    const pA = samplePositionAtDistance(samples, dA);
+    const pB = samplePositionAtDistance(samples, dB);
+    if (!pA || !pB || !Number.isFinite(pA.ele) || !Number.isFinite(pB.ele)) return null;
+    return Math.max(-0.99, Math.min(0.99, (pB.ele - pA.ele) / run));
+  }
+
+  function rawBearingAt(distMeters, aheadSpan, dir = direction) {
     if (samples.length < 2 || totalDistanceMeters <= 0) return null;
     const curr = samplePositionAtDistance(samples, distMeters);
+    if (dir < 0) {
+      const behindDist = Math.max(0, distMeters - aheadSpan);
+      const aheadDist = Math.min(totalDistanceMeters, distMeters + aheadSpan);
+      const target = distMeters - behindDist > 1
+        ? samplePositionAtDistance(samples, behindDist)
+        : curr;
+      const origin = distMeters - behindDist > 1
+        ? curr
+        : samplePositionAtDistance(samples, aheadDist);
+      if (!origin || !target) return null;
+      const raw = bearingDegrees(origin, target);
+      return Number.isFinite(raw) ? (raw + 360) % 360 : null;
+    }
     const aheadDist = Math.min(totalDistanceMeters, distMeters + aheadSpan);
     const behindDist = Math.max(0, distMeters - aheadSpan);
     const target = aheadDist > distMeters + 1
@@ -163,10 +216,14 @@ export function createPlaybackController(options = {}) {
   }
 
   function getState() {
+    const speed = PLAYBACK_SPEEDS[speedIndex];
     return {
       status,
-      speed: PLAYBACK_SPEEDS[speedIndex],
+      speed,
+      direction,
+      signedSpeed: direction * speed,
       follow,
+      loop,
       distanceMeters,
       totalDistanceMeters,
       canPlay: samples.length >= 2 && totalDistanceMeters > 0,
@@ -183,12 +240,16 @@ export function createPlaybackController(options = {}) {
     if (!pos) return;
     const bearingDeg = computeBearingAt(distanceMeters, dtSec);
     const camPose = computeCameraPose(pos, distanceMeters, dtSec);
+    const grade = computeGradeAt(distanceMeters);
     onFrame({
       distanceMeters,
       totalDistanceMeters,
       progress: totalDistanceMeters > 0 ? distanceMeters / totalDistanceMeters : 0,
       lat: pos.lat,
       lon: pos.lon,
+      ele: pos.ele,
+      grade,
+      time: pos.time,
       bearingDeg,
       camLat: camPose.camLat,
       camLon: camPose.camLon,
@@ -196,7 +257,10 @@ export function createPlaybackController(options = {}) {
       sampleIndex: pos.index,
       status,
       speed: PLAYBACK_SPEEDS[speedIndex],
+      direction,
+      signedSpeed: direction * PLAYBACK_SPEEDS[speedIndex],
       follow,
+      loop,
     });
   }
 
@@ -214,9 +278,32 @@ export function createPlaybackController(options = {}) {
     const dtSec = lastTickMs > 0 ? Math.min(0.15, Math.max(0, (now - lastTickMs) / 1000)) : 0;
     lastTickMs = now;
     const metersPerSec = (totalDistanceMeters / baseDurationSeconds) * PLAYBACK_SPEEDS[speedIndex];
-    const nextDist = distanceMeters + metersPerSec * dtSec;
-    if (nextDist >= totalDistanceMeters) {
+    const nextDist = distanceMeters + direction * metersPerSec * dtSec;
+    if (direction > 0 && nextDist >= totalDistanceMeters) {
+      if (loop) {
+        distanceMeters = 0;
+        resetCameraSmoothing();
+        emitFrame(0);
+        emitState();
+        rafId = scheduleFrame(tick);
+        return;
+      }
       distanceMeters = totalDistanceMeters;
+      status = 'paused';
+      emitFrame(dtSec);
+      emitState();
+      return;
+    }
+    if (direction < 0 && nextDist <= 0) {
+      if (loop) {
+        distanceMeters = totalDistanceMeters;
+        resetCameraSmoothing();
+        emitFrame(0);
+        emitState();
+        rafId = scheduleFrame(tick);
+        return;
+      }
+      distanceMeters = 0;
       status = 'paused';
       emitFrame(dtSec);
       emitState();
@@ -230,8 +317,11 @@ export function createPlaybackController(options = {}) {
   function play() {
     if (samples.length < 2 || totalDistanceMeters <= 0) return false;
     if (status === 'playing') return true;
-    if (distanceMeters >= totalDistanceMeters) {
+    if (direction > 0 && distanceMeters >= totalDistanceMeters) {
       distanceMeters = 0;
+      resetCameraSmoothing();
+    } else if (direction < 0 && distanceMeters <= 0) {
+      distanceMeters = totalDistanceMeters;
       resetCameraSmoothing();
     }
     status = 'playing';
@@ -240,6 +330,70 @@ export function createPlaybackController(options = {}) {
     emitState();
     cancelLoop();
     rafId = scheduleFrame(tick);
+    return true;
+  }
+
+  function shuttleForward() {
+    if (samples.length < 2 || totalDistanceMeters <= 0) return false;
+    if (status !== 'playing') {
+      if (direction !== 1) smoothedBearing = null;
+      direction = 1;
+      speedIndex = DEFAULT_SPEED_INDEX;
+      if (distanceMeters >= totalDistanceMeters - 0.5) {
+        distanceMeters = 0;
+        resetCameraSmoothing();
+      }
+      return play();
+    }
+    if (direction > 0) {
+      if (speedIndex < PLAYBACK_SPEEDS.length - 1) {
+        speedIndex += 1;
+        emitState();
+      }
+      return true;
+    }
+    // Currently reversing: decelerate down to -1x, then flip to +1x
+    if (speedIndex > DEFAULT_SPEED_INDEX) {
+      speedIndex -= 1;
+    } else {
+      direction = 1;
+      speedIndex = DEFAULT_SPEED_INDEX;
+      smoothedBearing = null;
+      emitFrame(0);
+    }
+    emitState();
+    return true;
+  }
+
+  function shuttleReverse() {
+    if (samples.length < 2 || totalDistanceMeters <= 0) return false;
+    if (status !== 'playing') {
+      if (direction !== -1) smoothedBearing = null;
+      direction = -1;
+      speedIndex = DEFAULT_SPEED_INDEX;
+      if (distanceMeters <= 0.5) {
+        distanceMeters = totalDistanceMeters;
+        resetCameraSmoothing();
+      }
+      return play();
+    }
+    if (direction < 0) {
+      if (speedIndex < PLAYBACK_SPEEDS.length - 1) {
+        speedIndex += 1;
+        emitState();
+      }
+      return true;
+    }
+    // Currently going forward: decelerate down to +1x, then flip to -1x
+    if (speedIndex > DEFAULT_SPEED_INDEX) {
+      speedIndex -= 1;
+    } else {
+      direction = -1;
+      speedIndex = DEFAULT_SPEED_INDEX;
+      smoothedBearing = null;
+      emitFrame(0);
+    }
+    emitState();
     return true;
   }
 
@@ -257,9 +411,11 @@ export function createPlaybackController(options = {}) {
 
   function stop() {
     cancelLoop();
-    const wasActive = status !== 'idle' || distanceMeters !== 0;
+    const wasActive = status !== 'idle' || distanceMeters !== 0 || direction !== 1 || speedIndex !== DEFAULT_SPEED_INDEX;
     status = 'idle';
     distanceMeters = 0;
+    direction = 1;
+    speedIndex = DEFAULT_SPEED_INDEX;
     resetCameraSmoothing();
     if (wasActive) emitState();
   }
@@ -296,6 +452,34 @@ export function createPlaybackController(options = {}) {
     return PLAYBACK_SPEEDS[speedIndex];
   }
 
+  function restart() {
+    if (samples.length < 2 || totalDistanceMeters <= 0) return;
+    distanceMeters = 0;
+    direction = 1;
+    resetCameraSmoothing();
+    if (status === 'idle') status = 'paused';
+    emitFrame(0);
+    emitState();
+  }
+
+  function stepByRatio(deltaRatio) {
+    if (samples.length < 2 || totalDistanceMeters <= 0) return;
+    const nextDist = Math.max(0, Math.min(totalDistanceMeters, distanceMeters + totalDistanceMeters * deltaRatio));
+    seek(nextDist);
+  }
+
+  function setLoop(enabled) {
+    const next = Boolean(enabled);
+    if (next === loop) return;
+    loop = next;
+    emitState();
+  }
+
+  function toggleLoop() {
+    setLoop(!loop);
+    return loop;
+  }
+
   function setFollow(enabled) {
     const next = Boolean(enabled);
     if (next === follow) return;
@@ -315,8 +499,16 @@ export function createPlaybackController(options = {}) {
     configureSamples(nextSamples);
     status = 'idle';
     distanceMeters = 0;
+    direction = 1;
+    speedIndex = DEFAULT_SPEED_INDEX;
     resetCameraSmoothing();
     emitState();
+  }
+
+  function emitCurrentFrame() {
+    if (status === 'idle') return false;
+    emitFrame(0);
+    return true;
   }
 
   function destroy() {
@@ -334,14 +526,21 @@ export function createPlaybackController(options = {}) {
     play,
     pause,
     toggle,
+    shuttleForward,
+    shuttleReverse,
     stop,
+    restart,
     seek,
+    stepByRatio,
     setSpeed,
     cycleSpeed,
     stepSpeed,
+    setLoop,
+    toggleLoop,
     setFollow,
     toggleFollow,
     setSamples,
+    emitCurrentFrame,
     getState,
     destroy,
   };

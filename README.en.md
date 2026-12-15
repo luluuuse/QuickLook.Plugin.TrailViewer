@@ -42,6 +42,7 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
 | **View & basemaps** | Switch basemap / No-map mode / Fit complete route | <kbd>Q</kbd> <kbd>E</kbd> / <kbd>X</kbd> / <kbd>C</kbd> |
 | | Toggle 3D terrain / Cycle track coloring | <kbd>3</kbd> / <kbd>L</kbd> |
 | | Collapse or expand profile / Hide UI chrome | <kbd>P</kbd> / <kbd>S</kbd> |
+| **Track playback** | Reverse shuttle / Pause or resume / Forward shuttle | <kbd>H</kbd> / <kbd>J</kbd> / <kbd>K</kbd> (<kbd>[</kbd> <kbd>]</kbd> speed) |
 | **Waypoints & measure** | Move between waypoints / Show or hide waypoints | <kbd>←</kbd> <kbd>→</kbd> (or <kbd>A</kbd> <kbd>D</kbd>) / <kbd>W</kbd> |
 | | Start or finish measuring | <kbd>M</kbd> |
 | | Undo / Redo (measure & editor) | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> |
@@ -63,7 +64,7 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
 
 - **Track coloring, multi-track switching & route networks:** Per-segment coloring with adaptive direction arrows and distance labels, plus **Single / Elevation / Speed / Heart rate** coloring; multi-track files (such as 50/70/100 km race packs) provide a collapsible **Tracks** switcher to isolate any track's viewport, matching waypoints, stats, profile, and exports while dimming other tracks as reference lines; merged multi-route networks are detected automatically for fast loading.
 - **Route intelligence & per-km splits:** Moving time, recording gaps, GPS jump detection, and Naismith / Langmuir / steep-uphill time estimates; sortable per-kilometre splits with outlier-resistant proportion bars, synchronized profile spotlighting, and a unified compact left-column stack at `≤ 720 px` width or `≤ 520 px` height.
-- **Elevation profile, ClimbPro, solar band & multi-day detection:** Compact single-row header, gradient-colored terrain, quartile distance ticks, horizontal range brush stats, automatic ClimbPro major climb chips, optional heart-rate overlay with whole-route average line, a timezone-independent daylight/twilight/night solar band on the bottom axis, intelligent multi-day backpacking (`D1 / D2 / ...`) detection with hover stats and click-to-focus, and <kbd>P</kbd> collapse.
+- **Elevation profile, ClimbPro, track playback & multi-day detection:** Compact single-row header, gradient-colored terrain, quartile distance ticks, horizontal range brush stats, automatic ClimbPro major climb chips, optional heart-rate overlay with whole-route average line, an inline 2D/3D **Track Playback** drawer (DaVinci-style <kbd>H</kbd>/<kbd>J</kbd>/<kbd>K</kbd> shuttle, `0.5×`–`8×` speeds, loop, smooth camera follow, and 6 animated outdoor markers), a timezone-independent daylight/twilight/night solar band on the bottom axis, intelligent multi-day backpacking (`D1 / D2 / ...`) detection with hover stats and click-to-focus, and <kbd>P</kbd> collapse.
 - **Waypoints and photo albums:** Route-ordered navigation, portrait 4:3 photo cards, full-screen lightbox (deepened blurred backdrop, bottom thumbnail strip for multi-photo waypoints, true source-pixel percentages, wheel zoom up to 800%, drag-to-pan, next-photo preloading, and open-in-browser), scrollable plain cards, and local danger/water/camp/exit insight labels.
 
 ### Editing and export

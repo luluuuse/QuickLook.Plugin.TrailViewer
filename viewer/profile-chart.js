@@ -16,6 +16,12 @@ import {
   isImperial,
   METERS_PER_MILE,
 } from './format.js';
+import {
+  PLAYBACK_MARKER_STYLES,
+  getSavedPlaybackMarkerStyle,
+  normalizePlaybackMarkerStyle,
+  playbackMarkerHtml,
+} from './playback-marker.js';
 
 function niceDistanceTicks(totalMeters, imperial) {
   if (!Number.isFinite(totalMeters) || totalMeters <= 0) return [];
@@ -563,6 +569,7 @@ export function createProfileChart({
     const dayPills = new Map();
     let setClimbsOpen = null;
     let setDaysOpen = null;
+    let setPlaybackOpen = null;
 
     if (climbs.length > 0) {
       climbToggle = el('button', 'profile-climbs-toggle');
@@ -652,6 +659,10 @@ export function createProfileChart({
         if (target === daysVisible) return;
         if (target && collapsed) setCollapsed(false, { instant: true });
         if (target && climbsOpen) setClimbsOpen?.(false, { notify: false });
+        if (target && playbackOpen) {
+          playbackHandlers.onPause?.();
+          setPlaybackOpen?.(false, { notify: false });
+        }
         daysVisible = target;
         dayStrip.hidden = !daysVisible;
         if (dayDividersGroup) dayDividersGroup.style.display = daysVisible ? '' : 'none';
@@ -688,78 +699,406 @@ export function createProfileChart({
     localized(collapseButton, collapseTitle, 'title');
     localized(collapseButton, collapseTitle, 'aria-label');
     collapseButton.append(iconElement('chevron-down', { size: 12, className: 'profile-collapse-icon' }));
-    let playbackHandlers = { onToggle: null, onCycleSpeed: null, onToggleFollow: null, onStop: null };
-    let playbackState = { status: 'idle', speed: 1, follow: false, canPlay: false };
-    const playbackGroup = el('span', 'profile-playback-group');
-    playbackGroup.hidden = true;
-    const playBtn = el('button', 'profile-playback-btn profile-playback-toggle');
-    playBtn.type = 'button';
-    playBtn.dataset.playback = 'toggle';
-    const playIconWrap = el('span', 'profile-playback-icon');
-    playIconWrap.append(iconElement('play', { size: 11 }));
-    const playTextEl = el('span', 'profile-playback-label');
-    playBtn.append(playIconWrap, playTextEl);
-    playBtn.addEventListener('click', () => playbackHandlers.onToggle?.());
+    let playbackHandlers = {
+      onToggle: null,
+      onPause: null,
+      onRestart: null,
+      onShuttleReverse: null,
+      onShuttleForward: null,
+      onScrubStart: null,
+      onScrub: null,
+      onScrubEnd: null,
+      onCycleSpeed: null,
+      onToggleLoop: null,
+      onToggleFollow: null,
+      onSelectMarkerStyle: null,
+      onStop: null,
+    };
+    let playbackState = {
+      status: 'idle',
+      canPlay: false,
+      speed: 1,
+      direction: 1,
+      loop: false,
+      follow: true,
+      distanceMeters: 0,
+      totalDistanceMeters: total,
+    };
+    let playbackOpen = false;
+    let prevPlaybackActive = false;
+    let playbackSliderDragging = false;
+    let playbackScrubPointerId = null;
+    let playbackLastFrame = { ele: null, grade: null, time: null };
+    const playbackHasEle = samples.some((s) => Number.isFinite(s?.ele));
 
-    const speedBtn = el('button', 'profile-playback-btn profile-playback-speed', '1×');
-    speedBtn.type = 'button';
-    speedBtn.dataset.playback = 'speed';
-    speedBtn.hidden = true;
-    localized(speedBtn, () => t('playback.speedTitle'), 'title');
-    localized(speedBtn, () => t('playback.speedTitle'), 'aria-label');
-    speedBtn.addEventListener('click', () => playbackHandlers.onCycleSpeed?.());
+    const playbackToggle = el('button', 'profile-climbs-toggle profile-playback-toggle');
+    playbackToggle.type = 'button';
+    playbackToggle.dataset.playback = 'toggle';
+    playbackToggle.hidden = true;
+    playbackToggle.setAttribute('aria-expanded', 'false');
+    playbackToggle.append(
+      iconElement('play', { size: 11, className: 'profile-toggle-icon' }),
+      localized(el('span', 'profile-toggle-label'), () => t('playback.play')),
+      iconElement('chevron-down', { size: 11, className: 'profile-toggle-chevron' }),
+    );
+    label.append(playbackToggle);
 
-    const followBtn = el('button', 'profile-playback-btn profile-playback-follow');
-    followBtn.type = 'button';
-    followBtn.dataset.playback = 'follow';
-    followBtn.hidden = true;
-    followBtn.setAttribute('aria-pressed', 'false');
-    followBtn.append(iconElement('follow', { size: 11 }));
-    const followTextEl = el('span', 'profile-playback-label');
-    localized(followTextEl, () => t('playback.follow'));
-    followBtn.append(followTextEl);
-    followBtn.addEventListener('click', () => playbackHandlers.onToggleFollow?.());
+    const playbackDrawer = el('div', 'climb-drawer playback-drawer');
+    playbackDrawer.hidden = true;
 
-    const stopBtn = el('button', 'profile-playback-btn profile-playback-stop');
-    stopBtn.type = 'button';
-    stopBtn.dataset.playback = 'stop';
-    stopBtn.hidden = true;
-    stopBtn.append(iconElement('close', { size: 11 }));
-    localized(stopBtn, () => t('playback.stopTitle'), 'title');
-    localized(stopBtn, () => t('playback.stopTitle'), 'aria-label');
-    stopBtn.addEventListener('click', () => playbackHandlers.onStop?.());
+    const pbTransportGroup = el('div', 'playback-group');
+    const pbRestartBtn = el('button', 'playback-btn is-icon');
+    pbRestartBtn.type = 'button';
+    pbRestartBtn.dataset.playback = 'restart';
+    pbRestartBtn.append(iconElement('skip-start', { size: 12 }));
+    localized(pbRestartBtn, () => t('playback.restartTitle'), 'title');
+    localized(pbRestartBtn, () => t('playback.restartTitle'), 'aria-label');
 
-    playbackGroup.append(playBtn, speedBtn, followBtn, stopBtn);
+    const pbShuttleCapsule = el('div', 'playback-shuttle-capsule');
+    const pbRevBtn = el('button', 'playback-btn is-icon is-shuttle');
+    pbRevBtn.type = 'button';
+    pbRevBtn.dataset.playback = 'shuttle-reverse';
+    pbRevBtn.setAttribute('aria-pressed', 'false');
+    pbRevBtn.append(iconElement('step-back', { size: 12 }));
+    localized(pbRevBtn, () => t('playback.shuttleReverseTitle'), 'title');
+    localized(pbRevBtn, () => t('playback.shuttleReverseTitle'), 'aria-label');
+
+    const pbPlayBtn = el('button', 'playback-btn is-primary is-shuttle');
+    pbPlayBtn.type = 'button';
+    pbPlayBtn.dataset.playback = 'dock-toggle';
+    pbPlayBtn.append(iconElement('play', { size: 12 }));
+
+    const pbFwdBtn = el('button', 'playback-btn is-icon is-shuttle');
+    pbFwdBtn.type = 'button';
+    pbFwdBtn.dataset.playback = 'shuttle-forward';
+    pbFwdBtn.setAttribute('aria-pressed', 'false');
+    pbFwdBtn.append(iconElement('step-forward', { size: 12 }));
+    localized(pbFwdBtn, () => t('playback.shuttleForwardTitle'), 'title');
+    localized(pbFwdBtn, () => t('playback.shuttleForwardTitle'), 'aria-label');
+    pbShuttleCapsule.append(pbRevBtn, pbPlayBtn, pbFwdBtn);
+    pbTransportGroup.append(pbRestartBtn, pbShuttleCapsule);
+
+    const pbScrubTrack = el('div', 'playback-scrub');
+    pbScrubTrack.setAttribute('role', 'slider');
+    pbScrubTrack.setAttribute('tabindex', '0');
+    pbScrubTrack.setAttribute('aria-valuemin', '0');
+    pbScrubTrack.setAttribute('aria-valuemax', '100');
+    pbScrubTrack.setAttribute('aria-valuenow', '0');
+    localized(pbScrubTrack, () => t('playback.scrubLabel'), 'aria-label');
+    const pbScrubRail = el('div', 'playback-scrub-rail');
+    const pbScrubFill = el('div', 'playback-scrub-fill');
+    const pbScrubThumb = el('div', 'playback-scrub-thumb');
+    pbScrubRail.append(pbScrubFill);
+    pbScrubTrack.append(pbScrubRail, pbScrubThumb);
+
+    const pbTelemetry = el('span', 'playback-telemetry');
+    const pbDistCur = el('span', 'playback-dist-cur');
+    const pbDistSep = el('span', 'playback-dist-sep', '/');
+    const pbDistTotal = el('span', 'playback-dist-total');
+    const pbTeleSep = el('span', 'playback-sep playback-tele-sep');
+    pbTeleSep.hidden = !playbackHasEle;
+    const pbEleWrap = el('span', 'playback-ele-wrap');
+    pbEleWrap.hidden = !playbackHasEle;
+    const pbGradeBadge = el('span', 'playback-grade-badge');
+    pbGradeBadge.hidden = !playbackHasEle;
+    const pbTimeSlot = el('span', 'playback-time-slot');
+    pbTelemetry.append(pbDistCur, pbDistSep, pbDistTotal, pbTeleSep, pbEleWrap, pbGradeBadge, pbTimeSlot);
+
+    const pbModeGroup = el('div', 'playback-group');
+    const pbSpeedBtn = el('button', 'playback-btn playback-speed', '1×');
+    pbSpeedBtn.type = 'button';
+    pbSpeedBtn.dataset.playback = 'speed';
+    localized(pbSpeedBtn, () => t('playback.speedTitle'), 'title');
+    localized(pbSpeedBtn, () => t('playback.speedTitle'), 'aria-label');
+
+    const pbLoopBtn = el('button', 'playback-btn playback-mode-btn');
+    pbLoopBtn.type = 'button';
+    pbLoopBtn.dataset.playback = 'loop';
+    pbLoopBtn.setAttribute('aria-pressed', 'false');
+    pbLoopBtn.append(
+      iconElement('repeat', { size: 11 }),
+      localized(el('span', 'playback-btn-label'), () => t('playback.loop')),
+    );
+
+    const pbFollowBtn = el('button', 'playback-btn playback-mode-btn');
+    pbFollowBtn.type = 'button';
+    pbFollowBtn.dataset.playback = 'follow';
+    pbFollowBtn.setAttribute('aria-pressed', 'false');
+    pbFollowBtn.append(
+      iconElement('follow', { size: 11 }),
+      localized(el('span', 'playback-btn-label'), () => t('playback.follow')),
+    );
+
+    let playbackMarkerStyle = getSavedPlaybackMarkerStyle();
+    let markerMenuOpen = false;
+    const pbMarkerBtn = el('button', 'playback-btn is-icon playback-marker-btn');
+    pbMarkerBtn.type = 'button';
+    pbMarkerBtn.dataset.playback = 'marker-style';
+    pbMarkerBtn.setAttribute('aria-expanded', 'false');
+    pbMarkerBtn.setAttribute('aria-haspopup', 'menu');
+    localized(pbMarkerBtn, () => t('playback.markerTitle'), 'title');
+    localized(pbMarkerBtn, () => t('playback.markerTitle'), 'aria-label');
+
+    const pbMarkerMenu = el('div', 'playback-marker-menu');
+    pbMarkerMenu.hidden = true;
+    pbMarkerMenu.setAttribute('role', 'menu');
+    const pbMarkerOptions = new Map();
+    for (const styleItem of PLAYBACK_MARKER_STYLES) {
+      const opt = el('button', 'playback-marker-option');
+      opt.type = 'button';
+      opt.setAttribute('role', 'menuitemradio');
+      opt.dataset.markerStyle = styleItem.id;
+      const preview = el('span', 'playback-marker-preview');
+      preview.innerHTML = playbackMarkerHtml(styleItem.id, { size: 24, staticPreview: true });
+      const optLabel = localized(el('span', 'playback-marker-name'), () => t(styleItem.labelKey));
+      opt.append(preview, optLabel);
+      opt.addEventListener('click', () => {
+        setMarkerStyleUi(styleItem.id);
+        playbackHandlers.onSelectMarkerStyle?.(styleItem.id);
+        closeMarkerMenu();
+      });
+      pbMarkerOptions.set(styleItem.id, opt);
+      pbMarkerMenu.append(opt);
+    }
+
+    function setMarkerStyleUi(styleId) {
+      playbackMarkerStyle = normalizePlaybackMarkerStyle(styleId);
+      pbMarkerBtn.innerHTML = playbackMarkerHtml(playbackMarkerStyle, { size: 17, staticPreview: true });
+      for (const [id, opt] of pbMarkerOptions.entries()) {
+        const active = id === playbackMarkerStyle;
+        opt.classList.toggle('selected', active);
+        opt.setAttribute('aria-checked', String(active));
+      }
+    }
+
+    function positionMarkerMenu() {
+      const rect = pbMarkerBtn.getBoundingClientRect();
+      const menuWidth = pbMarkerMenu.offsetWidth || 264;
+      const left = Math.max(10, Math.min(window.innerWidth - menuWidth - 10, rect.right - menuWidth));
+      pbMarkerMenu.style.left = `${Math.round(left)}px`;
+      pbMarkerMenu.style.bottom = `${Math.round(window.innerHeight - rect.top + 8)}px`;
+    }
+
+    function closeMarkerMenu() {
+      if (!markerMenuOpen) return;
+      markerMenuOpen = false;
+      pbMarkerMenu.hidden = true;
+      pbMarkerBtn.classList.remove('active');
+      pbMarkerBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    function openMarkerMenu() {
+      if (markerMenuOpen) return;
+      if (!pbMarkerMenu.isConnected) document.body.append(pbMarkerMenu);
+      markerMenuOpen = true;
+      pbMarkerMenu.hidden = false;
+      pbMarkerBtn.classList.add('active');
+      pbMarkerBtn.setAttribute('aria-expanded', 'true');
+      positionMarkerMenu();
+    }
+
+    pbMarkerBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (markerMenuOpen) closeMarkerMenu();
+      else openMarkerMenu();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!markerMenuOpen) return;
+      const target = event.target;
+      if (target instanceof Node && (pbMarkerMenu.contains(target) || pbMarkerBtn.contains(target))) return;
+      closeMarkerMenu();
+    }, { signal: chartLifecycle.signal });
+    window.addEventListener('resize', closeMarkerMenu, { signal: chartLifecycle.signal });
+    setMarkerStyleUi(playbackMarkerStyle);
+    pbModeGroup.append(pbSpeedBtn, pbLoopBtn, pbFollowBtn, pbMarkerBtn);
+
+    playbackDrawer.append(
+      pbTransportGroup,
+      el('span', 'playback-sep'),
+      pbScrubTrack,
+      pbTelemetry,
+      el('span', 'playback-sep'),
+      pbModeGroup,
+    );
+
+    const setScrubVisual = (ratio) => {
+      const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+      const pct = `${(clamped * 100).toFixed(3)}%`;
+      pbScrubFill.style.width = pct;
+      pbScrubThumb.style.left = pct;
+      pbScrubTrack.setAttribute('aria-valuenow', String(Math.round(clamped * 100)));
+    };
+    const ratioFromScrubPointer = (event) => {
+      const rect = pbScrubTrack.getBoundingClientRect();
+      if (!(rect.width > 0)) return 0;
+      return Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    };
+
+    pbScrubTrack.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      playbackSliderDragging = true;
+      playbackScrubPointerId = event.pointerId;
+      pbScrubTrack.classList.add('is-dragging');
+      pbScrubTrack.setPointerCapture?.(event.pointerId);
+      playbackHandlers.onScrubStart?.();
+      const ratio = ratioFromScrubPointer(event);
+      setScrubVisual(ratio);
+      playbackHandlers.onScrub?.(ratio);
+    });
+    pbScrubTrack.addEventListener('pointermove', (event) => {
+      if (!playbackSliderDragging || event.pointerId !== playbackScrubPointerId) return;
+      const ratio = ratioFromScrubPointer(event);
+      setScrubVisual(ratio);
+      playbackHandlers.onScrub?.(ratio);
+    });
+    const finishPbSliderDrag = (event) => {
+      if (!playbackSliderDragging) return;
+      if (event && playbackScrubPointerId !== null && event.pointerId !== playbackScrubPointerId) return;
+      playbackSliderDragging = false;
+      playbackScrubPointerId = null;
+      pbScrubTrack.classList.remove('is-dragging');
+      playbackHandlers.onScrubEnd?.();
+    };
+    pbScrubTrack.addEventListener('pointerup', finishPbSliderDrag);
+    pbScrubTrack.addEventListener('pointercancel', finishPbSliderDrag);
+    pbScrubTrack.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const curRatio = playbackState.totalDistanceMeters > 0
+        ? playbackState.distanceMeters / playbackState.totalDistanceMeters
+        : 0;
+      const nextRatio = Math.max(0, Math.min(1, curRatio + (event.key === 'ArrowRight' ? 0.02 : -0.02)));
+      setScrubVisual(nextRatio);
+      playbackHandlers.onScrub?.(nextRatio);
+    });
+
+    pbRestartBtn.addEventListener('click', () => playbackHandlers.onRestart?.());
+    pbRevBtn.addEventListener('click', () => playbackHandlers.onShuttleReverse?.());
+    pbPlayBtn.addEventListener('click', () => playbackHandlers.onToggle?.());
+    pbFwdBtn.addEventListener('click', () => playbackHandlers.onShuttleForward?.());
+    pbSpeedBtn.addEventListener('click', () => playbackHandlers.onCycleSpeed?.());
+    pbLoopBtn.addEventListener('click', () => playbackHandlers.onToggleLoop?.());
+    pbFollowBtn.addEventListener('click', () => playbackHandlers.onToggleFollow?.());
+
+    const pad2 = (n) => String(n).padStart(2, '0');
+    function updatePlaybackTelemetry(dist, totalMeters, frameMeta = playbackLastFrame) {
+      const safeTotal = Number.isFinite(totalMeters) && totalMeters > 0 ? totalMeters : total;
+      const safeDist = Number.isFinite(dist) ? Math.max(0, Math.min(safeTotal, dist)) : 0;
+      const ratio = safeTotal > 0 ? safeDist / safeTotal : 0;
+      pbDistCur.textContent = formatDistance(safeDist);
+      pbDistTotal.textContent = formatDistance(safeTotal);
+      if (playbackHasEle) {
+        const ele = frameMeta?.ele;
+        pbEleWrap.textContent = Number.isFinite(ele) ? formatElevation(ele) : '—';
+        const grade = frameMeta?.grade;
+        if (Number.isFinite(grade)) {
+          const pct = Math.round(grade * 100);
+          const absPct = Math.abs(pct);
+          pbGradeBadge.textContent = `${pct > 0 ? '+' : ''}${pct}%`;
+          pbGradeBadge.classList.toggle('is-steep', absPct >= 12);
+          pbGradeBadge.classList.toggle('is-mod', absPct >= 6 && absPct < 12);
+          pbGradeBadge.classList.toggle('is-easy', absPct < 6);
+        } else {
+          pbGradeBadge.textContent = '0%';
+          pbGradeBadge.classList.remove('is-steep', 'is-mod');
+          pbGradeBadge.classList.add('is-easy');
+        }
+      }
+      const frameTime = frameMeta?.time;
+      if (frameTime instanceof Date && !Number.isNaN(frameTime.getTime())) {
+        pbTimeSlot.textContent = `${pad2(frameTime.getHours())}:${pad2(frameTime.getMinutes())}`;
+      } else {
+        pbTimeSlot.textContent = `${Math.round(ratio * 100)}%`;
+      }
+      if (!playbackSliderDragging) {
+        setScrubVisual(ratio);
+      }
+    }
+
+    setPlaybackOpen = (next, { notify = true, expandProfile = false } = {}) => {
+      const target = Boolean(next);
+      if (target && expandProfile && collapsed) setCollapsed(false, { instant: true });
+      if (target === playbackOpen) return;
+      if (target && climbsOpen) setClimbsOpen?.(false, { notify: false });
+      if (target && daysVisible) setDaysOpen?.(false, { notify: false });
+      playbackOpen = target;
+      if (!playbackOpen) closeMarkerMenu();
+      playbackDrawer.hidden = !playbackOpen;
+      playbackToggle.classList.toggle('active', playbackOpen);
+      playbackToggle.setAttribute('aria-expanded', String(playbackOpen));
+      if (notify && !collapsed) {
+        document.documentElement.style.setProperty('--profile-height', `${box.offsetHeight}px`);
+        onLayoutChange?.();
+      }
+    };
+
+    playbackToggle.addEventListener('click', () => {
+      if (playbackOpen && !collapsed) {
+        playbackHandlers.onStop?.();
+        setPlaybackOpen(false);
+      } else {
+        setPlaybackOpen(true, { expandProfile: true });
+        if (playbackState.status === 'idle') playbackHandlers.onToggle?.();
+      }
+    });
 
     function syncPlaybackUi() {
-      const { status, speed, follow, canPlay } = playbackState;
+      const { status, canPlay, speed, direction, loop, follow, distanceMeters, totalDistanceMeters } = playbackState;
       const isPlaying = status === 'playing';
-      const isActive = status !== 'idle';
-      playbackGroup.hidden = !canPlay;
-      playIconWrap.replaceChildren(iconElement(isPlaying ? 'pause' : 'play', { size: 11 }));
-      playTextEl.textContent = t(isPlaying ? 'playback.pause' : 'playback.play');
-      playBtn.classList.toggle('active', isPlaying);
-      playBtn.setAttribute('aria-pressed', String(isPlaying));
-      const playTitle = t(isPlaying ? 'playback.pauseTitle' : 'playback.playTitle');
-      playBtn.title = playTitle;
-      playBtn.setAttribute('aria-label', playTitle);
-      speedBtn.hidden = !isActive;
-      speedBtn.textContent = `${speed}×`;
-      followBtn.hidden = !isActive;
-      followBtn.classList.toggle('active', follow);
-      followBtn.setAttribute('aria-pressed', String(follow));
+      const isActive = status !== 'idle' && canPlay;
+      const atEnd = direction >= 0 && totalDistanceMeters > 0 && distanceMeters >= totalDistanceMeters - 0.5;
+      playbackToggle.hidden = !canPlay;
+      const toggleTitle = t(playbackOpen ? 'playback.stopTitle' : 'playback.playTitle');
+      playbackToggle.title = toggleTitle;
+      playbackToggle.setAttribute('aria-label', toggleTitle);
+
+      if ((isPlaying || (isActive && !prevPlaybackActive)) && !playbackOpen) {
+        setPlaybackOpen?.(true, { expandProfile: false });
+      } else if (!isActive && playbackOpen) {
+        setPlaybackOpen?.(false);
+      }
+      prevPlaybackActive = isActive;
+
+      const isReversing = isPlaying && direction < 0;
+      const isFastForward = isPlaying && direction >= 0 && (speed || 1) > 1;
+      pbRevBtn.classList.toggle('is-rev-active', isReversing);
+      pbRevBtn.setAttribute('aria-pressed', String(isReversing));
+      pbPlayBtn.replaceChildren(iconElement(isPlaying ? 'pause' : 'play', { size: 12 }));
+      pbPlayBtn.classList.toggle('active', isPlaying && !isReversing && !isFastForward);
+      pbPlayBtn.setAttribute('aria-pressed', String(isPlaying));
+      const playTitle = t(isPlaying ? 'playback.pauseTitle' : (atEnd ? 'playback.replayTitle' : 'playback.playTitle'));
+      pbPlayBtn.title = playTitle;
+      pbPlayBtn.setAttribute('aria-label', playTitle);
+      pbFwdBtn.classList.toggle('active', isFastForward);
+      pbFwdBtn.setAttribute('aria-pressed', String(isFastForward));
+
+      const speedPrefix = direction < 0 ? '-' : '';
+      pbSpeedBtn.textContent = `${speedPrefix}${speed || 1}×`;
+
+      pbLoopBtn.classList.toggle('active', Boolean(loop));
+      pbLoopBtn.setAttribute('aria-pressed', String(Boolean(loop)));
+      const loopTitle = t(loop ? 'playback.loopOnTitle' : 'playback.loopOffTitle');
+      pbLoopBtn.title = loopTitle;
+      pbLoopBtn.setAttribute('aria-label', loopTitle);
+
+      pbFollowBtn.classList.toggle('active', Boolean(follow));
+      pbFollowBtn.setAttribute('aria-pressed', String(Boolean(follow)));
       const followTitle = t(follow ? 'playback.followOnTitle' : 'playback.followOffTitle');
-      followBtn.title = followTitle;
-      followBtn.setAttribute('aria-label', followTitle);
-      stopBtn.hidden = !isActive;
+      pbFollowBtn.title = followTitle;
+      pbFollowBtn.setAttribute('aria-label', followTitle);
+
+      if (isActive) {
+        updatePlaybackTelemetry(distanceMeters, totalDistanceMeters, playbackLastFrame);
+      }
     }
-    localized(playBtn, () => {
+    localized(playbackToggle, () => {
       syncPlaybackUi();
-      return t(playbackState.status === 'playing' ? 'playback.pauseTitle' : 'playback.playTitle');
+      return t(playbackOpen ? 'playback.stopTitle' : 'playback.playTitle');
     }, 'title');
 
     const headRight = el('span', 'profile-head-right');
-    headRight.append(playbackGroup, gradeItem, scaleNote, collapseButton);
+    headRight.append(gradeItem, scaleNote, collapseButton);
     if (heartToggle) label.append(heartToggle);
     label.append(splitBadge, brushStats, headRight);
 
@@ -852,6 +1191,9 @@ export function createProfileChart({
       populateElevationMidTicks();
       populateDistanceTicks();
       positionSplitFocus();
+      if (playbackState.status !== 'idle') {
+        updatePlaybackTelemetry(playbackState.distanceMeters, playbackState.totalDistanceMeters, playbackLastFrame);
+      }
     }
 
     const attachDrawerScroll = (drawer) => {
@@ -1003,6 +1345,10 @@ export function createProfileChart({
         if (target === climbsOpen) return;
         if (target && collapsed) setCollapsed(false, { instant: true });
         if (target && daysVisible) setDaysOpen?.(false, { notify: false });
+        if (target && playbackOpen) {
+          playbackHandlers.onPause?.();
+          setPlaybackOpen?.(false, { notify: false });
+        }
         climbsOpen = target;
         climbDrawer.hidden = !climbsOpen;
         climbToggle.classList.toggle('active', climbsOpen);
@@ -1018,11 +1364,11 @@ export function createProfileChart({
       climbToggle.addEventListener('click', () => setClimbsOpen(!climbsOpen));
       box.append(label, climbDrawer);
       if (dayStrip) box.append(dayStrip);
-      box.append(plot, distanceAxis);
+      box.append(playbackDrawer, plot, distanceAxis);
     } else {
       box.append(label);
       if (dayStrip) box.append(dayStrip);
-      box.append(plot, distanceAxis);
+      box.append(playbackDrawer, plot, distanceAxis);
     }
     box.classList.remove('collapsed');
     box.hidden = false;
@@ -1094,7 +1440,8 @@ export function createProfileChart({
       if (wantCollapsed === collapsed && !wasAnimating) return;
       cancelCollapseAnim();
       box.classList.remove('is-profile-expanding', 'is-profile-collapsing');
-      if (instant || isProfileMotionReduced() || typeof box.animate !== 'function') {
+      const skipAnimFor3DPlayback = playbackState.status === 'playing' && document.body.classList.contains('is-3d');
+      if (instant || skipAnimFor3DPlayback || isProfileMotionReduced() || typeof box.animate !== 'function') {
         applyCollapsedState(wantCollapsed);
         return;
       }
@@ -1400,8 +1747,17 @@ export function createProfileChart({
       setPlaybackHandlers: (handlers = {}) => {
         playbackHandlers = {
           onToggle: typeof handlers.onToggle === 'function' ? handlers.onToggle : null,
+          onPause: typeof handlers.onPause === 'function' ? handlers.onPause : null,
+          onRestart: typeof handlers.onRestart === 'function' ? handlers.onRestart : null,
+          onShuttleReverse: typeof handlers.onShuttleReverse === 'function' ? handlers.onShuttleReverse : null,
+          onShuttleForward: typeof handlers.onShuttleForward === 'function' ? handlers.onShuttleForward : null,
+          onScrubStart: typeof handlers.onScrubStart === 'function' ? handlers.onScrubStart : null,
+          onScrub: typeof handlers.onScrub === 'function' ? handlers.onScrub : null,
+          onScrubEnd: typeof handlers.onScrubEnd === 'function' ? handlers.onScrubEnd : null,
           onCycleSpeed: typeof handlers.onCycleSpeed === 'function' ? handlers.onCycleSpeed : null,
+          onToggleLoop: typeof handlers.onToggleLoop === 'function' ? handlers.onToggleLoop : null,
           onToggleFollow: typeof handlers.onToggleFollow === 'function' ? handlers.onToggleFollow : null,
+          onSelectMarkerStyle: typeof handlers.onSelectMarkerStyle === 'function' ? handlers.onSelectMarkerStyle : null,
           onStop: typeof handlers.onStop === 'function' ? handlers.onStop : null,
         };
       },
@@ -1410,6 +1766,15 @@ export function createProfileChart({
         playbackState = { ...playbackState, ...next };
         syncPlaybackUi();
       },
+      setPlaybackFrame: (frame) => {
+        if (!frame) return;
+        playbackLastFrame = {
+          ele: Number.isFinite(frame.ele) ? frame.ele : null,
+          grade: Number.isFinite(frame.grade) ? frame.grade : null,
+          time: frame.time instanceof Date ? frame.time : null,
+        };
+        updatePlaybackTelemetry(frame.distanceMeters, frame.totalDistanceMeters, playbackLastFrame);
+      },
       hasActiveRange: () => Boolean(splitFocusData && splitFocusData.kind !== 'split'),
       isCollapsed: () => collapsed,
       setCollapsed,
@@ -1417,6 +1782,8 @@ export function createProfileChart({
       refreshSplitFocus: positionSplitFocus,
       refreshUnits,
       destroy() {
+        closeMarkerMenu();
+        pbMarkerMenu.remove();
         if (refitFrame) {
           cancelAnimationFrame(refitFrame);
           refitFrame = 0;

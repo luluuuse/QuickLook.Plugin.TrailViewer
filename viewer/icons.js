@@ -29,6 +29,11 @@ const UI_ICONS = Object.freeze({
   minus: '<path d="M5 12h14"/>',
   play: '<path d="M7.5 5.5 18.5 12l-11 6.5Z"/>',
   pause: '<path d="M8 5.5v13"/><path d="M16 5.5v13"/>',
+  'skip-start': '<path d="M6 5.5v13"/><path d="M18 6 9 12l9 6Z"/>',
+  'step-back': '<path d="m11 6-6 6 6 6"/><path d="m19 6-6 6 6 6"/>',
+  'step-forward': '<path d="m5 6 6 6-6 6"/><path d="m13 6 6 6-6 6"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/>'
+    + '<path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
   follow: '<path d="M12 3 19.5 19.5 12 16 4.5 19.5Z"/>',
   locate: '<path d="M9 4H6a2 2 0 0 0-2 2v3M15 4h3a2 2 0 0 1 2 2v3'
     + 'M20 15v3a2 2 0 0 1-2 2h-3M4 15v3a2 2 0 0 0 2 2h3"/>'

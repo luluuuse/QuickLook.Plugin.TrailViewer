@@ -1636,6 +1636,7 @@ body.is-map-dragging .editor-mode-hint {
 :root[data-theme="ios"] .editor-exit-guard,
 :root[data-theme="ios"] .editor-context-menu,
 :root[data-theme="ios"] .editor-drawer-tooltip,
+:root[data-theme="ios"] .playback-marker-menu,
 :root[data-theme="ios"] .map3d-popup .maplibregl-popup-content {
   -webkit-backdrop-filter: var(--tool-panel-filter);
   backdrop-filter: var(--tool-panel-filter);
@@ -1677,6 +1678,7 @@ body.is-map-dragging .editor-mode-hint {
 :root[data-theme="ios"][data-map-tone="light"] .editor-exit-guard,
 :root[data-theme="ios"][data-map-tone="light"] .editor-context-menu,
 :root[data-theme="ios"][data-map-tone="light"] .editor-drawer-tooltip,
+:root[data-theme="ios"][data-map-tone="light"] .playback-marker-menu,
 :root[data-theme="ios"][data-map-tone="light"] .map3d-popup .maplibregl-popup-content {
   background-image:
     var(--glass-rim-highlight),

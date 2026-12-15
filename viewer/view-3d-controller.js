@@ -217,6 +217,16 @@ export function create3DViewController(deps) {
     ctrl3d?.setPlaybackPose?.(pose);
   }
 
+  function clearPlaybackPose() {
+    const ctrl3d = get3DController(getViewMode());
+    ctrl3d?.clearPlaybackPose?.();
+  }
+
+  function setPlaybackMarkerStyle(styleId) {
+    const ctrl3d = get3DController(getViewMode());
+    ctrl3d?.setPlaybackMarkerStyle?.(styleId);
+  }
+
   function setUserInteractHandler(fn) {
     userInteractHandler = typeof fn === 'function' ? fn : null;
   }
@@ -453,6 +463,8 @@ export function create3DViewController(deps) {
     syncTracks,
     openWaypointCard,
     setPlaybackPose,
+    clearPlaybackPose,
+    setPlaybackMarkerStyle,
     setUserInteractHandler,
     relabel,
     destroy,

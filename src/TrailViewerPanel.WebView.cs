@@ -25,10 +25,10 @@ internal sealed partial class TrailViewerPanel
             return;
         }
 
-        await ConfigureAndNavigateCoreAsync(isReused: false);
+        await ConfigureAndNavigateCoreAsync();
     }
 
-    private async System.Threading.Tasks.Task ConfigureAndNavigateCoreAsync(bool isReused)
+    private async System.Threading.Tasks.Task ConfigureAndNavigateCoreAsync()
     {
         try
         {
@@ -55,12 +55,9 @@ internal sealed partial class TrailViewerPanel
             core.WebMessageReceived += OnWebMessage;
             core.WebResourceRequested += OnWebResourceRequested;
             core.WebResourceResponseReceived += OnWebResourceResponseReceived;
-            if (!isReused)
-            {
-                // The new WebView2 is now holding the browser process warm, so any keep-alive shell from the
-                // previous preview can be released immediately.
-                ReleaseKeepAliveWebView();
-            }
+            // The new WebView2 is now holding the browser process warm, so any keep-alive shell from the
+            // previous preview can be released immediately.
+            ReleaseKeepAliveWebView();
 
             // Allow = served as if with "Access-Control-Allow-Origin: *", so the page (another origin) can fetch
             // the file. The page treats everything in the file as text and has a Content-Security-Policy.
@@ -106,21 +103,11 @@ internal sealed partial class TrailViewerPanel
                 return;
             }
             var targetUrl = BuildViewerUrl(_path, _name, _fileRoot);
-            if (isReused)
-                core.Navigate(targetUrl);
-            else
-                _webView.Source = new Uri(targetUrl);
+            _webView.Source = new Uri(targetUrl);
             Trace("navigating to " + targetUrl);
         }
         catch (Exception ex)
         {
-            if (isReused && !_finished && !_disposed)
-            {
-                Trace("warm WebView2 reuse failed (" + ex.Message + "); falling back to fresh control");
-                AttachWebView();
-                _ = EnsureWebViewAsync();
-                return;
-            }
             Fail(Strings.PreviewFailed(ex.Message));
         }
     }
