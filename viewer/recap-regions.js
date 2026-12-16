@@ -302,6 +302,7 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 
 /**
  * Resolve a track coordinate to the nearest known mountain peak / iconic trail hub.
+ * Uses a strict radius cap (<= 12 km) to prevent misattributing distant neighboring mountains.
  * @param {number} lat
  * @param {number} lon
  */
@@ -310,7 +311,7 @@ export function lookupOfflinePeak(lat, lon) {
   let best = null;
   let bestDist = Infinity;
   for (const entry of PEAKS) {
-    const maxR = entry.radiusKm || 25;
+    const maxR = Math.min(entry.radiusKm || 10, 12);
     if (Math.abs(lat - entry.lat) > maxR / 100 || Math.abs(lon - entry.lon) > maxR / 65) continue;
     const d = haversineKm(lat, lon, entry.lat, entry.lon);
     if (d <= maxR && d < bestDist) {
@@ -359,10 +360,69 @@ export function lookupOfflineRegion(lat, lon) {
 }
 
 const MOUNTAIN_KEYWORD_RE = /[山峰岭顶尖巅脊谷峡垭坪寨洞湾岩崖梁关口道径线穿环沟措]|[Mm]ount|[Mm]t\.|[Pp]eak|[Tt]rail|[Rr]idge|[Ll]oop/;
-const GENERIC_ADMIN_ONLY_RE = /^[\u4e00-\u9fa5]{2,16}(?:省|市|区|县|州|自治区|自治州|盟|地区|旗|特别行政区|镇|乡)$/;
+const GENERIC_ADMIN_ONLY_RE = /^[\u4e00-\u9fa5]{2,16}(?:省|市|区|县|州|自治区|自治州|盟|地区|旗|特别行政区|镇|乡|街道|社区)$/;
+const BANNED_ADMIN_PLACE_RE = /(?:街道|社区|居委会|村委会|办事处|乡镇|镇|乡|苏木|开发区|工业园|高新区|管理区|农场|林场)(?:\s*[（(].*[)）])?$/;
 const LEADING_ADMIN_PREFIX_RE = /^[\u4e00-\u9fa5]{2,12}(?:省|市|自治州|地区|盟)(?=[\u4e00-\u9fa5]{2,})/;
 const GENERIC_DEVICE_RE = /^(?:track|activity|workout|hiking|running|cycling|walk|hike|run|ride|route|gpx|fit|kml|户外|徒步|登山|运动|轨迹|记录|未命名|两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米)[\s_-]*\d*$/i;
 const GENERIC_WAYPOINT_RE = /^(?:起点|终点|开始|结束|出发|停车|停车场|补水|水源|厕所|洗手间|卫生间|岔路|路口|打卡|休息|营地|下撤|上山|进山|出口|入口|start|end|finish|parking|water|wc|camp|p\d+|wpt\d+|\d+)$/i;
+
+/**
+ * Returns true when a place name is an administrative street/township/village name
+ * that should never appear as a trail or mountain title on a recap poster.
+ * @param {string} name
+ */
+export function isBannedAdminPlaceName(name) {
+  const s = String(name || '').trim();
+  if (!s) return true;
+  if (GENERIC_ADMIN_ONLY_RE.test(s)) return true;
+  if (BANNED_ADMIN_PLACE_RE.test(s)) return true;
+  return false;
+}
+
+/**
+ * Extract a concise mountain/route hint from a GPX/KML track description or comment field.
+ * @param {string} desc
+ */
+export function extractDescPeakHint(desc) {
+  const raw = String(desc || '').trim();
+  if (!raw || raw.length < 2) return null;
+  const firstLine = raw.split(/[\r\n|｜,，。;；]/)[0].trim();
+  if (!firstLine || firstLine.length > 24) return null;
+  const cleaned = cleanTrackTitle(firstLine);
+  if (!cleaned || cleaned.length < 2 || cleaned.length > 16) return null;
+  if (isBannedAdminPlaceName(cleaned) || GENERIC_DEVICE_RE.test(cleaned)) return null;
+  if (MOUNTAIN_KEYWORD_RE.test(cleaned)) return cleaned;
+  return null;
+}
+
+/**
+ * Build an evocative, uniform-length situational outdoor label when no specific peak is known.
+ * E.g. "咸宁 · 环线", "安庆 · 千爬", "阿坝 · 4280m", "武汉 · 轻徒".
+ * @param {string} baseRegion
+ * @param {{ isLoop?: boolean, ascent?: number, distanceMeters?: number, maxEle?: number | null }} stats
+ * @param {boolean} zh
+ */
+export function buildSituationalLabel(baseRegion, stats, zh = true) {
+  const base = String(baseRegion || '').trim() || (zh ? '山野' : 'Wild');
+  const maxEle = stats?.maxEle;
+  const ascent = stats?.ascent || 0;
+  const distKm = (stats?.distanceMeters || 0) / 1000;
+  const isLoop = Boolean(stats?.isLoop);
+
+  if (Number.isFinite(maxEle) && maxEle >= 3500) {
+    return `${base} · ${Math.round(maxEle)}m`;
+  }
+  if (ascent >= 1000) {
+    return zh ? `${base} · 千爬` : `${base} · 1k+ Climb`;
+  }
+  if (isLoop) {
+    return zh ? `${base} · 环线` : `${base} · Loop`;
+  }
+  if (distKm > 0 && distKm < 10 && ascent < 400) {
+    return zh ? `${base} · 轻徒` : `${base} · Easy Walk`;
+  }
+  return zh ? `${base} · 穿越` : `${base} · Trail`;
+}
 
 /**
  * Clean a raw track filename/title into a human-friendly route name.
@@ -442,11 +502,12 @@ export function extractWaypointPeakHint(waypoints, peakPoint) {
  * @param {number | null} maxEle
  * @param {boolean} zh
  * @param {string | null} [waypointHint]
+ * @param {{ isLoop?: boolean, ascent?: number, distanceMeters?: number, descHint?: string | null }} [extra]
  * @returns {{ name: string, source: 'title' | 'waypoint' | 'peak' | 'fallback' }}
  */
-export function resolveSmartTrackMeta(rawName, peak, region, maxEle, zh = true, waypointHint = null) {
+export function resolveSmartTrackMeta(rawName, peak, region, maxEle, zh = true, waypointHint = null, extra = {}) {
   const cleaned = cleanTrackTitle(rawName);
-  const isGenericAdmin = GENERIC_ADMIN_ONLY_RE.test(cleaned);
+  const isGenericAdmin = isBannedAdminPlaceName(cleaned);
   const isGenericDevice = !cleaned || GENERIC_DEVICE_RE.test(cleaned) || /^[\d\s._-]+$/.test(cleaned);
   const hasMountainCue = MOUNTAIN_KEYWORD_RE.test(cleaned);
 
@@ -455,42 +516,44 @@ export function resolveSmartTrackMeta(rawName, peak, region, maxEle, zh = true, 
     return { name: cleaned, source: 'title' };
   }
 
-  // 2. High-confidence summit/scenic waypoint inside the track
-  if (waypointHint) {
+  // 2. Description hint from GPX/KML metadata (e.g. 2bulu / SixFoot route title)
+  if (extra?.descHint && !isBannedAdminPlaceName(extra.descHint)) {
+    return { name: extra.descHint, source: 'title' };
+  }
+
+  // 3. High-confidence summit/scenic waypoint inside the track
+  if (waypointHint && !isBannedAdminPlaceName(waypointHint)) {
     return { name: waypointHint, source: 'waypoint' };
   }
 
-  // 3. Offline mountain peak match
+  // 4. Strict-radius offline mountain peak match
   if (peak) {
     return { name: zh ? peak.zh : peak.en, source: 'peak' };
   }
 
-  // 4. Non-generic custom title without mountain keyword
+  // 5. Non-generic custom title without mountain keyword
   if (!isGenericAdmin && !isGenericDevice && cleaned.length >= 2) {
     return { name: cleaned, source: 'title' };
   }
 
-  // 5. Fallback (eligible for cluster peer-learning & online OSM peak lookup!)
+  // 6. Clean situational outdoor label (zero ugly township/street names!)
+  const sitStats = {
+    isLoop: extra?.isLoop,
+    ascent: extra?.ascent,
+    distanceMeters: extra?.distanceMeters,
+    maxEle,
+  };
   if (region) {
     const base = (zh ? region.zh : region.en).split(' · ')[0];
-    if (Number.isFinite(maxEle) && maxEle > 200) {
-      return { name: `${base} · ${Math.round(maxEle)}m`, source: 'fallback' };
-    }
-    return { name: zh ? `${base}山野` : `${base} Hills`, source: 'fallback' };
+    return { name: buildSituationalLabel(base, sitStats, zh), source: 'fallback' };
   }
 
-  if (cleaned && !isGenericAdmin) return { name: cleaned, source: 'fallback' };
-  if (isGenericAdmin) {
-    const shortAdmin = cleaned.replace(/(?:土家族苗族|藏族羌族|彝族|苗族侗族|布依族苗族|哈尼族彝族|傣族|白族|回族|维吾尔|蒙古族)?(?:自治区|自治州|特别行政区|地区|市|县|区|州)$/u, '');
-    if (Number.isFinite(maxEle) && maxEle > 200) {
-      return { name: `${shortAdmin || cleaned} · ${Math.round(maxEle)}m`, source: 'fallback' };
-    }
-    return { name: zh ? `${shortAdmin || cleaned}山野` : (shortAdmin || cleaned), source: 'fallback' };
+  if (isGenericAdmin && cleaned) {
+    const shortAdmin = cleaned.replace(/(?:土家族苗族|藏族羌族|彝族|苗族侗族|布依族苗族|哈尼族彝族|傣族|白族|回族|维吾尔|蒙古族)?(?:自治区|自治州|特别行政区|地区|市|县|区|州|镇|乡|街道)$/u, '');
+    return { name: buildSituationalLabel(shortAdmin || cleaned, sitStats, zh), source: 'fallback' };
   }
-  if (Number.isFinite(maxEle) && maxEle > 0) {
-    return { name: zh ? `山野 · ${Math.round(maxEle)}m` : `Trail · ${Math.round(maxEle)}m`, source: 'fallback' };
-  }
-  return { name: zh ? '无名山野' : 'Wild Trail', source: 'fallback' };
+
+  return { name: buildSituationalLabel('', sitStats, zh), source: 'fallback' };
 }
 
 /**

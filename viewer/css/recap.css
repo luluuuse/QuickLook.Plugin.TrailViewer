@@ -331,10 +331,11 @@
 
 .recap-name-editor-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: 8px 12px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--border-hairline);
 }
 
@@ -342,6 +343,51 @@
   color: var(--text-bright);
   font-size: 13px;
   font-weight: 700;
+}
+
+.recap-name-editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.recap-ai-batch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--surface-control);
+}
+
+.recap-ai-batch[hidden] {
+  display: none;
+}
+
+.recap-ai-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--control-radius);
+  background: var(--bg);
+  color: var(--text-bright);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.recap-ai-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.recap-ai-batch-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .recap-name-editor-list {
@@ -353,15 +399,46 @@
   gap: 7px;
 }
 
+.recap-name-empty {
+  padding: 28px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
 .recap-name-row {
   display: grid;
-  grid-template-columns: 28px minmax(140px, 1fr) auto auto;
+  grid-template-columns: 24px 42px minmax(150px, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
   border: 1px solid var(--border-hairline);
   border-radius: var(--control-radius);
   background: var(--surface-control);
+}
+
+.recap-name-thumb {
+  display: block;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.recap-name-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.recap-name-sub {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .recap-name-idx {

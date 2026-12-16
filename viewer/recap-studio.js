@@ -1,9 +1,12 @@
-// Lazy-loaded Annual Trail Recap studio modal (Phase 1 offline MVP).
-// Handles preview carousel, year/skin/privacy controls, and single/batch PNG export.
+// Lazy-loaded Annual Trail Recap studio modal.
+// Handles preview carousel, year/skin/cover-label/privacy controls,
+// visual "看图识线" naming workbench with AI batch copy/paste, and PNG export.
 
 import { buildRecapDataset, extractRecapTrack } from './recap-analysis.js';
 import {
   applySavedTrackNames,
+  formatAiExportList,
+  parseAndApplyAiBatchImport,
   resolveOnlinePeaksForTracks,
   saveCustomName,
 } from './recap-geocode.js';
@@ -72,6 +75,75 @@ function canvasToPngBlob(canvas) {
       else reject(new Error('Failed to encode PNG'));
     }, 'image/png');
   });
+}
+
+async function copyTextSafe(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below
+    }
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  ta.remove();
+  return ok;
+}
+
+function drawMiniTrackCanvas(polyline, accentColor) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'recap-name-thumb';
+  const size = 84; // 2x HiDPI for 42x42 CSS box
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx || !Array.isArray(polyline) || polyline.length < 2) return canvas;
+
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  for (const p of polyline) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lon < minLon) minLon = p.lon;
+    if (p.lon > maxLon) maxLon = p.lon;
+  }
+  const midLat = (minLat + maxLat) / 2;
+  const cosLat = Math.max(0.25, Math.cos((midLat * Math.PI) / 180));
+  const spanX = Math.max(1e-5, (maxLon - minLon) * cosLat);
+  const spanY = Math.max(1e-5, maxLat - minLat);
+  const pad = 12;
+  const inner = size - pad * 2;
+  const scale = Math.min(inner / spanX, inner / spanY);
+  const ox = pad + (inner - spanX * scale) / 2;
+  const oy = pad + (inner - spanY * scale) / 2;
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = accentColor || '#38d39f';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  polyline.forEach((p, idx) => {
+    const x = ox + (p.lon - minLon) * cosLat * scale;
+    const y = oy + (maxLat - p.lat) * scale;
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  return canvas;
 }
 
 function pickInitialYear(extracted) {
@@ -144,11 +216,15 @@ export async function openRecapStudio({
   let selectedYear = pickInitialYear(extracted);
   /** @type {'night' | 'swiss'} */
   let skinId = 'night';
+  /** @type {'date' | 'clean' | 'name'} */
+  let coverLabelMode = 'date';
   let showRegions = true;
   let activeIndex = 0;
   let exporting = false;
   let resolvingPeaks = false;
   let editorOpen = false;
+  let onlyUnnamed = false;
+  let batchOpen = false;
 
   let dataset = buildRecapDataset(extracted, { year: selectedYear });
   let cards = buildRecapCards(dataset, zh);
@@ -173,6 +249,8 @@ export async function openRecapStudio({
   const controls = createEl('div', 'recap-controls');
   const yearGroup = createEl('div', 'recap-seg');
   const skinGroup = createEl('div', 'recap-seg');
+  const coverModeGroup = createEl('div', 'recap-seg');
+  coverModeGroup.title = t('recap.coverLabelTitle');
 
   const regionBtn = createEl('button', 'recap-toggle-btn');
   regionBtn.type = 'button';
@@ -191,7 +269,7 @@ export async function openRecapStudio({
   closeBtn.title = t('recap.close');
   closeBtn.setAttribute('aria-label', t('recap.close'));
 
-  controls.append(yearGroup, skinGroup, regionBtn, smartPeakBtn, editNamesBtn, closeBtn);
+  controls.append(yearGroup, skinGroup, coverModeGroup, regionBtn, smartPeakBtn, editNamesBtn, closeBtn);
   header.append(titleWrap, controls);
 
   // --- Stage ---
@@ -215,16 +293,48 @@ export async function openRecapStudio({
   nextBtn.title = t('recap.next');
   nextBtn.setAttribute('aria-label', t('recap.next'));
 
-  // Inline Name Editor Drawer (hidden by default)
+  // Visual "看图识线" Naming Workbench Drawer (hidden by default)
   const nameEditor = createEl('div', 'recap-name-editor');
   nameEditor.hidden = true;
+
   const nameEditorHead = createEl('div', 'recap-name-editor-head');
   const nameEditorTitle = createEl('span', 'recap-name-editor-title', t('recap.editNamesHeading'));
+  const nameEditorTools = createEl('div', 'recap-name-editor-tools');
+
+  const filterBtn = createEl('button', 'recap-toggle-btn');
+  filterBtn.type = 'button';
+
+  const copyAiBtn = createEl('button', 'recap-toggle-btn', `📋 ${t('recap.aiCopy')}`);
+  copyAiBtn.type = 'button';
+  copyAiBtn.title = t('recap.aiCopyTitle');
+
+  const pasteAiBtn = createEl('button', 'recap-toggle-btn', `📥 ${t('recap.aiPaste')}`);
+  pasteAiBtn.type = 'button';
+  pasteAiBtn.title = t('recap.aiPasteTitle');
+
   const nameEditorDone = createEl('button', 'recap-btn recap-btn-primary', t('recap.editNamesDone'));
   nameEditorDone.type = 'button';
-  nameEditorHead.append(nameEditorTitle, nameEditorDone);
+
+  nameEditorTools.append(filterBtn, copyAiBtn, pasteAiBtn, nameEditorDone);
+  nameEditorHead.append(nameEditorTitle, nameEditorTools);
+
+  // Collapsible AI Batch Paste Panel
+  const batchBox = createEl('div', 'recap-ai-batch');
+  batchBox.hidden = true;
+  const batchTextarea = document.createElement('textarea');
+  batchTextarea.className = 'recap-ai-textarea';
+  batchTextarea.rows = 4;
+  batchTextarea.placeholder = t('recap.aiPastePlaceholder');
+  const batchActions = createEl('div', 'recap-ai-batch-actions');
+  const batchApplyBtn = createEl('button', 'recap-btn recap-btn-primary', t('recap.aiApply'));
+  batchApplyBtn.type = 'button';
+  const batchCancelBtn = createEl('button', 'recap-btn recap-btn-secondary', t('recap.aiCancel'));
+  batchCancelBtn.type = 'button';
+  batchActions.append(batchCancelBtn, batchApplyBtn);
+  batchBox.append(batchTextarea, batchActions);
+
   const nameEditorList = createEl('div', 'recap-name-editor-list');
-  nameEditor.append(nameEditorHead, nameEditorList);
+  nameEditor.append(nameEditorHead, batchBox, nameEditorList);
 
   stage.append(prevBtn, canvasFrame, nextBtn, nameEditor);
 
@@ -248,7 +358,7 @@ export async function openRecapStudio({
   function getPreviewCanvas(idx) {
     const card = cards[idx];
     if (!card) return null;
-    const key = `${selectedYear}|${skinId}|${showRegions ? '1' : '0'}|${card.id}|${idx}/${cards.length}`;
+    const key = `${selectedYear}|${skinId}|${coverLabelMode}|${showRegions ? '1' : '0'}|${card.id}|${idx}/${cards.length}`;
     let cached = previewCache.get(key);
     if (!cached) {
       cached = renderRecapCardCanvas({
@@ -259,6 +369,7 @@ export async function openRecapStudio({
         skinId,
         zh,
         showRegions,
+        coverLabelMode,
         preview: true,
       });
       previewCache.set(key, cached);
@@ -357,6 +468,28 @@ export async function openRecapStudio({
       skinGroup.append(btn);
     }
 
+    // Cover specimen label mode pills (Date / Clean / Name)
+    coverModeGroup.replaceChildren();
+    const coverModes = [
+      { id: /** @type {'date'} */ ('date'), label: t('recap.coverDate') },
+      { id: /** @type {'clean'} */ ('clean'), label: t('recap.coverClean') },
+      { id: /** @type {'name'} */ ('name'), label: t('recap.coverName') },
+    ];
+    for (const m of coverModes) {
+      const btn = createEl('button', 'recap-seg-btn', m.label);
+      btn.type = 'button';
+      btn.classList.toggle('is-active', coverLabelMode === m.id);
+      btn.addEventListener('click', () => {
+        if (coverLabelMode === m.id) return;
+        coverLabelMode = m.id;
+        previewCache.clear();
+        renderControls();
+        renderThumbs();
+        renderStage();
+      });
+      coverModeGroup.append(btn);
+    }
+
     regionBtn.textContent = showRegions ? t('recap.regionShown') : t('recap.regionHidden');
     regionBtn.classList.toggle('is-active', showRegions);
     regionBtn.setAttribute('aria-pressed', String(showRegions));
@@ -378,17 +511,53 @@ export async function openRecapStudio({
     }
   }
 
+  function currentOrderedTracks() {
+    return dataset.chronologicalTracks?.length ? dataset.chronologicalTracks : dataset.tracks;
+  }
+
   function renderNameEditorList() {
     nameEditorList.replaceChildren();
-    const list = dataset.chronologicalTracks?.length ? dataset.chronologicalTracks : dataset.tracks;
-    list.forEach((tr, idx) => {
+    const allList = currentOrderedTracks();
+    const unnamedCount = allList.filter((tr) => tr.nameSource === 'fallback' || tr.nameSource === 'cluster').length;
+
+    filterBtn.textContent = onlyUnnamed
+      ? t('recap.filterAll', { count: allList.length })
+      : t('recap.filterUnnamed', { count: unnamedCount });
+    filterBtn.classList.toggle('is-active', onlyUnnamed);
+
+    const visibleItems = allList
+      .map((tr, idx) => ({ tr, idx }))
+      .filter(({ tr }) => (!onlyUnnamed || tr.nameSource === 'fallback' || tr.nameSource === 'cluster'));
+
+    if (visibleItems.length === 0) {
+      const empty = createEl('div', 'recap-name-empty', t('recap.filterEmpty'));
+      nameEditorList.append(empty);
+      return;
+    }
+
+    const strokePalette = ['#38d39f', '#38bdf8', '#4be3b5'];
+    /** @type {HTMLInputElement[]} */
+    const inputs = [];
+
+    visibleItems.forEach(({ tr, idx }, rowPos) => {
       const row = createEl('div', 'recap-name-row');
       const num = createEl('span', 'recap-name-idx', String(idx + 1).padStart(2, '0'));
+      const thumb = drawMiniTrackCanvas(tr.polyline, strokePalette[idx % strokePalette.length]);
+
+      const mainCol = createEl('div', 'recap-name-main');
       const input = document.createElement('input');
       input.type = 'text';
       input.className = 'recap-name-input';
       input.value = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
       input.placeholder = tr.name;
+      inputs.push(input);
+
+      const regionText = tr.region ? (zh ? tr.region.zh : tr.region.en) : '';
+      const subParts = [tr.dayKey || '', regionText, tr.name].filter(Boolean);
+      const sub = createEl('span', 'recap-name-sub', subParts.join(' · '));
+      sub.title = tr.name;
+      mainCol.append(input, sub);
+
       const badge = createEl('span', `recap-name-badge is-${tr.nameSource || 'fallback'}`, sourceLabel(tr.nameSource));
       const meta = createEl(
         'span',
@@ -404,9 +573,63 @@ export async function openRecapStudio({
         if (editorOpen) renderNameEditorList();
       });
 
-      row.append(num, input, badge, meta);
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          const val = input.value.trim();
+          const nextInput = inputs[rowPos + 1];
+          if (val !== (zh ? tr.smartNameZh : tr.smartNameEn)) {
+            saveCustomName(tr.fingerprint, val);
+            applySavedTrackNames(extracted);
+            rebuildDataset();
+            if (editorOpen) {
+              renderNameEditorList();
+              const nextEl = nameEditorList.querySelectorAll('.recap-name-input')[rowPos + 1];
+              if (nextEl instanceof HTMLInputElement) {
+                nextEl.focus();
+                nextEl.select();
+              }
+            }
+          } else if (nextInput) {
+            nextInput.focus();
+            nextInput.select();
+          }
+        }
+      });
+
+      row.append(num, thumb, mainCol, badge, meta);
       nameEditorList.append(row);
     });
+  }
+
+  async function handleCopyAiList() {
+    const list = currentOrderedTracks();
+    const text = formatAiExportList(list, zh);
+    const ok = await copyTextSafe(text);
+    if (ok) {
+      showToast?.(t('recap.aiCopied', { count: list.length }), 3600);
+    } else {
+      showToast?.(t('recap.aiCopyFailed'), 3200);
+    }
+  }
+
+  function handleApplyAiBatch() {
+    const raw = batchTextarea.value.trim();
+    if (!raw) return;
+    const list = currentOrderedTracks();
+    const updated = parseAndApplyAiBatchImport(raw, list);
+    if (updated > 0) {
+      batchTextarea.value = '';
+      batchOpen = false;
+      batchBox.hidden = true;
+      pasteAiBtn.classList.remove('is-active');
+      applySavedTrackNames(extracted);
+      rebuildDataset();
+      if (editorOpen) renderNameEditorList();
+      showToast?.(t('recap.aiApplied', { count: updated }), 3400);
+    } else {
+      showToast?.(t('recap.aiNoMatch'), 3200);
+    }
   }
 
   async function handleResolveOnlinePeaks() {
@@ -458,6 +681,7 @@ export async function openRecapStudio({
       skinId,
       zh,
       showRegions,
+      coverLabelMode,
       preview: false,
     });
     const blob = await canvasToPngBlob(fullCanvas);
@@ -560,6 +784,28 @@ export async function openRecapStudio({
     editNamesBtn.classList.toggle('is-active', editorOpen);
     if (editorOpen) renderNameEditorList();
   });
+
+  filterBtn.addEventListener('click', () => {
+    onlyUnnamed = !onlyUnnamed;
+    renderNameEditorList();
+  });
+
+  copyAiBtn.addEventListener('click', () => { void handleCopyAiList(); });
+
+  pasteAiBtn.addEventListener('click', () => {
+    batchOpen = !batchOpen;
+    batchBox.hidden = !batchOpen;
+    pasteAiBtn.classList.toggle('is-active', batchOpen);
+    if (batchOpen) batchTextarea.focus();
+  });
+
+  batchCancelBtn.addEventListener('click', () => {
+    batchOpen = false;
+    batchBox.hidden = true;
+    pasteAiBtn.classList.remove('is-active');
+  });
+
+  batchApplyBtn.addEventListener('click', handleApplyAiBatch);
 
   nameEditorDone.addEventListener('click', () => {
     editorOpen = false;

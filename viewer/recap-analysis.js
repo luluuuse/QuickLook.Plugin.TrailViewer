@@ -5,6 +5,7 @@ import { distanceMeters, estimateTimezoneHours } from './geo.js';
 import { computeSunTimes } from './sun-times.js';
 import {
   extractCoreMountainName,
+  extractDescPeakHint,
   extractWaypointPeakHint,
   lookupOfflinePeak,
   lookupOfflineRegion,
@@ -245,9 +246,15 @@ export function extractRecapTrack(item, index = 0) {
   const peak = lookupOfflinePeak(effectivePeakPoint.lat, effectivePeakPoint.lon)
     || lookupOfflinePeak(centroid.lat, centroid.lon);
   const resolvedMaxEle = Number.isFinite(maxEle) ? Math.round(maxEle) : null;
+  const startEndDist = distanceMeters(allPoints[0], allPoints[allPoints.length - 1]);
+  const isLoop = finalDist >= 1000 && startEndDist <= Math.max(400, finalDist * 0.12);
   const waypointHint = extractWaypointPeakHint(parsed.waypoints || [], effectivePeakPoint);
-  const zhMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, true, waypointHint);
-  const enMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, false, waypointHint);
+  const descHint = extractDescPeakHint(
+    parsed.description || parsed.tracks?.[0]?.desc || parsed.tracks?.[0]?.cmt || '',
+  );
+  const extraMeta = { isLoop, ascent: finalAscent, distanceMeters: finalDist, descHint };
+  const zhMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, true, waypointHint, extraMeta);
+  const enMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, false, waypointHint, extraMeta);
   const distKm = finalDist / 1000;
   const itraKm = Number((distKm + finalAscent / 100).toFixed(1));
   const ascentPerKm = distKm > 0.2 ? Math.round(finalAscent / distKm) : 0;
@@ -267,6 +274,7 @@ export function extractRecapTrack(item, index = 0) {
     peak,
     peakPoint: effectivePeakPoint,
     isPrimary: Boolean(item?.isPrimary),
+    isLoop,
     distanceMeters: finalDist,
     ascent: finalAscent,
     descent: Math.round(descent),
@@ -610,6 +618,21 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     return ta - tb;
   });
 
+  // High-confidence recognized mountain/trail names for the Cover editorial highlight ribbon
+  const CONFIDENT_SOURCES = new Set(['custom', 'title', 'waypoint', 'peak', 'online']);
+  const highlightPeakNames = [];
+  const highlightPeakNamesEn = [];
+  const seenHighlights = new Set();
+  for (const tr of chronologicalTracks) {
+    if (!CONFIDENT_SOURCES.has(tr.nameSource)) continue;
+    const coreZh = extractCoreMountainName(tr.smartNameZh);
+    if (!coreZh || coreZh.length < 2 || seenHighlights.has(coreZh)) continue;
+    seenHighlights.add(coreZh);
+    highlightPeakNames.push(coreZh);
+    highlightPeakNamesEn.push(tr.smartNameEn || coreZh);
+    if (highlightPeakNames.length >= 10) break;
+  }
+
   const stats = {
     activeYear,
     availableYears,
@@ -617,6 +640,8 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     tracks,
     chronologicalTracks,
     topElevationTracks,
+    highlightPeakNames,
+    highlightPeakNamesEn,
     isChinaOnly,
     trackCount: tracks.length,
     tripCount,

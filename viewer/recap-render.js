@@ -275,9 +275,16 @@ function drawNormalizedPolyline(ctx, polyline, box, { stroke, glow, lineWidth = 
 }
 
 // ---------------------------------------------------------------------------
-// Card 1: Cover — Full adaptive specimen wall with ALL tracks & smart peak names
+// Card 1: Cover — Full adaptive specimen wall with 3 label modes + highlight ribbon
 // ---------------------------------------------------------------------------
-function drawCoverCard(ctx, skin, ds, { zh, yearLabel }) {
+function fmtSpecimenDate(tr, idx) {
+  if (tr?.dayKey && /^\d{4}-\d{2}-\d{2}$/.test(tr.dayKey)) {
+    return `${tr.dayKey.slice(5, 7)}.${tr.dayKey.slice(8, 10)}`;
+  }
+  return `#${String(idx + 1).padStart(2, '0')}`;
+}
+
+function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }) {
   drawTopoBackground(ctx, skin, 1);
 
   // Hero Year & Title
@@ -298,13 +305,18 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel }) {
   ctx.fillText(sub, 72, 352);
   ctx.restore();
 
+  const highlights = zh
+    ? (Array.isArray(ds.highlightPeakNames) ? ds.highlightPeakNames : [])
+    : (Array.isArray(ds.highlightPeakNamesEn) ? ds.highlightPeakNamesEn : []);
+  const hasRibbon = highlights.length > 0;
+
   // Full adaptive specimen grid displaying EVERY track
   const tracks = ds.chronologicalTracks?.length ? ds.chronologicalTracks : ds.tracks;
   const count = tracks.length;
   const stageX = 72;
-  const stageY = 392;
+  const stageY = 390;
   const stageW = FULL_W - 144;
-  const stageH = 1170;
+  const stageH = hasRibbon ? 1086 : 1170;
 
   let cols = 3;
   if (count <= 4) cols = 2;
@@ -315,14 +327,16 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel }) {
   const rows = Math.max(1, Math.ceil(count / cols));
   const gap = count > 20 ? 10 : count > 12 ? 14 : 18;
   const cellW = (stageW - gap * (cols - 1)) / cols;
-  const cellH = Math.min(265, (stageH - gap * (rows - 1)) / rows);
+  const cellH = Math.min(260, (stageH - gap * (rows - 1)) / rows);
   const totalGridH = rows * cellH + gap * (rows - 1);
   const startY = stageY + Math.max(0, (stageH - totalGridH) / 2);
 
-  const labelFontSize = cols >= 5 ? 15 : cols === 4 ? 18 : 21;
-  const subFontSize = cols >= 5 ? 12 : cols === 4 ? 14 : 16;
-  const labelBandH = cols >= 5 ? 38 : cols === 4 ? 46 : 54;
-  const strokeW = cols >= 5 ? 2.4 : cols === 4 ? 3.0 : 3.6;
+  const isCleanMode = coverLabelMode === 'clean';
+  const isNameMode = coverLabelMode === 'name';
+  const labelFontSize = cols >= 5 ? (isNameMode ? 14 : 13.5) : cols === 4 ? 17 : 20;
+  const subFontSize = cols >= 5 ? 11.5 : cols === 4 ? 13.5 : 15;
+  const labelBandH = isCleanMode ? 8 : (cols >= 5 ? 36 : cols === 4 ? 44 : 52);
+  const strokeW = cols >= 5 ? 2.5 : cols === 4 ? 3.1 : 3.7;
 
   const hardestId = ds.hardestTrack?.id;
   tracks.forEach((tr, idx) => {
@@ -349,12 +363,12 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel }) {
 
     // Track polyline box
     const padX = cols >= 5 ? 10 : 18;
-    const padTop = cols >= 5 ? 12 : 24;
+    const padTop = isCleanMode ? (cols >= 5 ? 10 : 18) : (cols >= 5 ? 11 : 22);
     const polyBox = {
       x: cx + padX,
       y: cy + padTop,
       w: Math.max(20, cellW - padX * 2),
-      h: Math.max(20, cellH - padTop - labelBandH - 6),
+      h: Math.max(20, cellH - padTop - labelBandH - 4),
     };
     const strokeColor = isStar ? skin.gold : (idx % 3 === 0 ? skin.accent : idx % 3 === 1 ? skin.accentAlt : skin.trackStroke);
     drawNormalizedPolyline(ctx, tr.polyline, polyBox, {
@@ -364,20 +378,69 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel }) {
       showEnds: cols <= 4,
     });
 
-    // Smart mountain peak name + distance at bottom of cell
-    const title = trackTitle(tr, zh);
-    const kmStr = `${(tr.distanceMeters / 1000).toFixed(1)}km`;
-    ctx.textAlign = 'center';
-    ctx.font = `700 ${labelFontSize}px ${FONT_SANS}`;
-    ctx.fillStyle = skin.ink;
-    ctx.fillText(truncateText(ctx, title, cellW - 16), cx + cellW / 2, cy + cellH - (cols >= 5 ? 20 : 28));
+    if (!isCleanMode) {
+      const kmStr = `${(tr.distanceMeters / 1000).toFixed(1)}km`;
+      ctx.textAlign = 'center';
+      if (isNameMode) {
+        const title = trackTitle(tr, zh);
+        ctx.font = `700 ${labelFontSize}px ${FONT_SANS}`;
+        ctx.fillStyle = skin.ink;
+        ctx.fillText(truncateText(ctx, title, cellW - 14), cx + cellW / 2, cy + cellH - (cols >= 5 ? 19 : 26));
 
-    ctx.font = `600 ${subFontSize}px ${FONT_MONO}`;
-    ctx.fillStyle = skin.inkMute;
-    const metaStr = tr.maxEle ? `${kmStr} · ${tr.maxEle}m` : kmStr;
-    ctx.fillText(truncateText(ctx, metaStr, cellW - 14), cx + cellW / 2, cy + cellH - (cols >= 5 ? 6 : 10));
+        ctx.font = `600 ${subFontSize}px ${FONT_MONO}`;
+        ctx.fillStyle = skin.inkMute;
+        const metaStr = tr.maxEle ? `${kmStr} · ${tr.maxEle}m` : kmStr;
+        ctx.fillText(truncateText(ctx, metaStr, cellW - 12), cx + cellW / 2, cy + cellH - (cols >= 5 ? 6 : 10));
+      } else {
+        // Default uniform specimen label: MM.DD · XX.Xkm + ascent/maxEle
+        const primary = `${fmtSpecimenDate(tr, idx)} · ${kmStr}`;
+        ctx.font = `700 ${labelFontSize}px ${FONT_MONO}`;
+        ctx.fillStyle = skin.ink;
+        ctx.fillText(truncateText(ctx, primary, cellW - 12), cx + cellW / 2, cy + cellH - (cols >= 5 ? 19 : 26));
+
+        ctx.font = `600 ${subFontSize}px ${FONT_MONO}`;
+        ctx.fillStyle = skin.inkMute;
+        const secondary = tr.ascent > 0
+          ? `+${Math.round(tr.ascent)}m`
+          : (tr.maxEle ? `${tr.maxEle}m` : (tr.isLoop ? (zh ? '环线' : 'Loop') : ''));
+        if (secondary) {
+          ctx.fillText(truncateText(ctx, secondary, cellW - 12), cx + cellW / 2, cy + cellH - (cols >= 5 ? 6 : 10));
+        }
+      }
+    }
     ctx.restore();
   });
+
+  // Editorial highlight ribbon: lists ONLY high-confidence recognized peaks cleanly below the grid
+  if (hasRibbon) {
+    const ribY = 1498;
+    const ribH = 74;
+    ctx.save();
+    drawRoundedRect(ctx, 72, ribY, FULL_W - 144, ribH, 16);
+    ctx.fillStyle = skin.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = skin.cardBorder;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    const badgeText = zh ? '年度山野名录' : 'NOTABLE PEAKS';
+    ctx.font = `700 18px ${FONT_SANS}`;
+    const badgeW = ctx.measureText(badgeText).width + 26;
+    drawRoundedRect(ctx, 88, ribY + 18, badgeW, 38, 10);
+    ctx.fillStyle = skin.id === 'night' ? 'rgba(56, 211, 159, 0.16)' : 'rgba(214, 54, 38, 0.12)';
+    ctx.fill();
+    ctx.fillStyle = skin.accent;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeText, 101, ribY + 37);
+
+    const listStartX = 88 + badgeW + 18;
+    const listMaxW = FULL_W - 72 - listStartX - 20;
+    ctx.font = `600 21px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkSoft;
+    const joined = highlights.join(' · ');
+    ctx.fillText(truncateText(ctx, joined, listMaxW), listStartX, ribY + 37);
+    ctx.restore();
+  }
 
   // Bottom 4-metric summary strip
   const boxY = 1600;
@@ -2002,7 +2065,7 @@ export function buildRecapCards(ds, zh = true) {
 
 /**
  * Render a single 9:16 recap card to an offscreen HTMLCanvasElement.
- * @param {{ dataset: any, cardId: string, pageIndex: number, totalPages: number, skinId?: 'night' | 'swiss', zh?: boolean, showRegions?: boolean, preview?: boolean }} opts
+ * @param {{ dataset: any, cardId: string, pageIndex: number, totalPages: number, skinId?: 'night' | 'swiss', zh?: boolean, showRegions?: boolean, coverLabelMode?: 'date' | 'clean' | 'name', preview?: boolean }} opts
  */
 export function renderRecapCardCanvas({
   dataset,
@@ -2012,6 +2075,7 @@ export function renderRecapCardCanvas({
   skinId = 'night',
   zh = true,
   showRegions = true,
+  coverLabelMode = 'date',
   preview = false,
 }) {
   const skin = SKINS[skinId] || SKINS.night;
@@ -2034,7 +2098,7 @@ export function renderRecapCardCanvas({
 
   switch (cardId) {
     case 'cover':
-      drawCoverCard(ctx, skin, dataset, { zh, yearLabel });
+      drawCoverCard(ctx, skin, dataset, { zh, yearLabel, coverLabelMode });
       break;
     case 'distance':
       drawDistanceCard(ctx, skin, dataset, { zh, showRegions });

@@ -6,12 +6,19 @@ import {
   buildRecapDataset,
 } from '../../viewer/recap-analysis.js';
 import {
+  buildSituationalLabel,
   cleanTrackTitle,
+  extractDescPeakHint,
   extractWaypointPeakHint,
+  isBannedAdminPlaceName,
   lookupOfflinePeak,
   lookupOfflineRegion,
   resolveSmartTrackName,
 } from '../../viewer/recap-regions.js';
+import {
+  formatAiExportList,
+  parseAndApplyAiBatchImport,
+} from '../../viewer/recap-geocode.js';
 
 function makeTrack({
   id,
@@ -196,4 +203,44 @@ test('strips city prefixes, catches long autonomous prefectures, reads waypoints
   const resolvedUnnamed = ds.tracks.find((x) => x.id === 'sib2');
   assert.equal(resolvedUnnamed?.smartNameZh, '青龙尖');
   assert.equal(resolvedUnnamed?.nameSource, 'cluster');
+  assert.deepEqual(ds.highlightPeakNames, ['青龙尖']);
+});
+
+test('bans township/street admin names, enforces strict peak radius, builds situational labels, and supports AI batch import', () => {
+  // Banned admin place names
+  assert.equal(isBannedAdminPlaceName('天城镇'), true);
+  assert.equal(isBannedAdminPlaceName('慈口乡'), true);
+  assert.equal(isBannedAdminPlaceName('东湖风景区街道(洪山区)'), true);
+  assert.equal(isBannedAdminPlaceName('大王村委会'), true);
+  assert.equal(isBannedAdminPlaceName('武功山'), false);
+  assert.equal(isBannedAdminPlaceName('三峡龙脊'), false);
+  assert.equal(isBannedAdminPlaceName('天堂寨八字环线'), false);
+
+  // Strict offline peak radius: 22 km away from Wugongshan should NOT match Wugongshan
+  assert.equal(lookupOfflinePeak(27.66, 114.17), null);
+
+  // Description metadata peak hint
+  assert.equal(extractDescPeakHint('三峡龙脊，天气晴朗'), '三峡龙脊');
+
+  // Uniform situational labels
+  assert.equal(buildSituationalLabel('阿坝', { maxEle: 4280, ascent: 900, distanceMeters: 15000, isLoop: false }, true), '阿坝 · 4280m');
+  assert.equal(buildSituationalLabel('安庆', { maxEle: 1439, ascent: 1120, distanceMeters: 14000, isLoop: false }, true), '安庆 · 千爬');
+  assert.equal(buildSituationalLabel('咸宁', { maxEle: 780, ascent: 550, distanceMeters: 12700, isLoop: true }, true), '咸宁 · 环线');
+  assert.equal(buildSituationalLabel('武汉', { maxEle: 268, ascent: 180, distanceMeters: 6200, isLoop: false }, true), '武汉 · 轻徒');
+
+  // AI batch export & import parsing
+  const tracks = [
+    extractRecapTrack(makeTrack({ id: 'ai1', name: '2026-05-01_咸宁_12km.fit', lat: 29.84, lon: 114.32, elePeak: 780 }), 0),
+    extractRecapTrack(makeTrack({ id: 'ai2', name: '2026-06-01_安庆_14km.fit', lat: 30.54, lon: 117.06, elePeak: 1439 }), 1),
+  ].filter(Boolean);
+
+  const exportedText = formatAiExportList(tracks, true);
+  assert.ok(exportedText.includes('01 |'));
+  assert.ok(exportedText.includes('02 |'));
+
+  const updated = parseAndApplyAiBatchImport('01. 九宫山铜鼓包\n02. 巨石山小环线', tracks);
+  assert.equal(updated, 2);
+  assert.equal(tracks[0].smartNameZh, '九宫山铜鼓包');
+  assert.equal(tracks[0].nameSource, 'custom');
+  assert.equal(tracks[1].smartNameZh, '巨石山小环线');
 });
