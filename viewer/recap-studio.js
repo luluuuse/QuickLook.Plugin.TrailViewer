@@ -10,7 +10,7 @@ import {
   resolveOnlinePeaksForTracks,
   saveCustomName,
 } from './recap-geocode.js';
-import { buildRecapCards, renderRecapCardCanvas } from './recap-render.js';
+import { buildRecapCards, ensureHardestTrackDem, renderRecapCardCanvas } from './recap-render.js';
 
 const RECAP_CSS_ID = 'recap-stylesheet';
 const CLOSE_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
@@ -166,10 +166,23 @@ function pickInitialYear(extracted) {
   return bestCount >= 3 ? bestYear : 'all';
 }
 
-function makeExportFileName(year, index, cardId, skinId) {
+function makeExportStamp() {
+  const d = new Date();
+  return [
+    String(d.getHours()).padStart(2, '0'),
+    String(d.getMinutes()).padStart(2, '0'),
+    String(d.getSeconds()).padStart(2, '0'),
+  ].join('');
+}
+
+function makeExportFileName(year, index, cardId, skinId, { coverLabelMode = 'date', showRegions = true, stamp = '' } = {}) {
   const yearTag = year === 'all' ? 'all' : String(year);
   const idx = String(index + 1).padStart(2, '0');
-  return `TrailRecap-${yearTag}-${idx}-${cardId}-${skinId}.png`;
+  const parts = [`TrailRecap-${yearTag}-${idx}-${cardId}-${skinId}`];
+  if (cardId === 'cover') parts.push(coverLabelMode);
+  if (cardId === 'distance' && !showRegions) parts.push('noregion');
+  if (stamp) parts.push(stamp);
+  return `${parts.join('-')}.png`;
 }
 
 function sleep(ms) {
@@ -245,12 +258,20 @@ export async function openRecapStudio({
 
   const modal = createEl('div', 'recap-modal');
 
-  // --- Header ---
+  // --- Header (row 1: title + pinned top-right close; row 2: clean controls) ---
   const header = createEl('div', 'recap-header');
+  const headerTop = createEl('div', 'recap-header-top');
   const titleWrap = createEl('div', 'recap-title-wrap');
   const titleEl = createEl('h2', 'recap-title', t('recap.title'));
   const metaEl = createEl('span', 'recap-meta');
   titleWrap.append(titleEl, metaEl);
+
+  const closeBtn = createEl('button', 'recap-close-btn');
+  closeBtn.type = 'button';
+  closeBtn.innerHTML = CLOSE_ICON;
+  closeBtn.title = t('recap.close');
+  closeBtn.setAttribute('aria-label', t('recap.close'));
+  headerTop.append(titleWrap, closeBtn);
 
   const controls = createEl('div', 'recap-controls');
   const yearGroup = createEl('div', 'recap-seg');
@@ -261,22 +282,12 @@ export async function openRecapStudio({
   const regionBtn = createEl('button', 'recap-toggle-btn');
   regionBtn.type = 'button';
 
-  const smartPeakBtn = createEl('button', 'recap-toggle-btn', `⛰ ${t('recap.smartPeak')}`);
-  smartPeakBtn.type = 'button';
-  smartPeakBtn.title = t('recap.smartPeakTitle');
-
   const editNamesBtn = createEl('button', 'recap-toggle-btn', `✎ ${t('recap.editNames')}`);
   editNamesBtn.type = 'button';
   editNamesBtn.title = t('recap.editNamesTitle');
 
-  const closeBtn = createEl('button', 'recap-close-btn');
-  closeBtn.type = 'button';
-  closeBtn.innerHTML = CLOSE_ICON;
-  closeBtn.title = t('recap.close');
-  closeBtn.setAttribute('aria-label', t('recap.close'));
-
-  controls.append(yearGroup, skinGroup, coverModeGroup, regionBtn, smartPeakBtn, editNamesBtn, closeBtn);
-  header.append(titleWrap, controls);
+  controls.append(yearGroup, skinGroup, coverModeGroup, regionBtn, editNamesBtn);
+  header.append(headerTop, controls);
 
   // --- Stage ---
   const stage = createEl('div', 'recap-stage');
@@ -311,6 +322,10 @@ export async function openRecapStudio({
   const nameEditorTitle = createEl('span', 'recap-name-editor-title', t('recap.editNamesHeading'));
   const nameEditorTools = createEl('div', 'recap-name-editor-tools');
 
+  const smartPeakBtn = createEl('button', 'recap-toggle-btn', `⛰ ${t('recap.smartPeak')}`);
+  smartPeakBtn.type = 'button';
+  smartPeakBtn.title = t('recap.smartPeakTitle');
+
   const filterBtn = createEl('button', 'recap-toggle-btn');
   filterBtn.type = 'button';
 
@@ -325,7 +340,7 @@ export async function openRecapStudio({
   const nameEditorDone = createEl('button', 'recap-btn recap-btn-primary', t('recap.editNamesDone'));
   nameEditorDone.type = 'button';
 
-  nameEditorTools.append(filterBtn, copyAiBtn, pasteAiBtn, nameEditorDone);
+  nameEditorTools.append(smartPeakBtn, filterBtn, copyAiBtn, pasteAiBtn, nameEditorDone);
   nameEditorHead.append(nameEditorTitle, nameEditorTools);
 
   // Collapsible AI Batch Paste Panel
@@ -405,7 +420,26 @@ export async function openRecapStudio({
   const lbHint = createEl('div', 'recap-lb-hint', t('recap.zoomHint'));
   lightbox.append(lbToolbar, lbViewport, lbHint);
 
-  backdrop.append(modal, lightbox);
+  // Top-layer in-modal toast so feedback is NEVER hidden behind the backdrop or lightbox
+  const recapToast = createEl('div', 'recap-toast');
+  recapToast.setAttribute('role', 'status');
+  recapToast.setAttribute('aria-live', 'polite');
+  let toastTimer = null;
+
+  function showRecapToast(msg, ms = 3200) {
+    if (!msg) return;
+    recapToast.textContent = String(msg);
+    recapToast.classList.add('is-visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      recapToast.classList.remove('is-visible');
+      toastTimer = null;
+    }, ms);
+  }
+
+  let recentlyUpdatedFingerprints = new Set();
+
+  backdrop.append(modal, lightbox, recapToast);
   document.body.append(backdrop);
 
   function clearRenderCaches() {
@@ -672,6 +706,9 @@ export async function openRecapStudio({
 
     visibleItems.forEach(({ tr, idx }, rowPos) => {
       const row = createEl('div', 'recap-name-row');
+      if (recentlyUpdatedFingerprints.has(tr.fingerprint)) {
+        row.classList.add('is-updated');
+      }
       const num = createEl('span', 'recap-name-idx', String(idx + 1).padStart(2, '0'));
       const thumb = drawMiniTrackCanvas(tr.polyline, strokePalette[idx % strokePalette.length]);
 
@@ -733,6 +770,11 @@ export async function openRecapStudio({
     });
   }
 
+  let copyBtnTimer = null;
+  let saveOneBtnTimer = null;
+  let saveAllBtnTimer = null;
+  let highlightTimer = null;
+
   async function handleCopyAiList() {
     const allList = currentOrderedTracks();
     const targetPairs = allList
@@ -743,9 +785,17 @@ export async function openRecapStudio({
     const text = formatAiExportList(exportTracks, zh, { indices: exportIndices });
     const ok = await copyTextSafe(text);
     if (ok) {
-      showToast?.(t('recap.aiCopied', { count: exportTracks.length }), 3600);
+      showRecapToast(t('recap.aiCopied', { count: exportTracks.length }), 3600);
+      copyAiBtn.textContent = `✓ ${t('recap.aiCopiedBtn', { count: exportTracks.length })}`;
+      copyAiBtn.classList.add('is-done');
+      if (copyBtnTimer) clearTimeout(copyBtnTimer);
+      copyBtnTimer = setTimeout(() => {
+        copyAiBtn.textContent = `📋 ${t('recap.aiCopy')}`;
+        copyAiBtn.classList.remove('is-done');
+        copyBtnTimer = null;
+      }, 2200);
     } else {
-      showToast?.(t('recap.aiCopyFailed'), 3200);
+      showRecapToast(t('recap.aiCopyFailed'), 3200);
     }
   }
 
@@ -762,9 +812,9 @@ export async function openRecapStudio({
       applySavedTrackNames(extracted);
       rebuildDataset();
       if (editorOpen) renderNameEditorList();
-      showToast?.(t('recap.aiApplied', { count: updated }), 3400);
+      showRecapToast(t('recap.aiApplied', { count: updated }), 3400);
     } else {
-      showToast?.(t('recap.aiNoMatch'), 3200);
+      showRecapToast(t('recap.aiNoMatch'), 3200);
     }
   }
 
@@ -773,24 +823,51 @@ export async function openRecapStudio({
     resolvingPeaks = true;
     smartPeakBtn.disabled = true;
     smartPeakBtn.textContent = `⛰ ${t('recap.smartPeakLoading')}`;
+    const beforeNames = new Map(extracted.map((x) => [x.fingerprint, x.smartNameZh]));
     try {
       const res = await resolveOnlinePeaksForTracks(extracted);
+      const changed = new Set();
+      for (const x of extracted) {
+        if (beforeNames.get(x.fingerprint) !== x.smartNameZh) {
+          changed.add(x.fingerprint);
+        }
+      }
+      recentlyUpdatedFingerprints = changed;
+      if (highlightTimer) clearTimeout(highlightTimer);
+      if (changed.size > 0) {
+        highlightTimer = setTimeout(() => {
+          recentlyUpdatedFingerprints = new Set();
+          if (editorOpen) renderNameEditorList();
+          highlightTimer = null;
+        }, 3500);
+      }
       rebuildDataset();
       if (editorOpen) renderNameEditorList();
       if (res.attemptedCount === 0) {
-        showToast?.(t('recap.smartPeakNone'), 2800);
+        showRecapToast(t('recap.smartPeakNone'), 3000);
       } else if (res.resolvedCount > 0) {
-        showToast?.(t('recap.smartPeakDone', { count: res.resolvedCount }), 3200);
+        showRecapToast(t('recap.smartPeakDone', { count: res.resolvedCount }), 3600);
       } else {
-        showToast?.(t('recap.smartPeakNoMatch'), 3200);
+        showRecapToast(t('recap.smartPeakNoMatch'), 3400);
       }
     } catch {
-      showToast?.(t('recap.smartPeakNoMatch'), 3200);
+      showRecapToast(t('recap.smartPeakNoMatch'), 3400);
     } finally {
       resolvingPeaks = false;
       smartPeakBtn.disabled = false;
       smartPeakBtn.textContent = `⛰ ${t('recap.smartPeak')}`;
     }
+  }
+
+  function scheduleHardestDemRefresh() {
+    const targetDs = dataset;
+    ensureHardestTrackDem(targetDs).then((loaded) => {
+      if (!loaded || dataset !== targetDs || !stageCanvas.isConnected) return;
+      clearRenderCaches();
+      renderThumbs();
+      renderStage();
+      if (lightboxOpen) renderLightbox();
+    });
   }
 
   function rebuildDataset() {
@@ -805,11 +882,15 @@ export async function openRecapStudio({
     renderThumbs();
     renderStage();
     if (lightboxOpen) renderLightbox();
+    scheduleHardestDemRefresh();
   }
 
-  async function exportCardAt(idx) {
+  async function exportCardAt(idx, stamp) {
     const card = cards[idx];
     if (!card) return;
+    if (card.id === 'hardest') {
+      await ensureHardestTrackDem(dataset);
+    }
     const fullCanvas = renderRecapCardCanvas({
       dataset,
       cardId: card.id,
@@ -822,7 +903,11 @@ export async function openRecapStudio({
       preview: false,
     });
     const blob = await canvasToPngBlob(fullCanvas);
-    const fileName = makeExportFileName(dataset.activeYear, idx, card.id, skinId);
+    const fileName = makeExportFileName(dataset.activeYear, idx, card.id, skinId, {
+      coverLabelMode,
+      showRegions,
+      stamp,
+    });
     if (window.chrome?.webview && typeof post === 'function') {
       const bytes = new Uint8Array(await blob.arrayBuffer());
       postChunkedPng(post, bytes, fileName);
@@ -837,10 +922,19 @@ export async function openRecapStudio({
     saveOneBtn.disabled = true;
     saveAllBtn.disabled = true;
     try {
-      await exportCardAt(activeIndex);
-      showToast?.(t('recap.savedOne'), 2800);
+      const stamp = makeExportStamp();
+      await exportCardAt(activeIndex, stamp);
+      showRecapToast(t('recap.savedOne'), 3000);
+      saveOneBtn.textContent = `✓ ${t('recap.savedOneBtn')}`;
+      saveOneBtn.classList.add('is-done');
+      if (saveOneBtnTimer) clearTimeout(saveOneBtnTimer);
+      saveOneBtnTimer = setTimeout(() => {
+        saveOneBtn.textContent = t('recap.saveOne');
+        saveOneBtn.classList.remove('is-done');
+        saveOneBtnTimer = null;
+      }, 2200);
     } catch (err) {
-      showToast?.(t('recap.exportFailed', { detail: err?.message || String(err) }), 4000);
+      showRecapToast(t('recap.exportFailed', { detail: err?.message || String(err) }), 4000);
     } finally {
       exporting = false;
       saveOneBtn.disabled = false;
@@ -853,25 +947,44 @@ export async function openRecapStudio({
     exporting = true;
     saveOneBtn.disabled = true;
     saveAllBtn.disabled = true;
+    let succeeded = false;
+    const total = cards.length;
     try {
-      const total = cards.length;
+      const stamp = makeExportStamp();
       for (let i = 0; i < total; i++) {
         saveAllBtn.textContent = t('recap.savingProgress', { current: i + 1, total });
-        await exportCardAt(i);
+        await exportCardAt(i, stamp);
         if (i < total - 1) await sleep(140);
       }
-      showToast?.(t('recap.savedAll', { count: total }), 3600);
+      succeeded = true;
+      showRecapToast(t('recap.savedAll', { count: total }), 3600);
     } catch (err) {
-      showToast?.(t('recap.exportFailed', { detail: err?.message || String(err) }), 4000);
+      showRecapToast(t('recap.exportFailed', { detail: err?.message || String(err) }), 4000);
     } finally {
       exporting = false;
       saveOneBtn.disabled = false;
       saveAllBtn.disabled = false;
-      saveAllBtn.textContent = t('recap.saveAll', { count: cards.length });
+      if (succeeded) {
+        saveAllBtn.textContent = `✓ ${t('recap.savedAllBtn', { count: total })}`;
+        saveAllBtn.classList.add('is-done');
+        if (saveAllBtnTimer) clearTimeout(saveAllBtnTimer);
+        saveAllBtnTimer = setTimeout(() => {
+          saveAllBtn.textContent = t('recap.saveAll', { count: cards.length });
+          saveAllBtn.classList.remove('is-done');
+          saveAllBtnTimer = null;
+        }, 2400);
+      } else {
+        saveAllBtn.textContent = t('recap.saveAll', { count: cards.length });
+      }
     }
   }
 
   function closeModal() {
+    if (toastTimer) clearTimeout(toastTimer);
+    if (copyBtnTimer) clearTimeout(copyBtnTimer);
+    if (saveOneBtnTimer) clearTimeout(saveOneBtnTimer);
+    if (saveAllBtnTimer) clearTimeout(saveAllBtnTimer);
+    if (highlightTimer) clearTimeout(highlightTimer);
     document.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('mousemove', onMouseMove);
     window.removeEventListener('mouseup', onMouseUp);
@@ -973,10 +1086,7 @@ export async function openRecapStudio({
 
   lbViewport.addEventListener('mousedown', (ev) => {
     if (ev.button !== 0) return;
-    if (ev.target === lbViewport) {
-      closeLightbox();
-      return;
-    }
+    if (ev.target === lbViewport) return;
     dragging = true;
     dragStartX = ev.clientX;
     dragStartY = ev.clientY;
@@ -1063,9 +1173,6 @@ export async function openRecapStudio({
   saveOneBtn.addEventListener('click', () => { void handleSaveOne(); });
   saveAllBtn.addEventListener('click', () => { void handleSaveAll(); });
   closeBtn.addEventListener('click', closeModal);
-  backdrop.addEventListener('click', (ev) => {
-    if (ev.target === backdrop) closeModal();
-  });
 
   document.addEventListener('keydown', onKeyDown);
   activeClose = closeModal;
@@ -1073,4 +1180,5 @@ export async function openRecapStudio({
   renderControls();
   renderThumbs();
   renderStage();
+  scheduleHardestDemRefresh();
 }

@@ -2186,10 +2186,10 @@ body:not(.with-profile) .map3d-hud-left {
   justify-content: center;
   gap: 4px;
   padding: 0 9px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--btn-primary-border);
   border-radius: var(--control-radius);
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
   cursor: pointer;
   font: inherit;
   font-size: 11px;
@@ -2200,8 +2200,8 @@ body:not(.with-profile) .map3d-hud-left {
 }
 
 .compare-banner-recap:hover {
-  border-color: var(--accent-hover);
-  background: var(--accent-hover);
+  border-color: var(--btn-primary-hover);
+  background: var(--btn-primary-hover);
 }
 
 .compare-banner-caret {

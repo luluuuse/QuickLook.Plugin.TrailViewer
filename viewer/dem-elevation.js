@@ -395,6 +395,117 @@ export async function fillTrackElevationFromDem(parsed, options = {}) {
   };
 }
 
+/**
+ * Samples a regular WGS-84 lat/lon elevation grid from AWS Terrarium DEM tiles.
+ * Row 0 corresponds to bounds.maxLat (top), row `rows` to bounds.minLat (bottom).
+ * Returns null when offline or when fewer than half of grid points resolve.
+ *
+ * @param {{ minLat: number, maxLat: number, minLon: number, maxLon: number }} bounds
+ * @param {number} cols
+ * @param {number} rows
+ * @param {{ maxTiles?: number, maxZoom?: number, fetchTile?: typeof defaultFetchTile, useCache?: boolean, signal?: AbortSignal }} [options]
+ */
+export async function sampleElevationGrid(bounds, cols, rows, options = {}) {
+  if (!bounds || !Number.isFinite(bounds.minLat) || !Number.isFinite(bounds.maxLat)
+    || !Number.isFinite(bounds.minLon) || !Number.isFinite(bounds.maxLon)) {
+    return null;
+  }
+  const safeCols = Math.max(4, Math.min(256, Math.round(cols || 96)));
+  const safeRows = Math.max(4, Math.min(256, Math.round(rows || 48)));
+  const maxTiles = Number.isFinite(options.maxTiles) ? Math.max(1, options.maxTiles) : 12;
+  const startZoom = Number.isFinite(options.maxZoom) ? Math.min(13, Math.max(MIN_FALLBACK_ZOOM, options.maxZoom)) : DEFAULT_ZOOM;
+
+  let zoom = startZoom;
+  /** @type {{ z: number, x: number, y: number }[]} */
+  let tileCoords = [];
+  for (let z = startZoom; z >= MIN_FALLBACK_ZOOM; z -= 1) {
+    const nw = latLonToTilePixel(bounds.maxLat, bounds.minLon, z);
+    const se = latLonToTilePixel(bounds.minLat, bounds.maxLon, z);
+    const x0 = Math.min(nw.x, se.x);
+    const x1 = Math.max(nw.x, se.x);
+    const y0 = Math.min(nw.y, se.y);
+    const y1 = Math.max(nw.y, se.y);
+    const count = (x1 - x0 + 1) * (y1 - y0 + 1);
+    if (count <= maxTiles || z === MIN_FALLBACK_ZOOM) {
+      zoom = z;
+      tileCoords = [];
+      for (let ty = y0; ty <= y1; ty += 1) {
+        for (let tx = x0; tx <= x1; tx += 1) {
+          tileCoords.push({ z, x: tx, y: ty });
+        }
+      }
+      break;
+    }
+  }
+
+  /** @type {Map<string, DecodedTile>} */
+  const loaded = new Map();
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < tileCoords.length) {
+      if (options.signal?.aborted) return;
+      const idx = cursor;
+      cursor += 1;
+      const tc = tileCoords[idx];
+      const tile = await loadTile(tc.z, tc.x, tc.y, {
+        fetchTile: options.fetchTile || defaultFetchTile,
+        useCache: options.useCache ?? !options.fetchTile,
+        signal: options.signal,
+      });
+      if (tile) loaded.set(tileKey(tc.z, tc.x, tc.y), tile);
+    }
+  };
+
+  const workers = Array.from({ length: Math.min(FETCH_CONCURRENCY, tileCoords.length) }, () => worker());
+  await Promise.all(workers);
+  if (loaded.size === 0 || options.signal?.aborted) return null;
+
+  const values = new Float32Array((safeRows + 1) * (safeCols + 1));
+  let minEle = Infinity;
+  let maxEle = -Infinity;
+  let validCount = 0;
+  const latSpan = bounds.maxLat - bounds.minLat;
+  const lonSpan = bounds.maxLon - bounds.minLon;
+
+  for (let r = 0; r <= safeRows; r += 1) {
+    const lat = bounds.maxLat - (r / safeRows) * latSpan;
+    for (let c = 0; c <= safeCols; c += 1) {
+      const lon = bounds.minLon + (c / safeCols) * lonSpan;
+      const pos = latLonToTilePixel(lat, lon, zoom);
+      const tile = loaded.get(tileKey(pos.z, pos.x, pos.y));
+      const ele = tile ? sampleTileBilinear(tile, pos.px, pos.py) : null;
+      const idx = r * (safeCols + 1) + c;
+      if (ele !== null && Number.isFinite(ele)) {
+        values[idx] = ele;
+        validCount += 1;
+        if (ele < minEle) minEle = ele;
+        if (ele > maxEle) maxEle = ele;
+      } else {
+        values[idx] = Number.NaN;
+      }
+    }
+  }
+
+  if (validCount < values.length * 0.5 || !Number.isFinite(minEle) || !Number.isFinite(maxEle)) {
+    return null;
+  }
+
+  // Fill any occasional NaN border cell with minEle so marching squares stays clean
+  for (let i = 0; i < values.length; i += 1) {
+    if (!Number.isFinite(values[i])) values[i] = minEle;
+  }
+
+  return {
+    cols: safeCols,
+    rows: safeRows,
+    values,
+    minEle,
+    maxEle,
+    bounds,
+    zoom,
+  };
+}
+
 /** Clears the in-memory decoded DEM tile cache (primarily for tests). */
 export function clearDemTileCache() {
   decodedTileCache.clear();

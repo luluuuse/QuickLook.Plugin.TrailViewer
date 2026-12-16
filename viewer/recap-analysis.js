@@ -87,6 +87,8 @@ export function extractRecapTrack(item, index = 0) {
 
   /** @type {{ dist: number, ele: number, grade: number }[]} */
   const rawEleSamples = [];
+  /** @type {{ lat: number, lon: number, ele: number | null, dist: number }[]} */
+  const rawRoutePts = [];
   const eleGainDeadband = 2.0;
 
   for (const seg of rawSegments) {
@@ -141,10 +143,6 @@ export function extractRecapTrack(item, index = 0) {
                 smoothEle = ele;
               }
             }
-            if (Number.isFinite(prev.ele) && d >= 12) {
-              const g = Math.abs((ele - prev.ele) / d);
-              if (g < 1.0 && g > maxGrade) maxGrade = g;
-            }
           }
         }
       } else if (ele !== null) {
@@ -154,6 +152,7 @@ export function extractRecapTrack(item, index = 0) {
       if (ele !== null) {
         rawEleSamples.push({ dist: distTotal, ele, grade: 0 });
       }
+      rawRoutePts.push({ lat: pt.lat, lon: pt.lon, ele, dist: distTotal });
       prev = pt;
     }
   }
@@ -210,18 +209,51 @@ export function extractRecapTrack(item, index = 0) {
     }
   }
 
-  // Compute elevation profile samples with smoothed grade
-  const sampledEle = downsampleUniform(rawEleSamples, MAX_PROFILE_SAMPLES);
-  for (let i = 1; i < sampledEle.length; i++) {
-    const dd = sampledEle[i].dist - sampledEle[i - 1].dist;
-    const de = sampledEle[i].ele - sampledEle[i - 1].ele;
-    sampledEle[i].grade = dd > 5 ? Math.max(-0.5, Math.min(0.5, de / dd)) : 0;
+  // Compute sustained max grade over a rolling distance window (handles 1Hz dense GPS)
+  if (rawEleSamples.length >= 2) {
+    const totalEleDist = rawEleSamples[rawEleSamples.length - 1].dist - rawEleSamples[0].dist;
+    const gradeWindowM = totalEleDist >= 120 ? 80 : 25;
+    let left = 0;
+    for (let right = 1; right < rawEleSamples.length; right++) {
+      while (left + 1 < right && rawEleSamples[right].dist - rawEleSamples[left + 1].dist >= gradeWindowM) {
+        left++;
+      }
+      const dd = rawEleSamples[right].dist - rawEleSamples[left].dist;
+      if (dd >= gradeWindowM * 0.8) {
+        const g = Math.abs((rawEleSamples[right].ele - rawEleSamples[left].ele) / dd);
+        if (g < 0.75 && g > maxGrade) maxGrade = g;
+      }
+    }
   }
 
-  const polyline = downsampleUniform(allPoints, MAX_POLYLINE_POINTS).map((p) => ({
-    lat: p.lat,
-    lon: p.lon,
-  }));
+  // Compute elevation profile samples with smoothed grade (5-point centered window)
+  const sampledEle = downsampleUniform(rawEleSamples, MAX_PROFILE_SAMPLES);
+  for (let i = 0; i < sampledEle.length; i++) {
+    const lo = Math.max(0, i - 2);
+    const hi = Math.min(sampledEle.length - 1, i + 2);
+    const dd = sampledEle[hi].dist - sampledEle[lo].dist;
+    const de = sampledEle[hi].ele - sampledEle[lo].ele;
+    sampledEle[i].grade = dd > 10 ? Math.max(-0.5, Math.min(0.5, de / dd)) : 0;
+  }
+
+  const sampledRoute = downsampleUniform(rawRoutePts, MAX_POLYLINE_POINTS);
+  const polyline = sampledRoute.map((p, idx) => {
+    const lo = Math.max(0, idx - 2);
+    const hi = Math.min(sampledRoute.length - 1, idx + 2);
+    const dd = sampledRoute[hi].dist - sampledRoute[lo].dist;
+    const eLo = sampledRoute[lo].ele;
+    const eHi = sampledRoute[hi].ele;
+    const grade = dd > 10 && eLo !== null && eHi !== null
+      ? Math.max(-0.5, Math.min(0.5, (eHi - eLo) / dd))
+      : 0;
+    return {
+      lat: p.lat,
+      lon: p.lon,
+      dist: p.dist,
+      ele: p.ele,
+      grade,
+    };
+  });
 
   const durationSeconds = summaryStart && summaryEnd && summaryEnd > summaryStart
     ? Math.round((summaryEnd.getTime() - summaryStart.getTime()) / 1000)
@@ -356,65 +388,242 @@ export function extractRecapTrack(item, index = 0) {
 }
 
 /**
- * Determine the dominant outdoor persona from aggregated annual metrics.
+ * Determine the unified 5D outdoor DNA radar scores, dominant persona archetype,
+ * data-backed summary subtitle, and top-3 real trait badges from aggregated annual metrics.
  * @param {any} stats
  */
 function resolvePersona(stats) {
-  const totalKm = stats.totalDistanceMeters / 1000;
-  const ascentPerKm = totalKm > 1 ? stats.totalAscent / totalKm : 0;
-  const activeSeasons = stats.seasonCounts.filter((c) => c > 0).length;
+  const totalKm = (stats.totalDistanceMeters || 0) / 1000;
+  const totalAscent = stats.totalAscent || 0;
+  const ascentPerKm = totalKm > 1 ? Math.round(totalAscent / totalKm) : 0;
+  const activeSeasons = (stats.seasonCounts || []).filter((c) => c > 0).length;
+  const activeMonths = (stats.monthlyCounts || []).filter((c) => c > 0).length;
+  const multiDayCount = stats.multiDayCount || 0;
+  const totalHours = (stats.totalMovingSeconds || 0) / 3600;
+  const maxEle = stats.highestPeakTrack?.maxEle || 0;
+  const maxSingleDayKm = (stats.longestSingleDay?.distanceMeters || stats.longestTrack?.distanceMeters || 0) / 1000;
+  const provinceCount = stats.provinceCount || 0;
+  const regionCount = (stats.regions || []).length;
+  const spanKm = stats.spanKm || 0;
+  const totalDays = stats.totalMountainDays || stats.tripCount || 0;
+  const tracks = stats.tracks || [];
+  const trips = stats.trips || [];
+  const avgDistKm = stats.tripCount > 0 ? totalKm / stats.tripCount : 0;
 
-  if (stats.solarStats.dawnStartCount >= 3 || stats.solarStats.nightFinishCount >= 3) {
-    return {
-      id: 'dawn-chaser',
-      zhTitle: '破晓追光者',
-      enTitle: 'Dawn Chaser',
-      zhSub: '别人还在梦乡时，你已在山脊迎接第一束光',
-      enSub: 'Already on the ridge before the sun breaks the horizon',
-    };
+  const percentile = (arr, p) => {
+    if (!arr.length) return 0;
+    const sorted = arr.slice().sort((a, b) => a - b);
+    const idx = Math.min(sorted.length - 1, Math.max(0, (sorted.length - 1) * p));
+    const lo = Math.floor(idx);
+    const hi = Math.ceil(idx);
+    return lo === hi ? sorted[lo] : sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+  };
+
+  // Deduplicate high-altitude metrics at Trip level (prevents one multi-file plateau trip from hijacking the year)
+  const tripMaxEles = trips.length > 0
+    ? trips.map((trip) => Math.max(0, ...(trip.tracks || []).map((tr) => tr.maxEle || 0))).filter((e) => e > 0)
+    : tracks.map((tr) => tr.maxEle || 0).filter((e) => e > 0);
+  const p75TripEle = percentile(tripMaxEles, 0.75);
+  const highAltTripCount = tripMaxEles.filter((e) => e >= 3000).length;
+  const highAltTripRatio = tripMaxEles.length > 0 ? highAltTripCount / tripMaxEles.length : 0;
+
+  // Recurring climb intensity metrics (resistant to single-day outliers)
+  const validAscentPerKm = tracks
+    .filter((tr) => (tr.distanceMeters || 0) >= 2000 && (tr.ascentPerKm || 0) > 0)
+    .map((tr) => tr.ascentPerKm);
+  const medianAscentPerKm = validAscentPerKm.length > 0
+    ? Math.round(percentile(validAscentPerKm, 0.5))
+    : ascentPerKm;
+  const bigClimbCount = tracks.filter((tr) => (tr.ascent || 0) >= 1500).length;
+
+  let speedWeightedSum = 0;
+  let speedTimeSum = 0;
+  for (const tr of tracks) {
+    if (tr.avgSpeedKmh && tr.avgSpeedKmh > 0.5 && tr.avgSpeedKmh < 20 && tr.movingSeconds > 600) {
+      speedWeightedSum += tr.avgSpeedKmh * tr.movingSeconds;
+      speedTimeSum += tr.movingSeconds;
+    }
   }
-  if (stats.totalAscent >= 15000 || ascentPerKm >= 55) {
-    return {
-      id: 'vertical-alpinist',
-      zhTitle: '千升爬坡狂魔',
-      enTitle: 'Vertical Alpinist',
-      zhSub: '重力从来拦不住你，山越陡，心跳越稳',
-      enSub: 'Gravity never slowed you down — steeper ridges only steadied your stride',
-    };
+  const avgSpeedKmh = speedTimeSum > 0 ? speedWeightedSum / speedTimeSum : 0;
+
+  // Calibrated concave benchmark curve against true elite outdoor ceilings
+  // (entry ~15-35, intermediate ~40-65, hardcore ~65-82, elite ~85-98)
+  const normPow = (x, cap, gamma = 0.72) => (
+    x > 0 && cap > 0 ? Math.min(100, Math.pow(Math.max(0, x) / cap, gamma) * 100) : 0
+  );
+  const clampAxis = (v) => Math.round(Math.max(tracks.length > 0 ? 8 : 0, Math.min(98, v)));
+
+  const verticalScore = clampAxis(
+    normPow(medianAscentPerKm, 95, 0.76) * 0.35
+    + normPow(totalAscent, 85000, 0.72) * 0.35
+    + normPow(bigClimbCount, 12, 0.72) * 0.30,
+  );
+  const enduranceScore = clampAxis(
+    normPow(totalKm, 1500, 0.72) * 0.25
+    + normPow(maxSingleDayKm, 85, 0.72) * 0.25
+    + normPow(multiDayCount, 12, 0.72) * 0.25
+    + normPow(totalHours, 300, 0.72) * 0.25,
+  );
+  const altitudeScore = clampAxis(
+    normPow(p75TripEle, 4800, 0.85) * 0.40
+    + normPow(highAltTripRatio, 0.50, 0.75) * 0.35
+    + normPow(maxEle, 6200, 0.82) * 0.25,
+  );
+  const consistencyScore = clampAxis(
+    normPow(totalDays, 90, 0.88) * 0.75
+    + normPow(activeMonths, 12, 1.5) * 0.25,
+  );
+  const explorationScore = clampAxis(
+    normPow(provinceCount, 18, 0.72) * 0.42
+    + normPow(regionCount, 20, 0.72) * 0.28
+    + normPow(spanKm, 3600, 0.72) * 0.30,
+  );
+
+  const radar = [
+    { key: 'vertical', zh: '爬升', en: 'CLIMB', score: verticalScore },
+    { key: 'endurance', zh: '耐力', en: 'ENDUR', score: enduranceScore },
+    { key: 'altitude', zh: '海拔', en: 'ALT', score: altitudeScore },
+    { key: 'consistency', zh: '频次', en: 'FREQ', score: consistencyScore },
+    { key: 'exploration', zh: '版图', en: 'RANGE', score: explorationScore },
+  ];
+
+  const sortedAxes = radar.slice().sort((a, b) => b.score - a.score);
+  const topAxis = sortedAxes[0];
+  const minAxis = sortedAxes[sortedAxes.length - 1];
+
+  const dawnTotal = (stats.solarStats?.dawnStartCount || 0) + (stats.solarStats?.nightFinishCount || 0);
+  const dawnRatio = tracks.length > 0 ? dawnTotal / tracks.length : 0;
+
+  let id = 'weekend-hiker';
+  let zhTitle = '周末轻徒步派';
+  let enTitle = 'Weekend Hiker';
+
+  if (minAxis.score >= 78 && (topAxis.score - minAxis.score) <= 14) {
+    id = 'all-rounder';
+    zhTitle = '全能进阶派';
+    enTitle = 'All-Rounder';
+  } else if (avgSpeedKmh >= 5.5 && totalKm >= 100) {
+    id = 'fastpacker';
+    zhTitle = '轻装速穿派';
+    enTitle = 'Fastpacker';
+  } else if (dawnTotal >= 5 && dawnRatio >= 0.35) {
+    id = 'dawn-chaser';
+    zhTitle = '晨光早行派';
+    enTitle = 'Dawn Starter';
+  } else if (topAxis.key === 'altitude' && maxEle >= 3200 && (highAltTripCount >= 3 || highAltTripRatio >= 0.25)) {
+    id = 'alpine-climber';
+    zhTitle = '高海拔攀登派';
+    enTitle = 'Alpine Climber';
+  } else if (topAxis.key === 'vertical' && (medianAscentPerKm >= 48 || bigClimbCount >= 3 || totalAscent >= 10000)) {
+    id = 'vertical-alpinist';
+    zhTitle = '硬核爬升派';
+    enTitle = 'Vertical Climber';
+  } else if (topAxis.key === 'endurance' && multiDayCount >= 2) {
+    id = 'backcountry-nomad';
+    zhTitle = '重装长线派';
+    enTitle = 'Thru-Hiker';
+  } else if (topAxis.key === 'endurance' && (totalKm >= 200 || maxSingleDayKm >= 22)) {
+    id = 'endurance-hiker';
+    zhTitle = '长距离耐力派';
+    enTitle = 'Endurance Hiker';
+  } else if (topAxis.key === 'exploration' && (provinceCount >= 3 || spanKm >= 600)) {
+    id = 'horizon-roamer';
+    zhTitle = '跨省远行派';
+    enTitle = 'Range Explorer';
+  } else if (activeSeasons === 4 && totalDays >= 12) {
+    id = 'all-season';
+    zhTitle = '四季常行派';
+    enTitle = 'All-Season Hiker';
+  } else if (totalAscent >= 12000 || medianAscentPerKm >= 52) {
+    id = 'vertical-alpinist';
+    zhTitle = '硬核爬升派';
+    enTitle = 'Vertical Climber';
+  } else if (multiDayCount >= 2) {
+    id = 'backcountry-nomad';
+    zhTitle = '重装长线派';
+    enTitle = 'Thru-Hiker';
   }
-  if (stats.multiDayCount >= 2) {
-    return {
-      id: 'backcountry-nomad',
-      zhTitle: '重装荒野行者',
-      enTitle: 'Backcountry Nomad',
-      zhSub: '把家背在肩上，把星河当做屋檐',
-      enSub: 'Carrying camp on your shoulders beneath alpine stars',
-    };
+
+  // Dynamic data-backed evidence subtitle (prioritizing recurring habits over 1-off outliers)
+  const subPartsZh = [];
+  const subPartsEn = [];
+  if (medianAscentPerKm >= 40) {
+    subPartsZh.push(`中位含爬 ${medianAscentPerKm} m/km`);
+    subPartsEn.push(`Median ${medianAscentPerKm} m/km climb`);
   }
-  if (stats.regions.length >= 5 || totalKm >= 350) {
-    return {
-      id: 'horizon-roamer',
-      zhTitle: '山河丈量师',
-      enTitle: 'Horizon Roamer',
-      zhSub: '跨越群山与省界，用双脚把地图走成真实风景',
-      enSub: 'Crossing ranges and borders, turning contour lines into memory',
-    };
+  if (bigClimbCount >= 3) {
+    subPartsZh.push(`${bigClimbCount} 次单日爬升超 1,500m`);
+    subPartsEn.push(`${bigClimbCount} days with +1,500m climb`);
+  } else if (highAltTripCount >= 2 && maxEle >= 3000) {
+    subPartsZh.push(`${highAltTripCount} 趟 3,000m+ 高海拔`);
+    subPartsEn.push(`${highAltTripCount} high-altitude trips`);
+  } else if (multiDayCount >= 2) {
+    subPartsZh.push(`${multiDayCount} 次多日连穿`);
+    subPartsEn.push(`${multiDayCount} multi-day trips`);
+  } else if (provinceCount >= 3) {
+    subPartsZh.push(`足迹跨 ${provinceCount} 省市`);
+    subPartsEn.push(`${provinceCount} provinces`);
+  } else if (activeSeasons === 4) {
+    subPartsZh.push('全年四季保持出行');
+    subPartsEn.push('Active all 4 seasons');
+  } else if (avgDistKm >= 8) {
+    subPartsZh.push(`场均 ${avgDistKm.toFixed(1)} km`);
+    subPartsEn.push(`Avg ${avgDistKm.toFixed(1)} km/trip`);
+  }
+
+  const zhSub = subPartsZh.length
+    ? subPartsZh.slice(0, 2).join('，')
+    : `全年累计 ${totalKm.toFixed(1)} km，保持稳定的户外节奏`;
+  const enSub = subPartsEn.length
+    ? subPartsEn.slice(0, 2).join(' · ')
+    : `${totalKm.toFixed(1)} km logged with steady trail rhythm`;
+
+  // Dynamic Top-3 real trait pill badges (recurring traits weighted above 1-off trips)
+  /** @type {{ priority: number, zh: string, en: string }[]} */
+  const candidates = [];
+  if (medianAscentPerKm >= 48) {
+    candidates.push({ priority: 86 + medianAscentPerKm * 0.4, zh: `${medianAscentPerKm} m/km 高含爬`, en: `${medianAscentPerKm} m/km Climb` });
+  }
+  if (bigClimbCount >= 3) {
+    candidates.push({ priority: 82 + bigClimbCount * 3, zh: `${bigClimbCount} 次 1500m+ 爬升`, en: `${bigClimbCount}× 1500m+ Climb` });
+  }
+  if (multiDayCount >= 2) {
+    candidates.push({ priority: 74 + multiDayCount * 3, zh: `${multiDayCount} 次多日重装`, en: `${multiDayCount} Multi-Day` });
+  }
+  if (provinceCount >= 3) {
+    candidates.push({ priority: 66 + provinceCount * 3, zh: `跨 ${provinceCount} 省市`, en: `${provinceCount} Provinces` });
+  }
+  if (maxEle >= 3000) {
+    const altPriority = highAltTripCount >= 2 ? (80 + maxEle / 120) : (60 + maxEle / 180);
+    candidates.push({ priority: altPriority, zh: `最高 ${maxEle.toLocaleString()}m`, en: `Peak ${maxEle.toLocaleString()}m` });
   }
   if (activeSeasons === 4) {
-    return {
-      id: 'all-season',
-      zhTitle: '四季山野常客',
-      enTitle: 'All-Season Trailblazer',
-      zhSub: '春花秋叶夏风冬雪，山里四季都有你的脚印',
-      enSub: 'Spring blooms to winter frost — the trails knew you every season',
-    };
+    candidates.push({ priority: 68, zh: '四季不断档', en: '4-Season Active' });
   }
+  if (avgSpeedKmh >= 5.2) {
+    candidates.push({ priority: 68 + avgSpeedKmh * 2, zh: `均速 ${avgSpeedKmh.toFixed(1)} km/h`, en: `${avgSpeedKmh.toFixed(1)} km/h Avg` });
+  }
+  if (avgDistKm >= 12) {
+    candidates.push({ priority: 58 + avgDistKm, zh: `场均 ${avgDistKm.toFixed(1)} km`, en: `${avgDistKm.toFixed(1)} km Avg` });
+  }
+  if (spanKm >= 800) {
+    candidates.push({ priority: 56 + spanKm / 60, zh: `${Math.round(spanKm).toLocaleString()}km 跨度`, en: `${Math.round(spanKm)}km Span` });
+  }
+  if (totalDays >= 10) {
+    candidates.push({ priority: 50 + totalDays * 0.8, zh: `${totalDays} 个户外日`, en: `${totalDays} Trail Days` });
+  }
+  candidates.sort((a, b) => b.priority - a.priority);
+  const topTags = candidates.slice(0, 3);
+
   return {
-    id: 'ridge-runner',
-    zhTitle: '周末山系行者',
-    enTitle: 'Weekend Ridge Seeker',
-    zhSub: '一有空闲就钻进山里，在起伏之间找回松弛',
-    enSub: 'Escaping into the hills whenever the calendar clears',
+    id,
+    zhTitle,
+    enTitle,
+    zhSub,
+    enSub,
+    radar,
+    tagsZh: topTags.map((t) => t.zh),
+    tagsEn: topTags.map((t) => t.en),
   };
 }
 
