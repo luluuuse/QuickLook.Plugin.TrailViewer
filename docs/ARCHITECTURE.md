@@ -62,7 +62,7 @@ QuickLook
 | `viewer/weather.js` | 起点、终点、顶点的目标点计算、海拔可用性判断、Windy 外链生成和外链打开 |
 | `viewer/icons.js` | 统一 UI 图标与地图数据符号注册表、Leaflet 原生控件图标适配 |
 | `viewer/export*.js` | 离屏画布、版式和 PNG 分块传输 |
-| `viewer/recap-*.js`, `viewer/css/recap.css` | 按需动态懒加载的个人年度轨迹总结工作室（≥7 条叠加轨迹触发）：离线轨迹数据挖掘与多日行程归并、34 省精简中国矢量版图、9:16（`1080×1920`）套图 Canvas 渲染、原图缩放灯箱、维基/OSM 按需识峰与可视化 AI 批量命名台 |
+| `viewer/recap-*.js`, `viewer/css/recap.css` | 按需动态懒加载的个人年度轨迹总结工作室（≥7 条叠加轨迹触发）：离线轨迹数据挖掘、多日行程归并与抗极值五维画像算法，高精拓扑 34 省中国矢量版图，9:16（`1080×1920`）套图 Canvas 渲染（含复用 `dem-elevation.js` 的 30m DEM 真山体渲染、24H 天文轨迹星盘与 360° 极坐标山脊年轮），原图缩放灯箱、维基/OSM 按需识峰与可视化 AI 批量命名台 |
 
 `viewer/index.html` 在开发与测试期并行加载 `viewer/css/` 下的 tokens、panels、toolbox、layers、map-data 与 photos
 样式文件，不再经过串行 `@import` 瀑布；Release 打包时由 `scripts/build-viewer.cjs`（`esbuild`）将首屏 6 份样式合并压缩为
