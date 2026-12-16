@@ -20,7 +20,7 @@
 - **四大底图分类**：顶部图层入口按 **路网 / 地形 / 卫星 / 定制** 分组，按 <kbd>Q</kbd> / <kbd>E</kbd> 循环切换分类，切回某分类时自动恢复上次所选图源：
   - **路网**：OpenStreetMap、天地图
   - **地形**：CyclOSM、OpenHikingMap、OpenTopoMap
-  - **卫星**：Esri 世界影像、Esri Clarity、EOX Sentinel-2、天地图
+  - **卫星**：Esri 世界影像、Esri Clarity、EOX Sentinel-2（2025）、天地图
 - **户外专题叠加层**：图层面板底部可自由开关 3 套透明叠加层（**徒步路网**、**骑行路网**、**滑雪雪道**），默认以 55% 透明度与轻度降饱和柔和退底以突出主轨迹；开启后点击同槽右侧百分比按钮可原地滑出透明度滑块（20%–100%，自动记忆）或直接滚轮微调，可叠加于任意底图并共用本地瓦片缓存。
 - **无底图网格模式**：点击图层标题栏中的网格图标或按 <kbd>X</kbd> 一键开关，仅在本地网格上显示轨迹与测距，不请求在线瓦片；再次点击、再按 <kbd>X</kbd> 或切换底图分类即恢复原底图。
 - **3D 立体地形模式**：点击右上角 **3D** 按钮或按 <kbd>3</kbd> 按需开启（首次点击才加载本地 3D 引擎，退出立即释放显存），自动复用当前底图与叠加层贴合全球高程山体（高程瓦片共用本地磁盘缓存，保持真实 `1×` 高程比例），无底图模式下自动叠加自然海拔分层设色与四向山体阴影；左上角环标指北针实时显示方位角并支持单击回正，左键平移、右键旋转/俯仰、滚轮缩放，并与底部海拔剖面悬停游标联动；2D/3D 图源署名统一位于右下角并在 4 秒后自动收起为 `i` 图标（悬停展开、移开即收、点击可钉住）；进入编辑、测距或点位坐标时自动切回 2D 并同步视野。
@@ -37,7 +37,7 @@
 #### 定制图源
 
 - 最多保存 **20 个** HTTPS 定制图源，持久保存在本机应用数据目录（覆盖升级不丢失）。首次点击 **定制** 会直接跳入 **地图设置 → 图源管理**；已有图源时主面板展示选择列表，通过右上角齿轮进入 **地图设置 → 图源管理** 进行增删改（删除需二次确认，删除后保持面板打开便于连续操作）。
-- **27 套一键预设与三标签添加**：添加表单按 **区域预设 / 专业 Key / 手动配置** 组织：内置 20 套免 Key 区域/全球预设（支持搜索与按 **全部 / 东亚 / 欧洲 / 北美 / 大洋洲 / 全球** 筛选一键添加，涵盖日本 GSI 地形与航拍、台湾鲁地图、香港地政总署、瑞士 swisstopo 地形与航拍、法国 IGN、挪威 Kartverket、西班牙 IGN、奥地利 basemap.at、中欧 Freemap、荷兰 PDOK、德国 BKG、美国 USGS 新版与经典、加拿大 NRCan、澳大利亚新州地形、Google 卫星/混合/地形）及 7 套专业户外预设（Tracestrack、Thunderforest、Stadia Stamen / Outdoors 512 px、MapTiler、Mapy.com Outdoor、新西兰 LINZ，直接填入个人 API Key 即可一键添加）；未手动改名的预设图源会随中英文切换自动显示对应地区标准名称。
+- **31 套一键预设与三标签添加**：添加表单按 **区域预设 / 专业 Key / 手动配置** 组织：内置 24 套免 Key 区域/全球预设（支持搜索与按 **全部 / 东亚 / 欧洲 / 北美 / 大洋洲 / 全球** 筛选一键添加，涵盖高德路网/卫星 GCJ-02、日本 GSI 地形与航拍、台湾鲁地图、香港地政总署、瑞士 swisstopo 地形与航拍、法国 IGN、挪威 Kartverket、西班牙 IGN、奥地利 basemap.at、中欧 Freemap、荷兰 PDOK、德国 BKG、美国 USGS 新版与经典、加拿大 NRCan、澳大利亚新州地形、Carto 极简暗色/浅色与 Google 卫星/混合/地形）及 7 套专业户外预设（Tracestrack、Thunderforest、Stadia Stamen / Outdoors 512 px、MapTiler、Mapy.com Outdoor、新西兰 LINZ，直接填入个人 API Key 即可一键添加）；未手动改名的预设图源会随中英文切换自动显示对应地区标准名称。
 - **配置字段**：
   - **瓦片地址**：仅接受 HTTPS，须包含 `{z}`、`{x}`、`{y}`（可选 `{s}`）；直接粘贴两步路 `{$x}`、`{$y}`、`{$z}` 会自动转换。
   - **瓦片大小**：`256` 或 `512`（地址含 `@2x` / `%402x` 自动选 512）。
@@ -60,7 +60,7 @@
 - **异常清洗与断点隔离**：段内短距孤立毛刺及首尾气压计冷启动归零毛刺自动修复；跨段高差或段内垂直阶跃断点在剖面图上断开留白并以细虚线连接（断点后子段保持独立全宽分辨率），不计入累计爬升、最陡坡度与 ClimbPro 主坡段，悬停摘要卡“爬升/下降”可查看按方向剔除的断点数与高度。
 - **区间刷选分析**：在剖面绘图区水平拖拽框选任意区间，实时统计里程、爬升/下降、平均坡度、用时、有效运动均速与平均心率，并同步高亮地图轨迹（点击关闭按钮或画布空白处清除）。
 - **ClimbPro 主坡段**：自动识别主要爬坡段并在标题栏展示横滑列表，点击任一坡段同步聚焦地图与剖面。
-- **2D / 3D 轨迹动态回放**：点击剖面顶栏 **▶ 回放 ⌄** 展开内嵌单行回放抽屉，支持达芬奇同款 <kbd>H</kbd>（倒放/加速）、<kbd>J</kbd>（暂停/恢复）、<kbd>K</kbd>（正放/加速）穿梭节奏与 <kbd>[</kbd>/<kbd>]</kbd> 调速（`0.5×`–`8×`），可随时拖动细轨或剖面定位、开启循环与 2D/3D 平滑镜头跟随（手动拖图/右键旋转自动解除跟随），并在右侧六宫格切换 **脉冲光环、徒步者、越野跑、骑行者、展翅飞鹰、越野车** 6 款活态图标；再次点击顶栏 **▶ 回放 ⌄** 按钮即可停止并收起。
+- **2D / 3D 轨迹动态回放**：点击剖面顶栏 **▶ 回放 ⌄** 展开内嵌单行回放抽屉，支持达芬奇同款 <kbd>H</kbd>（倒放/加速）、<kbd>J</kbd>（暂停/恢复）、<kbd>K</kbd>（正放/加速）穿梭节奏与 <kbd>[</kbd>/<kbd>]</kbd> 调速（`0.5×`–`8×`），可随时拖动细轨或剖面定位、开启循环与镜头跟随；3D 模式下默认开启**弹性跟随**（一次性锁定最优放大倍率，单击地图不打断跟随，手动拖拽/右键旋转临时观景后停顿约 1.8 秒自动平滑归位，滚轮缩放不打断并记住倍率）；右侧六宫格可切换 **导航光束、徒步者、越野跑、骑行者、星际小飞碟、越野车** 6 款微缩 3D 活态图标（3D 下以原生 WebGL 图层贴合地形高程，具备坡度倾角与过弯压弯微动画）；再次点击顶栏 **▶ 回放 ⌄** 按钮即可停止并收起。
 - **心率叠加与一键折叠**：含逐点心率时可点击 **心率** 开关叠加独立纵轴曲线与全程平均心率虚线（缺失点断开不插值）；点击折叠按钮或按 <kbd>P</kbd> 可收起/展开剖面。
 
 #### 每公里分段
@@ -141,7 +141,7 @@
 - **公制 / 英制单位切换**：点击工具箱标题栏语言按钮左侧的单位切换（`km/m` ↔ `mi/ft`）就地重绘摘要、海拔剖面、航点、测距、对比条、2D/3D 比例尺与叠加图导出，切至英制时分段同步按每英里（`1.609 km`）重算并持久记忆。
 - **QuickLook 顶栏快捷能力**：窗口标题栏自动追加当前路线里程与累计爬升（`▲`），编辑未保存时显示 `* ` 标记；点击标题栏右侧 `···` 可直接触发 **复制轨迹摘要**、**导出透明叠加图** 与 **导出轨迹附件**。
 - **界面语言**：点击工具箱标题栏的地球按钮（`中` / `EN`）就地切换中英文，不重载预览并自动记住选择（未手动选择时跟随系统语言）。
-- **快捷键速查**：点击工具箱标题栏右侧 **?** 查看两列快捷键表（`W / S / A D / Q E / C / M / T / P / L / X`），文本框获焦时自动暂停全局快捷键。
+- **快捷键速查**：点击工具箱标题栏右侧 **?** 查看两列快捷键表（`W / S / A D / Q E / C / M / T / P / L / X / H J K / [ ]`），文本框获焦时自动暂停全局快捷键。
 - **全局指令面板**：按 <kbd>Ctrl</kbd>+<kbd>K</kbd> 唤起居中面板，模糊搜索底图、叠加层、主题、航点与常用操作（编辑态改为列出编辑工具）；预览未获焦时同样可唤起。
 - **撤销优于确认**：删除定制图源、移除或清空参考轨迹、清空测距、编辑器删除分段/航点均直接执行，底部轻提示带 5 秒 **撤销** 按钮（悬停暂停倒计时）。
 - **编辑器工具快捷键**：编辑态按 <kbd>1</kbd>–<kbd>6</kbd> 切换左侧六大工具、<kbd>[</kbd> 折叠/展开抽屉；保存按钮直显目标格式（如 `保存 KML` / `覆盖 GPX`）。
@@ -168,7 +168,7 @@
 - **Four basemap categories:** the top layer menu groups sources into **Road**, **Terrain**, **Satellite** and **Custom** (<kbd>Q</kbd> / <kbd>E</kbd> cycles categories and restores each category's last selected provider):
   - **Road:** OpenStreetMap, Tianditu
   - **Terrain:** CyclOSM, OpenHikingMap, OpenTopoMap
-  - **Satellite:** Esri World Imagery, Esri Clarity, EOX Sentinel-2, Tianditu
+  - **Satellite:** Esri World Imagery, Esri Clarity, EOX Sentinel-2 (2025), Tianditu
 - **Transparent outdoor overlays:** toggle 3 overlays at the bottom of the layer panel (**Waymarked Hiking**, **Waymarked Cycling**, **OpenSnowMap Pistes**) over any basemap, backed by the local tile cache. Overlays default to a softened 55% opacity with subtle desaturation so the main track stands out; click the inline percentage button to swap in the opacity slider (20%–100%, saved) or scroll the wheel on it directly.
 - **No-map Grid mode:** click the grid icon in the layer header or press <kbd>X</kbd> to toggle local coordinate-grid mode without fetching online tiles; click again, press <kbd>X</kbd>, or switch categories to restore the previous basemap.
 - **3D terrain preview:** click the **3D** button in the top-right controls or press <kbd>3</kbd> to launch on-demand 3D terrain (loaded lazily on first click and destroyed on exit to free GPU memory), draping the active basemap and overlays over global DEM tiles (cached locally, true `1×` elevation scale), with elevation color-relief and 4-direction hillshade in no-map mode; use the top-left ring compass to read heading or click to reset north, with left-drag pan, right-drag rotate/tilt, wheel zoom, and live elevation-profile hover sync; unified bottom-right 2D/3D map attribution auto-collapses to a compact `i` badge after 4 s (hover to expand, instant collapse on leave, click to pin); entering edit, measure or coordinates automatically exits 3D and preserves the viewport.
@@ -185,7 +185,7 @@ Click the gear icon in the layer panel header to open **Map settings**:
 #### Custom sources
 
 - Stores up to **20** HTTPS custom raster sources in local application data (preserved across upgrades). Selecting an empty **Custom** category jumps straight to **Map settings → Sources**; once sources exist, open **Map settings → Sources** via the gear icon to add, edit or delete entries (deletion requires a second confirmation and keeps the panel open for consecutive edits).
-- **27 presets in a 3-tab add flow:** organized into **Regional / Pro API Key / Manual**—20 free regional/global presets with search, region filters (**All / East Asia / Europe / N. America / Oceania / Global**), and one-click add (Japan GSI Topo & Imagery, Taiwan RudyMap, Hong Kong LandsD, Switzerland swisstopo Topo & Imagery, France IGN Plan v2, Norway Kartverket, Spain IGN MTN, Austria basemap.at, Central Europe Freemap, Netherlands PDOK, Germany BKG TopPlusOpen, US USGS & Classic, Canada NRCan, Australia NSW, Google Satellite / Hybrid / Terrain) plus 7 pro outdoor presets (Tracestrack, Thunderforest, Stadia Stamen & Outdoors 512 px, MapTiler, Mapy.com Outdoor, NZ LINZ—paste your API key and add in one click). Unrenamed preset sources automatically follow the active UI language.
+- **31 presets in a 3-tab add flow:** organized into **Regional / Pro API Key / Manual**—24 free regional/global presets with search, region filters (**All / East Asia / Europe / N. America / Oceania / Global**), and one-click add (Amap Road / Satellite GCJ-02, Japan GSI Topo & Imagery, Taiwan RudyMap, Hong Kong LandsD, Switzerland swisstopo Topo & Imagery, France IGN Plan v2, Norway Kartverket, Spain IGN MTN, Austria basemap.at, Central Europe Freemap, Netherlands PDOK, Germany BKG TopPlusOpen, US USGS & Classic, Canada NRCan, Australia NSW, Carto Dark Matter / Positron Light, and Google Satellite / Hybrid / Terrain) plus 7 pro outdoor presets (Tracestrack, Thunderforest, Stadia Stamen & Outdoors 512 px, MapTiler, Mapy.com Outdoor, NZ LINZ—paste your API key and add in one click). Unrenamed preset sources automatically follow the active UI language.
 - **Fields:** HTTPS URL with `{z}`, `{x}`, `{y}` (optional `{s}`; 2bulu `{$x}`/`{$y}`/`{$z}` placeholders convert automatically), tile size `256` or `512` (`@2x`/`%402x` auto-selects 512), zoom range (`1–19` default), plus optional subdomains, attribution and Flip Y for TMS sources.
 - Status reads **Loading / Ready / Partially available / Unavailable**; failures warn without silently falling back to another basemap.
 
@@ -205,7 +205,7 @@ Click the gear icon in the layer panel header to open **Map settings**:
 - **Spike cleaning & break isolation:** isolated in-segment spikes and start/end barometer cold-start zero spikes are repaired automatically, while cross-segment or vertical step jumps break cleanly with dashed connectors (preserving full per-segment bucket resolution) and are excluded from ascent, steepest grade, and ClimbPro climbs (hover Ascent/Descent in the summary card to inspect per-direction excluded breaks).
 - **Range brush analysis:** drag horizontally across the chart to inspect distance, ascent/descent, average grade, duration, moving average speed and average heart rate while highlighting the matching map segment (clear via the close button or clicking outside the chart).
 - **ClimbPro major climbs:** automatically detects major climbs in a scrollable header strip; click any climb chip to focus both map and profile.
-- **2D / 3D track playback:** click **▶ Play ⌄** in the profile header to open the inline single-row playback drawer with DaVinci-style <kbd>H</kbd> (reverse/accelerate), <kbd>J</kbd> (pause/resume), <kbd>K</kbd> (forward/accelerate) shuttle control and <kbd>[</kbd>/<kbd>]</kbd> speed stepping (`0.5×`–`8×`); drag the slim scrubber or profile to seek, toggle Loop or smooth 2D/3D Follow (automatically released on manual pan or 3D orbit), and pick from 6 animated outdoor markers (**Pulse Ring, Hiker, Runner, Cyclist, Eagle, Off-Roader**); click the **▶ Play ⌄** header toggle again to stop and close.
+- **2D / 3D track playback:** click **▶ Play ⌄** in the profile header to open the inline single-row playback drawer with DaVinci-style <kbd>H</kbd> (reverse/accelerate), <kbd>J</kbd> (pause/resume), <kbd>K</kbd> (forward/accelerate) shuttle control and <kbd>[</kbd>/<kbd>]</kbd> speed stepping (`0.5×`–`8×`); drag the slim scrubber or profile to seek, and toggle Loop or Follow; 3D enables **elastic follow** by default (one-shot optimal auto-zoom, clicking the map never drops follow, manual pan/orbit smoothly glides back ~1.8 s after release, and wheel zoom stays in follow while remembering your zoom); pick from 6 animated miniature 3D outdoor markers (**Nav Beam, Hiker, Runner, Cyclist, UFO, Off-Roader**) rendered as terrain-locked native WebGL symbol layers in 3D with slope tilt and turn banking; click the **▶ Play ⌄** header toggle again to stop and close.
 - **Heart-rate overlay & collapse:** toggle **Heart rate** when per-point data is available to plot a dual-axis curve with a whole-route average line (gaps stay broken, never interpolated); click the collapse toggle or press <kbd>P</kbd> to fold/expand the profile.
 
 #### Per-kilometre splits
@@ -286,7 +286,7 @@ Listed in Toolbox menu order:
 - **Metric / Imperial units:** click the unit toggle (`km/m` ↔ `mi/ft`) beside the Toolbox header language button to repaint summary, elevation profile, waypoints, measurement, comparison banner, 2D/3D scales and overlay export in place (recalculating splits per mile at `1.609 km`) with persistent preference.
 - **QuickLook titlebar shortcuts:** the native titlebar appends live route distance and ascent (`▲`) with a `* ` dirty marker while editing; click `···` in the titlebar to run **Copy track summary**, **Export overlay PNG**, or **Export attachments** directly.
 - **Interface language:** click the globe button (`中` / `EN`) in the Toolbox header to switch in place without reloading; saved automatically (defaults to system language).
-- **Keyboard reference:** click **?** in the Toolbox header to open the two-column shortcut table (`W / S / A D / Q E / C / M / T / P / L / X`); global shortcuts pause automatically while typing in text inputs.
+- **Keyboard reference:** click **?** in the Toolbox header to open the two-column shortcut table (`W / S / A D / Q E / C / M / T / P / L / X / H J K / [ ]`); global shortcuts pause automatically while typing in text inputs.
 - **Command palette:** press <kbd>Ctrl</kbd>+<kbd>K</kbd> for a centered fuzzy-search palette covering basemaps, overlays, themes, waypoints and common actions (editor tools while editing); it also works before the preview has focus.
 - **Undo over confirm:** removing a custom source, reference tracks, clearing a measurement, and deleting editor segments/waypoints run immediately with a 5-second **Undo** toast (hover pauses the countdown).
 - **Editor hotkeys:** while editing, <kbd>1</kbd>–<kbd>6</kbd> switch the six rail tools and <kbd>[</kbd> collapses the drawer; the save button shows its target format (e.g. `Save KML` / `Overwrite GPX`).

@@ -28,6 +28,8 @@ QuickLook
 | `viewer/waypoint-controller.js` | 沿线导航、图钉、相册和速览联动 |
 | `viewer/waypoint-insights.js` | 本地航点语义分类 |
 | `viewer/profile-*.js` | 剖面数据、坡度着色、可选心率双轴、SVG 和地图光标 |
+| `viewer/playback-controller.js`, `viewer/playback-markers.js` | 2D/3D 轨迹动态回放状态机（`H/J/K` 穿梭、平滑相机轨迹）与 6 款微缩 3D 活态图标（含 4 帧关键动作预烘） |
+| `viewer/map-3d.js`, `viewer/view-3d-controller.js` | 按需懒加载 MapLibre GL JS 3D 地形画布、原生 WebGL 回放符号层与弹性跟随镜头控制 |
 | `viewer/map-view.js`, `viewer/map-focus.js` | 安全区域、取景、选中点避让和三态布局 |
 | `viewer/map-controls.js` | 底图类别、图源选择与切换、天地图密钥与无底图模式、图源菜单状态机、地图设置页、3D 控件与 2D/3D 统一右下角自动收起图源署名 |
 | `viewer/layer-registry.js` | 内置图源注册表、透明叠加层定义、旧分类归一化和定制图源注册 |
@@ -158,7 +160,7 @@ DNS 校验只缓存成功结果，瞬时失败会从缓存移除。下载完成�
 `KmzArchive.cs` 负责受限解包：保留 KML 的内部相对目录，
 并把 KML 引用的本地图片按同一目录结构写入临时文件夹，让虚拟文件主机可以直接响应照片 URL。
 `ViewerBridge.cs` 统一 Dispatcher 封送和字符串 WebMessage，`TiandituKeyDialog.cs` 独立管理天地图密钥窗口，
-`NodeProber.cs` 在显式启用 TLS 1.2 / 1.3 后直接向白名单图源发起无缓存探测；`TileCache.cs` 仅对已注册的内置与定制图源域名注册 WebView2 图片拦截，不干扰本地 KMZ 照片和外部航点图片加载。
+`NodeProber.cs` 在显式启用 TLS 1.2 / 1.3 后直接向白名单图源发起无缓存探测；`TileCache.cs` 仅对已注册的内置与定制图源域名注册 WebView2 图片拦截（通过 `CoreWebView2Deferral` 将缓存读写与流 I/O 卸载至后台线程池以保持 UI 流畅），不干扰本地 KMZ 照片和外部航点图片加载。
 `ViewerMessageRouter.cs` 统一分发 18 路页面消息，`TrailViewerPanel` 的 WebView 生命周期和消息处理位于
 单独 partial 文件，主文件只保留加载、状态和清理编排。
 宿主保留原始输入路径用于导出定位，KMZ 解包路径只供页面预览；创建 WebView 前统一校验文件体积上限：GPX / KML / FIT 单文件上限 `64 MB`，`.kmz` 压缩包总上限 `1088 MB`（内含 `.kml` 文档上限 `64 MB`，内嵌图片上限 `1000 张 / 1 GB`）。
@@ -178,6 +180,7 @@ error:<text>
 settings <query-string>
 custom-sources <json-array>
 measure-state <0|1>
+playback-state <0|1>
 text-input   <0|1>
 export   <id> <count> <name>
 exportchunk <id> <index> <count> <base64>
@@ -196,8 +199,8 @@ attachmentlink  <batch> <index> <name> <encoded-url>
 宿主向页面返回剪贴板、附件、续传、叠加图结果、天地图密钥热更新和快捷键通知时统一使用 `PostWebMessageAsString`
 的制表符消息，生产路径不再把参数值拼入 `ExecuteScriptAsync` 源码；布尔值由页面按显式 `'1'` 解析。
 
-`text-input` 上报页面内文本字段的焦点状态。宿主的全局键盘钩子在操作系统层拦截 `W/Q/E/S/C/M/T`，
-比 WebView 更早拿到按键，因此输入框里打字会被当成快捷键；钩子读到该状态为 1 时直接放行，
+`text-input` 上报页面内文本字段的焦点状态，`playback-state` 上报回放激活状态。宿主的全局键盘钩子在操作系统层拦截 `W/Q/E/S/C/M/T/P/L/X/H/J/K/[/]`，
+比 WebView 更早拿到按键，因此输入框里打字会被当成快捷键；钩子读到 `text-input` 为 1 时直接放行，读到 `playback-state` 为 1 时按 `Esc` 优先退出回放而非关闭窗口，
 页面关闭预览时宿主也会复位，避免状态残留。
 
 直连模式需要页面在请求瓦片时持有 `tk`，因此密钥会存在于当前 WebView 的内存和官方瓦片请求 URL 中。
