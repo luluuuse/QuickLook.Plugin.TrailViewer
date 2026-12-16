@@ -1433,6 +1433,7 @@ export function createMap3D() {
           pitch,
           bearing,
           duration: prefersReducedMotion() ? 0 : 520,
+          freezeElevation: true,
         });
       }
       if (onFirstFrame) {
@@ -1657,6 +1658,23 @@ export function createMap3D() {
     const padBottom = getFollowPaddingBottom(nowMs);
     const followPadding = { top: 24, right: 0, bottom: padBottom, left: 0 };
 
+    // Work around MapLibre v5 bug where easeTo() sets _elevationFreeze = true in _prepareElevation()
+    // without clearing it when stopped/finished, and jumpTo({ zoom: float }) queries terrain at a
+    // non-integer tile zoom (returning 0m sea level and leaving the camera aimed underground).
+    if (map._elevationFreeze) {
+      map._elevationFreeze = false;
+    }
+    const resolveGroundElevation = (lng, lat) => {
+      const queried = typeof map.queryTerrainElevation === 'function'
+        ? map.queryTerrainElevation([lng, lat])
+        : null;
+      const curEle = Number(map.transform?.elevation);
+      if (Number.isFinite(queried) && (Math.abs(queried) > 0.01 || !(Number.isFinite(curEle) && Math.abs(curEle) > 5))) {
+        return queried;
+      }
+      return Number.isFinite(curEle) ? curEle : undefined;
+    };
+
     // Lightweight screen-safe-zone self-healing: if the actor drifts near or outside the visible frame, re-engage glide
     if (!followEngaging && lastPlaybackLatLon) {
       const projected = map.project?.([lastPlaybackLatLon[1], lastPlaybackLatLon[0]]);
@@ -1697,32 +1715,38 @@ export function createMap3D() {
 
       if (settled) {
         followEngaging = false;
+        const groundEle = resolveGroundElevation(targetLon, targetLat);
         map.jumpTo({
           center: [targetLon, targetLat],
           bearing: targetBearing,
           pitch: targetPitch,
           zoom: desiredZoom,
           padding: followPadding,
+          ...(groundEle !== undefined ? { elevation: groundEle } : {}),
         });
         return false;
       }
 
+      const groundEle = resolveGroundElevation(nextLng, nextLat);
       map.jumpTo({
         center: [nextLng, nextLat],
         bearing: nextBearing,
         pitch: nextPitch,
         zoom: nextZoom,
         padding: followPadding,
+        ...(groundEle !== undefined ? { elevation: groundEle } : {}),
       });
       return true;
     }
 
     // Locked-in steady follow: zero zoom churn so tile cache stays 100% warm at 60fps
+    const groundEle = resolveGroundElevation(targetLon, targetLat);
     map.jumpTo({
       center: [targetLon, targetLat],
       bearing: targetBearing,
       pitch: targetPitch,
       padding: followPadding,
+      ...(groundEle !== undefined ? { elevation: groundEle } : {}),
     });
     return false;
   }
