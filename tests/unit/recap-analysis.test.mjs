@@ -6,6 +6,8 @@ import {
   buildRecapDataset,
 } from '../../viewer/recap-analysis.js';
 import {
+  cleanTrackTitle,
+  extractWaypointPeakHint,
   lookupOfflinePeak,
   lookupOfflineRegion,
   resolveSmartTrackName,
@@ -153,4 +155,45 @@ test('smart peak recognition upgrades generic city/date filenames to mountain pe
   assert.equal(tr.smartNameZh, '武功山');
   assert.ok(tr.itraKm > 0);
   assert.ok(tr.ascentPerKm > 0);
+});
+
+test('strips city prefixes, catches long autonomous prefectures, reads waypoints, and propagates cluster names', () => {
+  assert.equal(cleanTrackTitle('孝感市双峰山小环线.gpx'), '双峰山小环线');
+  assert.equal(cleanTrackTitle('黄冈市天堂寨八字环线'), '天堂寨八字环线');
+
+  // Long autonomous prefecture should not be treated as a real mountain title
+  const enshiPeak = lookupOfflinePeak(30.44, 109.16);
+  assert.equal(resolveSmartTrackName('恩施土家族苗族自治州', enshiPeak, null, 1351, true), '恩施大峡谷');
+
+  // Specific Three Gorges & Hubei peaks
+  assert.equal(lookupOfflinePeak(31.045, 109.618)?.zh, '三峡之巅');
+  assert.equal(lookupOfflinePeak(30.822, 111.008)?.zh, '三峡龙脊');
+  assert.equal(lookupOfflinePeak(31.345, 114.230)?.zh, '双峰山');
+
+  // Waypoint summit hint extraction
+  const wptHint = extractWaypointPeakHint([
+    { name: '起点', lat: 30.0, lon: 110.0 },
+    { name: '三峡之巅观景台', lat: 30.01, lon: 110.01 },
+  ], { lat: 30.01, lon: 110.01 });
+  assert.equal(wptHint, '三峡之巅');
+
+  // Cross-track spatial cluster peer-learning: an unnamed track 2km from a named sibling inherits its core mountain name
+  const namedSibling = extractRecapTrack(makeTrack({
+    id: 'sib1',
+    name: '荆州市青龙尖小环线',
+    lat: 30.10,
+    lon: 112.10,
+    elePeak: 820,
+  }), 0);
+  const unnamedSibling = extractRecapTrack(makeTrack({
+    id: 'sib2',
+    name: '2026-10-01_荆州市_18.5km.fit',
+    lat: 30.11,
+    lon: 112.11,
+    elePeak: 811,
+  }), 1);
+  const ds = buildRecapDataset([namedSibling, unnamedSibling], { year: 'all' });
+  const resolvedUnnamed = ds.tracks.find((x) => x.id === 'sib2');
+  assert.equal(resolvedUnnamed?.smartNameZh, '青龙尖');
+  assert.equal(resolvedUnnamed?.nameSource, 'cluster');
 });

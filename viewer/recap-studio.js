@@ -2,6 +2,11 @@
 // Handles preview carousel, year/skin/privacy controls, and single/batch PNG export.
 
 import { buildRecapDataset, extractRecapTrack } from './recap-analysis.js';
+import {
+  applySavedTrackNames,
+  resolveOnlinePeaksForTracks,
+  saveCustomName,
+} from './recap-geocode.js';
 import { buildRecapCards, renderRecapCardCanvas } from './recap-render.js';
 
 const RECAP_CSS_ID = 'recap-stylesheet';
@@ -133,12 +138,17 @@ export async function openRecapStudio({
     return;
   }
 
+  // Apply persisted custom names and cached online peak resolutions before initial render
+  applySavedTrackNames(extracted);
+
   let selectedYear = pickInitialYear(extracted);
   /** @type {'night' | 'swiss'} */
   let skinId = 'night';
   let showRegions = true;
   let activeIndex = 0;
   let exporting = false;
+  let resolvingPeaks = false;
+  let editorOpen = false;
 
   let dataset = buildRecapDataset(extracted, { year: selectedYear });
   let cards = buildRecapCards(dataset, zh);
@@ -167,13 +177,21 @@ export async function openRecapStudio({
   const regionBtn = createEl('button', 'recap-toggle-btn');
   regionBtn.type = 'button';
 
+  const smartPeakBtn = createEl('button', 'recap-toggle-btn', `⛰ ${t('recap.smartPeak')}`);
+  smartPeakBtn.type = 'button';
+  smartPeakBtn.title = t('recap.smartPeakTitle');
+
+  const editNamesBtn = createEl('button', 'recap-toggle-btn', `✎ ${t('recap.editNames')}`);
+  editNamesBtn.type = 'button';
+  editNamesBtn.title = t('recap.editNamesTitle');
+
   const closeBtn = createEl('button', 'recap-close-btn');
   closeBtn.type = 'button';
   closeBtn.innerHTML = CLOSE_ICON;
   closeBtn.title = t('recap.close');
   closeBtn.setAttribute('aria-label', t('recap.close'));
 
-  controls.append(yearGroup, skinGroup, regionBtn, closeBtn);
+  controls.append(yearGroup, skinGroup, regionBtn, smartPeakBtn, editNamesBtn, closeBtn);
   header.append(titleWrap, controls);
 
   // --- Stage ---
@@ -197,7 +215,18 @@ export async function openRecapStudio({
   nextBtn.title = t('recap.next');
   nextBtn.setAttribute('aria-label', t('recap.next'));
 
-  stage.append(prevBtn, canvasFrame, nextBtn);
+  // Inline Name Editor Drawer (hidden by default)
+  const nameEditor = createEl('div', 'recap-name-editor');
+  nameEditor.hidden = true;
+  const nameEditorHead = createEl('div', 'recap-name-editor-head');
+  const nameEditorTitle = createEl('span', 'recap-name-editor-title', t('recap.editNamesHeading'));
+  const nameEditorDone = createEl('button', 'recap-btn recap-btn-primary', t('recap.editNamesDone'));
+  nameEditorDone.type = 'button';
+  nameEditorHead.append(nameEditorTitle, nameEditorDone);
+  const nameEditorList = createEl('div', 'recap-name-editor-list');
+  nameEditor.append(nameEditorHead, nameEditorList);
+
+  stage.append(prevBtn, canvasFrame, nextBtn, nameEditor);
 
   // --- Footer (thumbnails + export actions) ---
   const footer = createEl('div', 'recap-footer');
@@ -337,7 +366,76 @@ export async function openRecapStudio({
     }
   }
 
+  function sourceLabel(src) {
+    switch (src) {
+      case 'custom': return t('recap.srcCustom');
+      case 'online': return t('recap.srcOnline');
+      case 'waypoint': return t('recap.srcWaypoint');
+      case 'peak': return t('recap.srcPeak');
+      case 'cluster': return t('recap.srcCluster');
+      case 'title': return t('recap.srcTitle');
+      default: return t('recap.srcFallback');
+    }
+  }
+
+  function renderNameEditorList() {
+    nameEditorList.replaceChildren();
+    const list = dataset.chronologicalTracks?.length ? dataset.chronologicalTracks : dataset.tracks;
+    list.forEach((tr, idx) => {
+      const row = createEl('div', 'recap-name-row');
+      const num = createEl('span', 'recap-name-idx', String(idx + 1).padStart(2, '0'));
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'recap-name-input';
+      input.value = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
+      input.placeholder = tr.name;
+      const badge = createEl('span', `recap-name-badge is-${tr.nameSource || 'fallback'}`, sourceLabel(tr.nameSource));
+      const meta = createEl(
+        'span',
+        'recap-name-meta',
+        `${(tr.distanceMeters / 1000).toFixed(1)}km${tr.maxEle ? ` · ${tr.maxEle}m` : ''}`,
+      );
+
+      input.addEventListener('change', () => {
+        const val = input.value.trim();
+        saveCustomName(tr.fingerprint, val);
+        applySavedTrackNames(extracted);
+        rebuildDataset();
+        if (editorOpen) renderNameEditorList();
+      });
+
+      row.append(num, input, badge, meta);
+      nameEditorList.append(row);
+    });
+  }
+
+  async function handleResolveOnlinePeaks() {
+    if (resolvingPeaks) return;
+    resolvingPeaks = true;
+    smartPeakBtn.disabled = true;
+    smartPeakBtn.textContent = `⛰ ${t('recap.smartPeakLoading')}`;
+    try {
+      const res = await resolveOnlinePeaksForTracks(extracted);
+      rebuildDataset();
+      if (editorOpen) renderNameEditorList();
+      if (res.attemptedCount === 0) {
+        showToast?.(t('recap.smartPeakNone'), 2800);
+      } else if (res.resolvedCount > 0) {
+        showToast?.(t('recap.smartPeakDone', { count: res.resolvedCount }), 3200);
+      } else {
+        showToast?.(t('recap.smartPeakNoMatch'), 3200);
+      }
+    } catch {
+      showToast?.(t('recap.smartPeakNoMatch'), 3200);
+    } finally {
+      resolvingPeaks = false;
+      smartPeakBtn.disabled = false;
+      smartPeakBtn.textContent = `⛰ ${t('recap.smartPeak')}`;
+    }
+  }
+
   function rebuildDataset() {
+    applySavedTrackNames(extracted);
     dataset = buildRecapDataset(extracted, { year: selectedYear });
     const prevId = cards[activeIndex]?.id;
     cards = buildRecapCards(dataset, zh);
@@ -420,6 +518,16 @@ export async function openRecapStudio({
   }
 
   function onKeyDown(ev) {
+    const targetTag = ev.target && /** @type {HTMLElement} */ (ev.target).tagName;
+    if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') {
+      if (ev.key === 'Escape') {
+        editorOpen = false;
+        nameEditor.hidden = true;
+        editNamesBtn.classList.remove('is-active');
+        ev.preventDefault();
+      }
+      return;
+    }
     if (ev.key === 'ArrowLeft') {
       if (activeIndex > 0) {
         activeIndex -= 1;
@@ -433,10 +541,31 @@ export async function openRecapStudio({
       }
       ev.preventDefault();
     } else if (ev.key === 'Escape') {
-      closeModal();
+      if (editorOpen) {
+        editorOpen = false;
+        nameEditor.hidden = true;
+        editNamesBtn.classList.remove('is-active');
+      } else {
+        closeModal();
+      }
       ev.preventDefault();
     }
   }
+
+  smartPeakBtn.addEventListener('click', () => { void handleResolveOnlinePeaks(); });
+
+  editNamesBtn.addEventListener('click', () => {
+    editorOpen = !editorOpen;
+    nameEditor.hidden = !editorOpen;
+    editNamesBtn.classList.toggle('is-active', editorOpen);
+    if (editorOpen) renderNameEditorList();
+  });
+
+  nameEditorDone.addEventListener('click', () => {
+    editorOpen = false;
+    nameEditor.hidden = true;
+    editNamesBtn.classList.remove('is-active');
+  });
 
   regionBtn.addEventListener('click', () => {
     showRegions = !showRegions;

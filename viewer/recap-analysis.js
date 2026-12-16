@@ -3,7 +3,13 @@
 
 import { distanceMeters, estimateTimezoneHours } from './geo.js';
 import { computeSunTimes } from './sun-times.js';
-import { lookupOfflinePeak, lookupOfflineRegion, resolveSmartTrackName } from './recap-regions.js';
+import {
+  extractCoreMountainName,
+  extractWaypointPeakHint,
+  lookupOfflinePeak,
+  lookupOfflineRegion,
+  resolveSmartTrackMeta,
+} from './recap-regions.js';
 
 export const RECAP_MIN_OVERLAY_TRACKS = 7;
 const EVEREST_METERS = 8848.86;
@@ -235,22 +241,31 @@ export function extractRecapTrack(item, index = 0) {
     .trim();
 
   const region = lookupOfflineRegion(centroid.lat, centroid.lon);
-  const peak = (peakPoint ? lookupOfflinePeak(peakPoint.lat, peakPoint.lon) : null)
+  const effectivePeakPoint = peakPoint || centroid;
+  const peak = lookupOfflinePeak(effectivePeakPoint.lat, effectivePeakPoint.lon)
     || lookupOfflinePeak(centroid.lat, centroid.lon);
   const resolvedMaxEle = Number.isFinite(maxEle) ? Math.round(maxEle) : null;
-  const smartNameZh = resolveSmartTrackName(cleanName, peak, region, resolvedMaxEle, true);
-  const smartNameEn = resolveSmartTrackName(cleanName, peak, region, resolvedMaxEle, false);
+  const waypointHint = extractWaypointPeakHint(parsed.waypoints || [], effectivePeakPoint);
+  const zhMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, true, waypointHint);
+  const enMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, false, waypointHint);
   const distKm = finalDist / 1000;
   const itraKm = Number((distKm + finalAscent / 100).toFixed(1));
   const ascentPerKm = distKm > 0.2 ? Math.round(finalAscent / distKm) : 0;
   const estKcal = Math.round(distKm * 58 + finalAscent * 0.65);
+  const fingerprint = `${cleanName}|${Math.round(finalDist / 25)}|${centroid.lat.toFixed(2)},${centroid.lon.toFixed(2)}`;
 
   return {
     id: item?.id || `track-${index}`,
+    fingerprint,
     name: cleanName || `Track ${index + 1}`,
-    smartNameZh,
-    smartNameEn,
+    smartNameZh: zhMeta.name,
+    smartNameEn: enMeta.name,
+    baseSmartNameZh: zhMeta.name,
+    baseSmartNameEn: enMeta.name,
+    nameSource: zhMeta.source,
+    baseNameSource: zhMeta.source,
     peak,
+    peakPoint: effectivePeakPoint,
     isPrimary: Boolean(item?.isPrimary),
     distanceMeters: finalDist,
     ascent: finalAscent,
@@ -353,6 +368,46 @@ function resolvePersona(stats) {
 }
 
 /**
+ * Peer-learning across tracks in the same recap: if a fallback-named track sits within 6 km
+ * of a high-confidence sibling track (custom/title/waypoint/peak/online), inherit its core mountain name.
+ * @param {any[]} tracks
+ */
+export function propagateClusterNames(tracks) {
+  if (!Array.isArray(tracks) || tracks.length < 2) return;
+  const authoritative = tracks.filter((tr) => tr && tr.nameSource !== 'fallback' && tr.nameSource !== 'cluster');
+  if (authoritative.length === 0) return;
+
+  for (const tr of tracks) {
+    if (!tr || tr.nameSource !== 'fallback') continue;
+    let bestPeer = null;
+    let bestDist = Infinity;
+    for (const peer of authoritative) {
+      if (peer === tr) continue;
+      const dPeak = tr.peakPoint && peer.peakPoint
+        ? distanceMeters(tr.peakPoint, peer.peakPoint)
+        : Infinity;
+      const dCent = tr.centroid && peer.centroid
+        ? distanceMeters(tr.centroid, peer.centroid)
+        : Infinity;
+      const d = Math.min(dPeak, dCent);
+      if (d <= 6000 && d < bestDist) {
+        bestDist = d;
+        bestPeer = peer;
+      }
+    }
+    if (bestPeer) {
+      const coreZh = extractCoreMountainName(bestPeer.smartNameZh);
+      const coreEn = bestPeer.smartNameEn || coreZh;
+      if (coreZh && coreZh.length >= 2) {
+        tr.smartNameZh = coreZh;
+        tr.smartNameEn = coreEn;
+        tr.nameSource = 'cluster';
+      }
+    }
+  }
+}
+
+/**
  * Aggregate an array of extracted recap tracks for a chosen year (or 'all').
  * @param {readonly any[]} allExtracted
  * @param {{ year?: number | 'all' }} [options]
@@ -366,6 +421,9 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     const dup = deduped.find((e) => e.name === tr.name && Math.abs(e.distanceMeters - tr.distanceMeters) < 30);
     if (!dup) deduped.push(tr);
   }
+
+  // Run cross-track spatial cluster peer-learning so unnamed tracks near known peaks inherit them
+  propagateClusterNames(deduped);
 
   // Collect available years sorted descending
   const yearCounts = new Map();

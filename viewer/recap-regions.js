@@ -6,8 +6,9 @@
 
 /** @type {readonly PeakEntry[]} */
 const PEAKS = [
-  // 五岳 & 华中/中原名山
+  // 五岳 & 华中/中原/三峡/湖北名山
   { zh: '武功山', en: 'Wugongshan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 27.460, lon: 114.170, radiusKm: 32 },
+  { zh: '羊狮慕', en: 'Yangshimu', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 27.520, lon: 114.245, radiusKm: 16 },
   { zh: '嵩山', en: 'Songshan', provinceZh: '河南', provinceEn: 'Henan', lat: 34.485, lon: 113.036, radiusKm: 28 },
   { zh: '泰山', en: 'Taishan', provinceZh: '山东', provinceEn: 'Shandong', lat: 36.256, lon: 117.101, radiusKm: 25 },
   { zh: '华山', en: 'Huashan', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 34.489, lon: 110.088, radiusKm: 24 },
@@ -16,22 +17,46 @@ const PEAKS = [
   { zh: '庐山', en: 'Lushan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 29.566, lon: 115.980, radiusKm: 26 },
   { zh: '三清山', en: 'Sanqingshan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 28.907, lon: 118.066, radiusKm: 24 },
   { zh: '井冈山', en: 'Jinggangshan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 26.575, lon: 114.165, radiusKm: 28 },
-  { zh: '明月山', en: 'Mingyueshan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 27.595, lon: 114.275, radiusKm: 20 },
+  { zh: '明月山', en: 'Mingyueshan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 27.595, lon: 114.275, radiusKm: 18 },
+  { zh: '三峡之巅', en: 'Peak of Three Gorges', provinceZh: '重庆', provinceEn: 'Chongqing', lat: 31.045, lon: 109.618, radiusKm: 22 },
+  { zh: '三峡龙脊', en: 'Three Gorges Dragon Ridge', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.822, lon: 111.008, radiusKm: 18 },
+  { zh: '巫山神女峰', en: 'Wushan Goddess Peak', provinceZh: '重庆', provinceEn: 'Chongqing', lat: 31.055, lon: 109.972, radiusKm: 22 },
+  { zh: '双峰山', en: 'Shuangfengshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.345, lon: 114.230, radiusKm: 18 },
+  { zh: '清凉寨', en: 'Qingliangzhai', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.262, lon: 114.258, radiusKm: 12 },
+  { zh: '云雾山', en: 'Yunwushan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.145, lon: 114.225, radiusKm: 14 },
+  { zh: '木兰山', en: 'Mulanshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.106, lon: 114.455, radiusKm: 16 },
+  { zh: '木兰天池', en: 'Mulan Tianchi', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.185, lon: 114.435, radiusKm: 12 },
+  { zh: '九真山', en: 'Jiuzhenshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.495, lon: 113.945, radiusKm: 12 },
+  { zh: '八分山', en: 'Bafenshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.365, lon: 114.325, radiusKm: 10 },
+  { zh: '龙泉山', en: 'Longquanshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.405, lon: 114.525, radiusKm: 10 },
+  { zh: '龟峰山', en: 'Guifengshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.115, lon: 115.275, radiusKm: 22 },
+  { zh: '薄刀峰', en: 'Bodaofeng', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.245, lon: 115.650, radiusKm: 18 },
+  { zh: '九宫山', en: 'Jiugongshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 29.403, lon: 114.661, radiusKm: 24 },
+  { zh: '大幕山', en: 'Damushan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 29.665, lon: 114.525, radiusKm: 18 },
+  { zh: '潜山 · 咸宁', en: 'Qianshan Xianning', provinceZh: '湖北', provinceEn: 'Hubei', lat: 29.820, lon: 114.350, radiusKm: 18 },
+  { zh: '幕阜山', en: 'Mufushan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 29.015, lon: 113.840, radiusKm: 24 },
+  { zh: '大洪山', en: 'Dahongshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.460, lon: 112.975, radiusKm: 26 },
   { zh: '神农架', en: 'Shennongjia', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.448, lon: 110.308, radiusKm: 42 },
   { zh: '武当山', en: 'Wudangshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 32.400, lon: 111.005, radiusKm: 28 },
-  { zh: '恩施大峡谷', en: 'Enshi Grand Canyon', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.440, lon: 109.160, radiusKm: 32 },
-  { zh: '木兰山', en: 'Mulanshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.106, lon: 114.455, radiusKm: 22 },
-  { zh: '九宫山', en: 'Jiugongshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 29.403, lon: 114.661, radiusKm: 24 },
-  { zh: '天堂寨', en: 'Tiantangzhai', provinceZh: '安徽', provinceEn: 'Anhui', lat: 31.125, lon: 115.775, radiusKm: 28 },
+  { zh: '恩施大峡谷', en: 'Enshi Grand Canyon', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.440, lon: 109.160, radiusKm: 24 },
+  { zh: '鹿院坪', en: 'Luyuanping', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.488, lon: 109.242, radiusKm: 16 },
+  { zh: '屏山峡谷', en: 'Pingshan Canyon', provinceZh: '湖北', provinceEn: 'Hubei', lat: 29.885, lon: 110.062, radiusKm: 22 },
+  { zh: '地心谷', en: 'Dixin Valley', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.460, lon: 109.840, radiusKm: 20 },
+  { zh: '齐岳山', en: 'Qiyueshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.265, lon: 108.738, radiusKm: 24 },
+  { zh: '柴埠溪', en: 'Chaibuxi', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.200, lon: 110.675, radiusKm: 24 },
+  { zh: '天堂寨', en: 'Tiantangzhai', provinceZh: '安徽', provinceEn: 'Anhui', lat: 31.125, lon: 115.775, radiusKm: 26 },
+  { zh: '大别山 · 白马尖', en: 'Dabie Baimajian', provinceZh: '安徽', provinceEn: 'Anhui', lat: 31.135, lon: 116.185, radiusKm: 24 },
   { zh: '老君山', en: 'Laojunshan', provinceZh: '河南', provinceEn: 'Henan', lat: 33.722, lon: 111.641, radiusKm: 26 },
   { zh: '白云山', en: 'Baiyunshan', provinceZh: '河南', provinceEn: 'Henan', lat: 33.671, lon: 111.838, radiusKm: 22 },
   { zh: '云台山', en: 'Yuntaishan', provinceZh: '河南', provinceEn: 'Henan', lat: 35.429, lon: 113.368, radiusKm: 24 },
   { zh: '王莽岭', en: 'Wangmangling', provinceZh: '山西', provinceEn: 'Shanxi', lat: 35.695, lon: 113.595, radiusKm: 24 },
   { zh: '南太行', en: 'South Taihang', provinceZh: '河南', provinceEn: 'Henan', lat: 35.630, lon: 113.660, radiusKm: 35 },
   { zh: '岳麓山', en: 'Yuelushan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 28.185, lon: 112.936, radiusKm: 14 },
+  { zh: '大围山', en: 'Daweishan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 28.425, lon: 114.125, radiusKm: 24 },
   { zh: '天门山', en: 'Tianmenshan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 29.048, lon: 110.478, radiusKm: 22 },
   { zh: '张家界', en: 'Zhangjiajie', provinceZh: '湖南', provinceEn: 'Hunan', lat: 29.349, lon: 110.440, radiusKm: 28 },
   { zh: '莽山', en: 'Mangshan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 24.950, lon: 112.930, radiusKm: 26 },
+  { zh: '高椅岭', en: 'Gaoyiling', provinceZh: '湖南', provinceEn: 'Hunan', lat: 25.925, lon: 113.215, radiusKm: 18 },
   { zh: '八面山', en: 'Bamianshan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 26.010, lon: 113.720, radiusKm: 24 },
 
   // 华东名山 & 经典徒步线
@@ -96,8 +121,20 @@ const PEAKS = [
   { zh: '合欢山', en: 'Hehuanshan', provinceZh: '台湾', provinceEn: 'Taiwan', lat: 24.142, lon: 121.272, radiusKm: 20 },
 
   // 西南 & 川藏滇黔雪山名峰
-  { zh: '四姑娘山', en: 'Mt. Siguniang', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.110, lon: 102.902, radiusKm: 34 },
-  { zh: '贡嘎山', en: 'Minya Konka', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.596, lon: 101.879, radiusKm: 42 },
+  { zh: '四姑娘山', en: 'Mt. Siguniang', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.110, lon: 102.902, radiusKm: 28 },
+  { zh: '毕棚沟', en: 'Bipenggou', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.275, lon: 102.885, radiusKm: 22 },
+  { zh: '半脊峰', en: 'Banjifeng', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.260, lon: 102.855, radiusKm: 14 },
+  { zh: '达古冰川', en: 'Dagu Glacier', provinceZh: '四川', provinceEn: 'Sichuan', lat: 32.225, lon: 102.775, radiusKm: 26 },
+  { zh: '三奥雪山', en: 'San’ao Snow Mtn', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.985, lon: 103.110, radiusKm: 22 },
+  { zh: '九寨沟', en: 'Jiuzhaigou', provinceZh: '四川', provinceEn: 'Sichuan', lat: 33.200, lon: 103.918, radiusKm: 28 },
+  { zh: '黄龙', en: 'Huanglong', provinceZh: '四川', provinceEn: 'Sichuan', lat: 32.755, lon: 103.825, radiusKm: 24 },
+  { zh: '七藏沟', en: 'Qizanggou', provinceZh: '四川', provinceEn: 'Sichuan', lat: 32.985, lon: 103.525, radiusKm: 24 },
+  { zh: '莲宝叶则', en: 'Lianbaoyeze', provinceZh: '四川', provinceEn: 'Sichuan', lat: 33.175, lon: 101.075, radiusKm: 32 },
+  { zh: '贡嘎山', en: 'Minya Konka', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.596, lon: 101.879, radiusKm: 38 },
+  { zh: '子梅垭口 · 贡嘎', en: 'Zimei Pass', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.535, lon: 101.795, radiusKm: 18 },
+  { zh: '鱼子西', en: 'Yuzixi', provinceZh: '四川', provinceEn: 'Sichuan', lat: 30.085, lon: 101.515, radiusKm: 18 },
+  { zh: '折多山', en: 'Zheduoshan', provinceZh: '四川', provinceEn: 'Sichuan', lat: 30.068, lon: 101.805, radiusKm: 18 },
+  { zh: '雅拉雪山', en: 'Yala Snow Mtn', provinceZh: '四川', provinceEn: 'Sichuan', lat: 30.415, lon: 101.775, radiusKm: 24 },
   { zh: '牛背山', en: 'Niubeishan', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.756, lon: 102.362, radiusKm: 24 },
   { zh: '冷嘎措', en: 'Lengga Co', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.555, lon: 101.662, radiusKm: 22 },
   { zh: '党岭', en: 'Dangling', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.028, lon: 101.402, radiusKm: 28 },
@@ -321,12 +358,15 @@ export function lookupOfflineRegion(lat, lon) {
   };
 }
 
-const MOUNTAIN_KEYWORD_RE = /[山峰岭顶尖谷峡垭坪寨洞湾岩崖梁关口道径线穿环]|[Mm]ount|[Mm]t\.|[Pp]eak|[Tt]rail|[Rr]idge|[Ll]oop/;
-const GENERIC_CITY_ONLY_RE = /^[\u4e00-\u9fa5]{2,5}(?:市|区|县|州|省|自治区|自治州|旗|镇|乡)$/;
+const MOUNTAIN_KEYWORD_RE = /[山峰岭顶尖巅脊谷峡垭坪寨洞湾岩崖梁关口道径线穿环沟措]|[Mm]ount|[Mm]t\.|[Pp]eak|[Tt]rail|[Rr]idge|[Ll]oop/;
+const GENERIC_ADMIN_ONLY_RE = /^[\u4e00-\u9fa5]{2,16}(?:省|市|区|县|州|自治区|自治州|盟|地区|旗|特别行政区|镇|乡)$/;
+const LEADING_ADMIN_PREFIX_RE = /^[\u4e00-\u9fa5]{2,12}(?:省|市|自治州|地区|盟)(?=[\u4e00-\u9fa5]{2,})/;
 const GENERIC_DEVICE_RE = /^(?:track|activity|workout|hiking|running|cycling|walk|hike|run|ride|route|gpx|fit|kml|户外|徒步|登山|运动|轨迹|记录|未命名|两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米)[\s_-]*\d*$/i;
+const GENERIC_WAYPOINT_RE = /^(?:起点|终点|开始|结束|出发|停车|停车场|补水|水源|厕所|洗手间|卫生间|岔路|路口|打卡|休息|营地|下撤|上山|进山|出口|入口|start|end|finish|parking|water|wc|camp|p\d+|wpt\d+|\d+)$/i;
 
 /**
  * Clean a raw track filename/title into a human-friendly route name.
+ * Strips dates, distances, timestamps, file extensions, and redundant leading city prefixes.
  * @param {string} raw
  */
 export function cleanTrackTitle(raw) {
@@ -338,14 +378,123 @@ export function cleanTrackTitle(raw) {
   s = s.replace(/[\s_-]*\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/u, '');
   s = s.replace(/[\s_-]*\d{10,}$/u, '');
   s = s.replace(/^[_-\s]+|[_-\s]+$/g, '');
+  // Strip redundant leading city/province prefix like "孝感市双峰山小环线" -> "双峰山小环线"
+  if (!GENERIC_ADMIN_ONLY_RE.test(s)) {
+    const stripped = s.replace(LEADING_ADMIN_PREFIX_RE, '').trim();
+    if (stripped.length >= 2) s = stripped;
+  }
   return s;
 }
 
 /**
- * Three-tier smart track naming:
- * 1. Keep meaningful mountain/route titles extracted from the track name.
- * 2. When the title is generic (date/device/city-only like "2026-06-10_萍乡市_25.17km"), use the matched mountain peak!
- * 3. Fallback to region + elevation or cleaned name.
+ * Extract a concise core mountain/scenic name from a longer route title (for cluster peer-learning).
+ * E.g. "双峰山小环线" -> "双峰山", "天堂寨八字环线" -> "天堂寨".
+ * @param {string} title
+ */
+export function extractCoreMountainName(title) {
+  const s = String(title || '').trim();
+  const m = s.match(/^([\u4e00-\u9fa5]{2,6}(?:山|峰|岭|顶|尖|巅|脊|寨|峡谷|大峡谷|峡|沟|古道|森林公园))/);
+  if (m) return m[1];
+  return s.replace(/(?:小环线|大环线|八字环线|环线|连穿|反穿|正穿|穿越|一日游|徒步|登山|路线|轨迹)$/u, '').trim() || s;
+}
+
+/**
+ * Inspect parsed waypoints inside a track to extract a high-confidence summit or scenic spot name.
+ * @param {readonly any[]} waypoints
+ * @param {{ lat: number, lon: number } | null} peakPoint
+ */
+export function extractWaypointPeakHint(waypoints, peakPoint) {
+  if (!Array.isArray(waypoints) || waypoints.length === 0) return null;
+  let bestName = null;
+  let bestScore = -1;
+  for (const wpt of waypoints) {
+    const raw = String(wpt?.name || '').trim();
+    if (!raw || raw.length < 2 || raw.length > 24) continue;
+    const cleaned = cleanTrackTitle(raw)
+      .replace(/(?:观景台|打卡点|标志碑|纪念碑|主峰|峰顶|山顶|顶峰|景区入口|大门|游客中心)$/u, '')
+      .trim();
+    const candidate = cleaned.length >= 2 ? cleaned : raw;
+    if (GENERIC_WAYPOINT_RE.test(candidate) || GENERIC_ADMIN_ONLY_RE.test(candidate) || /^[\d\s._-]+$/.test(candidate)) {
+      continue;
+    }
+    let score = 0;
+    if (MOUNTAIN_KEYWORD_RE.test(candidate)) score += 4;
+    if (/(?:顶|峰|巅|脊|垭|观景台|主峰)/.test(raw)) score += 3;
+    if (peakPoint && Number.isFinite(wpt.lat) && Number.isFinite(wpt.lon)) {
+      const distKm = haversineKm(peakPoint.lat, peakPoint.lon, wpt.lat, wpt.lon);
+      if (distKm < 0.8) score += 5;
+      else if (distKm < 2.5) score += 3;
+    }
+    if (score > bestScore && score >= 4) {
+      bestScore = score;
+      bestName = candidate;
+    }
+  }
+  return bestName;
+}
+
+/**
+ * Multi-tier smart track naming returning both display name and confidence source:
+ * 'title' | 'waypoint' | 'peak' | 'fallback'
+ * @param {string} rawName
+ * @param {{ zh: string, en: string } | null} peak
+ * @param {{ zh: string, en: string } | null} region
+ * @param {number | null} maxEle
+ * @param {boolean} zh
+ * @param {string | null} [waypointHint]
+ * @returns {{ name: string, source: 'title' | 'waypoint' | 'peak' | 'fallback' }}
+ */
+export function resolveSmartTrackMeta(rawName, peak, region, maxEle, zh = true, waypointHint = null) {
+  const cleaned = cleanTrackTitle(rawName);
+  const isGenericAdmin = GENERIC_ADMIN_ONLY_RE.test(cleaned);
+  const isGenericDevice = !cleaned || GENERIC_DEVICE_RE.test(cleaned) || /^[\d\s._-]+$/.test(cleaned);
+  const hasMountainCue = MOUNTAIN_KEYWORD_RE.test(cleaned);
+
+  // 1. Explicit mountain/route title already in filename (e.g. "嵩山少太连穿", "双峰山小环线")
+  if (!isGenericAdmin && !isGenericDevice && hasMountainCue && cleaned.length >= 2) {
+    return { name: cleaned, source: 'title' };
+  }
+
+  // 2. High-confidence summit/scenic waypoint inside the track
+  if (waypointHint) {
+    return { name: waypointHint, source: 'waypoint' };
+  }
+
+  // 3. Offline mountain peak match
+  if (peak) {
+    return { name: zh ? peak.zh : peak.en, source: 'peak' };
+  }
+
+  // 4. Non-generic custom title without mountain keyword
+  if (!isGenericAdmin && !isGenericDevice && cleaned.length >= 2) {
+    return { name: cleaned, source: 'title' };
+  }
+
+  // 5. Fallback (eligible for cluster peer-learning & online OSM peak lookup!)
+  if (region) {
+    const base = (zh ? region.zh : region.en).split(' · ')[0];
+    if (Number.isFinite(maxEle) && maxEle > 200) {
+      return { name: `${base} · ${Math.round(maxEle)}m`, source: 'fallback' };
+    }
+    return { name: zh ? `${base}山野` : `${base} Hills`, source: 'fallback' };
+  }
+
+  if (cleaned && !isGenericAdmin) return { name: cleaned, source: 'fallback' };
+  if (isGenericAdmin) {
+    const shortAdmin = cleaned.replace(/(?:土家族苗族|藏族羌族|彝族|苗族侗族|布依族苗族|哈尼族彝族|傣族|白族|回族|维吾尔|蒙古族)?(?:自治区|自治州|特别行政区|地区|市|县|区|州)$/u, '');
+    if (Number.isFinite(maxEle) && maxEle > 200) {
+      return { name: `${shortAdmin || cleaned} · ${Math.round(maxEle)}m`, source: 'fallback' };
+    }
+    return { name: zh ? `${shortAdmin || cleaned}山野` : (shortAdmin || cleaned), source: 'fallback' };
+  }
+  if (Number.isFinite(maxEle) && maxEle > 0) {
+    return { name: zh ? `山野 · ${Math.round(maxEle)}m` : `Trail · ${Math.round(maxEle)}m`, source: 'fallback' };
+  }
+  return { name: zh ? '无名山野' : 'Wild Trail', source: 'fallback' };
+}
+
+/**
+ * Backward-compatible helper returning only the resolved smart track name string.
  * @param {string} rawName
  * @param {{ zh: string, en: string } | null} peak
  * @param {{ zh: string, en: string } | null} region
@@ -353,36 +502,7 @@ export function cleanTrackTitle(raw) {
  * @param {boolean} zh
  */
 export function resolveSmartTrackName(rawName, peak, region, maxEle, zh = true) {
-  const cleaned = cleanTrackTitle(rawName);
-  const isGenericCity = GENERIC_CITY_ONLY_RE.test(cleaned);
-  const isGenericDevice = !cleaned || GENERIC_DEVICE_RE.test(cleaned) || /^[\d\s._-]+$/.test(cleaned);
-  const hasMountainCue = MOUNTAIN_KEYWORD_RE.test(cleaned);
-
-  if (!isGenericCity && !isGenericDevice && hasMountainCue && cleaned.length >= 2) {
-    return cleaned;
-  }
-
-  if (peak) {
-    return zh ? peak.zh : peak.en;
-  }
-
-  if (!isGenericCity && !isGenericDevice && cleaned.length >= 2) {
-    return cleaned;
-  }
-
-  if (region) {
-    const base = (zh ? region.zh : region.en).split(' · ')[0];
-    if (Number.isFinite(maxEle) && maxEle > 200) {
-      return `${base} · ${Math.round(maxEle)}m`;
-    }
-    return zh ? `${base}山野` : `${base} Hills`;
-  }
-
-  if (cleaned) return cleaned;
-  if (Number.isFinite(maxEle) && maxEle > 0) {
-    return zh ? `山野 · ${Math.round(maxEle)}m` : `Trail · ${Math.round(maxEle)}m`;
-  }
-  return zh ? '无名山野' : 'Wild Trail';
+  return resolveSmartTrackMeta(rawName, peak, region, maxEle, zh).name;
 }
 
 // Compact offline China map vector outlines [lon, lat] for the National Footprint poster.
