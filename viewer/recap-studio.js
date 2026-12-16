@@ -188,7 +188,7 @@ export async function openRecapStudio({
   const stageCanvas = document.createElement('canvas');
   stageCanvas.className = 'recap-stage-canvas';
   stageCanvas.width = 540;
-  stageCanvas.height = 720;
+  stageCanvas.height = 960;
   canvasFrame.append(stageCanvas);
 
   const nextBtn = createEl('button', 'recap-nav-btn recap-nav-next');
@@ -266,7 +266,7 @@ export async function openRecapStudio({
       btn.title = card.label;
       const mini = document.createElement('canvas');
       mini.className = 'recap-thumb-canvas';
-      mini.width = 72;
+      mini.width = 54;
       mini.height = 96;
       const src = getPreviewCanvas(idx);
       const ctx = mini.getContext('2d');

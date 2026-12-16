@@ -1,11 +1,164 @@
-// Compact pure-offline geographic region lookup for annual trail recaps.
-// Zero network requests; maps track centroids to city/mountain area names with configurable privacy.
+// Pure-offline geographic region, mountain peak, smart naming, and compact map outlines
+// for Annual Trail Recap (zero network requests, lazy-loaded with recap studio).
 
 /** @typedef {{ zh: string, en: string, provinceZh: string, provinceEn: string, lat: number, lon: number, radiusKm?: number }} RegionEntry */
+/** @typedef {{ zh: string, en: string, provinceZh: string, provinceEn: string, lat: number, lon: number, radiusKm?: number }} PeakEntry */
+
+/** @type {readonly PeakEntry[]} */
+const PEAKS = [
+  // 五岳 & 华中/中原名山
+  { zh: '武功山', en: 'Wugongshan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 27.460, lon: 114.170, radiusKm: 32 },
+  { zh: '嵩山', en: 'Songshan', provinceZh: '河南', provinceEn: 'Henan', lat: 34.485, lon: 113.036, radiusKm: 28 },
+  { zh: '泰山', en: 'Taishan', provinceZh: '山东', provinceEn: 'Shandong', lat: 36.256, lon: 117.101, radiusKm: 25 },
+  { zh: '华山', en: 'Huashan', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 34.489, lon: 110.088, radiusKm: 24 },
+  { zh: '衡山', en: 'Hengshan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 27.295, lon: 112.705, radiusKm: 26 },
+  { zh: '恒山', en: 'Beiyue Hengshan', provinceZh: '山西', provinceEn: 'Shanxi', lat: 39.673, lon: 113.732, radiusKm: 26 },
+  { zh: '庐山', en: 'Lushan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 29.566, lon: 115.980, radiusKm: 26 },
+  { zh: '三清山', en: 'Sanqingshan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 28.907, lon: 118.066, radiusKm: 24 },
+  { zh: '井冈山', en: 'Jinggangshan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 26.575, lon: 114.165, radiusKm: 28 },
+  { zh: '明月山', en: 'Mingyueshan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 27.595, lon: 114.275, radiusKm: 20 },
+  { zh: '神农架', en: 'Shennongjia', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.448, lon: 110.308, radiusKm: 42 },
+  { zh: '武当山', en: 'Wudangshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 32.400, lon: 111.005, radiusKm: 28 },
+  { zh: '恩施大峡谷', en: 'Enshi Grand Canyon', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.440, lon: 109.160, radiusKm: 32 },
+  { zh: '木兰山', en: 'Mulanshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.106, lon: 114.455, radiusKm: 22 },
+  { zh: '九宫山', en: 'Jiugongshan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 29.403, lon: 114.661, radiusKm: 24 },
+  { zh: '天堂寨', en: 'Tiantangzhai', provinceZh: '安徽', provinceEn: 'Anhui', lat: 31.125, lon: 115.775, radiusKm: 28 },
+  { zh: '老君山', en: 'Laojunshan', provinceZh: '河南', provinceEn: 'Henan', lat: 33.722, lon: 111.641, radiusKm: 26 },
+  { zh: '白云山', en: 'Baiyunshan', provinceZh: '河南', provinceEn: 'Henan', lat: 33.671, lon: 111.838, radiusKm: 22 },
+  { zh: '云台山', en: 'Yuntaishan', provinceZh: '河南', provinceEn: 'Henan', lat: 35.429, lon: 113.368, radiusKm: 24 },
+  { zh: '王莽岭', en: 'Wangmangling', provinceZh: '山西', provinceEn: 'Shanxi', lat: 35.695, lon: 113.595, radiusKm: 24 },
+  { zh: '南太行', en: 'South Taihang', provinceZh: '河南', provinceEn: 'Henan', lat: 35.630, lon: 113.660, radiusKm: 35 },
+  { zh: '岳麓山', en: 'Yuelushan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 28.185, lon: 112.936, radiusKm: 14 },
+  { zh: '天门山', en: 'Tianmenshan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 29.048, lon: 110.478, radiusKm: 22 },
+  { zh: '张家界', en: 'Zhangjiajie', provinceZh: '湖南', provinceEn: 'Hunan', lat: 29.349, lon: 110.440, radiusKm: 28 },
+  { zh: '莽山', en: 'Mangshan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 24.950, lon: 112.930, radiusKm: 26 },
+  { zh: '八面山', en: 'Bamianshan', provinceZh: '湖南', provinceEn: 'Hunan', lat: 26.010, lon: 113.720, radiusKm: 24 },
+
+  // 华东名山 & 经典徒步线
+  { zh: '黄山', en: 'Huangshan', provinceZh: '安徽', provinceEn: 'Anhui', lat: 30.132, lon: 118.170, radiusKm: 26 },
+  { zh: '九华山', en: 'Jiuhuashan', provinceZh: '安徽', provinceEn: 'Anhui', lat: 30.483, lon: 117.805, radiusKm: 24 },
+  { zh: '天柱山', en: 'Tianzhushan', provinceZh: '安徽', provinceEn: 'Anhui', lat: 30.733, lon: 116.458, radiusKm: 24 },
+  { zh: '齐云山', en: 'Qiyunshan', provinceZh: '安徽', provinceEn: 'Anhui', lat: 29.814, lon: 118.037, radiusKm: 18 },
+  { zh: '清凉峰', en: 'Qingliangfeng', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 30.115, lon: 118.855, radiusKm: 24 },
+  { zh: '大明山', en: 'Damingshan', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 30.032, lon: 118.995, radiusKm: 20 },
+  { zh: '天目山', en: 'Tianmushan', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 30.345, lon: 119.438, radiusKm: 24 },
+  { zh: '莫干山', en: 'Moganshan', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 30.612, lon: 119.860, radiusKm: 22 },
+  { zh: '龙王山', en: 'Longwangshan', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 30.405, lon: 119.442, radiusKm: 18 },
+  { zh: '西湖群山', en: 'West Lake Hills', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 30.228, lon: 120.112, radiusKm: 16 },
+  { zh: '括苍山', en: 'Kuocangshan', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 28.812, lon: 120.922, radiusKm: 24 },
+  { zh: '神仙居', en: 'Shenxianju', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 28.698, lon: 120.605, radiusKm: 22 },
+  { zh: '雁荡山', en: 'Yandangshan', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 28.374, lon: 121.062, radiusKm: 24 },
+  { zh: '百山祖', en: 'Baishanzu', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 27.752, lon: 119.195, radiusKm: 24 },
+  { zh: '千八线', en: 'Qianba Ridge', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 27.895, lon: 119.185, radiusKm: 24 },
+  { zh: '四明山', en: 'Simingshan', provinceZh: '浙江', provinceEn: 'Zhejiang', lat: 29.740, lon: 121.115, radiusKm: 26 },
+  { zh: '紫金山', en: 'Zijinshan', provinceZh: '江苏', provinceEn: 'Jiangsu', lat: 32.071, lon: 118.850, radiusKm: 14 },
+  { zh: '老山', en: 'Laoshan Nanjing', provinceZh: '江苏', provinceEn: 'Jiangsu', lat: 32.105, lon: 118.610, radiusKm: 16 },
+  { zh: '灵岩山', en: 'Lingyanshan', provinceZh: '江苏', provinceEn: 'Jiangsu', lat: 31.265, lon: 120.502, radiusKm: 14 },
+  { zh: '惠山', en: 'Huishan', provinceZh: '江苏', provinceEn: 'Jiangsu', lat: 31.572, lon: 120.258, radiusKm: 14 },
+  { zh: '崂山', en: 'Laoshan', provinceZh: '山东', provinceEn: 'Shandong', lat: 36.178, lon: 120.618, radiusKm: 24 },
+  { zh: '蒙山', en: 'Mengshan', provinceZh: '山东', provinceEn: 'Shandong', lat: 35.565, lon: 117.855, radiusKm: 24 },
+  { zh: '武夷山', en: 'Wuyishan', provinceZh: '福建', provinceEn: 'Fujian', lat: 27.730, lon: 117.955, radiusKm: 28 },
+  { zh: '太姥山', en: 'Taimushan', provinceZh: '福建', provinceEn: 'Fujian', lat: 27.105, lon: 120.205, radiusKm: 22 },
+  { zh: '鼓山', en: 'Gushan', provinceZh: '福建', provinceEn: 'Fujian', lat: 26.058, lon: 119.388, radiusKm: 14 },
+
+  // 华北名山
+  { zh: '五台山', en: 'Wutaishan', provinceZh: '山西', provinceEn: 'Shanxi', lat: 39.015, lon: 113.568, radiusKm: 32 },
+  { zh: '小五台山', en: 'Xiaowutaishan', provinceZh: '河北', provinceEn: 'Hebei', lat: 39.968, lon: 115.048, radiusKm: 26 },
+  { zh: '东灵山', en: 'Donglingshan', provinceZh: '北京', provinceEn: 'Beijing', lat: 40.025, lon: 115.448, radiusKm: 22 },
+  { zh: '海坨山', en: 'Haituoshan', provinceZh: '北京', provinceEn: 'Beijing', lat: 40.562, lon: 115.815, radiusKm: 22 },
+  { zh: '百花山', en: 'Baihuashan', provinceZh: '北京', provinceEn: 'Beijing', lat: 39.832, lon: 115.575, radiusKm: 20 },
+  { zh: '香山', en: 'Xiangshan', provinceZh: '北京', provinceEn: 'Beijing', lat: 39.991, lon: 116.188, radiusKm: 12 },
+  { zh: '凤凰岭', en: 'Fenghuangling', provinceZh: '北京', provinceEn: 'Beijing', lat: 40.108, lon: 116.082, radiusKm: 14 },
+  { zh: '云蒙山', en: 'Yunmengshan', provinceZh: '北京', provinceEn: 'Beijing', lat: 40.562, lon: 116.688, radiusKm: 20 },
+  { zh: '箭扣长城', en: 'Jiankou Great Wall', provinceZh: '北京', provinceEn: 'Beijing', lat: 40.456, lon: 116.526, radiusKm: 16 },
+  { zh: '盘山', en: 'Panshan', provinceZh: '天津', provinceEn: 'Tianjin', lat: 40.088, lon: 117.272, radiusKm: 18 },
+  { zh: '雾灵山', en: 'Wulingshan', provinceZh: '河北', provinceEn: 'Hebei', lat: 40.605, lon: 117.465, radiusKm: 22 },
+  { zh: '白石山', en: 'Baishishan', provinceZh: '河北', provinceEn: 'Hebei', lat: 39.210, lon: 114.695, radiusKm: 22 },
+
+  // 华南 & 港澳台
+  { zh: '船底顶', en: 'Chuandiding', provinceZh: '广东', provinceEn: 'Guangdong', lat: 24.535, lon: 113.562, radiusKm: 24 },
+  { zh: '丹霞山', en: 'Danxiashan', provinceZh: '广东', provinceEn: 'Guangdong', lat: 25.025, lon: 113.738, radiusKm: 22 },
+  { zh: '罗浮山', en: 'Luofushan', provinceZh: '广东', provinceEn: 'Guangdong', lat: 23.268, lon: 114.055, radiusKm: 22 },
+  { zh: '梧桐山', en: 'Wutongshan', provinceZh: '广东', provinceEn: 'Guangdong', lat: 22.576, lon: 114.214, radiusKm: 12 },
+  { zh: '七娘山', en: 'Qiniangshan', provinceZh: '广东', provinceEn: 'Guangdong', lat: 22.536, lon: 114.532, radiusKm: 14 },
+  { zh: '梅沙尖', en: 'Meishajian', provinceZh: '广东', provinceEn: 'Guangdong', lat: 22.617, lon: 114.287, radiusKm: 10 },
+  { zh: '大南山', en: 'Dananshan', provinceZh: '广东', provinceEn: 'Guangdong', lat: 22.495, lon: 113.902, radiusKm: 10 },
+  { zh: '莫六公山', en: 'Moliugongshan', provinceZh: '广东', provinceEn: 'Guangdong', lat: 24.300, lon: 112.905, radiusKm: 20 },
+  { zh: '火炉山', en: 'Huolushan', provinceZh: '广东', provinceEn: 'Guangdong', lat: 23.186, lon: 113.382, radiusKm: 10 },
+  { zh: '大帽山', en: 'Tai Mo Shan', provinceZh: '香港', provinceEn: 'Hong Kong', lat: 22.411, lon: 114.123, radiusKm: 14 },
+  { zh: '麦理浩径', en: 'MacLehose Trail', provinceZh: '香港', provinceEn: 'Hong Kong', lat: 22.392, lon: 114.310, radiusKm: 16 },
+  { zh: '凤凰山', en: 'Lantau Peak', provinceZh: '香港', provinceEn: 'Hong Kong', lat: 22.251, lon: 113.922, radiusKm: 12 },
+  { zh: '猫儿山', en: 'Maoershan', provinceZh: '广西', provinceEn: 'Guangxi', lat: 25.862, lon: 110.415, radiusKm: 26 },
+  { zh: '圣堂山', en: 'Shengtangshan', provinceZh: '广西', provinceEn: 'Guangxi', lat: 23.972, lon: 110.125, radiusKm: 22 },
+  { zh: '五指山', en: 'Wuzhishan', provinceZh: '海南', provinceEn: 'Hainan', lat: 18.898, lon: 109.698, radiusKm: 26 },
+  { zh: '玉山', en: 'Yushan', provinceZh: '台湾', provinceEn: 'Taiwan', lat: 23.470, lon: 120.957, radiusKm: 26 },
+  { zh: '雪山', en: 'Xueshan', provinceZh: '台湾', provinceEn: 'Taiwan', lat: 24.383, lon: 121.231, radiusKm: 24 },
+  { zh: '合欢山', en: 'Hehuanshan', provinceZh: '台湾', provinceEn: 'Taiwan', lat: 24.142, lon: 121.272, radiusKm: 20 },
+
+  // 西南 & 川藏滇黔雪山名峰
+  { zh: '四姑娘山', en: 'Mt. Siguniang', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.110, lon: 102.902, radiusKm: 34 },
+  { zh: '贡嘎山', en: 'Minya Konka', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.596, lon: 101.879, radiusKm: 42 },
+  { zh: '牛背山', en: 'Niubeishan', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.756, lon: 102.362, radiusKm: 24 },
+  { zh: '冷嘎措', en: 'Lengga Co', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.555, lon: 101.662, radiusKm: 22 },
+  { zh: '党岭', en: 'Dangling', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.028, lon: 101.402, radiusKm: 28 },
+  { zh: '格聂神山', en: 'Genyen', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.808, lon: 99.780, radiusKm: 36 },
+  { zh: '稻城亚丁', en: 'Yading', provinceZh: '四川', provinceEn: 'Sichuan', lat: 28.415, lon: 100.340, radiusKm: 34 },
+  { zh: '峨眉山', en: 'Emeishan', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.520, lon: 103.332, radiusKm: 26 },
+  { zh: '青城山', en: 'Qingchengshan', provinceZh: '四川', provinceEn: 'Sichuan', lat: 30.902, lon: 103.562, radiusKm: 20 },
+  { zh: '光雾山', en: 'Guangwushan', provinceZh: '四川', provinceEn: 'Sichuan', lat: 32.658, lon: 106.798, radiusKm: 28 },
+  { zh: '九顶山', en: 'Jiudingshan', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.545, lon: 103.855, radiusKm: 26 },
+  { zh: '奥太娜', en: 'Aotaina', provinceZh: '四川', provinceEn: 'Sichuan', lat: 32.025, lon: 103.165, radiusKm: 26 },
+  { zh: '金佛山', en: 'Jinfoshan', provinceZh: '重庆', provinceEn: 'Chongqing', lat: 29.020, lon: 107.185, radiusKm: 26 },
+  { zh: '仙女山', en: 'Xiannvshan', provinceZh: '重庆', provinceEn: 'Chongqing', lat: 29.478, lon: 107.732, radiusKm: 24 },
+  { zh: '梵净山', en: 'Fanjingshan', provinceZh: '贵州', provinceEn: 'Guizhou', lat: 27.910, lon: 108.698, radiusKm: 28 },
+  { zh: '韭菜坪', en: 'Jiucaiping', provinceZh: '贵州', provinceEn: 'Guizhou', lat: 26.995, lon: 104.695, radiusKm: 26 },
+  { zh: '雨崩 · 梅里雪山', en: 'Yubeng · Meili', provinceZh: '云南', provinceEn: 'Yunnan', lat: 28.400, lon: 98.810, radiusKm: 36 },
+  { zh: '哈巴雪山', en: 'Haba Snow Mtn', provinceZh: '云南', provinceEn: 'Yunnan', lat: 27.320, lon: 100.095, radiusKm: 28 },
+  { zh: '虎跳峡', en: 'Tiger Leaping Gorge', provinceZh: '云南', provinceEn: 'Yunnan', lat: 27.202, lon: 100.120, radiusKm: 22 },
+  { zh: '玉龙雪山', en: 'Jade Dragon Mtn', provinceZh: '云南', provinceEn: 'Yunnan', lat: 27.105, lon: 100.178, radiusKm: 26 },
+  { zh: '苍山', en: 'Cangshan', provinceZh: '云南', provinceEn: 'Yunnan', lat: 25.678, lon: 100.105, radiusKm: 24 },
+  { zh: '高黎贡山', en: 'Gaoligongshan', provinceZh: '云南', provinceEn: 'Yunnan', lat: 25.300, lon: 98.765, radiusKm: 40 },
+  { zh: '轿子雪山', en: 'Jiaozi Snow Mtn', provinceZh: '云南', provinceEn: 'Yunnan', lat: 26.085, lon: 102.845, radiusKm: 26 },
+  { zh: '南迦巴瓦', en: 'Namcha Barwa', provinceZh: '西藏', provinceEn: 'Tibet', lat: 29.628, lon: 95.056, radiusKm: 42 },
+  { zh: '冈仁波齐', en: 'Mt. Kailash', provinceZh: '西藏', provinceEn: 'Tibet', lat: 31.067, lon: 81.312, radiusKm: 42 },
+  { zh: '库拉岗日', en: 'Kula Kangri', provinceZh: '西藏', provinceEn: 'Tibet', lat: 28.227, lon: 90.616, radiusKm: 40 },
+  { zh: '珠峰东坡', en: 'Everest East Face', provinceZh: '西藏', provinceEn: 'Tibet', lat: 27.988, lon: 87.120, radiusKm: 45 },
+
+  // 西北 & 东北名山
+  { zh: '太白山', en: 'Taibaishan', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 33.955, lon: 107.765, radiusKm: 34 },
+  { zh: '鳌山', en: 'Aoshan', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 33.945, lon: 107.425, radiusKm: 26 },
+  { zh: '终南山', en: 'Zhongnanshan', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 33.960, lon: 108.950, radiusKm: 30 },
+  { zh: '冰晶顶', en: 'Bingjingding', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 33.830, lon: 108.485, radiusKm: 22 },
+  { zh: '扎尕那', en: 'Zhagana', provinceZh: '甘肃', provinceEn: 'Gansu', lat: 34.236, lon: 103.178, radiusKm: 30 },
+  { zh: '岗什卡雪峰', en: 'Gangshika', provinceZh: '青海', provinceEn: 'Qinghai', lat: 37.698, lon: 101.460, radiusKm: 34 },
+  { zh: '玉珠峰', en: 'Yuzhu Peak', provinceZh: '青海', provinceEn: 'Qinghai', lat: 35.648, lon: 94.235, radiusKm: 38 },
+  { zh: '贺兰山', en: 'Helanshan', provinceZh: '宁夏', provinceEn: 'Ningxia', lat: 38.820, lon: 105.945, radiusKm: 36 },
+  { zh: '乌孙古道', en: 'Wusun Trail', provinceZh: '新疆', provinceEn: 'Xinjiang', lat: 42.385, lon: 82.060, radiusKm: 55 },
+  { zh: '博格达峰', en: 'Bogda Peak', provinceZh: '新疆', provinceEn: 'Xinjiang', lat: 43.800, lon: 88.332, radiusKm: 36 },
+  { zh: '喀纳斯', en: 'Kanas', provinceZh: '新疆', provinceEn: 'Xinjiang', lat: 48.720, lon: 87.020, radiusKm: 48 },
+  { zh: '慕士塔格峰', en: 'Muztagh Ata', provinceZh: '新疆', provinceEn: 'Xinjiang', lat: 38.275, lon: 75.116, radiusKm: 42 },
+  { zh: '长白山', en: 'Changbaishan', provinceZh: '吉林', provinceEn: 'Jilin', lat: 42.005, lon: 128.055, radiusKm: 38 },
+  { zh: '千山', en: 'Qianshan', provinceZh: '辽宁', provinceEn: 'Liaoning', lat: 41.028, lon: 123.128, radiusKm: 22 },
+
+  // 国际经典户外山峰
+  { zh: '富士山', en: 'Mt. Fuji', provinceZh: '日本', provinceEn: 'Japan', lat: 35.361, lon: 138.727, radiusKm: 35 },
+  { zh: '枪岳 · 北阿尔卑斯', en: 'Mt. Yari · Japan Alps', provinceZh: '日本', provinceEn: 'Japan', lat: 36.342, lon: 137.648, radiusKm: 38 },
+  { zh: '高尾山', en: 'Mt. Takao', provinceZh: '日本', provinceEn: 'Japan', lat: 35.625, lon: 139.243, radiusKm: 18 },
+  { zh: '勃朗峰 · 霞慕尼', en: 'Mont Blanc · Chamonix', provinceZh: '法国', provinceEn: 'France', lat: 45.833, lon: 6.865, radiusKm: 45 },
+  { zh: '马特洪峰 · 采尔马特', en: 'Matterhorn · Zermatt', provinceZh: '瑞士', provinceEn: 'Switzerland', lat: 45.976, lon: 7.659, radiusKm: 38 },
+  { zh: '少女峰', en: 'Jungfrau', provinceZh: '瑞士', provinceEn: 'Switzerland', lat: 46.547, lon: 7.963, radiusKm: 35 },
+  { zh: '多洛米蒂', en: 'Dolomites', provinceZh: '意大利', provinceEn: 'Italy', lat: 46.540, lon: 12.135, radiusKm: 55 },
+  { zh: '安纳普尔纳', en: 'Annapurna', provinceZh: '尼泊尔', provinceEn: 'Nepal', lat: 28.596, lon: 83.820, radiusKm: 60 },
+  { zh: '珠峰大本营 EBC', en: 'Everest Base Camp', provinceZh: '尼泊尔', provinceEn: 'Nepal', lat: 27.988, lon: 86.925, radiusKm: 45 },
+  { zh: '优胜美地', en: 'Yosemite', provinceZh: '美国', provinceEn: 'USA', lat: 37.745, lon: -119.533, radiusKm: 55 },
+  { zh: '雷尼尔山', en: 'Mt. Rainier', provinceZh: '美国', provinceEn: 'USA', lat: 46.852, lon: -121.760, radiusKm: 45 },
+  { zh: '班夫 · 落基山', en: 'Banff Rockies', provinceZh: '加拿大', provinceEn: 'Canada', lat: 51.178, lon: -115.571, radiusKm: 75 },
+  { zh: '乞力马扎罗', en: 'Kilimanjaro', provinceZh: '坦桑尼亚', provinceEn: 'Tanzania', lat: -3.067, lon: 37.355, radiusKm: 45 },
+  { zh: '百内国家公园', en: 'Torres del Paine', provinceZh: '智利', provinceEn: 'Chile', lat: -50.942, lon: -73.406, radiusKm: 65 },
+];
 
 /** @type {readonly RegionEntry[]} */
 const REGIONS = [
-  // China — Major cities & iconic outdoor mountain hubs
   { zh: '北京', en: 'Beijing', provinceZh: '北京', provinceEn: 'Beijing', lat: 39.904, lon: 116.407, radiusKm: 95 },
   { zh: '上海', en: 'Shanghai', provinceZh: '上海', provinceEn: 'Shanghai', lat: 31.230, lon: 121.474, radiusKm: 65 },
   { zh: '天津', en: 'Tianjin', provinceZh: '天津', provinceEn: 'Tianjin', lat: 39.084, lon: 117.201, radiusKm: 75 },
@@ -43,108 +196,250 @@ const REGIONS = [
   { zh: '济南', en: 'Jinan', provinceZh: '山东', provinceEn: 'Shandong', lat: 36.651, lon: 117.120, radiusKm: 75 },
   { zh: '忻州 · 五台山', en: 'Xinzhou · Wutaishan', provinceZh: '山西', provinceEn: 'Shanxi', lat: 39.015, lon: 113.568, radiusKm: 85 },
   { zh: '太原', en: 'Taiyuan', provinceZh: '山西', provinceEn: 'Shanxi', lat: 37.871, lon: 112.549, radiusKm: 85 },
-  { zh: '西安 · 秦岭', en: 'Xian · Qinling', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 34.050, lon: 108.940, radiusKm: 85 },
-  { zh: '宝鸡 · 太白山', en: 'Baoji · Taibaishan', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 33.955, lon: 107.768, radiusKm: 85 },
-  { zh: '渭南 · 华山', en: 'Weinan · Huashan', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 34.488, lon: 110.089, radiusKm: 75 },
-  { zh: '成都', en: 'Chengdu', provinceZh: '四川', provinceEn: 'Sichuan', lat: 30.659, lon: 104.066, radiusKm: 85 },
-  { zh: '阿坝 · 四姑娘山', en: 'Aba · Siguniangshan', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.110, lon: 102.900, radiusKm: 130 },
-  { zh: '甘孜 · 贡嘎', en: 'Ganzi · Gongga', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.596, lon: 101.879, radiusKm: 145 },
-  { zh: '稻城 · 亚丁', en: 'Daocheng · Yading', provinceZh: '四川', provinceEn: 'Sichuan', lat: 28.460, lon: 100.340, radiusKm: 115 },
-  { zh: '凉山 · 螺髻山', en: 'Liangshan', provinceZh: '四川', provinceEn: 'Sichuan', lat: 27.882, lon: 102.267, radiusKm: 110 },
-  { zh: '昆明', en: 'Kunming', provinceZh: '云南', provinceEn: 'Yunnan', lat: 25.040, lon: 102.712, radiusKm: 95 },
-  { zh: '大理', en: 'Dali', provinceZh: '云南', provinceEn: 'Yunnan', lat: 25.606, lon: 100.268, radiusKm: 90 },
-  { zh: '丽江 · 玉龙雪山', en: 'Lijiang', provinceZh: '云南', provinceEn: 'Yunnan', lat: 26.872, lon: 100.233, radiusKm: 95 },
-  { zh: '香格里拉 · 梅里', en: 'Shangri-La · Meili', provinceZh: '云南', provinceEn: 'Yunnan', lat: 27.826, lon: 99.707, radiusKm: 120 },
-  { zh: '拉萨', en: 'Lhasa', provinceZh: '西藏', provinceEn: 'Tibet', lat: 29.653, lon: 91.172, radiusKm: 130 },
-  { zh: '林芝 · 南迦巴瓦', en: 'Nyingchi', provinceZh: '西藏', provinceEn: 'Tibet', lat: 29.649, lon: 94.362, radiusKm: 150 },
-  { zh: '日喀则 · 珠峰', en: 'Shigatse · Everest', provinceZh: '西藏', provinceEn: 'Tibet', lat: 28.600, lon: 87.300, radiusKm: 170 },
-  { zh: '甘南 · 扎尕那', en: 'Gannan · Zhagana', provinceZh: '甘肃', provinceEn: 'Gansu', lat: 34.230, lon: 103.170, radiusKm: 115 },
-  { zh: '兰州', en: 'Lanzhou', provinceZh: '甘肃', provinceEn: 'Gansu', lat: 36.061, lon: 103.834, radiusKm: 95 },
-  { zh: '张掖 · 祁连山', en: 'Zhangye · Qilian', provinceZh: '甘肃', provinceEn: 'Gansu', lat: 38.926, lon: 100.450, radiusKm: 125 },
-  { zh: '西宁 · 青海湖', en: 'Xining · Qinghai', provinceZh: '青海', provinceEn: 'Qinghai', lat: 36.617, lon: 101.778, radiusKm: 130 },
-  { zh: '乌鲁木齐 · 天山', en: 'Urumqi · Tianshan', provinceZh: '新疆', provinceEn: 'Xinjiang', lat: 43.825, lon: 87.617, radiusKm: 145 },
-  { zh: '伊犁 · 乌孙/夏塔', en: 'Ili · Tianshan', provinceZh: '新疆', provinceEn: 'Xinjiang', lat: 43.500, lon: 81.320, radiusKm: 165 },
-  { zh: '阿勒泰 · 喀纳斯', en: 'Altay · Kanas', provinceZh: '新疆', provinceEn: 'Xinjiang', lat: 48.500, lon: 87.020, radiusKm: 165 },
-  { zh: '喀什 · 帕米尔', en: 'Kashgar · Pamir', provinceZh: '新疆', provinceEn: 'Xinjiang', lat: 38.500, lon: 75.500, radiusKm: 185 },
-  { zh: '深圳', en: 'Shenzhen', provinceZh: '广东', provinceEn: 'Guangdong', lat: 22.543, lon: 114.058, radiusKm: 55 },
-  { zh: '广州', en: 'Guangzhou', provinceZh: '广东', provinceEn: 'Guangdong', lat: 23.129, lon: 113.264, radiusKm: 75 },
-  { zh: '惠州 · 罗浮山', en: 'Huizhou', provinceZh: '广东', provinceEn: 'Guangdong', lat: 23.112, lon: 114.416, radiusKm: 70 },
-  { zh: '清远 · 船底顶', en: 'Qingyuan', provinceZh: '广东', provinceEn: 'Guangdong', lat: 24.300, lon: 113.100, radiusKm: 85 },
-  { zh: '香港', en: 'Hong Kong', provinceZh: '香港', provinceEn: 'Hong Kong', lat: 22.319, lon: 114.169, radiusKm: 40 },
-  { zh: '桂林', en: 'Guilin', provinceZh: '广西', provinceEn: 'Guangxi', lat: 25.274, lon: 110.299, radiusKm: 90 },
-  { zh: '南宁', en: 'Nanning', provinceZh: '广西', provinceEn: 'Guangxi', lat: 22.817, lon: 108.367, radiusKm: 95 },
+  { zh: '张家口 · 崇礼', en: 'Zhangjiakou · Chongli', provinceZh: '河北', provinceEn: 'Hebei', lat: 40.974, lon: 115.278, radiusKm: 95 },
+  { zh: '保定 · 小五台', en: 'Baoding · Xiaowutai', provinceZh: '河北', provinceEn: 'Hebei', lat: 39.960, lon: 115.050, radiusKm: 80 },
+  { zh: '石家庄', en: 'Shijiazhuang', provinceZh: '河北', provinceEn: 'Hebei', lat: 38.042, lon: 114.515, radiusKm: 85 },
+  { zh: '西安 · 秦岭', en: 'Xi’an · Qinling', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 34.265, lon: 108.954, radiusKm: 95 },
+  { zh: '宝鸡 · 太白山', en: 'Baoji · Taibai', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 33.960, lon: 107.760, radiusKm: 90 },
+  { zh: '渭南 · 华山', en: 'Weinan · Huashan', provinceZh: '陕西', provinceEn: 'Shaanxi', lat: 34.489, lon: 110.088, radiusKm: 75 },
+  { zh: '成都', en: 'Chengdu', provinceZh: '四川', provinceEn: 'Sichuan', lat: 30.572, lon: 104.066, radiusKm: 95 },
+  { zh: '阿坝 · 四姑娘山', en: 'Aba · Siguniang', provinceZh: '四川', provinceEn: 'Sichuan', lat: 31.110, lon: 102.900, radiusKm: 110 },
+  { zh: '甘孜 · 康定贡嘎', en: 'Ganzi · Gongga', provinceZh: '四川', provinceEn: 'Sichuan', lat: 30.050, lon: 101.960, radiusKm: 130 },
+  { zh: '稻城 · 亚丁', en: 'Daocheng · Yading', provinceZh: '四川', provinceEn: 'Sichuan', lat: 28.460, lon: 100.340, radiusKm: 120 },
+  { zh: '乐山 · 峨眉山', en: 'Leshan · Emei', provinceZh: '四川', provinceEn: 'Sichuan', lat: 29.520, lon: 103.330, radiusKm: 80 },
+  { zh: '丽江 · 玉龙雪山', en: 'Lijiang', provinceZh: '云南', provinceEn: 'Yunnan', lat: 26.872, lon: 100.230, radiusKm: 95 },
+  { zh: '香格里拉 · 虎跳峡', en: 'Shangri-La', provinceZh: '云南', provinceEn: 'Yunnan', lat: 27.826, lon: 99.707, radiusKm: 110 },
+  { zh: '德钦 · 雨崩梅里', en: 'Deqin · Meili', provinceZh: '云南', provinceEn: 'Yunnan', lat: 28.460, lon: 98.910, radiusKm: 95 },
+  { zh: '大理 · 苍山', en: 'Dali · Cangshan', provinceZh: '云南', provinceEn: 'Yunnan', lat: 25.606, lon: 100.267, radiusKm: 90 },
+  { zh: '昆明', en: 'Kunming', provinceZh: '云南', provinceEn: 'Yunnan', lat: 25.038, lon: 102.718, radiusKm: 95 },
   { zh: '贵阳', en: 'Guiyang', provinceZh: '贵州', provinceEn: 'Guizhou', lat: 26.647, lon: 106.630, radiusKm: 95 },
-  { zh: '福州', en: 'Fuzhou', provinceZh: '福建', provinceEn: 'Fujian', lat: 26.075, lon: 119.296, radiusKm: 85 },
-  { zh: '厦门', en: 'Xiamen', provinceZh: '福建', provinceEn: 'Fujian', lat: 24.480, lon: 118.089, radiusKm: 75 },
-  { zh: '宁德 · 太姥山', en: 'Ningde', provinceZh: '福建', provinceEn: 'Fujian', lat: 26.666, lon: 119.548, radiusKm: 75 },
-  { zh: '台北', en: 'Taipei', provinceZh: '台湾', provinceEn: 'Taiwan', lat: 25.033, lon: 121.565, radiusKm: 65 },
-  { zh: '南投 · 玉山/合欢山', en: 'Nantou · Yushan', provinceZh: '台湾', provinceEn: 'Taiwan', lat: 23.900, lon: 121.000, radiusKm: 80 },
-  { zh: '张家口 · 崇礼/小五台', en: 'Zhangjiakou', provinceZh: '河北', provinceEn: 'Hebei', lat: 40.400, lon: 115.100, radiusKm: 95 },
-  { zh: '承德', en: 'Chengde', provinceZh: '河北', provinceEn: 'Hebei', lat: 40.952, lon: 117.963, radiusKm: 95 },
-  { zh: '延边 · 长白山', en: 'Changbaishan', provinceZh: '吉林', provinceEn: 'Jilin', lat: 42.006, lon: 128.055, radiusKm: 110 },
-  { zh: '大连', en: 'Dalian', provinceZh: '辽宁', provinceEn: 'Liaoning', lat: 38.914, lon: 121.615, radiusKm: 85 },
-  { zh: '沈阳', en: 'Shenyang', provinceZh: '辽宁', provinceEn: 'Liaoning', lat: 41.806, lon: 123.431, radiusKm: 95 },
-  { zh: '哈尔滨', en: 'Harbin', provinceZh: '黑龙江', provinceEn: 'Heilongjiang', lat: 45.803, lon: 126.535, radiusKm: 110 },
-  { zh: '三亚', en: 'Sanya', provinceZh: '海南', provinceEn: 'Hainan', lat: 18.253, lon: 109.512, radiusKm: 90 },
-
+  { zh: '铜仁 · 梵净山', en: 'Tongren · Fanjing', provinceZh: '贵州', provinceEn: 'Guizhou', lat: 27.910, lon: 108.698, radiusKm: 85 },
+  { zh: '广州', en: 'Guangzhou', provinceZh: '广东', provinceEn: 'Guangdong', lat: 23.129, lon: 113.264, radiusKm: 75 },
+  { zh: '深圳', en: 'Shenzhen', provinceZh: '广东', provinceEn: 'Guangdong', lat: 22.543, lon: 114.058, radiusKm: 55 },
+  { zh: '惠州 · 罗浮山', en: 'Huizhou · Luofu', provinceZh: '广东', provinceEn: 'Guangdong', lat: 23.265, lon: 114.055, radiusKm: 70 },
+  { zh: '韶关 · 船底顶', en: 'Shaoguan · Chuandiding', provinceZh: '广东', provinceEn: 'Guangdong', lat: 24.535, lon: 113.562, radiusKm: 85 },
+  { zh: '桂林', en: 'Guilin', provinceZh: '广西', provinceEn: 'Guangxi', lat: 25.274, lon: 110.299, radiusKm: 95 },
+  { zh: '南宁', en: 'Nanning', provinceZh: '广西', provinceEn: 'Guangxi', lat: 22.817, lon: 108.366, radiusKm: 90 },
+  { zh: '福州', en: 'Fuzhou', provinceZh: '福建', provinceEn: 'Fujian', lat: 26.074, lon: 119.296, radiusKm: 85 },
+  { zh: '厦门', en: 'Xiamen', provinceZh: '福建', provinceEn: 'Fujian', lat: 24.479, lon: 118.089, radiusKm: 70 },
+  { zh: '武夷山', en: 'Wuyishan', provinceZh: '福建', provinceEn: 'Fujian', lat: 27.756, lon: 118.035, radiusKm: 85 },
+  { zh: '三亚 · 五指山', en: 'Hainan', provinceZh: '海南', provinceEn: 'Hainan', lat: 18.890, lon: 109.690, radiusKm: 120 },
+  { zh: '拉萨', en: 'Lhasa', provinceZh: '西藏', provinceEn: 'Tibet', lat: 29.652, lon: 91.172, radiusKm: 130 },
+  { zh: '林芝 · 南迦巴瓦', en: 'Nyingchi', provinceZh: '西藏', provinceEn: 'Tibet', lat: 29.649, lon: 94.361, radiusKm: 140 },
+  { zh: '日喀则 · 珠峰', en: 'Shigatse · Everest', provinceZh: '西藏', provinceEn: 'Tibet', lat: 28.600, lon: 87.500, radiusKm: 180 },
+  { zh: '西宁 · 青海湖', en: 'Xining · Qinghai', provinceZh: '青海', provinceEn: 'Qinghai', lat: 36.617, lon: 101.778, radiusKm: 130 },
+  { zh: '兰州 · 甘南', en: 'Lanzhou · Gannan', provinceZh: '甘肃', provinceEn: 'Gansu', lat: 35.400, lon: 103.500, radiusKm: 140 },
+  { zh: '乌鲁木齐 · 天山', en: 'Urumqi · Tianshan', provinceZh: '新疆', provinceEn: 'Xinjiang', lat: 43.825, lon: 87.617, radiusKm: 160 },
+  { zh: '伊犁 · 喀纳斯', en: 'Ili · Altai', provinceZh: '新疆', provinceEn: 'Xinjiang', lat: 43.920, lon: 81.320, radiusKm: 200 },
+  { zh: '呼和浩特', en: 'Hohhot', provinceZh: '内蒙古', provinceEn: 'Inner Mongolia', lat: 40.842, lon: 111.749, radiusKm: 120 },
+  { zh: '长白山', en: 'Changbaishan', provinceZh: '吉林', provinceEn: 'Jilin', lat: 42.005, lon: 128.055, radiusKm: 110 },
+  { zh: '沈阳 · 辽宁', en: 'Shenyang', provinceZh: '辽宁', provinceEn: 'Liaoning', lat: 41.805, lon: 123.431, radiusKm: 110 },
+  { zh: '哈尔滨', en: 'Harbin', provinceZh: '黑龙江', provinceEn: 'Heilongjiang', lat: 45.803, lon: 126.535, radiusKm: 120 },
+  { zh: '香港 · 麦理浩径', en: 'Hong Kong', provinceZh: '香港', provinceEn: 'Hong Kong', lat: 22.319, lon: 114.169, radiusKm: 45 },
+  { zh: '台北 · 阳明山', en: 'Taipei', provinceZh: '台湾', provinceEn: 'Taiwan', lat: 25.033, lon: 121.565, radiusKm: 70 },
+  { zh: '玉山 · 台湾', en: 'Yushan · Taiwan', provinceZh: '台湾', provinceEn: 'Taiwan', lat: 23.470, lon: 120.957, radiusKm: 90 },
   // International outdoor hubs
-  { zh: '东京 · 富士山', en: 'Tokyo · Mt. Fuji', provinceZh: '日本', provinceEn: 'Japan', lat: 35.500, lon: 139.200, radiusKm: 120 },
-  { zh: '长野 · 日本阿尔卑斯', en: 'Nagano · Japan Alps', provinceZh: '日本', provinceEn: 'Japan', lat: 36.250, lon: 137.750, radiusKm: 115 },
-  { zh: '京都 · 关西', en: 'Kyoto · Kansai', provinceZh: '日本', provinceEn: 'Japan', lat: 35.012, lon: 135.768, radiusKm: 105 },
-  { zh: '北海道', en: 'Hokkaido', provinceZh: '日本', provinceEn: 'Japan', lat: 43.220, lon: 142.863, radiusKm: 180 },
-  { zh: '首尔 · 北汉山', en: 'Seoul', provinceZh: '韩国', provinceEn: 'South Korea', lat: 37.566, lon: 126.978, radiusKm: 95 },
-  { zh: '济州 · 汉拿山', en: 'Jeju · Hallasan', provinceZh: '韩国', provinceEn: 'South Korea', lat: 33.362, lon: 126.533, radiusKm: 70 },
-  { zh: '瑞士 · 阿尔卑斯', en: 'Swiss Alps', provinceZh: '瑞士', provinceEn: 'Switzerland', lat: 46.550, lon: 8.000, radiusKm: 150 },
-  { zh: '霞慕尼 · 勃朗峰', en: 'Chamonix · Mont Blanc', provinceZh: '法国', provinceEn: 'France', lat: 45.924, lon: 6.869, radiusKm: 115 },
-  { zh: '多洛米蒂', en: 'Dolomites', provinceZh: '意大利', provinceEn: 'Italy', lat: 46.540, lon: 12.135, radiusKm: 120 },
-  { zh: '加德满都 · 喜马拉雅', en: 'Kathmandu · Himalaya', provinceZh: '尼泊尔', provinceEn: 'Nepal', lat: 27.900, lon: 85.800, radiusKm: 190 },
-  { zh: '优胜美地 · 内华达山', en: 'Yosemite · Sierra', provinceZh: '美国', provinceEn: 'USA', lat: 37.749, lon: -119.588, radiusKm: 165 },
-  { zh: '西雅图 · 喀斯喀特', en: 'Seattle · Cascades', provinceZh: '美国', provinceEn: 'USA', lat: 47.606, lon: -121.800, radiusKm: 160 },
-  { zh: '丹佛 · 落基山', en: 'Denver · Rockies', provinceZh: '美国', provinceEn: 'USA', lat: 39.650, lon: -105.600, radiusKm: 175 },
-  { zh: '班夫 · 落基山', en: 'Banff · Rockies', provinceZh: '加拿大', provinceEn: 'Canada', lat: 51.178, lon: -115.571, radiusKm: 175 },
-  { zh: '皇后镇 · 南岛', en: 'Queenstown · NZ', provinceZh: '新西兰', provinceEn: 'New Zealand', lat: -45.031, lon: 168.663, radiusKm: 175 },
-  { zh: '巴塔哥尼亚', en: 'Patagonia', provinceZh: '南美', provinceEn: 'South America', lat: -50.100, lon: -73.000, radiusKm: 240 },
+  { zh: '东京 · 高尾山', en: 'Tokyo', provinceZh: '日本', provinceEn: 'Japan', lat: 35.676, lon: 139.650, radiusKm: 90 },
+  { zh: '富士山 · 静冈', en: 'Mt. Fuji', provinceZh: '日本', provinceEn: 'Japan', lat: 35.361, lon: 138.727, radiusKm: 80 },
+  { zh: '北阿尔卑斯 · 长野', en: 'Japan Alps', provinceZh: '日本', provinceEn: 'Japan', lat: 36.342, lon: 137.648, radiusKm: 95 },
+  { zh: '京都 · 关西', en: 'Kyoto · Kansai', provinceZh: '日本', provinceEn: 'Japan', lat: 35.011, lon: 135.768, radiusKm: 90 },
+  { zh: '首尔 · 北汉山', en: 'Seoul', provinceZh: '韩国', provinceEn: 'South Korea', lat: 37.566, lon: 126.978, radiusKm: 90 },
+  { zh: '霞慕尼 · 勃朗峰', en: 'Chamonix · Mont Blanc', provinceZh: '法国', provinceEn: 'France', lat: 45.923, lon: 6.869, radiusKm: 110 },
+  { zh: '少女峰 · 瑞士', en: 'Swiss Alps', provinceZh: '瑞士', provinceEn: 'Switzerland', lat: 46.547, lon: 7.963, radiusKm: 110 },
+  { zh: '多洛米蒂 · 意大利', en: 'Dolomites', provinceZh: '意大利', provinceEn: 'Italy', lat: 46.540, lon: 12.135, radiusKm: 110 },
+  { zh: '加德满都 · 喜马拉雅', en: 'Nepal Himalayas', provinceZh: '尼泊尔', provinceEn: 'Nepal', lat: 28.000, lon: 85.500, radiusKm: 200 },
+  { zh: '加州 · 优胜美地', en: 'Sierra Nevada', provinceZh: '美国', provinceEn: 'USA', lat: 37.745, lon: -119.533, radiusKm: 160 },
+  { zh: '西雅图 · 雷尼尔山', en: 'Pacific Northwest', provinceZh: '美国', provinceEn: 'USA', lat: 46.852, lon: -121.760, radiusKm: 160 },
+  { zh: '落基山 · 班夫', en: 'Canadian Rockies', provinceZh: '加拿大', provinceEn: 'Canada', lat: 51.178, lon: -115.571, radiusKm: 180 },
+  { zh: '皇后镇 · 新西兰', en: 'Queenstown', provinceZh: '新西兰', provinceEn: 'New Zealand', lat: -45.031, lon: 168.662, radiusKm: 160 },
 ];
 
-const RAD = Math.PI / 180;
-
-function approxDistanceKm(lat1, lon1, lat2, lon2) {
-  const dLat = (lat2 - lat1) * RAD;
-  const dLon = (lon2 - lon1) * RAD;
-  const avgLat = ((lat1 + lat2) * 0.5) * RAD;
-  const x = dLon * Math.cos(avgLat);
-  return Math.hypot(x, dLat) * 6371;
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const toRad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * toRad;
+  const dLon = (lon2 - lon1) * toRad;
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 /**
- * Resolve a coordinate to an offline city/mountain region entry.
- * Returns null if outside known hubs (caller falls back to coordinate grid label).
+ * Resolve a track coordinate to the nearest known mountain peak / iconic trail hub.
  * @param {number} lat
  * @param {number} lon
- * @returns {{ zh: string, en: string, provinceZh: string, provinceEn: string, key: string } | null}
  */
-export function lookupOfflineRegion(lat, lon) {
+export function lookupOfflinePeak(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
   let best = null;
-  let bestScore = Infinity;
-  for (const item of REGIONS) {
-    const dist = approxDistanceKm(lat, lon, item.lat, item.lon);
-    const limit = item.radiusKm || 85;
-    if (dist <= limit) {
-      // Normalized score favors tighter specific mountain hubs over huge metro radii
-      const score = dist / limit;
-      if (score < bestScore) {
-        bestScore = score;
-        best = item;
-      }
+  let bestDist = Infinity;
+  for (const entry of PEAKS) {
+    const maxR = entry.radiusKm || 25;
+    if (Math.abs(lat - entry.lat) > maxR / 100 || Math.abs(lon - entry.lon) > maxR / 65) continue;
+    const d = haversineKm(lat, lon, entry.lat, entry.lon);
+    if (d <= maxR && d < bestDist) {
+      bestDist = d;
+      best = entry;
     }
   }
   if (!best) return null;
   return {
+    key: `${best.provinceEn}:${best.en}`,
     zh: best.zh,
     en: best.en,
     provinceZh: best.provinceZh,
     provinceEn: best.provinceEn,
-    key: best.en,
+    distKm: Math.round(bestDist),
   };
 }
+
+/**
+ * Resolve a track centroid to the nearest offline region label, or null if far from all hubs.
+ * @param {number} lat
+ * @param {number} lon
+ */
+export function lookupOfflineRegion(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const entry of REGIONS) {
+    const maxR = entry.radiusKm || 90;
+    if (Math.abs(lat - entry.lat) > 3.2 || Math.abs(lon - entry.lon) > 4.2) continue;
+    const d = haversineKm(lat, lon, entry.lat, entry.lon);
+    if (d <= maxR && d < bestDist) {
+      bestDist = d;
+      best = entry;
+    }
+  }
+  if (!best) return null;
+  return {
+    key: `${best.provinceEn}:${best.en}`,
+    zh: best.zh,
+    en: best.en,
+    provinceZh: best.provinceZh,
+    provinceEn: best.provinceEn,
+    distKm: Math.round(bestDist),
+  };
+}
+
+const MOUNTAIN_KEYWORD_RE = /[山峰岭顶尖谷峡垭坪寨洞湾岩崖梁关口道径线穿环]|[Mm]ount|[Mm]t\.|[Pp]eak|[Tt]rail|[Rr]idge|[Ll]oop/;
+const GENERIC_CITY_ONLY_RE = /^[\u4e00-\u9fa5]{2,5}(?:市|区|县|州|省|自治区|自治州|旗|镇|乡)$/;
+const GENERIC_DEVICE_RE = /^(?:track|activity|workout|hiking|running|cycling|walk|hike|run|ride|route|gpx|fit|kml|户外|徒步|登山|运动|轨迹|记录|未命名|两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米)[\s_-]*\d*$/i;
+
+/**
+ * Clean a raw track filename/title into a human-friendly route name.
+ * @param {string} raw
+ */
+export function cleanTrackTitle(raw) {
+  let s = String(raw || '').trim();
+  s = s.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+  s = s.replace(/^\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?[\s_-]*/u, '');
+  s = s.replace(/^\d{8}(?:[-_T]\d{4,6})?[\s_-]*/u, '');
+  s = s.replace(/[\s_-]*\d+(?:\.\d+)?\s*(?:km|公里|千米|mi|m)\b/gi, '');
+  s = s.replace(/[\s_-]*\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/u, '');
+  s = s.replace(/[\s_-]*\d{10,}$/u, '');
+  s = s.replace(/^[_-\s]+|[_-\s]+$/g, '');
+  return s;
+}
+
+/**
+ * Three-tier smart track naming:
+ * 1. Keep meaningful mountain/route titles extracted from the track name.
+ * 2. When the title is generic (date/device/city-only like "2026-06-10_萍乡市_25.17km"), use the matched mountain peak!
+ * 3. Fallback to region + elevation or cleaned name.
+ * @param {string} rawName
+ * @param {{ zh: string, en: string } | null} peak
+ * @param {{ zh: string, en: string } | null} region
+ * @param {number | null} maxEle
+ * @param {boolean} zh
+ */
+export function resolveSmartTrackName(rawName, peak, region, maxEle, zh = true) {
+  const cleaned = cleanTrackTitle(rawName);
+  const isGenericCity = GENERIC_CITY_ONLY_RE.test(cleaned);
+  const isGenericDevice = !cleaned || GENERIC_DEVICE_RE.test(cleaned) || /^[\d\s._-]+$/.test(cleaned);
+  const hasMountainCue = MOUNTAIN_KEYWORD_RE.test(cleaned);
+
+  if (!isGenericCity && !isGenericDevice && hasMountainCue && cleaned.length >= 2) {
+    return cleaned;
+  }
+
+  if (peak) {
+    return zh ? peak.zh : peak.en;
+  }
+
+  if (!isGenericCity && !isGenericDevice && cleaned.length >= 2) {
+    return cleaned;
+  }
+
+  if (region) {
+    const base = (zh ? region.zh : region.en).split(' · ')[0];
+    if (Number.isFinite(maxEle) && maxEle > 200) {
+      return `${base} · ${Math.round(maxEle)}m`;
+    }
+    return zh ? `${base}山野` : `${base} Hills`;
+  }
+
+  if (cleaned) return cleaned;
+  if (Number.isFinite(maxEle) && maxEle > 0) {
+    return zh ? `山野 · ${Math.round(maxEle)}m` : `Trail · ${Math.round(maxEle)}m`;
+  }
+  return zh ? '无名山野' : 'Wild Trail';
+}
+
+// Compact offline China map vector outlines [lon, lat] for the National Footprint poster.
+export const CHINA_MAP_OUTLINE = {
+  bounds: { minLon: 73.2, maxLon: 135.5, minLat: 17.8, maxLat: 54.0 },
+  mainland: [
+    [121.5, 53.3], [123.5, 53.5], [125.8, 52.8], [127.0, 50.8], [129.5, 49.4],
+    [131.0, 47.8], [134.8, 48.4], [134.2, 46.5], [133.1, 45.1], [131.2, 44.0],
+    [130.6, 42.4], [129.0, 42.9], [128.1, 41.9], [126.9, 41.3], [125.6, 40.8],
+    [124.2, 39.8], [122.4, 39.2], [121.2, 38.8], [121.9, 39.8], [122.0, 40.8],
+    [120.7, 40.5], [119.5, 39.9], [118.4, 39.0], [117.7, 39.0], [117.8, 38.2],
+    [118.9, 37.8], [119.6, 37.2], [120.8, 37.8], [122.6, 37.4], [122.2, 36.8],
+    [120.4, 36.0], [119.3, 35.1], [119.6, 34.4], [120.5, 33.4], [121.8, 31.8],
+    [121.9, 30.8], [120.9, 30.2], [122.1, 29.8], [121.8, 28.7], [121.0, 27.9],
+    [120.3, 27.1], [119.8, 26.2], [119.6, 25.4], [118.6, 24.6], [117.5, 23.6],
+    [116.6, 23.2], [115.2, 22.7], [114.2, 22.3], [113.5, 22.1], [112.1, 21.6],
+    [110.9, 21.3], [110.4, 20.3], [109.9, 20.3], [109.7, 21.5], [108.3, 21.5],
+    [106.7, 21.9], [106.5, 22.9], [105.3, 23.2], [104.0, 22.8], [102.6, 22.5],
+    [101.8, 21.2], [100.3, 21.4], [99.1, 22.6], [98.7, 23.8], [97.6, 24.2],
+    [98.7, 25.8], [98.6, 27.5], [97.5, 28.2], [96.2, 28.0], [94.8, 27.6],
+    [92.8, 27.0], [91.6, 27.8], [89.0, 27.4], [88.1, 27.9], [86.9, 27.9],
+    [85.2, 28.4], [83.2, 29.3], [81.0, 30.2], [79.0, 31.5], [78.3, 33.4],
+    [77.8, 35.4], [75.8, 36.2], [74.5, 37.2], [73.6, 38.8], [73.9, 39.7],
+    [75.5, 40.3], [77.0, 41.0], [79.5, 42.1], [80.3, 44.1], [82.5, 45.2],
+    [83.0, 47.0], [85.6, 47.4], [87.3, 49.1], [88.9, 48.2], [90.8, 46.8],
+    [92.4, 45.1], [95.0, 44.0], [96.5, 42.7], [99.8, 42.6], [103.5, 41.8],
+    [106.2, 42.2], [109.8, 42.6], [111.8, 43.8], [114.2, 45.1], [117.5, 46.6],
+    [119.5, 47.0], [115.6, 48.0], [116.7, 49.8], [119.2, 50.1], [120.7, 52.0],
+    [121.5, 53.3],
+  ],
+  hainan: [
+    [109.4, 19.9], [110.4, 20.0], [111.0, 19.5], [110.5, 18.7],
+    [109.5, 18.2], [108.7, 18.6], [108.7, 19.4], [109.4, 19.9],
+  ],
+  taiwan: [
+    [121.5, 25.3], [122.0, 25.0], [121.7, 24.0], [121.1, 22.8],
+    [120.8, 21.9], [120.3, 22.6], [120.1, 23.6], [120.7, 24.6], [121.5, 25.3],
+  ],
+  interiorLines: [
+    [[98.5, 33.5], [104.5, 33.8], [109.0, 33.9], [113.5, 33.2], [118.5, 32.1], [121.5, 31.4]],
+    [[126.5, 49.8], [120.5, 44.0], [114.5, 39.2], [112.8, 34.5], [110.5, 30.2], [106.2, 26.8], [99.0, 24.5]],
+    [[78.5, 36.2], [86.0, 36.5], [93.5, 36.8], [101.5, 36.0], [103.5, 32.0], [101.8, 28.0]],
+    [[119.5, 40.3], [123.5, 42.2], [126.8, 45.2], [130.5, 47.2]],
+  ],
+  nineDash: [
+    [[120.5, 21.3], [119.5, 20.2]],
+    [[118.8, 19.2], [118.2, 18.0]],
+    [[117.5, 17.0], [116.8, 15.8]],
+  ],
+};
+
+// Minimal offline world continents silhouette [lon, lat] for international recaps
+export const WORLD_MAP_POLYGONS = [
+  [[-9, 37], [-5, 43], [3, 49], [12, 55], [22, 60], [32, 68], [55, 70], [85, 73], [115, 72], [145, 68], [170, 65], [160, 56], [140, 52], [135, 43], [128, 35], [121, 31], [114, 22], [105, 10], [100, 15], [90, 22], [78, 8], [68, 24], [55, 25], [44, 13], [35, 31], [27, 37], [15, 41], [5, 43], [-9, 37]],
+  [[-17, 15], [-6, 36], [10, 37], [32, 31], [43, 12], [51, 11], [40, -10], [33, -26], [20, -35], [12, -18], [9, 4], [-5, 5], [-17, 15]],
+  [[-166, 65], [-140, 70], [-100, 70], [-65, 60], [-55, 47], [-70, 42], [-80, 25], [-97, 26], [-84, 10], [-105, 20], [-118, 33], [-125, 48], [-150, 60], [-166, 65]],
+  [[-80, 9], [-62, 10], [-35, -6], [-40, -22], [-58, -38], [-68, -54], [-75, -45], [-71, -18], [-81, -5], [-80, 9]],
+  [[114, -22], [130, -12], [142, -11], [153, -26], [148, -38], [136, -35], [115, -34], [114, -22]],
+  [[130, 31], [136, 34], [141, 36], [145, 44], [140, 41], [135, 36], [130, 31]],
+];

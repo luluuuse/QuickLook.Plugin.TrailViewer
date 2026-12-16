@@ -5,7 +5,11 @@ import {
   extractRecapTrack,
   buildRecapDataset,
 } from '../../viewer/recap-analysis.js';
-import { lookupOfflineRegion } from '../../viewer/recap-regions.js';
+import {
+  lookupOfflinePeak,
+  lookupOfflineRegion,
+  resolveSmartTrackName,
+} from '../../viewer/recap-regions.js';
 
 function makeTrack({
   id,
@@ -123,4 +127,30 @@ test('buildRecapDataset aggregates multi-track stats, deduplicates same-day trip
   assert.equal(ds2026.activeYear, 2026);
   assert.equal(ds2026.trackCount, 6);
   assert.equal(ds2026.tripCount, 5);
+  assert.equal(ds2026.isChinaOnly, true);
+  assert.ok(ds2026.topElevationTracks.length >= 4);
+  assert.equal(ds2026.topElevationTracks[0].name, '四姑娘山大峰');
+});
+
+test('smart peak recognition upgrades generic city/date filenames to mountain peak names', () => {
+  const peak = lookupOfflinePeak(27.46, 114.17);
+  assert.ok(peak);
+  assert.equal(peak.zh, '武功山');
+
+  const region = lookupOfflineRegion(27.46, 114.17);
+  assert.equal(resolveSmartTrackName('2026-06-10_萍乡市_25.17km.fit', peak, region, 1907, true), '武功山');
+  assert.equal(resolveSmartTrackName('嵩山少太连穿.gpx', lookupOfflinePeak(34.48, 113.03), null, 1488, true), '嵩山少太连穿');
+
+  const tr = extractRecapTrack(makeTrack({
+    id: 'wgs',
+    name: '2026-06-10_萍乡市_25.17km.fit',
+    lat: 27.46,
+    lon: 114.17,
+    eleStart: 660,
+    elePeak: 1907,
+  }), 0);
+  assert.ok(tr);
+  assert.equal(tr.smartNameZh, '武功山');
+  assert.ok(tr.itraKm > 0);
+  assert.ok(tr.ascentPerKm > 0);
 });

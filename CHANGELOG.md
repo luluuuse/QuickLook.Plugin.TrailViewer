@@ -13,7 +13,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 新增
 
-- **个人年度轨迹总结（第一阶段纯离线版）**：当叠入 **7 条及以上** 参考轨迹时，顶部参考条自动浮现 **「✦ 年度报告」** 入口（按需懒加载，零首屏开销）；深度挖掘轨迹数量、智能合并同日爬山次数、累计里程与爬升（珠峰倍数）、离线山野地区归属、四季节律、最硬核单日剖面、日出/夜爬光影时钟、心率高光（有心率数据时自动解锁）与年度山野人格，生成 7–8 张 3:4 竖版高清海报（1080×1440），支持年份筛选、**冷岩暗夜 / 瑞士纸境** 双主题切换、地区隐私开关以及单张保存与一键批量导出 PNG。
+- **个人年度轨迹总结（第一阶段纯离线版）**：当叠入 **7 条及以上** 参考轨迹时，顶部参考条自动浮现 **「✦ 年度报告」** 入口（按需懒加载，零首屏开销）；生成 7–8 张 **9:16 手机全屏竖版高清海报（1080×1920）**：包含全量轨迹自适应图鉴封面与离线山峰智能命名、内置中国/世界离线轮廓底图与足迹航线、垂直海拔标尺 Top 5 独立山峰天际线、四季山野节律、巅峰一役（智能山名 + 难度评级印章 + 坡度热力剖面 + ITRA 等效公里/含爬量/估算消耗 6 项硬核指标）、体积光晨昏天色与 24 小时追光时钟、心率高光（有心率数据时自动解锁）以及脉冲山脊「山野 DNA」终章，支持年份筛选、**冷岩暗夜 / 瑞士纸境** 双主题切换、地区隐私开关及单张/一键批量导出 PNG。
 - **极简与高德免密钥图源预设**：在全球预设新增 **Carto 极简暗色 / 极简浅色**（高分屏低干扰底图，适合深色界面与彩色配速/心率轨迹），在东亚预设新增 **高德路网 / 高德卫星（GCJ-02）**。
 
 #### 变更
@@ -46,7 +46,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Added
 
-- **Personal Annual Trail Recap (Phase 1 offline studio):** Automatically reveals a **✦ Year Recap** button in the reference track banner once **7 or more** tracks are overlaid (lazy-loaded with zero startup cost). Mines track count, same-day merged trip count, distance, ascent (Everest equivalent), offline mountain region hubs, 12-month & 4-season rhythm, hardest day elevation profile, solar dawn/night activity clock, optional heart-rate highlight, and outdoor persona into 7–8 portrait 3:4 PNG posters (`1080×1440`), with year filter, **Night Rock / Swiss Paper** skins, region privacy toggle, single PNG save, and one-click batch export.
+- **Personal Annual Trail Recap (Phase 1 offline studio):** Automatically reveals a **✦ Year Recap** button in the reference track banner once **7 or more** tracks are overlaid (lazy-loaded with zero startup cost). Renders 7–8 **9:16 full-screen portrait PNG posters (`1080×1920`)**: full adaptive track atlas cover with offline mountain peak smart naming, offline China/World national map footprint with visit beacons and migration arcs, vertical elevation scale with Top 5 independent mountain peak skyline, 12-month & 4-season rhythm, Hardest Day with smart peak title, difficulty stamp, grade-colored elevation profile, and 6 pro telemetry metrics (including ITRA equivalent km, m/km climb density, and estimated kcal), volumetric dawn/dusk solar sky clock, optional heart-rate highlight, and stacked Mountain DNA ridge-wave finale—with year filter, **Night Rock / Swiss Paper** skins, region privacy toggle, and single/batch PNG export.
 - **Minimalist & Amap no-key map presets:** Added **Carto Dark Matter / Positron Light** (`@2x` low-clutter basemaps) to Global presets and **Amap Road / Satellite (GCJ-02)** to East Asia presets.
 
 #### Changed

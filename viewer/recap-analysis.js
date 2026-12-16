@@ -3,7 +3,7 @@
 
 import { distanceMeters, estimateTimezoneHours } from './geo.js';
 import { computeSunTimes } from './sun-times.js';
-import { lookupOfflineRegion } from './recap-regions.js';
+import { lookupOfflinePeak, lookupOfflineRegion, resolveSmartTrackName } from './recap-regions.js';
 
 export const RECAP_MIN_OVERLAY_TRACKS = 7;
 const EVEREST_METERS = 8848.86;
@@ -65,6 +65,8 @@ export function extractRecapTrack(item, index = 0) {
   let descent = 0;
   let maxEle = -Infinity;
   let minEle = Infinity;
+  /** @type {{ lat: number, lon: number } | null} */
+  let peakPoint = null;
   let maxGrade = 0;
   let movingSeconds = 0;
   let hrSum = 0;
@@ -102,7 +104,10 @@ export function extractRecapTrack(item, index = 0) {
 
       const ele = Number.isFinite(pt.ele) ? pt.ele : null;
       if (ele !== null) {
-        if (ele > maxEle) maxEle = ele;
+        if (ele > maxEle) {
+          maxEle = ele;
+          peakPoint = { lat: pt.lat, lon: pt.lon };
+        }
         if (ele < minEle) minEle = ele;
       }
 
@@ -230,17 +235,32 @@ export function extractRecapTrack(item, index = 0) {
     .trim();
 
   const region = lookupOfflineRegion(centroid.lat, centroid.lon);
+  const peak = (peakPoint ? lookupOfflinePeak(peakPoint.lat, peakPoint.lon) : null)
+    || lookupOfflinePeak(centroid.lat, centroid.lon);
+  const resolvedMaxEle = Number.isFinite(maxEle) ? Math.round(maxEle) : null;
+  const smartNameZh = resolveSmartTrackName(cleanName, peak, region, resolvedMaxEle, true);
+  const smartNameEn = resolveSmartTrackName(cleanName, peak, region, resolvedMaxEle, false);
+  const distKm = finalDist / 1000;
+  const itraKm = Number((distKm + finalAscent / 100).toFixed(1));
+  const ascentPerKm = distKm > 0.2 ? Math.round(finalAscent / distKm) : 0;
+  const estKcal = Math.round(distKm * 58 + finalAscent * 0.65);
 
   return {
     id: item?.id || `track-${index}`,
     name: cleanName || `Track ${index + 1}`,
+    smartNameZh,
+    smartNameEn,
+    peak,
     isPrimary: Boolean(item?.isPrimary),
     distanceMeters: finalDist,
     ascent: finalAscent,
     descent: Math.round(descent),
-    maxEle: Number.isFinite(maxEle) ? Math.round(maxEle) : null,
+    maxEle: resolvedMaxEle,
     minEle: Number.isFinite(minEle) ? Math.round(minEle) : null,
     maxGrade: Number(maxGrade.toFixed(3)),
+    itraKm,
+    ascentPerKm,
+    estKcal,
     durationSeconds,
     movingSeconds: effectiveMoving,
     avgSpeedKmh: effectiveMoving > 60 ? (finalDist / 1000) / (effectiveMoving / 3600) : null,
@@ -500,11 +520,46 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     ? Math.round(distanceMeters({ lat: minLat, lon: minLon }, { lat: maxLat, lon: maxLon }) / 1000)
     : 0;
 
+  // Top 5 distinct peaks by max elevation for the Elevation Skyline chart
+  const eleSorted = tracks
+    .filter((tr) => tr.maxEle !== null && tr.maxEle > 0)
+    .sort((a, b) => (b.maxEle || 0) - (a.maxEle || 0));
+  const topElevationTracks = [];
+  const seenPeakNames = new Set();
+  for (const tr of eleSorted) {
+    const key = tr.peak?.key || tr.smartNameZh;
+    if (seenPeakNames.has(key)) continue;
+    seenPeakNames.add(key);
+    topElevationTracks.push(tr);
+    if (topElevationTracks.length >= 5) break;
+  }
+  if (topElevationTracks.length < 5) {
+    for (const tr of eleSorted) {
+      if (topElevationTracks.includes(tr)) continue;
+      topElevationTracks.push(tr);
+      if (topElevationTracks.length >= 5) break;
+    }
+  }
+
+  const isChinaOnly = tracks.length > 0 && tracks.every((tr) => (
+    tr.centroid.lat >= 17.5 && tr.centroid.lat <= 54.5
+    && tr.centroid.lon >= 72.5 && tr.centroid.lon <= 136.0
+  ));
+
+  const chronologicalTracks = tracks.slice().sort((a, b) => {
+    const ta = a.startTime instanceof Date ? a.startTime.getTime() : 0;
+    const tb = b.startTime instanceof Date ? b.startTime.getTime() : 0;
+    return ta - tb;
+  });
+
   const stats = {
     activeYear,
     availableYears,
     dominantYear: availableYears[0] || null,
     tracks,
+    chronologicalTracks,
+    topElevationTracks,
+    isChinaOnly,
     trackCount: tracks.length,
     tripCount,
     multiDayCount,

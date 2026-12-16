@@ -1,8 +1,15 @@
-// High-craft 3:4 (1080x1440) Canvas 2D poster renderer for Annual Trail Recap.
-// Zero external dependencies; renders real track polylines, elevation silhouettes, and solar clocks.
+// High-craft 9:16 (1080x1920) Canvas 2D poster renderer for Annual Trail Recap.
+// Zero external dependencies; renders full track specimen wall, offline national map,
+// independent elevation peak skyline, pro hardest-day telemetry, volumetric solar sky,
+// and stacked Mountain DNA ridge waves.
 
-const FULL_W = 1080;
-const FULL_H = 1440;
+import { CHINA_MAP_OUTLINE, WORLD_MAP_POLYGONS } from './recap-regions.js';
+
+export const RECAP_FULL_W = 1080;
+export const RECAP_FULL_H = 1920;
+
+const FULL_W = RECAP_FULL_W;
+const FULL_H = RECAP_FULL_H;
 
 const FONT_SANS = '"Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif';
 const FONT_MONO = '"Cascadia Mono", "Consolas", ui-monospace, monospace';
@@ -10,49 +17,58 @@ const FONT_MONO = '"Cascadia Mono", "Consolas", ui-monospace, monospace';
 const SKINS = {
   night: {
     id: 'night',
-    bgTop: '#0b1019',
-    bgBot: '#141e2e',
+    bgTop: '#080d15',
+    bgMid: '#0e1624',
+    bgBot: '#131f30',
     cardBg: 'rgba(255, 255, 255, 0.055)',
-    cardBorder: 'rgba(255, 255, 255, 0.11)',
-    contour: 'rgba(130, 178, 225, 0.065)',
+    cardBgStrong: 'rgba(255, 255, 255, 0.085)',
+    cardBorder: 'rgba(255, 255, 255, 0.12)',
+    contour: 'rgba(130, 178, 225, 0.06)',
     ink: '#f4f7fb',
-    inkSoft: 'rgba(226, 236, 248, 0.72)',
-    inkMute: 'rgba(180, 198, 220, 0.48)',
+    inkSoft: 'rgba(226, 236, 248, 0.76)',
+    inkMute: 'rgba(180, 198, 220, 0.50)',
     accent: '#38d39f',
     accentAlt: '#38bdf8',
+    gold: '#fbbf24',
     warm: '#f59e0b',
     danger: '#f43f5e',
     trackStroke: '#4be3b5',
-    trackGlow: 'rgba(56, 211, 159, 0.32)',
-    ridgeFills: [
-      'rgba(56, 189, 248, 0.14)',
-      'rgba(56, 211, 159, 0.20)',
-      'rgba(56, 211, 159, 0.34)',
-    ],
+    trackGlow: 'rgba(56, 211, 159, 0.34)',
+    mapFill: 'rgba(30, 52, 82, 0.58)',
+    mapStroke: 'rgba(110, 175, 235, 0.55)',
+    mapGuide: 'rgba(120, 175, 230, 0.16)',
+    dnaMask: '#0b121e',
   },
   swiss: {
     id: 'swiss',
-    bgTop: '#f5f1e8',
-    bgBot: '#e9e2d3',
+    bgTop: '#f6f2ea',
+    bgMid: '#efe9dc',
+    bgBot: '#e7dfd0',
     cardBg: 'rgba(25, 29, 36, 0.045)',
-    cardBorder: 'rgba(25, 29, 36, 0.12)',
-    contour: 'rgba(85, 74, 56, 0.085)',
-    ink: '#171b21',
-    inkSoft: 'rgba(23, 27, 33, 0.74)',
-    inkMute: 'rgba(23, 27, 33, 0.48)',
+    cardBgStrong: 'rgba(25, 29, 36, 0.075)',
+    cardBorder: 'rgba(25, 29, 36, 0.13)',
+    contour: 'rgba(85, 74, 56, 0.08)',
+    ink: '#161a20',
+    inkSoft: 'rgba(22, 26, 32, 0.74)',
+    inkMute: 'rgba(22, 26, 32, 0.48)',
     accent: '#d63626',
     accentAlt: '#1c5d44',
+    gold: '#b86b11',
     warm: '#c96f16',
     danger: '#c82333',
     trackStroke: '#d63626',
     trackGlow: 'rgba(214, 54, 38, 0.18)',
-    ridgeFills: [
-      'rgba(28, 93, 68, 0.14)',
-      'rgba(28, 93, 68, 0.24)',
-      'rgba(214, 54, 38, 0.22)',
-    ],
+    mapFill: 'rgba(28, 93, 68, 0.10)',
+    mapStroke: 'rgba(28, 93, 68, 0.48)',
+    mapGuide: 'rgba(28, 93, 68, 0.16)',
+    dnaMask: '#f0eadf',
   },
 };
+
+function trackTitle(tr, zh) {
+  if (!tr) return '--';
+  return (zh ? tr.smartNameZh : tr.smartNameEn) || tr.name || '--';
+}
 
 function fmtClockHour(hourFloat) {
   if (!Number.isFinite(hourFloat)) return '--:--';
@@ -67,6 +83,15 @@ function fmtDateShort(date, zh) {
   const m = date.getMonth() + 1;
   const d = date.getDate();
   return zh ? `${m}月${d}日` : `${date.getFullYear()}.${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}`;
+}
+
+function fmtDuration(sec, zh) {
+  const totalMin = Math.max(1, Math.round((sec || 0) / 60));
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h > 0 && m > 0) return zh ? `${h}h ${m}m` : `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
 }
 
 function fmtHours(sec, zh) {
@@ -107,22 +132,31 @@ function truncateText(ctx, text, maxWidth) {
 function drawTopoBackground(ctx, skin, seed = 1) {
   const grad = ctx.createLinearGradient(0, 0, 0, FULL_H);
   grad.addColorStop(0, skin.bgTop);
+  grad.addColorStop(0.55, skin.bgMid);
   grad.addColorStop(1, skin.bgBot);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, FULL_W, FULL_H);
 
-  // Subtle topographic contour arcs
+  // Subtle radial ambient glow
+  const glow = ctx.createRadialGradient(FULL_W * 0.78, FULL_H * 0.16, 20, FULL_W * 0.78, FULL_H * 0.16, 620);
+  glow.addColorStop(0, skin.id === 'night' ? 'rgba(56, 211, 159, 0.08)' : 'rgba(214, 54, 38, 0.055)');
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, FULL_W, FULL_H);
+
+  // Subtle topographic contour waves
   ctx.save();
   ctx.strokeStyle = skin.contour;
   ctx.lineWidth = 2;
-  for (let i = 0; i < 11; i++) {
-    const baseY = 160 + i * 125 + ((seed * 37) % 60);
+  for (let i = 0; i < 15; i++) {
+    const baseY = 140 + i * 126 + ((seed * 37) % 55);
     ctx.beginPath();
     for (let x = -40; x <= FULL_W + 40; x += 60) {
-      const wave = Math.sin(x * 0.0042 + i * 0.7 + seed) * 52
-        + Math.cos(x * 0.009 - i * 0.45) * 24;
-      if (x === -40) ctx.moveTo(x, baseY + wave);
-      else ctx.lineTo(x, baseY + wave);
+      const wave = Math.sin(x * 0.0052 + i * 0.85 + seed) * 34
+        + Math.cos(x * 0.011 - i * 0.5) * 16;
+      const y = baseY + wave;
+      if (x === -40) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
@@ -130,586 +164,1032 @@ function drawTopoBackground(ctx, skin, seed = 1) {
 }
 
 function drawHeaderFooter(ctx, skin, { tag, pageIndex, totalPages, yearLabel, zh }) {
+  // Top tag & page counter
   ctx.save();
-  // Top editorial tag
+  ctx.font = `700 22px ${FONT_MONO}`;
   ctx.fillStyle = skin.accent;
-  ctx.beginPath();
-  ctx.arc(82, 86, 6, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.font = `700 26px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
   ctx.textBaseline = 'middle';
-  ctx.fillText(tag, 104, 87);
+  ctx.fillText(tag, 72, 82);
 
-  ctx.font = `600 24px ${FONT_MONO}`;
+  ctx.font = `600 21px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
   ctx.textAlign = 'right';
-  ctx.fillText(`${String(pageIndex + 1).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}`, FULL_W - 76, 87);
+  const pageText = `${String(pageIndex + 1).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}`;
+  ctx.fillText(pageText, FULL_W - 72, 82);
+  ctx.restore();
 
-  // Thin editorial divider
+  // Subtle top divider
+  ctx.save();
   ctx.strokeStyle = skin.cardBorder;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(76, 126);
-  ctx.lineTo(FULL_W - 76, 126);
+  ctx.moveTo(72, 114);
+  ctx.lineTo(FULL_W - 72, 114);
   ctx.stroke();
+  ctx.restore();
 
-  // Footer signature
+  // Bottom brand signature
+  ctx.save();
   ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(76, FULL_H - 104);
-  ctx.lineTo(FULL_W - 76, FULL_H - 104);
+  ctx.moveTo(72, FULL_H - 96);
+  ctx.lineTo(FULL_W - 72, FULL_H - 96);
   ctx.stroke();
 
-  ctx.textAlign = 'left';
-  ctx.font = `700 24px ${FONT_SANS}`;
+  ctx.font = `700 22px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(zh ? '一瞥山 · TRAILVIEWER' : 'TRAILVIEWER · YEAR IN TRAILS', 76, FULL_H - 64);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(zh ? '一瞥山 · TRAILVIEWER' : 'TRAILVIEWER · ANNUAL RECAP', 72, FULL_H - 54);
 
-  ctx.textAlign = 'right';
-  ctx.font = `600 24px ${FONT_MONO}`;
+  ctx.font = `600 20px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
-  ctx.fillText(yearLabel, FULL_W - 76, FULL_H - 64);
+  ctx.textAlign = 'right';
+  ctx.fillText(yearLabel, FULL_W - 72, FULL_H - 54);
   ctx.restore();
 }
 
-function drawPolylineInBox(ctx, points, box, { strokeStyle, lineWidth = 4, glowColor = null, showEnds = false }) {
-  if (!Array.isArray(points) || points.length < 2) return;
+function drawNormalizedPolyline(ctx, polyline, box, { stroke, glow, lineWidth = 4, showEnds = false }) {
+  if (!Array.isArray(polyline) || polyline.length < 2) return null;
   let minLat = Infinity;
   let maxLat = -Infinity;
   let minLon = Infinity;
   let maxLon = -Infinity;
-  for (const p of points) {
+  for (const p of polyline) {
     if (p.lat < minLat) minLat = p.lat;
     if (p.lat > maxLat) maxLat = p.lat;
     if (p.lon < minLon) minLon = p.lon;
     if (p.lon > maxLon) maxLon = p.lon;
   }
-  const cosLat = Math.cos((((minLat + maxLat) * 0.5) * Math.PI) / 180) || 1;
-  const spanX = Math.max(0.0002, (maxLon - minLon) * cosLat);
-  const spanY = Math.max(0.0002, maxLat - minLat);
+  const midLat = (minLat + maxLat) / 2;
+  const cosLat = Math.max(0.25, Math.cos((midLat * Math.PI) / 180));
+  const spanX = Math.max(1e-5, (maxLon - minLon) * cosLat);
+  const spanY = Math.max(1e-5, maxLat - minLat);
   const scale = Math.min(box.w / spanX, box.h / spanY);
-  const drawW = spanX * scale;
-  const drawH = spanY * scale;
-  const offX = box.x + (box.w - drawW) / 2;
-  const offY = box.y + (box.h - drawH) / 2;
+  const offsetX = box.x + (box.w - spanX * scale) / 2;
+  const offsetY = box.y + (box.h - spanY * scale) / 2;
 
-  const mapPt = (p) => [
-    offX + (p.lon - minLon) * cosLat * scale,
-    offY + (maxLat - p.lat) * scale,
-  ];
+  const project = (p) => ({
+    x: offsetX + (p.lon - minLon) * cosLat * scale,
+    y: offsetY + (maxLat - p.lat) * scale,
+  });
 
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  if (glowColor) {
-    ctx.strokeStyle = glowColor;
-    ctx.lineWidth = lineWidth * 2.6;
+  if (glow) {
+    ctx.strokeStyle = glow;
+    ctx.lineWidth = lineWidth * 2.8;
     ctx.beginPath();
-    points.forEach((p, idx) => {
-      const [px, py] = mapPt(p);
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    polyline.forEach((p, idx) => {
+      const pt = project(p);
+      if (idx === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
     });
     ctx.stroke();
   }
-
-  ctx.strokeStyle = strokeStyle;
+  ctx.strokeStyle = stroke;
   ctx.lineWidth = lineWidth;
   ctx.beginPath();
-  points.forEach((p, idx) => {
-    const [px, py] = mapPt(p);
-    if (idx === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+  polyline.forEach((p, idx) => {
+    const pt = project(p);
+    if (idx === 0) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
   });
   ctx.stroke();
 
   if (showEnds) {
-    const [sx, sy] = mapPt(points[0]);
-    const [ex, ey] = mapPt(points[points.length - 1]);
+    const sPt = project(polyline[0]);
+    const ePt = project(polyline[polyline.length - 1]);
     ctx.fillStyle = '#22c55e';
     ctx.beginPath();
-    ctx.arc(sx, sy, 7, 0, Math.PI * 2);
+    ctx.arc(sPt.x, sPt.y, Math.max(4, lineWidth * 1.15), 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ef4444';
+    ctx.fillStyle = '#f43f5e';
     ctx.beginPath();
-    ctx.arc(ex, ey, 7, 0, Math.PI * 2);
+    ctx.arc(ePt.x, ePt.y, Math.max(4, lineWidth * 1.15), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
+  return project;
 }
 
+// ---------------------------------------------------------------------------
+// Card 1: Cover — Full adaptive specimen wall with ALL tracks & smart peak names
+// ---------------------------------------------------------------------------
 function drawCoverCard(ctx, skin, ds, { zh, yearLabel }) {
   drawTopoBackground(ctx, skin, 1);
 
-  // Huge editorial year hero
+  // Hero Year & Title
   ctx.save();
+  ctx.font = `800 124px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.font = `900 176px ${FONT_SANS}`;
-  ctx.textBaseline = 'top';
-  ctx.fillText(yearLabel, 72, 152);
+  ctx.fillText(yearLabel, 72, 246);
 
+  ctx.font = `700 40px ${FONT_SANS}`;
   ctx.fillStyle = skin.accent;
-  ctx.font = `700 44px ${FONT_SANS}`;
-  ctx.fillText(zh ? '年度山野足迹报告' : 'ANNUAL TRAIL RECAP', 76, 344);
+  ctx.fillText(zh ? '年度山野轨迹图鉴' : 'ANNUAL TRAIL ATLAS', 72, 306);
 
-  // Art wall of real track polylines (up to 12)
-  const sample = ds.tracks.slice(0, 12);
-  const cols = sample.length <= 4 ? 2 : (sample.length <= 9 ? 3 : 4);
-  const rows = Math.ceil(sample.length / cols);
-  const gridX = 76;
-  const gridY = 440;
-  const gridW = FULL_W - 152;
-  const gridH = 620;
-  const gap = 18;
-  const cellW = (gridW - gap * (cols - 1)) / cols;
-  const cellH = Math.min(220, (gridH - gap * (rows - 1)) / rows);
+  ctx.font = `500 24px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  const sub = zh
+    ? `收录全部 ${ds.trackCount} 条轨迹 · 累计 ${ds.tripCount} 次走进山野`
+    : `All ${ds.trackCount} recorded tracks · ${ds.tripCount} outdoor journeys`;
+  ctx.fillText(sub, 72, 352);
+  ctx.restore();
 
-  sample.forEach((tr, i) => {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    const cx = gridX + col * (cellW + gap);
-    const cy = gridY + row * (cellH + gap);
+  // Full adaptive specimen grid displaying EVERY track
+  const tracks = ds.chronologicalTracks?.length ? ds.chronologicalTracks : ds.tracks;
+  const count = tracks.length;
+  const stageX = 72;
+  const stageY = 392;
+  const stageW = FULL_W - 144;
+  const stageH = 1170;
 
-    drawRoundedRect(ctx, cx, cy, cellW, cellH, 20);
-    ctx.fillStyle = skin.cardBg;
+  let cols = 3;
+  if (count <= 4) cols = 2;
+  else if (count <= 12) cols = 3;
+  else if (count <= 20) cols = 4;
+  else if (count <= 30) cols = 5;
+  else cols = 6;
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const gap = count > 20 ? 10 : count > 12 ? 14 : 18;
+  const cellW = (stageW - gap * (cols - 1)) / cols;
+  const cellH = Math.min(265, (stageH - gap * (rows - 1)) / rows);
+  const totalGridH = rows * cellH + gap * (rows - 1);
+  const startY = stageY + Math.max(0, (stageH - totalGridH) / 2);
+
+  const labelFontSize = cols >= 5 ? 15 : cols === 4 ? 18 : 21;
+  const subFontSize = cols >= 5 ? 12 : cols === 4 ? 14 : 16;
+  const labelBandH = cols >= 5 ? 38 : cols === 4 ? 46 : 54;
+  const strokeW = cols >= 5 ? 2.4 : cols === 4 ? 3.0 : 3.6;
+
+  const hardestId = ds.hardestTrack?.id;
+  tracks.forEach((tr, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const cx = stageX + col * (cellW + gap);
+    const cy = startY + row * (cellH + gap);
+    const isStar = tr.id === hardestId;
+
+    ctx.save();
+    drawRoundedRect(ctx, cx, cy, cellW, cellH, cols >= 5 ? 12 : 16);
+    ctx.fillStyle = isStar ? skin.cardBgStrong : skin.cardBg;
     ctx.fill();
-    ctx.strokeStyle = skin.cardBorder;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = isStar ? skin.accent : skin.cardBorder;
+    ctx.lineWidth = isStar ? 2 : 1.2;
     ctx.stroke();
 
-    drawPolylineInBox(ctx, tr.polyline, {
-      x: cx + 18,
-      y: cy + 16,
-      w: cellW - 36,
-      h: cellH - 46,
-    }, {
-      strokeStyle: i % 3 === 0 ? skin.accent : (i % 3 === 1 ? skin.accentAlt : skin.warm),
-      lineWidth: 3.5,
-      glowColor: skin.trackGlow,
+    // Subtle index tag top-left
+    if (cols <= 4) {
+      ctx.font = `600 13px ${FONT_MONO}`;
+      ctx.fillStyle = skin.inkMute;
+      ctx.fillText(String(idx + 1).padStart(2, '0'), cx + 12, cy + 20);
+    }
+
+    // Track polyline box
+    const padX = cols >= 5 ? 10 : 18;
+    const padTop = cols >= 5 ? 12 : 24;
+    const polyBox = {
+      x: cx + padX,
+      y: cy + padTop,
+      w: Math.max(20, cellW - padX * 2),
+      h: Math.max(20, cellH - padTop - labelBandH - 6),
+    };
+    const strokeColor = isStar ? skin.gold : (idx % 3 === 0 ? skin.accent : idx % 3 === 1 ? skin.accentAlt : skin.trackStroke);
+    drawNormalizedPolyline(ctx, tr.polyline, polyBox, {
+      stroke: strokeColor,
+      glow: isStar ? 'rgba(251, 191, 36, 0.28)' : skin.trackGlow,
+      lineWidth: strokeW,
+      showEnds: cols <= 4,
     });
 
-    ctx.font = `600 18px ${FONT_SANS}`;
+    // Smart mountain peak name + distance at bottom of cell
+    const title = trackTitle(tr, zh);
+    const kmStr = `${(tr.distanceMeters / 1000).toFixed(1)}km`;
+    ctx.textAlign = 'center';
+    ctx.font = `700 ${labelFontSize}px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(truncateText(ctx, title, cellW - 16), cx + cellW / 2, cy + cellH - (cols >= 5 ? 20 : 28));
+
+    ctx.font = `600 ${subFontSize}px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(truncateText(ctx, tr.name, cellW - 24), cx + 14, cy + cellH - 10);
+    const metaStr = tr.maxEle ? `${kmStr} · ${tr.maxEle}m` : kmStr;
+    ctx.fillText(truncateText(ctx, metaStr, cellW - 14), cx + cellW / 2, cy + cellH - (cols >= 5 ? 6 : 10));
+    ctx.restore();
   });
 
-  // Bottom poetic takeaway
-  const kmText = (ds.totalDistanceMeters / 1000).toFixed(1);
-  ctx.textBaseline = 'top';
-  ctx.font = `700 40px ${FONT_SANS}`;
-  ctx.fillStyle = skin.ink;
-  ctx.fillText(
-    zh ? `${ds.tripCount} 次出发 · ${ds.trackCount} 条轨迹` : `${ds.tripCount} Outings · ${ds.trackCount} Tracks`,
-    76,
-    1120,
-  );
-  ctx.font = `500 30px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(
-    zh ? `这一年，你用 ${kmText} 公里把地图走成了真实风景。` : `${kmText} km turned contour lines into lived memories.`,
-    76,
-    1186,
-  );
+  // Bottom 4-metric summary strip
+  const boxY = 1600;
+  const boxH = 168;
+  ctx.save();
+  drawRoundedRect(ctx, 72, boxY, FULL_W - 144, boxH, 24);
+  ctx.fillStyle = skin.cardBg;
+  ctx.fill();
+  ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const metrics = [
+    { val: String(ds.trackCount), label: zh ? '总轨迹' : 'TRACKS' },
+    { val: String(ds.tripCount), label: zh ? '进山次数' : 'TRIPS' },
+    { val: `${(ds.totalDistanceMeters / 1000).toFixed(0)} km`, label: zh ? '累计里程' : 'DISTANCE' },
+    { val: `+${ds.totalAscent.toLocaleString()} m`, label: zh ? '累计爬升' : 'ASCENT' },
+  ];
+  const mW = (FULL_W - 144) / metrics.length;
+  metrics.forEach((m, i) => {
+    const mx = 72 + mW * i + mW / 2;
+    if (i > 0) {
+      ctx.strokeStyle = skin.cardBorder;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(72 + mW * i, boxY + 34);
+      ctx.lineTo(72 + mW * i, boxY + boxH - 34);
+      ctx.stroke();
+    }
+    ctx.textAlign = 'center';
+    ctx.font = `800 38px ${FONT_SANS}`;
+    ctx.fillStyle = i >= 2 ? skin.accent : skin.ink;
+    ctx.fillText(m.val, mx, boxY + 82);
+    ctx.font = `600 19px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.fillText(m.label, mx, boxY + 128);
+  });
   ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Card 2: Distance & National Footprint — Offline China/World Map + Beacons
+// ---------------------------------------------------------------------------
+function drawMapPoly(ctx, coords, project, { fill = null, stroke = null, lineWidth = 2, close = true } = {}) {
+  if (!coords || coords.length < 2) return;
+  ctx.beginPath();
+  coords.forEach(([lon, lat], idx) => {
+    const pt = project(lon, lat);
+    if (idx === 0) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  });
+  if (close) ctx.closePath();
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  }
 }
 
 function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   drawTopoBackground(ctx, skin, 2);
-  const km = (ds.totalDistanceMeters / 1000).toFixed(1);
+
+  const km = ds.totalDistanceMeters / 1000;
+  ctx.save();
+  ctx.font = `800 112px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  ctx.fillText(km.toFixed(1), 72, 248);
+  const numW = ctx.measureText(km.toFixed(1)).width;
+  ctx.font = `700 40px ${FONT_SANS}`;
+  ctx.fillStyle = skin.accent;
+  ctx.fillText('km', 72 + numW + 16, 248);
+
+  ctx.font = `600 27px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  const subtitle = showRegions && ds.provinceCount > 0
+    ? (zh ? `足迹跨越 ${ds.provinceCount} 个省市 · ${ds.regions.length} 片山野版图` : `Across ${ds.provinceCount} regions · ${ds.regions.length} mountain hubs`)
+    : (zh ? `全年双脚丈量山河 · 最大地理跨度 ${ds.spanKm} 公里` : `Footprints spanning ${ds.spanKm} km across the wild`);
+  ctx.fillText(subtitle, 72, 314);
+  ctx.restore();
+
+  // National Map Stage (generous 9:16 center stage)
+  const mapX = 56;
+  const mapY = 365;
+  const mapW = FULL_W - 112;
+  const mapH = 875;
 
   ctx.save();
-  ctx.textBaseline = 'top';
-  ctx.font = `600 32px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(zh ? '全年累计丈量里程' : 'TOTAL DISTANCE COVERED', 76, 168);
-
-  ctx.font = `900 144px ${FONT_MONO}`;
-  ctx.fillStyle = skin.ink;
-  ctx.fillText(km, 72, 214);
-  const kmW = ctx.measureText(km).width;
-  ctx.font = `700 44px ${FONT_SANS}`;
-  ctx.fillStyle = skin.accent;
-  ctx.fillText('km', 72 + kmW + 18, 304);
-
-  // Geographic footprint map box
-  const mapX = 76;
-  const mapY = 410;
-  const mapW = FULL_W - 152;
-  const mapH = 600;
   drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 28);
   ctx.fillStyle = skin.cardBg;
   ctx.fill();
   ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Compute global bounds across all track points
-  let minLat = Infinity;
-  let maxLat = -Infinity;
-  let minLon = Infinity;
-  let maxLon = -Infinity;
-  for (const tr of ds.tracks) {
-    for (const p of tr.polyline) {
-      if (p.lat < minLat) minLat = p.lat;
-      if (p.lat > maxLat) maxLat = p.lat;
-      if (p.lon < minLon) minLon = p.lon;
-      if (p.lon > maxLon) maxLon = p.lon;
-    }
-  }
-  const cosLat = Math.cos((((minLat + maxLat) * 0.5) * Math.PI) / 180) || 1;
-  const spanX = Math.max(0.01, (maxLon - minLon) * cosLat);
-  const spanY = Math.max(0.01, maxLat - minLat);
-  const pad = 64;
-  const scale = Math.min((mapW - pad * 2) / spanX, (mapH - pad * 2) / spanY);
-  const drawW = spanX * scale;
-  const drawH = spanY * scale;
-  const ox = mapX + (mapW - drawW) / 2;
-  const oy = mapY + (mapH - drawH) / 2;
-
-  const proj = (lat, lon) => [
-    ox + (lon - minLon) * cosLat * scale,
-    oy + (maxLat - lat) * scale,
-  ];
-
-  // Subtle coordinate crosshair grid
-  ctx.strokeStyle = skin.contour;
   ctx.lineWidth = 1.5;
-  for (let i = 1; i <= 3; i++) {
-    const gx = mapX + (mapW / 4) * i;
-    const gy = mapY + (mapH / 4) * i;
-    ctx.beginPath();
-    ctx.moveTo(gx, mapY + 20);
-    ctx.lineTo(gx, mapY + mapH - 20);
-    ctx.moveTo(mapX + 20, gy);
-    ctx.lineTo(mapX + mapW - 20, gy);
-    ctx.stroke();
-  }
-
-  // Draw all route traces & glowing centroid beacons
-  const palette = [skin.accent, skin.accentAlt, skin.warm];
-  ds.tracks.forEach((tr, idx) => {
-    const color = palette[idx % palette.length];
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    tr.polyline.forEach((p, j) => {
-      const [px, py] = proj(p.lat, p.lon);
-      if (j === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.stroke();
-
-    const [cx, cy] = proj(tr.centroid.lat, tr.centroid.lon);
-    ctx.fillStyle = skin.trackGlow;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // Span badge in top-right of map
-  if (ds.spanKm >= 2) {
-    const spanTxt = zh ? `足迹跨度 ${ds.spanKm} km` : `Span ${ds.spanKm} km`;
-    ctx.font = `600 24px ${FONT_MONO}`;
-    const tw = ctx.measureText(spanTxt).width + 32;
-    drawRoundedRect(ctx, mapX + mapW - tw - 24, mapY + 22, tw, 44, 22);
-    ctx.fillStyle = skin.id === 'night' ? 'rgba(11,16,25,0.75)' : 'rgba(245,241,232,0.88)';
-    ctx.fill();
-    ctx.fillStyle = skin.ink;
-    ctx.textBaseline = 'middle';
-    ctx.fillText(spanTxt, mapX + mapW - tw - 8, mapY + 44);
-  }
-
-  // Region chips or privacy summary
-  ctx.textBaseline = 'top';
-  if (showRegions && ds.regions.length > 0) {
-    ctx.font = `700 34px ${FONT_SANS}`;
-    ctx.fillStyle = skin.ink;
-    ctx.fillText(
-      zh
-        ? `足迹点亮了 ${ds.regions.length} 个山野地区${ds.provinceCount > 1 ? `（跨 ${ds.provinceCount} 省/区）` : ''}`
-        : `Explored ${ds.regions.length} mountain regions`,
-      76,
-      1056,
-    );
-
-    let chipX = 76;
-    let chipY = 1122;
-    ctx.font = `600 26px ${FONT_SANS}`;
-    for (const reg of ds.regions.slice(0, 8)) {
-      const label = `${zh ? reg.zh : reg.en} · ${reg.count}`;
-      const cw = ctx.measureText(label).width + 34;
-      if (chipX + cw > FULL_W - 76) {
-        chipX = 76;
-        chipY += 58;
-        if (chipY > 1250) break;
-      }
-      drawRoundedRect(ctx, chipX, chipY, cw, 46, 23);
-      ctx.fillStyle = skin.cardBg;
-      ctx.fill();
-      ctx.strokeStyle = skin.cardBorder;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = skin.inkSoft;
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, chipX + 17, chipY + 24);
-      chipX += cw + 14;
-    }
-  } else {
-    const avgKm = ds.tripCount > 0 ? (ds.totalDistanceMeters / 1000 / ds.tripCount).toFixed(1) : '0';
-    ctx.font = `700 36px ${FONT_SANS}`;
-    ctx.fillStyle = skin.ink;
-    ctx.fillText(
-      zh ? `平均每次进山 ${avgKm} 公里` : `Averaging ${avgKm} km per outing`,
-      76,
-      1068,
-    );
-    ctx.font = `500 28px ${FONT_SANS}`;
-    ctx.fillStyle = skin.inkSoft;
-    ctx.fillText(
-      zh ? '已隐去具体地名，只保留山野的几何轮廓。' : 'Region names hidden for privacy.',
-      76,
-      1130,
-    );
-  }
-  ctx.restore();
-}
-
-function drawElevationCard(ctx, skin, ds, { zh }) {
-  drawTopoBackground(ctx, skin, 3);
-  const ascStr = ds.totalAscent.toLocaleString('en-US');
-
-  ctx.save();
-  ctx.textBaseline = 'top';
-  ctx.font = `600 32px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(zh ? '全年累计向上攀升' : 'TOTAL VERTICAL CLIMBED', 76, 168);
-
-  ctx.font = `900 132px ${FONT_MONO}`;
-  ctx.fillStyle = skin.ink;
-  ctx.fillText(`+${ascStr}`, 72, 214);
-  const ascW = ctx.measureText(`+${ascStr}`).width;
-  ctx.font = `700 44px ${FONT_SANS}`;
-  ctx.fillStyle = skin.accent;
-  ctx.fillText('m', 72 + ascW + 14, 294);
-
-  // Everest comparison pill
-  const everestTxt = zh
-    ? `相当于从海平面登顶 ${ds.everestRatio.toFixed(2)} 座珠穆朗玛峰`
-    : `Equivalent to ${ds.everestRatio.toFixed(2)}× Mount Everest from sea level`;
-  ctx.font = `600 30px ${FONT_SANS}`;
-  ctx.fillStyle = skin.warm;
-  ctx.fillText(everestTxt, 76, 372);
-
-  // Layered real mountain silhouettes from top elevation profiles
-  const boxX = 76;
-  const boxY = 456;
-  const boxW = FULL_W - 152;
-  const boxH = 520;
-  drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 28);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 2;
   ctx.stroke();
+  ctx.clip();
 
-  const withEle = ds.tracks
-    .filter((t) => Array.isArray(t.eleSamples) && t.eleSamples.length >= 6)
-    .sort((a, b) => (b.maxEle || 0) - (a.maxEle || 0))
-    .slice(0, 6);
+  // Subtle lat/lon cartographic grid inside map frame
+  ctx.strokeStyle = skin.id === 'night' ? 'rgba(130, 180, 235, 0.06)' : 'rgba(25, 29, 36, 0.05)';
+  ctx.lineWidth = 1;
+  for (let gx = mapX + 80; gx < mapX + mapW; gx += 120) {
+    ctx.beginPath();
+    ctx.moveTo(gx, mapY);
+    ctx.lineTo(gx, mapY + mapH);
+    ctx.stroke();
+  }
+  for (let gy = mapY + 80; gy < mapY + mapH; gy += 120) {
+    ctx.beginPath();
+    ctx.moveTo(mapX, gy);
+    ctx.lineTo(mapX + mapW, gy);
+    ctx.stroke();
+  }
 
-  if (withEle.length > 0) {
-    let globalMax = -Infinity;
-    let globalMin = Infinity;
-    for (const tr of withEle) {
-      for (const s of tr.eleSamples) {
-        if (s.ele > globalMax) globalMax = s.ele;
-        if (s.ele < globalMin) globalMin = s.ele;
-      }
-    }
-    const eleSpan = Math.max(100, globalMax - globalMin);
-
-    ctx.save();
-    drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 28);
-    ctx.clip();
-
-    withEle.slice().reverse().forEach((tr, layerIdx) => {
-      const samples = tr.eleSamples;
-      const baseY = boxY + boxH - 18;
-      const topPad = 56;
-      const usableH = boxH - topPad - 36;
-      ctx.beginPath();
-      ctx.moveTo(boxX, baseY);
-      samples.forEach((s, i) => {
-        const px = boxX + (i / (samples.length - 1)) * boxW;
-        const norm = (s.ele - globalMin) / eleSpan;
-        const py = baseY - norm * usableH;
-        ctx.lineTo(px, py);
-      });
-      ctx.lineTo(boxX + boxW, baseY);
-      ctx.closePath();
-      ctx.fillStyle = skin.ridgeFills[layerIdx % skin.ridgeFills.length];
-      ctx.fill();
-
-      ctx.strokeStyle = layerIdx === withEle.length - 1 ? skin.accent : skin.accentAlt;
-      ctx.lineWidth = layerIdx === withEle.length - 1 ? 3.5 : 2;
-      ctx.beginPath();
-      samples.forEach((s, i) => {
-        const px = boxX + (i / (samples.length - 1)) * boxW;
-        const norm = (s.ele - globalMin) / eleSpan;
-        const py = baseY - norm * usableH;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.stroke();
+  let project;
+  if (ds.isChinaOnly) {
+    const { minLon, maxLon, minLat, maxLat } = CHINA_MAP_OUTLINE.bounds;
+    const cosLat = Math.cos((35 * Math.PI) / 180);
+    const spanX = (maxLon - minLon) * cosLat;
+    const spanY = maxLat - minLat;
+    const padX = 48;
+    const padY = 58;
+    const scale = Math.min((mapW - padX * 2) / spanX, (mapH - padY * 2) / spanY);
+    const ox = mapX + (mapW - spanX * scale) / 2;
+    const oy = mapY + (mapH - spanY * scale) / 2;
+    project = (lon, lat) => ({
+      x: ox + (lon - minLon) * cosLat * scale,
+      y: oy + (maxLat - lat) * scale,
     });
+
+    // Mainland, Hainan, Taiwan silhouettes
+    drawMapPoly(ctx, CHINA_MAP_OUTLINE.mainland, project, {
+      fill: skin.mapFill,
+      stroke: skin.mapStroke,
+      lineWidth: 2.4,
+    });
+    drawMapPoly(ctx, CHINA_MAP_OUTLINE.hainan, project, {
+      fill: skin.mapFill,
+      stroke: skin.mapStroke,
+      lineWidth: 2,
+    });
+    drawMapPoly(ctx, CHINA_MAP_OUTLINE.taiwan, project, {
+      fill: skin.mapFill,
+      stroke: skin.mapStroke,
+      lineWidth: 2,
+    });
+
+    // Interior subtle geographic lines
+    ctx.save();
+    ctx.setLineDash([6, 8]);
+    for (const line of CHINA_MAP_OUTLINE.interiorLines) {
+      drawMapPoly(ctx, line, project, { stroke: skin.mapGuide, lineWidth: 1.4, close: false });
+    }
+    ctx.restore();
+
+    // Nine-dash line
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const seg of CHINA_MAP_OUTLINE.nineDash) {
+      drawMapPoly(ctx, seg, project, { stroke: skin.mapStroke, lineWidth: 2.2, close: false });
+    }
+    ctx.restore();
+
+    // Subtle map badge top-left
+    ctx.font = `700 17px ${FONT_MONO}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.fillText(zh ? 'CHINA · 中国山野版图' : 'CHINA · NATIONAL FOOTPRINT', mapX + 26, mapY + 38);
+  } else {
+    // World map silhouette
+    const padX = 36;
+    const padY = 80;
+    const scaleX = (mapW - padX * 2) / 360;
+    const scaleY = (mapH - padY * 2) / 150;
+    const scale = Math.min(scaleX, scaleY);
+    const ox = mapX + (mapW - 360 * scale) / 2;
+    const oy = mapY + (mapH - 150 * scale) / 2;
+    project = (lon, lat) => ({
+      x: ox + (lon + 180) * scale,
+      y: oy + (80 - lat) * scale,
+    });
+    for (const poly of WORLD_MAP_POLYGONS) {
+      drawMapPoly(ctx, poly, project, { fill: skin.mapFill, stroke: skin.mapStroke, lineWidth: 1.8 });
+    }
+    ctx.font = `700 17px ${FONT_MONO}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.fillText(zh ? 'WORLD · 全球山野足迹' : 'WORLD · GLOBAL FOOTPRINT', mapX + 26, mapY + 38);
+  }
+
+  // Chronological dashed migration arcs between visited spots
+  const ordered = ds.chronologicalTracks?.length ? ds.chronologicalTracks : ds.tracks;
+  if (ordered.length >= 2) {
+    ctx.save();
+    ctx.strokeStyle = skin.id === 'night' ? 'rgba(56, 211, 159, 0.36)' : 'rgba(214, 54, 38, 0.32)';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([7, 7]);
+    for (let i = 1; i < ordered.length; i++) {
+      const a = project(ordered[i - 1].centroid.lon, ordered[i - 1].centroid.lat);
+      const b = project(ordered[i].centroid.lon, ordered[i].centroid.lat);
+      const distPx = Math.hypot(b.x - a.x, b.y - a.y);
+      if (distPx < 10) continue;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2 - Math.min(55, distPx * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(mx, my, b.x, b.y);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
-  // Annual highest peak spotlight card
-  const peak = ds.highestPeakTrack;
-  drawRoundedRect(ctx, 76, 1020, FULL_W - 152, 240, 24);
+  // Cluster tracks into map beacons so nearby tracks stack cleanly into visit count badges
+  /** @type {Array<{ x: number, y: number, count: number, label: string, maxEle: number }>} */
+  const clusters = [];
+  for (const tr of ordered) {
+    const pt = project(tr.centroid.lon, tr.centroid.lat);
+    const label = tr.peak ? (zh ? tr.peak.zh : tr.peak.en) : trackTitle(tr, zh);
+    const hit = clusters.find((c) => Math.hypot(c.x - pt.x, c.y - pt.y) < 34);
+    if (hit) {
+      hit.count += 1;
+      if ((tr.maxEle || 0) > hit.maxEle) {
+        hit.maxEle = tr.maxEle || 0;
+        hit.label = label;
+      }
+    } else {
+      clusters.push({ x: pt.x, y: pt.y, count: 1, label, maxEle: tr.maxEle || 0 });
+    }
+  }
+
+  // Draw glowing beacons
+  clusters.sort((a, b) => a.count - b.count);
+  for (const c of clusters) {
+    const r = Math.min(14, 6.5 + c.count * 1.8);
+    const halo = ctx.createRadialGradient(c.x, c.y, 1, c.x, c.y, r * 3.8);
+    halo.addColorStop(0, skin.id === 'night' ? 'rgba(56, 211, 159, 0.55)' : 'rgba(214, 54, 38, 0.42)');
+    halo.addColorStop(1, 'transparent');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r * 3.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = skin.accent;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(2.5, r * 0.4), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Place non-overlapping callout labels for top clusters (when showRegions is enabled)
+  if (showRegions) {
+    const placedBoxes = [];
+    const topClusters = clusters.slice().sort((a, b) => b.count - a.count || b.maxEle - a.maxEle).slice(0, 10);
+    ctx.font = `700 18px ${FONT_SANS}`;
+    for (const c of topClusters) {
+      const text = c.count > 1 ? `${c.label} ×${c.count}` : c.label;
+      const tw = ctx.measureText(text).width;
+      const bw = tw + 20;
+      const bh = 30;
+      const candidates = [
+        { lx: c.x + 14, ly: c.y - bh / 2 },
+        { lx: c.x - bw - 14, ly: c.y - bh / 2 },
+        { lx: c.x - bw / 2, ly: c.y - bh - 14 },
+        { lx: c.x - bw / 2, ly: c.y + 14 },
+      ];
+      let chosen = null;
+      for (const cand of candidates) {
+        if (cand.lx < mapX + 12 || cand.lx + bw > mapX + mapW - 12 || cand.ly < mapY + 46 || cand.ly + bh > mapY + mapH - 12) continue;
+        const collides = placedBoxes.some((b) => !(cand.lx + bw + 6 < b.x || cand.lx > b.x + b.w + 6 || cand.ly + bh + 6 < b.y || cand.ly > b.y + b.h + 6));
+        if (!collides) {
+          chosen = cand;
+          break;
+        }
+      }
+      if (!chosen) continue;
+      placedBoxes.push({ x: chosen.lx, y: chosen.ly, w: bw, h: bh });
+
+      ctx.save();
+      drawRoundedRect(ctx, chosen.lx, chosen.ly, bw, bh, 8);
+      ctx.fillStyle = skin.id === 'night' ? 'rgba(11, 18, 30, 0.86)' : 'rgba(246, 242, 234, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = skin.accent;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = skin.ink;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, chosen.lx + 10, chosen.ly + bh / 2 + 1);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+
+  // Region chips section
+  if (showRegions && ds.regions.length > 0) {
+    ctx.save();
+    let chipX = 72;
+    let chipY = 1280;
+    const maxRowX = FULL_W - 72;
+    ctx.font = `600 22px ${FONT_SANS}`;
+    for (const r of ds.regions.slice(0, 10)) {
+      const label = `${zh ? r.zh : r.en} ×${r.count}`;
+      const w = ctx.measureText(label).width + 32;
+      if (chipX + w > maxRowX) {
+        chipX = 72;
+        chipY += 54;
+        if (chipY > 1420) break;
+      }
+      drawRoundedRect(ctx, chipX, chipY, w, 42, 21);
+      ctx.fillStyle = skin.cardBgStrong;
+      ctx.fill();
+      ctx.strokeStyle = skin.cardBorder;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = skin.ink;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, chipX + 16, chipY + 21);
+      chipX += w + 12;
+    }
+    ctx.restore();
+  }
+
+  // Bottom 2-column summary cards (Span + Extremes)
+  const bY = 1525;
+  const bH = 240;
+  const bGap = 20;
+  const bW = (FULL_W - 144 - bGap) / 2;
+
+  // Left card: Longest single hike
+  ctx.save();
+  drawRoundedRect(ctx, 72, bY, bW, bH, 24);
   ctx.fillStyle = skin.cardBg;
   ctx.fill();
   ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.font = `600 26px ${FONT_SANS}`;
+  ctx.font = `700 20px ${FONT_SANS}`;
   ctx.fillStyle = skin.accent;
-  ctx.fillText(zh ? '年度最高海拔时刻' : 'HIGHEST SUMMIT REACHED', 112, 1054);
+  ctx.fillText(zh ? '最长单次穿越' : 'LONGEST JOURNEY', 100, bY + 46);
+  const longest = ds.longestTrack;
+  ctx.font = `800 54px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  ctx.fillText(longest ? `${(longest.distanceMeters / 1000).toFixed(1)} km` : '--', 100, bY + 124);
+  ctx.font = `600 24px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  ctx.fillText(truncateText(ctx, trackTitle(longest, zh), bW - 56), 100, bY + 186);
+  ctx.restore();
 
-  if (peak && peak.maxEle !== null) {
-    ctx.font = `900 72px ${FONT_MONO}`;
-    ctx.fillStyle = skin.ink;
-    ctx.fillText(`${peak.maxEle.toLocaleString('en-US')} m`, 112, 1098);
+  // Right card: Geographic span & N/S extremes
+  const rx = 72 + bW + bGap;
+  ctx.save();
+  drawRoundedRect(ctx, rx, bY, bW, bH, 24);
+  ctx.fillStyle = skin.cardBg;
+  ctx.fill();
+  ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
 
-    ctx.font = `600 28px ${FONT_SANS}`;
-    ctx.fillStyle = skin.inkSoft;
-    const peakMeta = [fmtDateShort(peak.startTime, zh), peak.name].filter(Boolean).join(' · ');
-    ctx.fillText(truncateText(ctx, peakMeta, FULL_W - 224), 112, 1192);
-  } else {
-    ctx.font = `600 32px ${FONT_SANS}`;
-    ctx.fillStyle = skin.inkSoft;
-    ctx.fillText(zh ? '本次轨迹集合未包含海拔高程数据' : 'No elevation data recorded in these tracks', 112, 1124);
-  }
+  ctx.font = `700 20px ${FONT_SANS}`;
+  ctx.fillStyle = skin.accentAlt;
+  ctx.fillText(zh ? '山河最大跨度' : 'GEOGRAPHIC SPAN', rx + 28, bY + 46);
+  ctx.font = `800 54px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  ctx.fillText(`${ds.spanKm.toLocaleString()} km`, rx + 28, bY + 124);
+
+  const nName = ds.extremes.northTrack ? trackTitle(ds.extremes.northTrack, zh) : '--';
+  const sName = ds.extremes.southTrack ? trackTitle(ds.extremes.southTrack, zh) : '--';
+  ctx.font = `600 21px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  ctx.fillText(truncateText(ctx, zh ? `北至 ${nName} · 南至 ${sName}` : `N: ${nName} · S: ${sName}`, bW - 56), rx + 28, bY + 186);
   ctx.restore();
 }
 
-function drawRhythmCard(ctx, skin, ds, { zh }) {
-  drawTopoBackground(ctx, skin, 4);
+// ---------------------------------------------------------------------------
+// Card 3: Elevation — Vertical Altitude Scale + Top 5 Independent Peak Skyline
+// ---------------------------------------------------------------------------
+function drawElevationCard(ctx, skin, ds, { zh }) {
+  drawTopoBackground(ctx, skin, 3);
+
+  // Hero: Total Ascent + Everest progress bar
+  ctx.save();
+  ctx.font = `800 108px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  const ascStr = `+${ds.totalAscent.toLocaleString()}`;
+  ctx.fillText(ascStr, 72, 242);
+  const wNum = ctx.measureText(ascStr).width;
+  ctx.font = `700 38px ${FONT_SANS}`;
+  ctx.fillStyle = skin.accent;
+  ctx.fillText('m', 72 + wNum + 14, 242);
+
+  ctx.font = `600 27px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  const evRatio = ds.everestRatio.toFixed(2);
+  ctx.fillText(
+    zh ? `相当于攀登了 ${evRatio} 座珠穆朗玛峰（8,848.86m）` : `Equivalent to climbing ${evRatio}× Mt. Everest`,
+    72,
+    304,
+  );
+
+  // Everest visual gauge bar
+  const barX = 72;
+  const barY = 336;
+  const barW = FULL_W - 144;
+  const barH = 14;
+  drawRoundedRect(ctx, barX, barY, barW, barH, 7);
+  ctx.fillStyle = skin.cardBgStrong;
+  ctx.fill();
+  const fillFrac = Math.max(0.06, Math.min(1, ds.everestRatio / Math.max(1, Math.ceil(ds.everestRatio))));
+  drawRoundedRect(ctx, barX, barY, barW * fillFrac, barH, 7);
+  const barGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
+  barGrad.addColorStop(0, skin.accentAlt);
+  barGrad.addColorStop(0.6, skin.accent);
+  barGrad.addColorStop(1, skin.gold);
+  ctx.fillStyle = barGrad;
+  ctx.fill();
+  ctx.restore();
+
+  // Main Stage: Vertical Altitude Ruler + Top 5 Independent Mountain Peaks (zero overlap!)
+  const stageX = 72;
+  const stageY = 390;
+  const stageW = FULL_W - 144;
+  const stageH = 980;
 
   ctx.save();
-  ctx.textBaseline = 'top';
-  ctx.font = `600 32px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(zh ? '山野节律 · 全年进山次数' : 'TRAIL CADENCE · OUTINGS', 76, 168);
-
-  const countStr = String(ds.tripCount);
-  ctx.font = `900 148px ${FONT_MONO}`;
-  ctx.fillStyle = skin.ink;
-  ctx.fillText(countStr, 72, 212);
-  const cw = ctx.measureText(countStr).width;
-  ctx.font = `700 44px ${FONT_SANS}`;
-  ctx.fillStyle = skin.accent;
-  ctx.fillText(zh ? '次出发' : 'outings', 72 + cw + 18, 304);
-
-  // 12-month bar chart box
-  const chartX = 76;
-  const chartY = 420;
-  const chartW = FULL_W - 152;
-  const chartH = 470;
-  drawRoundedRect(ctx, chartX, chartY, chartW, chartH, 28);
+  drawRoundedRect(ctx, stageX, stageY, stageW, stageH, 28);
   ctx.fillStyle = skin.cardBg;
   ctx.fill();
   ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  const maxM = Math.max(1, ...ds.monthlyCounts);
-  const padX = 42;
-  const innerW = chartW - padX * 2;
-  const colW = innerW / 12;
-  const barW = Math.min(40, colW * 0.58);
-  const baseLine = chartY + chartH - 74;
-  const maxBarH = chartH - 156;
+  ctx.font = `700 22px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  ctx.fillText(zh ? '年度登顶海拔天际线 · TOP 5 独立山峰对比' : 'TOP 5 SUMMIT SKYLINE · TRUE ELEVATION SCALE', stageX + 30, stageY + 46);
 
-  for (let m = 0; m < 12; m++) {
-    const val = ds.monthlyCounts[m];
-    const isPeak = m === ds.peakMonthIndex && val > 0;
-    const bh = val > 0 ? Math.max(18, (val / maxM) * maxBarH) : 8;
-    const bx = chartX + padX + m * colW + (colW - barW) / 2;
-    const by = baseLine - bh;
+  const peaks = (ds.topElevationTracks || []).slice(0, 5).sort((a, b) => (a.maxEle || 0) - (b.maxEle || 0));
+  const highestEle = peaks.length ? Math.max(...peaks.map((p) => p.maxEle || 0)) : 2000;
+  const stepEle = highestEle > 4000 ? 1000 : highestEle > 2000 ? 500 : 500;
+  const maxAxisEle = Math.max(1000, Math.ceil((highestEle * 1.16) / stepEle) * stepEle);
 
-    drawRoundedRect(ctx, bx, by, barW, bh, 10);
-    ctx.fillStyle = isPeak ? skin.accent : (val > 0 ? skin.accentAlt : skin.cardBorder);
-    ctx.fill();
+  const rulerLeft = stageX + 94;
+  const plotRight = stageX + stageW - 34;
+  const plotTop = stageY + 125;
+  const plotBot = stageY + stageH - 95;
+  const plotW = plotRight - rulerLeft;
+  const plotH = plotBot - plotTop;
 
-    if (val > 0) {
-      ctx.textAlign = 'center';
-      ctx.font = `700 22px ${FONT_MONO}`;
-      ctx.fillStyle = isPeak ? skin.accent : skin.inkSoft;
-      ctx.fillText(String(val), bx + barW / 2, by - 30);
+  const yForEle = (ele) => plotBot - (Math.max(0, ele) / maxAxisEle) * plotH;
+
+  // Horizontal altitude grid lines + zone labels
+  const zoneLabels = {
+    1000: zh ? '林线' : 'Timberline',
+    2000: zh ? '亚高山' : 'Subalpine',
+    3000: zh ? '高原线' : 'Alpine',
+    4000: zh ? '雪线' : 'Snowline',
+    5000: zh ? '极境' : 'Extreme',
+  };
+  for (let e = 0; e <= maxAxisEle; e += stepEle) {
+    const gy = yForEle(e);
+    ctx.strokeStyle = e === 0 ? skin.cardBorder : (skin.id === 'night' ? 'rgba(255,255,255,0.08)' : 'rgba(25,29,36,0.08)');
+    ctx.lineWidth = e === 0 ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(rulerLeft, gy);
+    ctx.lineTo(plotRight, gy);
+    ctx.stroke();
+
+    ctx.font = `600 17px ${FONT_MONO}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${e}m`, rulerLeft - 14, gy);
+
+    if (zoneLabels[e] && e < maxAxisEle) {
+      ctx.font = `600 15px ${FONT_SANS}`;
+      ctx.fillStyle = skin.inkMute;
+      ctx.textAlign = 'right';
+      ctx.fillText(zoneLabels[e], plotRight - 4, gy - 12);
     }
-
-    ctx.textAlign = 'center';
-    ctx.font = `600 22px ${FONT_MONO}`;
-    ctx.fillStyle = isPeak ? skin.ink : skin.inkMute;
-    ctx.fillText(zh ? `${m + 1}月` : String(m + 1), bx + barW / 2, baseLine + 18);
   }
 
-  // 4-season pills
-  ctx.textAlign = 'left';
-  const seasonLabels = zh ? ['春', '夏', '秋', '冬'] : ['Spring', 'Summer', 'Autumn', 'Winter'];
-  const seasonW = (FULL_W - 152 - 36) / 4;
-  seasonLabels.forEach((lbl, idx) => {
-    const sx = 76 + idx * (seasonW + 12);
-    const sy = 934;
-    drawRoundedRect(ctx, sx, sy, seasonW, 118, 22);
+  // Draw each mountain peak in its own independent horizontal slot
+  if (peaks.length > 0) {
+    const slotGap = 18;
+    const slotW = (plotW - slotGap * (peaks.length - 1)) / peaks.length;
+
+    peaks.forEach((tr, idx) => {
+      const sx = rulerLeft + idx * (slotW + slotGap);
+      const isHighest = idx === peaks.length - 1;
+      const peakEle = tr.maxEle || 0;
+      const peakY = yForEle(peakEle);
+
+      // Build clean mountain silhouette from real elevation samples (or stylized ridge fallback)
+      const samples = tr.eleSamples?.length >= 4 ? tr.eleSamples : null;
+      let peakXAtTop = sx + slotW * 0.5;
+
+      const pts = [];
+      if (samples) {
+        const minE = Math.min(...samples.map((s) => s.ele));
+        const maxE = Math.max(...samples.map((s) => s.ele));
+        const spanE = Math.max(10, maxE - minE);
+        const baseEle = Math.max(0, Math.min(minE * 0.65, peakEle * 0.35));
+        let bestY = Infinity;
+        for (let i = 0; i < samples.length; i++) {
+          const frac = i / (samples.length - 1);
+          // Taper edges down to ground baseline so each peak stands as a crisp standalone mountain
+          const env = Math.sin(frac * Math.PI);
+          const norm = (samples[i].ele - minE) / spanE;
+          const shapedEle = baseEle * env + (peakEle - baseEle) * norm * (0.25 + 0.75 * Math.pow(env, 0.35));
+          const px = sx + frac * slotW;
+          const py = yForEle(Math.min(peakEle, shapedEle));
+          pts.push({ x: px, y: py });
+          if (py < bestY) {
+            bestY = py;
+            peakXAtTop = px;
+          }
+        }
+        // Ensure exact summit height touches peakY
+        const minPt = pts.reduce((a, b) => (b.y < a.y ? b : a), pts[0]);
+        if (minPt) {
+          minPt.y = peakY;
+          peakXAtTop = minPt.x;
+        }
+      } else {
+        pts.push(
+          { x: sx, y: plotBot },
+          { x: sx + slotW * 0.28, y: yForEle(peakEle * 0.55) },
+          { x: sx + slotW * 0.5, y: peakY },
+          { x: sx + slotW * 0.74, y: yForEle(peakEle * 0.6) },
+          { x: sx + slotW, y: plotBot },
+        );
+      }
+
+      // Fill mountain body with rich vertical gradient
+      const mGrad = ctx.createLinearGradient(sx, peakY, sx, plotBot);
+      if (isHighest) {
+        mGrad.addColorStop(0, skin.id === 'night' ? 'rgba(251, 191, 36, 0.62)' : 'rgba(214, 54, 38, 0.50)');
+        mGrad.addColorStop(0.55, skin.id === 'night' ? 'rgba(245, 158, 11, 0.24)' : 'rgba(214, 54, 38, 0.20)');
+        mGrad.addColorStop(1, 'rgba(245, 158, 11, 0.04)');
+      } else {
+        mGrad.addColorStop(0, skin.id === 'night' ? 'rgba(56, 211, 159, 0.48)' : 'rgba(28, 93, 68, 0.42)');
+        mGrad.addColorStop(0.6, skin.id === 'night' ? 'rgba(56, 189, 248, 0.16)' : 'rgba(28, 93, 68, 0.14)');
+        mGrad.addColorStop(1, 'rgba(56, 189, 248, 0.02)');
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(sx, plotBot);
+      pts.forEach((p) => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(sx + slotW, plotBot);
+      ctx.closePath();
+      ctx.fillStyle = mGrad;
+      ctx.fill();
+
+      // Crisp glowing ridgeline
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.strokeStyle = isHighest ? skin.gold : skin.accent;
+      ctx.lineWidth = isHighest ? 4 : 2.8;
+      ctx.stroke();
+
+      // Summit beacon dot & vertical flag stem
+      ctx.fillStyle = isHighest ? skin.gold : skin.accent;
+      ctx.beginPath();
+      ctx.arc(peakXAtTop, peakY, isHighest ? 7 : 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      const flagY = Math.max(stageY + 86, peakY - 48);
+      ctx.strokeStyle = isHighest ? skin.gold : skin.inkMute;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(peakXAtTop, peakY - 8);
+      ctx.lineTo(peakXAtTop, flagY + 14);
+      ctx.stroke();
+
+      // Summit elevation number above peak
+      ctx.textAlign = 'center';
+      ctx.font = `800 ${isHighest ? 24 : 20}px ${FONT_MONO}`;
+      ctx.fillStyle = isHighest ? skin.gold : skin.ink;
+      ctx.fillText(`${peakEle}m`, sx + slotW / 2, flagY);
+
+      // Peak smart name cleanly below baseline
+      ctx.font = `700 ${peaks.length >= 5 ? 19 : 22}px ${FONT_SANS}`;
+      ctx.fillStyle = isHighest ? skin.gold : skin.ink;
+      ctx.fillText(truncateText(ctx, trackTitle(tr, zh), slotW + 8), sx + slotW / 2, plotBot + 34);
+
+      ctx.font = `600 15px ${FONT_MONO}`;
+      ctx.fillStyle = skin.inkMute;
+      ctx.fillText(`+${tr.ascent}m`, sx + slotW / 2, plotBot + 60);
+    });
+  }
+  ctx.restore();
+
+  // Bottom 2 highlight cards: Highest Summit + Biggest Single-Day Ascent
+  const bY = 1415;
+  const bH = 345;
+  const bGap = 20;
+  const bW = (FULL_W - 144 - bGap) / 2;
+
+  const highTr = ds.highestPeakTrack;
+  const bigTr = ds.biggestAscentTrack;
+
+  const drawBottomCard = (x, badge, color, value, name, meta) => {
+    ctx.save();
+    drawRoundedRect(ctx, x, bY, bW, bH, 24);
     ctx.fillStyle = skin.cardBg;
     ctx.fill();
     ctx.strokeStyle = skin.cardBorder;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = `600 24px ${FONT_SANS}`;
+    ctx.font = `700 21px ${FONT_SANS}`;
+    ctx.fillStyle = color;
+    ctx.fillText(badge, x + 28, bY + 52);
+
+    ctx.font = `800 62px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(value, x + 28, bY + 146);
+
+    ctx.font = `700 28px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(truncateText(ctx, name, bW - 56), x + 28, bY + 232);
+
+    ctx.font = `500 21px ${FONT_SANS}`;
     ctx.fillStyle = skin.inkMute;
-    ctx.fillText(lbl, sx + 22, sy + 20);
-    ctx.font = `800 42px ${FONT_MONO}`;
-    ctx.fillStyle = ds.seasonCounts[idx] > 0 ? skin.ink : skin.inkMute;
-    ctx.fillText(String(ds.seasonCounts[idx]), sx + 22, sy + 56);
+    ctx.fillText(truncateText(ctx, meta, bW - 56), x + 28, bY + 282);
+    ctx.restore();
+  };
+
+  drawBottomCard(
+    72,
+    zh ? '最高登顶峰' : 'HIGHEST SUMMIT',
+    skin.gold,
+    highTr?.maxEle ? `${highTr.maxEle.toLocaleString()} m` : '--',
+    trackTitle(highTr, zh),
+    highTr ? `${fmtDateShort(highTr.startTime, zh)} · ${(highTr.distanceMeters / 1000).toFixed(1)} km` : '',
+  );
+
+  drawBottomCard(
+    72 + bW + bGap,
+    zh ? '单日最大爬升' : 'BIGGEST CLIMB',
+    skin.accent,
+    bigTr ? `+${bigTr.ascent.toLocaleString()} m` : '--',
+    trackTitle(bigTr, zh),
+    bigTr ? `${fmtDateShort(bigTr.startTime, zh)} · ${bigTr.ascentPerKm || 0} m/km` : '',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Card 4: Rhythm — 12-Month Ridge Bars & 4-Season Calendar (9:16)
+// ---------------------------------------------------------------------------
+function drawRhythmCard(ctx, skin, ds, { zh }) {
+  drawTopoBackground(ctx, skin, 4);
+
+  const monthNamesZh = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+  const monthNamesEn = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+  ctx.save();
+  ctx.font = `800 84px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  const heroTitle = ds.peakMonthIndex >= 0
+    ? (zh ? `${monthNamesZh[ds.peakMonthIndex]} · 最热爱出发` : `${monthNamesEn[ds.peakMonthIndex]} · PEAK MONTH`)
+    : (zh ? '四季山野节律' : 'SEASONAL RHYTHM');
+  ctx.fillText(heroTitle, 72, 240);
+
+  ctx.font = `600 27px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  const sub = ds.peakMonthIndex >= 0
+    ? (zh
+      ? `这一月进山 ${ds.peakMonthCount} 次，走过 ${ds.monthlyDistKm[ds.peakMonthIndex].toFixed(1)} 公里`
+      : `${ds.peakMonthCount} outings and ${ds.monthlyDistKm[ds.peakMonthIndex].toFixed(1)} km in your busiest month`)
+    : (zh ? `累计在山野中移动了 ${fmtHours(ds.totalMovingSeconds, true)}` : `${fmtHours(ds.totalMovingSeconds, false)} spent moving in the mountains`);
+  ctx.fillText(sub, 72, 304);
+  ctx.restore();
+
+  // 12-month vertical ridge chart
+  const cX = 72;
+  const cY = 385;
+  const cW = FULL_W - 144;
+  const cH = 740;
+  ctx.save();
+  drawRoundedRect(ctx, cX, cY, cW, cH, 28);
+  ctx.fillStyle = skin.cardBg;
+  ctx.fill();
+  ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const maxCount = Math.max(1, ...ds.monthlyCounts);
+  const padL = 42;
+  const padR = 42;
+  const barGap = 16;
+  const barW = (cW - padL - padR - barGap * 11) / 12;
+  const baseY = cY + cH - 96;
+  const maxBarH = cH - 220;
+
+  for (let m = 0; m < 12; m++) {
+    const cnt = ds.monthlyCounts[m];
+    const h = cnt > 0 ? Math.max(24, (cnt / maxCount) * maxBarH) : 8;
+    const bx = cX + padL + m * (barW + barGap);
+    const by = baseY - h;
+    const isPeak = m === ds.peakMonthIndex && cnt > 0;
+
+    drawRoundedRect(ctx, bx, by, barW, h, 10);
+    if (isPeak) {
+      const g = ctx.createLinearGradient(bx, by, bx, baseY);
+      g.addColorStop(0, skin.gold);
+      g.addColorStop(1, skin.accent);
+      ctx.fillStyle = g;
+    } else if (cnt > 0) {
+      ctx.fillStyle = skin.id === 'night' ? 'rgba(56, 211, 159, 0.58)' : 'rgba(28, 93, 68, 0.56)';
+    } else {
+      ctx.fillStyle = skin.cardBorder;
+    }
+    ctx.fill();
+
+    if (cnt > 0) {
+      ctx.font = `700 22px ${FONT_MONO}`;
+      ctx.fillStyle = isPeak ? skin.gold : skin.ink;
+      ctx.textAlign = 'center';
+      ctx.fillText(String(cnt), bx + barW / 2, by - 14);
+    }
+
+    ctx.font = `600 18px ${FONT_MONO}`;
+    ctx.fillStyle = isPeak ? skin.gold : skin.inkMute;
+    ctx.textAlign = 'center';
+    ctx.fillText(zh ? `${m + 1}月` : monthNamesEn[m].slice(0, 1), bx + barW / 2, baseY + 38);
+  }
+  ctx.restore();
+
+  // 4 Season cards (2x2)
+  const seasons = [
+    { name: zh ? '春 · 踏青' : 'SPRING', count: ds.seasonCounts[0], color: '#34d399' },
+    { name: zh ? '夏 · 避暑' : 'SUMMER', count: ds.seasonCounts[1], color: '#38bdf8' },
+    { name: zh ? '秋 · 赏叶' : 'AUTUMN', count: ds.seasonCounts[2], color: '#f59e0b' },
+    { name: zh ? '冬 · 踏雪' : 'WINTER', count: ds.seasonCounts[3], color: '#a78bfa' },
+  ];
+  const sY = 1165;
+  const sGap = 20;
+  const sW = (FULL_W - 144 - sGap) / 2;
+  const sH = 190;
+  seasons.forEach((s, i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const sx = 72 + col * (sW + sGap);
+    const sy = sY + row * (sH + sGap);
+    ctx.save();
+    drawRoundedRect(ctx, sx, sy, sW, sH, 24);
+    ctx.fillStyle = skin.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = skin.cardBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.arc(sx + 34, sy + 46, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = `700 24px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkSoft;
+    ctx.fillText(s.name, sx + 54, sy + 54);
+
+    ctx.font = `800 58px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(zh ? `${s.count} 次` : `${s.count}`, sx + 30, sy + 138);
+    ctx.restore();
   });
 
-  // Storytelling line
-  ctx.font = `700 34px ${FONT_SANS}`;
-  ctx.fillStyle = skin.ink;
-  const peakText = ds.peakMonthIndex >= 0
-    ? (zh
-      ? `${ds.peakMonthIndex + 1} 月是你最热爱山野的月份（${ds.peakMonthCount} 次）`
-      : `Month ${ds.peakMonthIndex + 1} was your peak trail month (${ds.peakMonthCount} trips)`)
-    : (zh
-      ? `累计记录 ${ds.trackCount} 条户外轨迹，脚步未曾停歇`
-      : `${ds.trackCount} recorded tracks across your adventures`);
-  ctx.fillText(truncateText(ctx, peakText, FULL_W - 152), 76, 1106);
+  // Bottom total moving hours bar
+  const fY = 1605;
+  ctx.save();
+  drawRoundedRect(ctx, 72, fY, FULL_W - 144, 155, 24);
+  ctx.fillStyle = skin.cardBg;
+  ctx.fill();
+  ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
 
-  ctx.font = `500 28px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
-  const totalHoursTxt = fmtHours(ds.totalMovingSeconds, zh);
-  ctx.fillText(
-    zh ? `全年累计在山野行进 ${totalHoursTxt}${ds.multiDayCount > 0 ? `，含 ${ds.multiDayCount} 次多日重装行程` : ''}。`
-      : `${totalHoursTxt} of moving time on the trail${ds.multiDayCount > 0 ? `, including ${ds.multiDayCount} multi-day trips` : ''}.`,
-    76,
-    1168,
-  );
+  ctx.font = `700 22px ${FONT_SANS}`;
+  ctx.fillStyle = skin.accent;
+  ctx.fillText(zh ? '全年山野累计运动时长' : 'TOTAL MOVING TIME', 104, fY + 52);
+
+  ctx.font = `800 50px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  ctx.fillText(fmtHours(ds.totalMovingSeconds, zh), 104, fY + 118);
+
+  const avgKm = ds.trackCount > 0 ? (ds.totalDistanceMeters / 1000 / ds.trackCount).toFixed(1) : '0';
+  ctx.textAlign = 'right';
+  ctx.font = `700 22px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkMute;
+  ctx.fillText(zh ? `场均 ${avgKm} km · ${ds.multiDayCount} 次多日重装` : `Avg ${avgKm} km · ${ds.multiDayCount} multi-day`, FULL_W - 104, fY + 114);
   ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Card 5: Hardest Day — Smart Peak Title + Difficulty Stamp + Pro 6-Cell Telemetry
+// ---------------------------------------------------------------------------
+function resolveHardestStamp(tr, zh) {
+  const asc = tr.ascent || 0;
+  const km = (tr.distanceMeters || 0) / 1000;
+  const itra = tr.itraKm || km + asc / 100;
+  if (asc >= 2000) return zh ? 'S+ 级 · 单日 2000m+ 暴虐爬升' : 'S+ TIER · 2000M+ MONSTER CLIMB';
+  if (itra >= 40) return zh ? 'S 级 · ITRA 40+ 硬核封神一役' : 'S TIER · ITRA 40+ EPIC';
+  if ((tr.maxEle || 0) >= 4000) return zh ? 'S 级 · 4000m+ 高海拔突破' : 'S TIER · 4000M+ ALPINE';
+  if (asc >= 1200 || km >= 22) return zh ? 'A+ 级 · 年度硬核拉练' : 'A+ TIER · HARDCORE PUSH';
+  return zh ? '年度巅峰一役' : 'HARDEST DAY OF THE YEAR';
 }
 
 function drawHardestCard(ctx, skin, ds, { zh }) {
@@ -717,435 +1197,811 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   const tr = ds.hardestTrack || ds.tracks[0];
   if (!tr) return;
 
+  const title = trackTitle(tr, zh);
+  const stamp = resolveHardestStamp(tr, zh);
+
+  // Stamp Pill + Smart Peak Hero Title
   ctx.save();
-  ctx.textBaseline = 'top';
-  ctx.font = `600 30px ${FONT_SANS}`;
-  ctx.fillStyle = skin.accent;
-  ctx.fillText(zh ? '年度最硬核的一天' : 'YOUR TOUGHEST DAY ON THE TRAIL', 76, 162);
+  ctx.font = `800 22px ${FONT_SANS}`;
+  const stW = ctx.measureText(stamp).width + 36;
+  drawRoundedRect(ctx, 72, 148, stW, 44, 22);
+  ctx.fillStyle = skin.id === 'night' ? 'rgba(244, 63, 94, 0.20)' : 'rgba(214, 54, 38, 0.14)';
+  ctx.fill();
+  ctx.strokeStyle = skin.danger;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fillStyle = skin.danger;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(stamp, 90, 170);
 
-  ctx.font = `800 54px ${FONT_SANS}`;
+  ctx.font = `800 72px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(truncateText(ctx, tr.name, FULL_W - 152), 76, 212);
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(truncateText(ctx, title, FULL_W - 144), 72, 278);
 
-  const subMeta = [
-    fmtDateShort(tr.startTime, zh),
-    tr.region ? (zh ? tr.region.zh : tr.region.en) : '',
-  ].filter(Boolean).join(' · ');
-  if (subMeta) {
-    ctx.font = `600 28px ${FONT_SANS}`;
-    ctx.fillStyle = skin.inkSoft;
-    ctx.fillText(subMeta, 76, 286);
-  }
+  const metaParts = [];
+  if (tr.startTime) metaParts.push(fmtDateShort(tr.startTime, zh));
+  if (tr.region) metaParts.push(zh ? tr.region.zh : tr.region.en);
+  if (tr.maxEle) metaParts.push(zh ? `最高海拔 ${tr.maxEle}m` : `Peak ${tr.maxEle}m`);
+  ctx.font = `600 24px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  ctx.fillText(metaParts.join(' · '), 72, 326);
+  ctx.restore();
 
-  // Upper box: real track polyline
-  const mapX = 76;
-  const mapY = 352;
-  const mapW = FULL_W - 152;
-  const mapH = 420;
+  // Upper Visual Stage: High-res Route Map
+  const mapX = 72;
+  const mapY = 365;
+  const mapW = FULL_W - 144;
+  const mapH = 470;
+  ctx.save();
   drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 26);
   ctx.fillStyle = skin.cardBg;
   ctx.fill();
   ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  drawPolylineInBox(ctx, tr.polyline, {
-    x: mapX + 46,
-    y: mapY + 38,
-    w: mapW - 92,
-    h: mapH - 76,
+  drawNormalizedPolyline(ctx, tr.polyline, {
+    x: mapX + 54,
+    y: mapY + 46,
+    w: mapW - 108,
+    h: mapH - 92,
   }, {
-    strokeStyle: skin.trackStroke,
+    stroke: skin.accent,
+    glow: skin.trackGlow,
     lineWidth: 6.5,
-    glowColor: skin.trackGlow,
     showEnds: true,
   });
 
-  // Middle box: real grade-colored elevation profile
-  const profX = 76;
-  const profY = 800;
-  const profW = FULL_W - 152;
-  const profH = 260;
-  drawRoundedRect(ctx, profX, profY, profW, profH, 24);
+  // Floating corner legend
+  ctx.font = `700 18px ${FONT_MONO}`;
+  ctx.fillStyle = skin.inkMute;
+  ctx.fillText(zh ? 'ROUTE GEOMETRY · 真实轨迹线形' : 'ROUTE GEOMETRY', mapX + 26, mapY + 34);
+  ctx.restore();
+
+  // Lower Visual Stage: Full-width Grade-Colored Elevation Profile
+  const profX = 72;
+  const profY = 865;
+  const profW = FULL_W - 144;
+  const profH = 380;
+  ctx.save();
+  drawRoundedRect(ctx, profX, profY, profW, profH, 26);
   ctx.fillStyle = skin.cardBg;
   ctx.fill();
   ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  if (tr.eleSamples && tr.eleSamples.length >= 4) {
-    let minE = Infinity;
-    let maxE = -Infinity;
-    for (const s of tr.eleSamples) {
-      if (s.ele < minE) minE = s.ele;
-      if (s.ele > maxE) maxE = s.ele;
-    }
-    const spanE = Math.max(40, maxE - minE);
-    const padL = 32;
-    const padR = 32;
-    const base = profY + profH - 36;
-    const usableH = profH - 86;
-    const usableW = profW - padL - padR;
+  ctx.font = `700 18px ${FONT_MONO}`;
+  ctx.fillStyle = skin.inkMute;
+  ctx.fillText(zh ? 'ELEVATION & GRADE PROFILE · 坡度热力海拔剖面' : 'ELEVATION & GRADE PROFILE', profX + 26, profY + 36);
 
-    // Area fill
-    ctx.beginPath();
-    ctx.moveTo(profX + padL, base);
-    tr.eleSamples.forEach((s, i) => {
-      const px = profX + padL + (i / (tr.eleSamples.length - 1)) * usableW;
-      const py = base - ((s.ele - minE) / spanE) * usableH;
-      ctx.lineTo(px, py);
+  const samples = tr.eleSamples || [];
+  if (samples.length >= 2) {
+    const pPadL = 34;
+    const pPadR = 34;
+    const pPadT = 82;
+    const pPadB = 46;
+    const innerW = profW - pPadL - pPadR;
+    const innerH = profH - pPadT - pPadB;
+    const minE = Math.min(...samples.map((s) => s.ele));
+    const maxE = Math.max(...samples.map((s) => s.ele));
+    const spanE = Math.max(10, maxE - minE);
+    const maxD = Math.max(1, samples[samples.length - 1].dist);
+
+    let summitPt = { x: profX + pPadL, y: profY + pPadT, ele: maxE };
+    const pts = samples.map((s) => {
+      const px = profX + pPadL + (s.dist / maxD) * innerW;
+      const py = profY + pPadT + (1 - (s.ele - minE) / spanE) * innerH;
+      if (s.ele >= maxE - 0.1) summitPt = { x: px, y: py, ele: Math.round(s.ele) };
+      return { x: px, y: py, grade: s.grade || 0 };
     });
-    ctx.lineTo(profX + padL + usableW, base);
-    ctx.closePath();
-    ctx.fillStyle = skin.ridgeFills[1];
-    ctx.fill();
 
-    // Grade-colored ridge stroke
-    for (let i = 1; i < tr.eleSamples.length; i++) {
-      const prev = tr.eleSamples[i - 1];
-      const curr = tr.eleSamples[i];
-      const x1 = profX + padL + ((i - 1) / (tr.eleSamples.length - 1)) * usableW;
-      const y1 = base - ((prev.ele - minE) / spanE) * usableH;
-      const x2 = profX + padL + (i / (tr.eleSamples.length - 1)) * usableW;
-      const y2 = base - ((curr.ele - minE) / spanE) * usableH;
-      const g = Math.abs(curr.grade || 0);
-      ctx.strokeStyle = g > 0.16 ? skin.danger : (g > 0.08 ? skin.warm : skin.accent);
-      ctx.lineWidth = 4.5;
+    // Grade-colored vertical strips under profile
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const g = Math.abs(b.grade);
+      let col = 'rgba(56, 211, 159, 0.34)';
+      if (g > 0.18) col = 'rgba(244, 63, 94, 0.52)';
+      else if (g > 0.10) col = 'rgba(245, 158, 11, 0.44)';
+      ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
+      ctx.moveTo(a.x, profY + profH - pPadB);
+      ctx.lineTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineTo(b.x, profY + profH - pPadB);
+      ctx.closePath();
+      ctx.fill();
     }
 
-    ctx.font = `600 22px ${FONT_MONO}`;
-    ctx.fillStyle = skin.inkSoft;
-    ctx.fillText(`▲ ${Math.round(maxE)} m`, profX + 28, profY + 18);
-    if (tr.maxGrade > 0.02) {
-      ctx.textAlign = 'right';
-      ctx.fillStyle = skin.warm;
-      ctx.fillText(`${zh ? '最陡坡度' : 'Max grade'} ${Math.round(tr.maxGrade * 100)}%`, profX + profW - 28, profY + 18);
-      ctx.textAlign = 'left';
-    }
+    // Crisp ridgeline
+    ctx.strokeStyle = skin.ink;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.stroke();
+
+    // Summit callout dot + badge
+    ctx.fillStyle = skin.gold;
+    ctx.beginPath();
+    ctx.arc(summitPt.x, summitPt.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = `800 22px ${FONT_MONO}`;
+    ctx.fillStyle = skin.gold;
+    ctx.textAlign = summitPt.x > profX + profW * 0.72 ? 'right' : 'left';
+    const labelX = summitPt.x > profX + profW * 0.72 ? summitPt.x - 14 : summitPt.x + 14;
+    ctx.fillText(`▲ ${summitPt.ele} m`, labelX, Math.max(profY + 74, summitPt.y - 10));
+
+    // Min/max baseline ticks
+    ctx.textAlign = 'left';
+    ctx.font = `600 16px ${FONT_MONO}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.fillText(`${Math.round(minE)} m`, profX + pPadL, profY + profH - 16);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${(tr.distanceMeters / 1000).toFixed(1)} km`, profX + profW - pPadR, profY + profH - 16);
   }
+  ctx.restore();
 
-  // 3 metric pills at bottom
-  const metrics = [
-    { label: zh ? '里程' : 'DISTANCE', val: `${(tr.distanceMeters / 1000).toFixed(1)} km` },
-    { label: zh ? '累计爬升' : 'ASCENT', val: `+${tr.ascent} m` },
-    { label: zh ? '运动时长' : 'MOVING', val: fmtHours(tr.movingSeconds, zh) },
+  // Pro 6-Cell Telemetry Bento (3 cols x 2 rows)
+  const gY = 1280;
+  const gGap = 18;
+  const gW = (FULL_W - 144 - gGap * 2) / 3;
+  const gH = 230;
+  const maxGradePct = Math.round((tr.maxGrade || 0) * 100);
+  const cells = [
+    {
+      label: zh ? '总里程' : 'DISTANCE',
+      val: `${(tr.distanceMeters / 1000).toFixed(1)}`,
+      unit: 'km',
+      sub: tr.avgSpeedKmh ? `${zh ? '均速' : 'Avg'} ${tr.avgSpeedKmh.toFixed(1)} km/h` : '',
+      color: skin.accent,
+    },
+    {
+      label: zh ? '累计爬升' : 'ASCENT',
+      val: `+${tr.ascent.toLocaleString()}`,
+      unit: 'm',
+      sub: `${zh ? '下降' : 'Drop'} -${tr.descent.toLocaleString()} m`,
+      color: skin.gold,
+    },
+    {
+      label: zh ? '最高海拔' : 'MAX ALT',
+      val: tr.maxEle ? tr.maxEle.toLocaleString() : '--',
+      unit: 'm',
+      sub: tr.minEle !== null ? `${zh ? '最低' : 'Min'} ${tr.minEle} m` : '',
+      color: skin.accentAlt,
+    },
+    {
+      label: zh ? '总耗时' : 'DURATION',
+      val: fmtDuration(tr.durationSeconds || tr.movingSeconds, zh),
+      unit: '',
+      sub: tr.movingSeconds ? `${zh ? '运动' : 'Moving'} ${fmtDuration(tr.movingSeconds, zh)}` : '',
+      color: skin.inkSoft,
+    },
+    {
+      label: zh ? '最大坡度 · 含爬量' : 'MAX GRADE',
+      val: maxGradePct > 0 ? `${maxGradePct}%` : '--',
+      unit: '',
+      sub: `${tr.ascentPerKm || 0} m/km`,
+      color: skin.danger,
+    },
+    {
+      label: zh ? 'ITRA 等效公里' : 'ITRA EQ. KM',
+      val: `${(tr.itraKm || 0).toFixed(1)}`,
+      unit: 'eq',
+      sub: `≈ ${(tr.estKcal || 0).toLocaleString()} kcal`,
+      color: skin.warm,
+    },
   ];
-  const mw = (FULL_W - 152 - 28) / 3;
-  metrics.forEach((m, i) => {
-    const mx = 76 + i * (mw + 14);
-    const my = 1094;
-    drawRoundedRect(ctx, mx, my, mw, 152, 22);
+
+  cells.forEach((c, idx) => {
+    const col = idx % 3;
+    const row = Math.floor(idx / 3);
+    const cx = 72 + col * (gW + gGap);
+    const cy = gY + row * (gH + gGap);
+
+    ctx.save();
+    drawRoundedRect(ctx, cx, cy, gW, gH, 22);
     ctx.fillStyle = skin.cardBg;
     ctx.fill();
     ctx.strokeStyle = skin.cardBorder;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = `600 22px ${FONT_SANS}`;
-    ctx.fillStyle = skin.inkMute;
-    ctx.fillText(m.label, mx + 24, my + 28);
-    ctx.font = `800 40px ${FONT_MONO}`;
-    ctx.fillStyle = i === 1 ? skin.accent : skin.ink;
-    ctx.fillText(m.val, mx + 24, my + 74);
+    ctx.font = `700 19px ${FONT_SANS}`;
+    ctx.fillStyle = c.color;
+    ctx.fillText(c.label, cx + 22, cy + 44);
+
+    ctx.font = `800 46px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(c.val, cx + 22, cy + 126);
+    if (c.unit) {
+      const vw = ctx.measureText(c.val).width;
+      ctx.font = `700 22px ${FONT_MONO}`;
+      ctx.fillStyle = skin.inkMute;
+      ctx.fillText(c.unit, cx + 22 + vw + 8, cy + 126);
+    }
+
+    if (c.sub) {
+      ctx.font = `600 19px ${FONT_MONO}`;
+      ctx.fillStyle = skin.inkSoft;
+      ctx.fillText(truncateText(ctx, c.sub, gW - 44), cx + 22, cy + 184);
+    }
+    ctx.restore();
   });
-  ctx.restore();
 }
 
-function drawSolarCard(ctx, skin, ds, { zh }) {
-  // Bespoke atmospheric twilight-to-dawn backdrop
+// ---------------------------------------------------------------------------
+// Card 6: Solar — Volumetric Dawn/Dusk Sky Glow + Luminous 24h Solar Clock
+// ---------------------------------------------------------------------------
+function drawSolarSkyBackground(ctx, skin) {
   const grad = ctx.createLinearGradient(0, 0, 0, FULL_H);
   if (skin.id === 'night') {
-    grad.addColorStop(0, '#090e1d');
-    grad.addColorStop(0.58, '#17233d');
-    grad.addColorStop(1, '#3b2420');
+    grad.addColorStop(0, '#050914');
+    grad.addColorStop(0.32, '#0c1630');
+    grad.addColorStop(0.58, '#281d38');
+    grad.addColorStop(0.76, '#562934');
+    grad.addColorStop(0.90, '#1a1a2c');
+    grad.addColorStop(1, '#080c16');
   } else {
-    grad.addColorStop(0, '#eae6df');
-    grad.addColorStop(0.65, '#f2e8da');
-    grad.addColorStop(1, '#f3d9bf');
+    grad.addColorStop(0, '#e8eef5');
+    grad.addColorStop(0.35, '#f6ebe0');
+    grad.addColorStop(0.62, '#fae2ca');
+    grad.addColorStop(0.84, '#efe4d6');
+    grad.addColorStop(1, '#e4dbd0');
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, FULL_W, FULL_H);
 
+  // Volumetric sunrise / twilight radial light bloom behind clock
   ctx.save();
-  ctx.textBaseline = 'top';
-  ctx.font = `600 32px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(zh ? '光影节律 · 与太阳同行' : 'LIGHT & SHADOW · TRAIL HOURS', 76, 168);
+  const bloom = ctx.createRadialGradient(FULL_W / 2, 810, 40, FULL_W / 2, 810, 560);
+  if (skin.id === 'night') {
+    bloom.addColorStop(0, 'rgba(251, 191, 36, 0.34)');
+    bloom.addColorStop(0.35, 'rgba(244, 114, 182, 0.16)');
+    bloom.addColorStop(0.7, 'rgba(56, 189, 248, 0.08)');
+    bloom.addColorStop(1, 'transparent');
+  } else {
+    bloom.addColorStop(0, 'rgba(245, 158, 11, 0.28)');
+    bloom.addColorStop(0.45, 'rgba(214, 54, 38, 0.12)');
+    bloom.addColorStop(1, 'transparent');
+  }
+  ctx.fillStyle = bloom;
+  ctx.fillRect(0, 0, FULL_W, FULL_H);
 
-  // 24-hour activity clock ring
-  const cx = FULL_W / 2;
-  const cy = 580;
-  const outerR = 264;
-  const innerR = 176;
-  const maxH = Math.max(1, ...ds.solarStats.hourHistogram);
-
-  // Ambient ring track
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
-  ctx.stroke();
-
-  for (let h = 0; h < 24; h++) {
-    const startAng = ((h / 24) * Math.PI * 2) - Math.PI / 2;
-    const endAng = (((h + 0.82) / 24) * Math.PI * 2) - Math.PI / 2;
-    const val = ds.solarStats.hourHistogram[h];
-    const barR = val > 0 ? innerR + 18 + (val / maxH) * (outerR - innerR - 18) : innerR + 8;
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, barR, startAng, endAng);
-    ctx.arc(cx, cy, innerR + 4, endAng, startAng, true);
-    ctx.closePath();
-
-    const isDawn = h >= 4 && h <= 7;
-    const isDusk = h >= 18 && h <= 22;
-    ctx.fillStyle = val === 0
-      ? skin.cardBg
-      : (isDawn ? skin.warm : (isDusk ? skin.accentAlt : skin.accent));
-    ctx.fill();
+  // Procedural starfield in upper sky (night skin)
+  if (skin.id === 'night') {
+    for (let i = 0; i < 68; i++) {
+      const sx = ((i * 197 + 43) % (FULL_W - 80)) + 40;
+      const sy = ((i * 131 + 19) % 560) + 120;
+      const sr = (i % 4 === 0) ? 2.2 : 1.2;
+      const alpha = 0.25 + ((i * 29) % 60) / 100;
+      ctx.fillStyle = `rgba(240, 248, 255, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
-  // Clock labels (00, 06, 12, 18)
-  ctx.font = `700 24px ${FONT_MONO}`;
+  // Distant atmospheric mountain silhouettes near lower horizon
+  const drawRidge = (yBase, amp, freq, phase, color) => {
+    ctx.beginPath();
+    ctx.moveTo(0, FULL_H);
+    for (let x = 0; x <= FULL_W; x += 24) {
+      const y = yBase
+        - Math.abs(Math.sin(x * freq + phase)) * amp
+        - Math.sin(x * freq * 2.3 + phase * 1.7) * (amp * 0.32);
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(FULL_W, FULL_H);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  drawRidge(1430, 120, 0.0042, 0.8, skin.id === 'night' ? 'rgba(18, 24, 42, 0.55)' : 'rgba(130, 118, 108, 0.12)');
+  drawRidge(1540, 95, 0.0055, 2.4, skin.id === 'night' ? 'rgba(10, 15, 28, 0.78)' : 'rgba(100, 92, 84, 0.16)');
+  ctx.restore();
+}
+
+function drawSolarCard(ctx, skin, ds, { zh }) {
+  drawSolarSkyBackground(ctx, skin);
+
+  const solar = ds.solarStats;
+  ctx.save();
+  ctx.font = `800 84px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  ctx.fillText(zh ? '披星戴月 · 与光同行' : 'CHASING THE LIGHT', 72, 238);
+
+  ctx.font = `600 27px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  const sub = solar.dawnStartCount > 0 || solar.nightFinishCount > 0
+    ? (zh
+      ? `${solar.dawnStartCount} 次天亮前踏上山路 · ${solar.nightFinishCount} 次在暮色星光下收尾`
+      : `${solar.dawnStartCount} pre-dawn starts · ${solar.nightFinishCount} twilight/night finishes`)
+    : (zh ? '你的 24 小时山野活跃光环' : 'Your 24-hour mountain activity clock');
+  ctx.fillText(sub, 72, 300);
+  ctx.restore();
+
+  // Luminous 24-Hour Solar Activity Clock
+  const cx = FULL_W / 2;
+  const cy = 790;
+  const radius = 252;
+  const hourAngle = (h) => ((h / 24) * Math.PI * 2) - Math.PI / 2;
+
+  ctx.save();
+  // Outer ambient halo ring
+  ctx.strokeStyle = skin.id === 'night' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(25, 29, 36, 0.09)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 72, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Solar phase segmented ring
+  const phases = [
+    { start: 0, end: 5, color: skin.id === 'night' ? '#312e81' : '#64748b' },
+    { start: 5, end: 7.5, color: '#f59e0b' },
+    { start: 7.5, end: 17, color: '#fbbf24' },
+    { start: 17, end: 19.5, color: '#f43f5e' },
+    { start: 19.5, end: 24, color: skin.id === 'night' ? '#1e3a8a' : '#475569' },
+  ];
+  for (const ph of phases) {
+    ctx.strokeStyle = ph.color;
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, hourAngle(ph.start), hourAngle(ph.end));
+    ctx.stroke();
+  }
+
+  // Radial glowing activity rays for each active hour
+  const maxHist = Math.max(1, ...solar.hourHistogram);
+  for (let h = 0; h < 24; h++) {
+    const val = solar.hourHistogram[h];
+    const ang = hourAngle(h + 0.5);
+    const len = val > 0 ? 22 + (val / maxHist) * 96 : 10;
+    const x1 = cx + Math.cos(ang) * (radius + 18);
+    const y1 = cy + Math.sin(ang) * (radius + 18);
+    const x2 = cx + Math.cos(ang) * (radius + 18 + len);
+    const y2 = cy + Math.sin(ang) * (radius + 18 + len);
+
+    const isDawnOrNight = h < 6 || h >= 19;
+    ctx.strokeStyle = val > 0
+      ? (isDawnOrNight ? '#fbbf24' : skin.accent)
+      : (skin.id === 'night' ? 'rgba(255,255,255,0.14)' : 'rgba(25,29,36,0.14)');
+    ctx.lineWidth = val > 0 ? 12 : 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
+  // Sun icon at 06:00 & Moon icon at 19:00
+  const sunAng = hourAngle(6);
+  const sunX = cx + Math.cos(sunAng) * (radius - 42);
+  const sunY = cy + Math.sin(sunAng) * (radius - 42);
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 13, 0, Math.PI * 2);
+  ctx.fill();
+
+  const moonAng = hourAngle(19);
+  const moonX = cx + Math.cos(moonAng) * (radius - 42);
+  const moonY = cy + Math.sin(moonAng) * (radius - 42);
+  ctx.fillStyle = '#93c5fd';
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 12, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Clock cardinal labels (00, 06, 12, 18)
+  ctx.font = `700 22px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkSoft;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('00:00', cx, cy - outerR - 28);
-  ctx.fillText('06:00', cx + outerR + 46, cy);
-  ctx.fillText('12:00', cx, cy + outerR + 28);
-  ctx.fillText('18:00', cx - outerR - 46, cy);
+  [0, 6, 12, 18].forEach((h) => {
+    const a = hourAngle(h);
+    const lx = cx + Math.cos(a) * (radius - 78);
+    const ly = cy + Math.sin(a) * (radius - 78);
+    ctx.fillText(`${String(h).padStart(2, '0')}:00`, lx, ly);
+  });
 
-  // Center badge
-  ctx.font = `800 54px ${FONT_MONO}`;
+  // Center luminous counter
+  ctx.font = `800 56px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(`${ds.solarStats.dawnStartCount}`, cx, cy - 18);
-  ctx.font = `600 24px ${FONT_SANS}`;
-  ctx.fillStyle = skin.warm;
-  ctx.fillText(zh ? '次摸黑迎日出' : 'PRE-DAWN STARTS', cx, cy + 36);
+  ctx.fillText(`${ds.tripCount}`, cx, cy - 16);
+  ctx.font = `600 22px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  ctx.fillText(zh ? '次追光之旅' : 'LIGHT CHASES', cx, cy + 32);
+  ctx.restore();
 
-  // Two moment cards below
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  const earliest = ds.solarStats.earliestStart;
-  const latest = ds.solarStats.latestFinish;
+  // Bottom Dual Glass Storytelling Cards
+  const cY = 1265;
+  const cH = 330;
+  const cGap = 20;
+  const cW = (FULL_W - 144 - cGap) / 2;
 
-  const drawMoment = (y, title, timeStr, detail) => {
-    drawRoundedRect(ctx, 76, y, FULL_W - 152, 162, 24);
-    ctx.fillStyle = skin.cardBg;
+  const drawLightCard = (x, badge, color, timeStr, name, detail) => {
+    ctx.save();
+    drawRoundedRect(ctx, x, cY, cW, cH, 26);
+    ctx.fillStyle = skin.id === 'night' ? 'rgba(14, 22, 38, 0.72)' : 'rgba(255, 252, 246, 0.78)';
     ctx.fill();
     ctx.strokeStyle = skin.cardBorder;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    ctx.font = `600 24px ${FONT_SANS}`;
-    ctx.fillStyle = skin.warm;
-    ctx.fillText(title, 110, y + 24);
+    ctx.font = `700 22px ${FONT_SANS}`;
+    ctx.fillStyle = color;
+    ctx.fillText(badge, x + 28, cY + 52);
 
-    ctx.font = `900 56px ${FONT_MONO}`;
+    ctx.font = `800 68px ${FONT_MONO}`;
     ctx.fillStyle = skin.ink;
-    ctx.fillText(timeStr, 110, y + 58);
+    ctx.fillText(timeStr, x + 28, cY + 148);
 
-    ctx.font = `500 26px ${FONT_SANS}`;
+    ctx.font = `700 26px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(truncateText(ctx, name, cW - 56), x + 28, cY + 224);
+
+    ctx.font = `600 21px ${FONT_SANS}`;
     ctx.fillStyle = skin.inkSoft;
-    ctx.fillText(truncateText(ctx, detail, FULL_W - 420), 340, y + 74);
+    ctx.fillText(truncateText(ctx, detail, cW - 56), x + 28, cY + 274);
+    ctx.restore();
   };
 
-  if (earliest) {
-    const preTxt = earliest.preDawnMinutes > 0
-      ? (zh ? `比日出早 ${fmtMinSpan(earliest.preDawnMinutes, true)} · ${earliest.name}` : `${fmtMinSpan(earliest.preDawnMinutes, false)} before sunrise · ${earliest.name}`)
-      : earliest.name;
-    drawMoment(930, zh ? '最早一次出发' : 'EARLIEST START', fmtClockHour(earliest.localStartHour), preTxt);
-  }
-  if (latest) {
-    const postTxt = latest.afterDuskMinutes > 0
-      ? (zh ? `日落后 ${fmtMinSpan(latest.afterDuskMinutes, true)} · ${latest.name}` : `${fmtMinSpan(latest.afterDuskMinutes, false)} after sunset · ${latest.name}`)
-      : latest.name;
-    drawMoment(1118, zh ? '最晚一次收尾' : 'LATEST FINISH', fmtClockHour(latest.localEndHour), postTxt);
-  }
-  if (!earliest && !latest) {
-    drawMoment(960, zh ? '时间信息' : 'TIMESTAMPS', '--:--', zh ? '当前轨迹未携带时间戳，已跳过昼夜分析' : 'No timestamps in these tracks');
-  }
+  const early = solar.earliestStart;
+  const late = solar.latestFinish;
+
+  drawLightCard(
+    72,
+    zh ? '☀ 最早披星出发' : '☀ EARLIEST START',
+    skin.gold,
+    early ? fmtClockHour(early.localStartHour) : '--:--',
+    early ? trackTitle(early, zh) : (zh ? '暂无时间记录' : 'No timestamps'),
+    early?.preDawnMinutes > 0
+      ? (zh ? `早于日出 ${fmtMinSpan(early.preDawnMinutes, true)}` : `${fmtMinSpan(early.preDawnMinutes, false)} before sunrise`)
+      : (early ? fmtDateShort(early.startTime, zh) : ''),
+  );
+
+  drawLightCard(
+    72 + cW + cGap,
+    zh ? '☾ 最晚戴月归来' : '☾ LATEST FINISH',
+    '#93c5fd',
+    late ? fmtClockHour(late.localEndHour) : '--:--',
+    late ? trackTitle(late, zh) : (zh ? '暂无时间记录' : 'No timestamps'),
+    late?.afterDuskMinutes > 0
+      ? (zh ? `日落后夜行 ${fmtMinSpan(late.afterDuskMinutes, true)}` : `${fmtMinSpan(late.afterDuskMinutes, false)} after sunset`)
+      : (late ? fmtDateShort(late.endTime, zh) : ''),
+  );
+
+  // Poetic footer caption bar
+  ctx.save();
+  drawRoundedRect(ctx, 72, 1630, FULL_W - 144, 126, 22);
+  ctx.fillStyle = skin.id === 'night' ? 'rgba(14, 22, 38, 0.72)' : 'rgba(255, 252, 246, 0.76)';
+  ctx.fill();
+  ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.font = `600 25px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  ctx.fillText(
+    zh ? '有人在城市里等待天亮，你在山脊上把太阳迎进怀里' : 'While the city sleeps, you greet the sunrise on the ridge',
+    FULL_W / 2,
+    1702,
+  );
   ctx.restore();
 }
 
+// ---------------------------------------------------------------------------
+// Card 7: Heart Rate (optional, auto-unlocked when HR exists, 9:16)
+// ---------------------------------------------------------------------------
 function drawHeartCard(ctx, skin, ds, { zh }) {
   drawTopoBackground(ctx, skin, 6);
-  const { hrStats } = ds;
+  const hr = ds.hrStats;
 
   ctx.save();
-  ctx.textBaseline = 'top';
-  ctx.font = `600 32px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(zh ? '体能与心跳 · 极限瞬间' : 'PULSE & EFFORT · PEAK MOMENT', 76, 168);
-
-  ctx.font = `900 154px ${FONT_MONO}`;
+  ctx.font = `800 120px ${FONT_SANS}`;
   ctx.fillStyle = skin.danger;
-  const maxStr = String(hrStats.maxHr || '--');
-  ctx.fillText(maxStr, 72, 218);
-  const mw = ctx.measureText(maxStr).width;
-  ctx.font = `700 44px ${FONT_SANS}`;
+  ctx.fillText(String(hr.maxHr || '--'), 72, 260);
+  const wNum = ctx.measureText(String(hr.maxHr || '--')).width;
+  ctx.font = `700 38px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkSoft;
-  ctx.fillText('bpm', 72 + mw + 16, 314);
+  ctx.fillText('BPM', 72 + wNum + 16, 260);
 
-  // Stylized ECG pulse waveform across middle
-  const waveY = 640;
+  ctx.font = `700 34px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  ctx.fillText(zh ? '年度极限心跳瞬间' : 'PEAK HEART RATE MOMENT', 72, 330);
+  ctx.restore();
+
+  // ECG Pulse Stage
+  const pX = 72;
+  const pY = 410;
+  const pW = FULL_W - 144;
+  const pH = 620;
+  ctx.save();
+  drawRoundedRect(ctx, pX, pY, pW, pH, 28);
+  ctx.fillStyle = skin.cardBg;
+  ctx.fill();
+  ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const midY = pY + pH * 0.56;
   ctx.strokeStyle = skin.danger;
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 5;
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  for (let x = 76; x <= FULL_W - 76; x += 8) {
-    const norm = (x - 76) / (FULL_W - 152);
-    let dy = Math.sin(norm * 26) * 14;
-    if (Math.abs(norm - 0.5) < 0.06) {
-      dy = Math.sin((norm - 0.5) * 120) * 165;
-    } else if (Math.abs(norm - 0.25) < 0.04 || Math.abs(norm - 0.75) < 0.04) {
-      dy = Math.sin(norm * 140) * 90;
-    }
-    if (x === 76) ctx.moveTo(x, waveY - dy);
-    else ctx.lineTo(x, waveY - dy);
+  for (let x = pX + 36; x <= pX + pW - 36; x += 12) {
+    const t = (x - pX) / pW;
+    const beat = Math.abs((t * 4.5) % 1 - 0.5) < 0.045
+      ? -Math.sin(((t * 4.5) % 1) * Math.PI * 22) * 185
+      : Math.sin(t * 28) * 12;
+    const y = midY + beat;
+    if (x === pX + 36) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
   }
   ctx.stroke();
-
-  // Peak track box
-  drawRoundedRect(ctx, 76, 860, FULL_W - 152, 340, 26);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.font = `600 26px ${FONT_SANS}`;
-  ctx.fillStyle = skin.danger;
-  ctx.fillText(zh ? '让你心跳飙至顶峰的路线' : 'ROUTE THAT PUSHED YOUR PULSE', 112, 900);
-
-  if (hrStats.maxHrTrack) {
-    ctx.font = `800 44px ${FONT_SANS}`;
-    ctx.fillStyle = skin.ink;
-    ctx.fillText(truncateText(ctx, hrStats.maxHrTrack.name, FULL_W - 224), 112, 954);
-  }
-
-  ctx.font = `600 30px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(
-    zh ? `全年平均心率 ${hrStats.avgHr} bpm · 共 ${hrStats.trackCount} 条心率记录`
-      : `Average ${hrStats.avgHr} bpm across ${hrStats.trackCount} recorded tracks`,
-    112,
-    1042,
-  );
-  ctx.fillText(
-    zh ? `累计在山野行进 ${fmtHours(ds.totalMovingSeconds, true)}`
-      : `Total moving time ${fmtHours(ds.totalMovingSeconds, false)}`,
-    112,
-    1102,
-  );
   ctx.restore();
-}
 
-function drawPersonaCard(ctx, skin, ds, { zh }) {
-  drawTopoBackground(ctx, skin, 7);
-  const { persona } = ds;
-
-  ctx.save();
-  ctx.textBaseline = 'top';
-  ctx.font = `700 28px ${FONT_SANS}`;
-  ctx.fillStyle = skin.accent;
-  ctx.fillText(zh ? '年度山野人格签' : 'YOUR TRAIL ARCHETYPE', 76, 170);
-
-  ctx.font = `900 92px ${FONT_SANS}`;
-  ctx.fillStyle = skin.ink;
-  ctx.fillText(zh ? persona.zhTitle : persona.enTitle, 72, 224);
-
-  ctx.font = `500 32px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(truncateText(ctx, zh ? persona.zhSub : persona.enSub, FULL_W - 152), 76, 344);
-
-  // Composite silhouette box
-  const boxX = 76;
-  const boxY = 432;
-  const boxW = FULL_W - 152;
-  const boxH = 380;
-  drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 28);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Overlay top 8 normalized polylines as an abstract mountain emblem
-  const emblemTracks = ds.tracks.slice(0, 8);
-  const palette = [skin.accent, skin.accentAlt, skin.warm];
-  emblemTracks.forEach((tr, idx) => {
-    drawPolylineInBox(ctx, tr.polyline, {
-      x: boxX + 54,
-      y: boxY + 34,
-      w: boxW - 108,
-      h: boxH - 68,
-    }, {
-      strokeStyle: palette[idx % palette.length],
-      lineWidth: idx === 0 ? 5.5 : 3.2,
-      glowColor: idx === 0 ? skin.trackGlow : null,
-    });
+  // Bottom 2 cards
+  const bY = 1100;
+  const bH = 260;
+  const bGap = 20;
+  const bW = (FULL_W - 144 - bGap) / 2;
+  const cards = [
+    { label: zh ? '平均爬山心率' : 'AVERAGE HR', val: `${hr.avgHr || '--'} bpm`, color: skin.accent },
+    { label: zh ? '含心率轨迹数' : 'HR TRACKS', val: `${hr.trackCount} / ${ds.trackCount}`, color: skin.accentAlt },
+  ];
+  cards.forEach((c, i) => {
+    const x = 72 + i * (bW + bGap);
+    ctx.save();
+    drawRoundedRect(ctx, x, bY, bW, bH, 24);
+    ctx.fillStyle = skin.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = skin.cardBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.font = `700 22px ${FONT_SANS}`;
+    ctx.fillStyle = c.color;
+    ctx.fillText(c.label, x + 28, bY + 60);
+    ctx.font = `800 62px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(c.val, x + 28, bY + 170);
+    ctx.restore();
   });
 
-  // 2x2 core bento grid
-  const bento = [
-    { label: zh ? '累计里程' : 'DISTANCE', val: `${(ds.totalDistanceMeters / 1000).toFixed(1)} km` },
-    { label: zh ? '累计爬升' : 'ASCENT', val: `+${ds.totalAscent.toLocaleString('en-US')} m` },
-    { label: zh ? '进山次数' : 'OUTINGS', val: zh ? `${ds.tripCount} 次` : `${ds.tripCount}` },
-    { label: zh ? '最高海拔' : 'HIGHEST', val: ds.highestPeakTrack?.maxEle ? `${ds.highestPeakTrack.maxEle} m` : `${ds.trackCount} tracks` },
+  if (hr.maxHrTrack) {
+    ctx.save();
+    drawRoundedRect(ctx, 72, 1405, FULL_W - 144, 340, 26);
+    ctx.fillStyle = skin.cardBg;
+    ctx.fill();
+    ctx.strokeStyle = skin.cardBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.font = `700 22px ${FONT_SANS}`;
+    ctx.fillStyle = skin.danger;
+    ctx.fillText(zh ? '心率爆表时刻发生在' : 'PEAK PULSE RECORDED ON', 104, 1465);
+    ctx.font = `800 52px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(truncateText(ctx, trackTitle(hr.maxHrTrack, zh), FULL_W - 208), 104, 1560);
+    ctx.font = `600 26px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkSoft;
+    ctx.fillText(
+      `${fmtDateShort(hr.maxHrTrack.startTime, zh)} · ${(hr.maxHrTrack.distanceMeters / 1000).toFixed(1)} km · +${hr.maxHrTrack.ascent} m`,
+      104,
+      1635,
+    );
+    ctx.restore();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Card 8: Finale — Plan A: Mountain DNA (Stacked Non-Overlapping Ridge Waves)
+// ---------------------------------------------------------------------------
+function drawPersonaCard(ctx, skin, ds, { zh }) {
+  drawTopoBackground(ctx, skin, 7);
+
+  // Top subtitle
+  ctx.save();
+  ctx.font = `700 22px ${FONT_MONO}`;
+  ctx.fillStyle = skin.inkMute;
+  ctx.fillText(
+    zh ? `MOUNTAIN DNA · ${ds.trackCount} 条山脊脉冲波形` : `MOUNTAIN DNA · ${ds.trackCount} ELEVATION RIDGES`,
+    72,
+    172,
+  );
+  ctx.restore();
+
+  // Mountain DNA Stacked Elevation Ridge Stage (zero tangled overlap!)
+  const dnaX = 72;
+  const dnaY = 205;
+  const dnaW = FULL_W - 144;
+  const dnaH = 850;
+
+  ctx.save();
+  drawRoundedRect(ctx, dnaX, dnaY, dnaW, dnaH, 28);
+  ctx.fillStyle = skin.dnaMask;
+  ctx.fill();
+  ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.clip();
+
+  const ordered = ds.chronologicalTracks?.length ? ds.chronologicalTracks : ds.tracks;
+  const maxRows = Math.min(ordered.length, 26);
+  const displayTracks = ordered.length > maxRows
+    ? Array.from({ length: maxRows }, (_, i) => ordered[Math.round((i * (ordered.length - 1)) / (maxRows - 1))])
+    : ordered;
+
+  const padX = 96;
+  const padRight = 46;
+  const padTop = 78;
+  const padBot = 54;
+  const waveW = dnaW - padX - padRight;
+  const rowStep = displayTracks.length > 1
+    ? (dnaH - padTop - padBot) / (displayTracks.length - 1)
+    : 0;
+  const maxAmp = Math.min(76, Math.max(30, rowStep * 1.65));
+
+  const hardestId = ds.hardestTrack?.id;
+  const highestId = ds.highestPeakTrack?.id;
+
+  displayTracks.forEach((tr, rowIdx) => {
+    const baseY = dnaY + padTop + rowIdx * rowStep;
+    const isHero = tr.id === hardestId || tr.id === highestId;
+    const samples = tr.eleSamples?.length >= 4 ? tr.eleSamples : null;
+
+    // Build normalized ridge wave points
+    const sampleCount = 72;
+    const pts = [];
+    if (samples) {
+      const minE = Math.min(...samples.map((s) => s.ele));
+      const maxE = Math.max(...samples.map((s) => s.ele));
+      const spanE = Math.max(10, maxE - minE);
+      for (let i = 0; i < sampleCount; i++) {
+        const frac = i / (sampleCount - 1);
+        const sIdx = Math.min(samples.length - 1, Math.round(frac * (samples.length - 1)));
+        const norm = (samples[sIdx].ele - minE) / spanE;
+        // Soft Hann window taper at edges for Joy Division album art aesthetic
+        const env = Math.pow(Math.sin(frac * Math.PI), 0.7);
+        const px = dnaX + padX + frac * waveW;
+        const py = baseY - norm * env * maxAmp;
+        pts.push({ x: px, y: py });
+      }
+    } else {
+      // Fallback smooth wave if track lacks elevation
+      for (let i = 0; i < sampleCount; i++) {
+        const frac = i / (sampleCount - 1);
+        const env = Math.sin(frac * Math.PI);
+        const h = (0.3 + 0.5 * Math.abs(Math.sin(frac * Math.PI * 2 + rowIdx))) * env * maxAmp * 0.6;
+        pts.push({ x: dnaX + padX + frac * waveW, y: baseY - h });
+      }
+    }
+
+    // Opaque occlusion mask below wave so front waves cleanly hide lines behind them
+    ctx.beginPath();
+    ctx.moveTo(dnaX + padX, baseY + 12);
+    pts.forEach((p) => ctx.lineTo(p.x, p.y));
+    ctx.lineTo(dnaX + padX + waveW, baseY + 12);
+    ctx.closePath();
+    ctx.fillStyle = skin.dnaMask;
+    ctx.fill();
+
+    // Subtle ridge tint fill for hero rows
+    if (isHero) {
+      ctx.beginPath();
+      ctx.moveTo(dnaX + padX, baseY);
+      pts.forEach((p) => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(dnaX + padX + waveW, baseY);
+      ctx.closePath();
+      ctx.fillStyle = skin.id === 'night' ? 'rgba(56, 211, 159, 0.16)' : 'rgba(214, 54, 38, 0.14)';
+      ctx.fill();
+    }
+
+    // Crisp luminous ridge stroke
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.strokeStyle = isHero
+      ? (tr.id === highestId ? skin.gold : skin.accent)
+      : (skin.id === 'night' ? 'rgba(226, 238, 250, 0.72)' : 'rgba(22, 26, 32, 0.72)');
+    ctx.lineWidth = isHero ? 3.2 : 1.9;
+    ctx.stroke();
+
+    // Left micro index tick
+    if (displayTracks.length <= 18 || rowIdx % 2 === 0 || isHero) {
+      ctx.font = `600 13px ${FONT_MONO}`;
+      ctx.fillStyle = isHero ? skin.accent : skin.inkMute;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(rowIdx + 1).padStart(2, '0'), dnaX + padX - 18, baseY - 2);
+    }
+  });
+  ctx.restore();
+
+  // Persona Archetype Title + Poetic Tagline
+  const p = ds.persona;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = `700 22px ${FONT_MONO}`;
+  ctx.fillStyle = skin.accent;
+  ctx.fillText(zh ? '年度山野人格' : 'OUTDOOR ARCHETYPE', FULL_W / 2, 1126);
+
+  ctx.font = `800 84px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  ctx.fillText(zh ? p.zhTitle : p.enTitle, FULL_W / 2, 1228);
+
+  ctx.font = `500 26px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  ctx.fillText(truncateText(ctx, zh ? p.zhSub : p.enSub, FULL_W - 144), FULL_W / 2, 1288);
+  ctx.restore();
+
+  // Bottom 2x2 Annual Ledger
+  const lY = 1350;
+  const lGap = 18;
+  const lW = (FULL_W - 144 - lGap) / 2;
+  const lH = 195;
+  const ledger = [
+    { label: zh ? '进山次数' : 'JOURNEYS', val: zh ? `${ds.tripCount} 次` : `${ds.tripCount}`, color: skin.accent },
+    { label: zh ? '累计里程' : 'DISTANCE', val: `${(ds.totalDistanceMeters / 1000).toFixed(1)} km`, color: skin.accentAlt },
+    { label: zh ? '累计爬升' : 'TOTAL ASCENT', val: `+${ds.totalAscent.toLocaleString()} m`, color: skin.gold },
+    { label: zh ? '最高海拔' : 'MAX ALTITUDE', val: ds.highestPeakTrack?.maxEle ? `${ds.highestPeakTrack.maxEle.toLocaleString()} m` : '--', color: skin.danger },
   ];
-  const bw = (FULL_W - 152 - 20) / 2;
-  const bh = 186;
-  bento.forEach((item, i) => {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const bx = 76 + col * (bw + 20);
-    const by = 846 + row * (bh + 20);
-    drawRoundedRect(ctx, bx, by, bw, bh, 24);
+  ledger.forEach((item, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const lx = 72 + col * (lW + lGap);
+    const ly = lY + row * (lH + lGap);
+    ctx.save();
+    drawRoundedRect(ctx, lx, ly, lW, lH, 24);
     ctx.fillStyle = skin.cardBg;
     ctx.fill();
     ctx.strokeStyle = skin.cardBorder;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = `600 24px ${FONT_SANS}`;
-    ctx.fillStyle = skin.inkMute;
-    ctx.fillText(item.label, bx + 30, by + 32);
+    ctx.font = `700 20px ${FONT_SANS}`;
+    ctx.fillStyle = item.color;
+    ctx.fillText(item.label, lx + 28, ly + 52);
 
-    ctx.font = `900 54px ${FONT_MONO}`;
-    ctx.fillStyle = i < 2 ? skin.accent : skin.ink;
-    ctx.fillText(item.val, bx + 30, by + 84);
+    ctx.font = `800 50px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(item.val, lx + 28, ly + 138);
+    ctx.restore();
   });
-  ctx.restore();
 }
 
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
 /**
- * Return the ordered list of card descriptors available for a dataset.
+ * Build the ordered list of story cards for the given recap dataset.
  * @param {any} ds
  * @param {boolean} zh
  */
-export function buildRecapCards(ds, zh) {
+export function buildRecapCards(ds, zh = true) {
   const cards = [
-    { id: 'cover', tag: zh ? '序章 · 封面' : '01 · COVER', label: zh ? '封面' : 'Cover' },
-    { id: 'distance', tag: zh ? '版图 · 山河里程' : '02 · FOOTPRINT', label: zh ? '里程版图' : 'Distance' },
-    { id: 'elevation', tag: zh ? '海拔 · 向上生长' : '03 · ELEVATION', label: zh ? '海拔爬升' : 'Elevation' },
-    { id: 'rhythm', tag: zh ? '节律 · 四季日历' : '04 · CADENCE', label: zh ? '四季节律' : 'Cadence' },
-    { id: 'hardest', tag: zh ? '巅峰 · 硬核一天' : '05 · HARDEST DAY', label: zh ? '最硬核日' : 'Hardest' },
-    { id: 'solar', tag: zh ? '光影 · 日出日落' : '06 · DAYLIGHT', label: zh ? '光影时刻' : 'Daylight' },
+    { id: 'cover', tag: zh ? '01 · 山野封面' : '01 · ATLAS COVER', label: zh ? '山野封面' : 'Cover' },
+    { id: 'distance', tag: zh ? '02 · 山河版图' : '02 · FOOTPRINT', label: zh ? '山河版图' : 'Footprint' },
+    { id: 'elevation', tag: zh ? '03 · 海拔天际' : '03 · SKYLINE', label: zh ? '海拔天际' : 'Elevation' },
+    { id: 'rhythm', tag: zh ? '04 · 四季节律' : '04 · RHYTHM', label: zh ? '四季节律' : 'Rhythm' },
+    { id: 'hardest', tag: zh ? '05 · 巅峰一役' : '05 · HARDEST DAY', label: zh ? '巅峰一役' : 'Hardest' },
+    { id: 'solar', tag: zh ? '06 · 追光时刻' : '06 · SOLAR LIGHT', label: zh ? '追光时刻' : 'Solar' },
   ];
   if (ds?.hrStats?.hasHr) {
-    cards.push({ id: 'heart', tag: zh ? '心跳 · 极限脉冲' : '07 · HEART RATE', label: zh ? '心跳高光' : 'Heart' });
+    cards.push({ id: 'heart', tag: zh ? '07 · 极限心跳' : '07 · HEART RATE', label: zh ? '心跳高光' : 'Heart' });
   }
-  cards.push({ id: 'persona', tag: zh ? '终章 · 山野人格' : 'FINALE · ARCHETYPE', label: zh ? '年度人格' : 'Persona' });
+  cards.push({ id: 'persona', tag: zh ? '终章 · 山野 DNA' : 'FINALE · MOUNTAIN DNA', label: zh ? '年度人格' : 'Persona' });
   return cards;
 }
 
 /**
- * Render a single recap card to an offscreen HTMLCanvasElement.
+ * Render a single 9:16 recap card to an offscreen HTMLCanvasElement.
  * @param {{ dataset: any, cardId: string, pageIndex: number, totalPages: number, skinId?: 'night' | 'swiss', zh?: boolean, showRegions?: boolean, preview?: boolean }} opts
  */
 export function renderRecapCardCanvas({
