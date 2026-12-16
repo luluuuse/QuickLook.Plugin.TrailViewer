@@ -115,9 +115,13 @@
 - 打开即进入连续地图拾取（左键拖动与滚轮缩放不变，底部常驻轻提示胶囊），顶部支持 `WGS-84 / GCJ-02` 坐标系切换（宿主持久化，境外自动不偏移），面板固定提供 **起点 / 顶点 / 终点 / 轨迹中心** 一键复制。
 - 所有结果按 6 位小数 `纬度, 经度` 复制；拾取靠近航点或轨迹点均会自动吸附（同距离航点优先），缺少海拔的点位自动异步查询 AWS Terrarium DEM 并就地刷新 `(DEM)` 海拔备注（不写入剪贴板）。结果下方提供直达 **高德地图**、**Google 地图** 与当前所选气象/山景平台的快捷按钮。
 
-#### 叠入参考轨迹
+#### 叠入参考轨迹与年度轨迹总结
 
 - 在工具箱快捷网格中点击 **叠入参考轨迹**，可多选叠入全 6 种格式的参考轨迹进行只读对比；2D 与 3D 视图同步以多色半透明虚线渲染参考路线，顶部极简悬浮对比条实时展示里程差与爬升差，支持展开逐条移除或一键全清（进入轨迹编辑时自动卸载）。
+- **个人年度轨迹总结**：当叠加轨迹达到 **7 条及以上** 时，顶部对比条自动出现 **✦ 年度报告** 按钮（模块与样式 100% 懒加载，不影响常规打开速度），点击生成 9:16（`1080×1920`）年度山野总结套图：
+  - **套图内容**：包含 **山野封面**（全轨迹自适应图鉴，支持「日期 / 无字 / 山名」三档标签切换与高可信度「年度山野名录」）、**山河版图**（离线 34 省界中国地图自动点亮足迹省份并纯净打点，含南海诸岛附图框；含境外路线时自动切至世界轮廓）、**海拔天际**（Top 5 独立山峰剖面）、**四季节律**、**巅峰一役**（ITRA 当量/均爬/配速/耗能）、**追光时刻**、**心跳高光**（含心率时自动出现）与 **年度人格（山野 DNA）**。
+  - **多日行程与高清放大**：自动区分单文件跨多天与相邻多日分段重装，准确拆分「最长多日穿越（含天数）」与「单日极限」及进山次数/山野天数；单击预览海报或点「放大查看」可展开 `1080×1920` 原图灯箱，支持滚轮缩放、左键拖拽平移、双击切换 1:1 原图及左右翻页。
+  - **智能识峰与可视化命名台**：默认离线识别文件标题、简介、航点与山峰库（自动过滤街道/乡镇行政区划名）；支持按需点击「智能识峰」通过中文维基与 OSM 景区补全名称，或打开「编辑山名」对照迷你轨迹缩略图微调，并支持一键复制含起终点/顶点坐标的 AI 待识清单与粘贴代码块批量回填，结果本地永久记忆；支持切换冷岩暗夜/瑞士纸境双皮肤、按年份筛选及单张/全套 PNG 导出。
 
 #### 叠加图导出
 
@@ -260,9 +264,13 @@ Listed in Toolbox menu order:
 - Enters continuous map picking immediately (pan and zoom stay active, with a bottom key-hint capsule matching the editor style), includes a persisted `WGS-84 / GCJ-02` toggle (offset applied inside mainland China only), and provides one-click copy buttons for **Start**, **Peak**, **End** and **Track centre**.
 - Copies six-decimal `latitude, longitude`, snaps to nearby waypoints and track points (waypoints win ties), asynchronously queries AWS Terrarium DEM elevation with `(DEM)` tagging for any point missing elevation (display-only, excluded from clipboard), and links directly to **Amap**, **Google Maps**, and the active Weather & sun service.
 
-#### Overlay reference track
+#### Overlay reference track & Annual Trail Recap
 
 - Click **Overlay reference track** in the Toolbox grid to overlay one or more read-only reference tracks (all 6 formats supported) as color-coded dashed lines in both 2D and 3D; a compact top delta banner compares distance and ascent differences with expandable per-track removal and auto-clears upon entering the editor.
+- **Annual Trail Recap:** When **7 or more** tracks are overlaid, a **✦ Year Recap** button appears on the banner (100% lazy-loaded with zero startup cost) to build a 9:16 (`1080×1920`) annual poster deck:
+  - **Cards:** **Atlas Cover** (adaptive all-track grid with `Date / Clean / Name` label modes + Notable Peaks ribbon), **National Footprint** (offline 34-province China map with lit provinces, South China Sea inset, and pure glowing beacons; auto-switches to World silhouettes for international tracks), **Elevation Skyline**, **Seasonal Rhythm**, **Hardest Day** (ITRA telemetry), **Solar Light**, **Heart Rate** (when HR data exists), and **Mountain DNA** persona finale.
+  - **Multi-day accuracy & HD lightbox:** Accurately splits multi-day treks (both single multi-day files and consecutive-day nearby files) from single-day distance records and tracks both trip count and mountain days; click any preview poster (or **Zoom HD**) to open a `1080×1920` lightbox with wheel zoom, drag pan, double-click 1:1 toggle, and card switching.
+  - **Smart peak resolution & visual naming workbench:** Offline recognition reads titles, descriptions, waypoints, and a strict-radius peak database (filtering out administrative town/street names); optionally run on-demand Wikipedia/OSM peak lookup or open **Edit Names** with 42×42 track thumbnails, unnamed-only filtering, and one-click AI prompt copy (including start/peak/end coordinates) + code-block batch paste; supports Night Rock / Swiss Paper themes, year filters, and single or batch PNG export.
 
 #### Export overlay
 
