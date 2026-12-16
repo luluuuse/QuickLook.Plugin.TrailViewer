@@ -118,6 +118,15 @@ async function buildViewer(root = path.resolve(__dirname, '..'), outDir = path.j
   });
   fs.writeFileSync(path.join(cssOutDir, 'editor.css'), editorCss.code, 'utf8');
 
+  const recapCssRaw = fs.readFileSync(path.join(srcDir, 'css', 'recap.css'), 'utf8');
+  const recapCss = esbuild.transformSync(recapCssRaw, {
+    loader: 'css',
+    minify: true,
+    target: 'chrome115',
+    legalComments: 'none',
+  });
+  fs.writeFileSync(path.join(cssOutDir, 'recap.css'), recapCss.code, 'utf8');
+
   const indexHtml = fs.readFileSync(path.join(srcDir, 'index.html'), 'utf8');
   fs.writeFileSync(path.join(outDir, 'index.html'), transformIndexHtml(indexHtml), 'utf8');
 

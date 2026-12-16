@@ -2178,6 +2178,32 @@ body:not(.with-profile) .map3d-hud-left {
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
+.compare-banner-recap {
+  flex: none;
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 9px;
+  border: 1px solid var(--accent);
+  border-radius: var(--control-radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.compare-banner-recap:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
 .compare-banner-caret {
   font-size: 10px;
   opacity: 0.9;

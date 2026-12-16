@@ -13,6 +13,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 新增
 
+- **个人年度轨迹总结（第一阶段纯离线版）**：当叠入 **7 条及以上** 参考轨迹时，顶部参考条自动浮现 **「✦ 年度报告」** 入口（按需懒加载，零首屏开销）；深度挖掘轨迹数量、智能合并同日爬山次数、累计里程与爬升（珠峰倍数）、离线山野地区归属、四季节律、最硬核单日剖面、日出/夜爬光影时钟、心率高光（有心率数据时自动解锁）与年度山野人格，生成 7–8 张 3:4 竖版高清海报（1080×1440），支持年份筛选、**冷岩暗夜 / 瑞士纸境** 双主题切换、地区隐私开关以及单张保存与一键批量导出 PNG。
 - **极简与高德免密钥图源预设**：在全球预设新增 **Carto 极简暗色 / 极简浅色**（高分屏低干扰底图，适合深色界面与彩色配速/心率轨迹），在东亚预设新增 **高德路网 / 高德卫星（GCJ-02）**。
 
 #### 变更
@@ -45,6 +46,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Added
 
+- **Personal Annual Trail Recap (Phase 1 offline studio):** Automatically reveals a **✦ Year Recap** button in the reference track banner once **7 or more** tracks are overlaid (lazy-loaded with zero startup cost). Mines track count, same-day merged trip count, distance, ascent (Everest equivalent), offline mountain region hubs, 12-month & 4-season rhythm, hardest day elevation profile, solar dawn/night activity clock, optional heart-rate highlight, and outdoor persona into 7–8 portrait 3:4 PNG posters (`1080×1440`), with year filter, **Night Rock / Swiss Paper** skins, region privacy toggle, single PNG save, and one-click batch export.
 - **Minimalist & Amap no-key map presets:** Added **Carto Dark Matter / Positron Light** (`@2x` low-clutter basemaps) to Global presets and **Amap Road / Satellite (GCJ-02)** to East Asia presets.
 
 #### Changed

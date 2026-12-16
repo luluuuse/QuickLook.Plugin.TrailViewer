@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  RECAP_MIN_OVERLAY_TRACKS,
+  extractRecapTrack,
+  buildRecapDataset,
+} from '../../viewer/recap-analysis.js';
+import { lookupOfflineRegion } from '../../viewer/recap-regions.js';
+
+function makeTrack({
+  id,
+  name,
+  lat = 34.48,
+  lon = 113.03,
+  startIso = '2026-06-10T06:30:00+08:00',
+  durationMinutes = 240,
+  points = 21,
+  stepLat = 0.0025,
+  eleStart = 500,
+  elePeak = 1500,
+  hrBase = null,
+}) {
+  const startMs = Date.parse(startIso);
+  const seg = [];
+  for (let i = 0; i < points; i++) {
+    const frac = i / (points - 1);
+    const ele = frac <= 0.5
+      ? eleStart + (elePeak - eleStart) * (frac * 2)
+      : elePeak - (elePeak - eleStart) * ((frac - 0.5) * 2);
+    const pt = {
+      lat: lat + i * stepLat,
+      lon: lon + i * 0.001,
+      ele: Math.round(ele),
+      time: new Date(startMs + frac * durationMinutes * 60000),
+    };
+    if (hrBase !== null) {
+      pt.hr = Math.round(hrBase + frac * 25);
+    }
+    seg.push(pt);
+  }
+  return {
+    id,
+    name,
+    parsed: {
+      name,
+      tracks: [{ name, segments: [seg] }],
+      routes: [],
+      waypoints: [],
+    },
+  };
+}
+
+test('RECAP_MIN_OVERLAY_TRACKS enforces at least 7 overlaid tracks', () => {
+  assert.equal(RECAP_MIN_OVERLAY_TRACKS, 7);
+});
+
+test('lookupOfflineRegion resolves Chinese mountain hubs and international peaks', () => {
+  const wugong = lookupOfflineRegion(27.46, 114.17);
+  assert.ok(wugong);
+  assert.equal(wugong.provinceZh, '江西');
+
+  const chamonix = lookupOfflineRegion(45.92, 6.87);
+  assert.ok(chamonix);
+  assert.equal(chamonix.en, 'Chamonix · Mont Blanc');
+
+  const ocean = lookupOfflineRegion(0, -140);
+  assert.equal(ocean, null);
+});
+
+test('extractRecapTrack computes distance, ascent, elevation, solar, and heart-rate metrics', () => {
+  const raw = makeTrack({
+    id: 't1',
+    name: '嵩山少太连穿',
+    lat: 34.48,
+    lon: 113.03,
+    startIso: '2026-06-10T04:40:00+08:00',
+    durationMinutes: 420,
+    eleStart: 430,
+    elePeak: 1490,
+    hrBase: 145,
+  });
+  const tr = extractRecapTrack(raw, 0);
+  assert.ok(tr);
+  assert.equal(tr.year, 2026);
+  assert.equal(tr.dayKey, '2026-06-10');
+  assert.ok(tr.distanceMeters > 3000);
+  assert.ok(tr.ascent > 800);
+  assert.equal(tr.maxEle, 1490);
+  assert.equal(tr.isDawnHike, true);
+  assert.ok(tr.avgHr && tr.avgHr > 140);
+  assert.ok(tr.maxHr && tr.maxHr >= 165);
+  assert.ok(tr.polyline.length >= 2);
+  assert.ok(tr.eleSamples.length >= 2);
+});
+
+test('buildRecapDataset aggregates multi-track stats, deduplicates same-day trips, filters by year, and resolves persona', () => {
+  const rawTracks = [
+    makeTrack({ id: 'a1', name: '武功山日出', lat: 27.46, lon: 114.17, startIso: '2026-04-12T04:30:00+08:00', elePeak: 1918 }),
+    makeTrack({ id: 'a2', name: '武功山下撤', lat: 27.47, lon: 114.18, startIso: '2026-04-12T13:00:00+08:00', elePeak: 1600 }),
+    makeTrack({ id: 'a3', name: '嵩山连穿', lat: 34.48, lon: 113.03, startIso: '2026-06-10T07:00:00+08:00', elePeak: 1490 }),
+    makeTrack({ id: 'a4', name: '四姑娘山大峰', lat: 31.11, lon: 102.90, startIso: '2026-08-05T05:00:00+08:00', eleStart: 3200, elePeak: 5025, hrBase: 150 }),
+    makeTrack({ id: 'a5', name: '雨崩冰湖', lat: 28.40, lon: 98.81, startIso: '2026-10-03T08:00:00+08:00', eleStart: 3050, elePeak: 3860 }),
+    makeTrack({ id: 'a6', name: '太白山拔仙台', lat: 33.96, lon: 107.76, startIso: '2026-10-18T06:00:00+08:00', eleStart: 2200, elePeak: 3767 }),
+    makeTrack({ id: 'a7', name: '莫干山竹海', lat: 30.61, lon: 119.86, startIso: '2025-11-15T09:00:00+08:00', eleStart: 200, elePeak: 720 }),
+    // Exact duplicate of a3 should be deduplicated
+    makeTrack({ id: 'a3-dup', name: '嵩山连穿', lat: 34.48, lon: 113.03, startIso: '2026-06-10T07:00:00+08:00', elePeak: 1490 }),
+  ];
+
+  const extracted = rawTracks.map((r, i) => extractRecapTrack(r, i));
+
+  const dsAll = buildRecapDataset(extracted, { year: 'all' });
+  assert.equal(dsAll.trackCount, 7);
+  assert.deepEqual(dsAll.availableYears, [2026, 2025]);
+  assert.equal(dsAll.dominantYear, 2026);
+  // a1 and a2 share 2026-04-12 so 7 tracks -> 6 trips
+  assert.equal(dsAll.tripCount, 6);
+  assert.equal(dsAll.highestPeakTrack?.name, '四姑娘山大峰');
+  assert.equal(dsAll.hrStats.hasHr, true);
+  assert.ok(dsAll.regions.length >= 4);
+  assert.ok(dsAll.persona && dsAll.persona.zhTitle);
+
+  const ds2026 = buildRecapDataset(extracted, { year: 2026 });
+  assert.equal(ds2026.activeYear, 2026);
+  assert.equal(ds2026.trackCount, 6);
+  assert.equal(ds2026.tripCount, 5);
+});

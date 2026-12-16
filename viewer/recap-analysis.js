@@ -1,0 +1,550 @@
+// Pure data-mining engine for the Annual Trail Recap (Phase 1 offline MVP).
+// Zero DOM access; deterministic and unit-testable.
+
+import { distanceMeters, estimateTimezoneHours } from './geo.js';
+import { computeSunTimes } from './sun-times.js';
+import { lookupOfflineRegion } from './recap-regions.js';
+
+export const RECAP_MIN_OVERLAY_TRACKS = 7;
+const EVEREST_METERS = 8848.86;
+const MAX_POLYLINE_POINTS = 180;
+const MAX_PROFILE_SAMPLES = 150;
+
+/**
+ * Downsample an array uniformly while preserving first and last points.
+ * @template T
+ * @param {readonly T[]} arr
+ * @param {number} maxCount
+ * @returns {T[]}
+ */
+function downsampleUniform(arr, maxCount) {
+  if (!Array.isArray(arr) || arr.length <= maxCount) return Array.isArray(arr) ? arr.slice() : [];
+  const out = [];
+  const step = (arr.length - 1) / (maxCount - 1);
+  for (let i = 0; i < maxCount; i++) {
+    out.push(arr[Math.round(i * step)]);
+  }
+  return out;
+}
+
+/**
+ * Convert a Date to local year/month/day/hour using track coordinate timezone estimate.
+ * @param {Date} date
+ * @param {number | null} tzHours
+ */
+function toLocalParts(date, tzHours) {
+  const offsetHours = Number.isFinite(tzHours) ? /** @type {number} */ (tzHours) : Math.round(-date.getTimezoneOffset() / 60);
+  const shifted = new Date(date.getTime() + offsetHours * 3600000);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth(); // 0..11
+  const day = shifted.getUTCDate();
+  const hour = shifted.getUTCHours() + shifted.getUTCMinutes() / 60;
+  const dayKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return { year, month, day, hour, dayKey, offsetHours };
+}
+
+/**
+ * Extract normalized metrics and compact vector shapes from a single parsed track entry.
+ * @param {{ id?: string, name?: string, parsed: any, summary?: any, ascent?: number | null, isPrimary?: boolean }} item
+ * @param {number} index
+ */
+export function extractRecapTrack(item, index = 0) {
+  const parsed = item?.parsed;
+  if (!parsed) return null;
+
+  const rawSegments = [
+    ...(Array.isArray(parsed.tracks) ? parsed.tracks.flatMap((tr) => tr.segments || []) : []),
+    ...(Array.isArray(parsed.routes) ? parsed.routes.map((rt) => rt.points || []) : []),
+  ].filter((seg) => Array.isArray(seg) && seg.length >= 2);
+
+  if (rawSegments.length === 0) return null;
+
+  const allPoints = [];
+  let distTotal = 0;
+  let ascent = 0;
+  let descent = 0;
+  let maxEle = -Infinity;
+  let minEle = Infinity;
+  let maxGrade = 0;
+  let movingSeconds = 0;
+  let hrSum = 0;
+  let hrCount = 0;
+  let maxHr = 0;
+  let latSum = 0;
+  let lonSum = 0;
+  let startTime = null;
+  let endTime = null;
+
+  /** @type {{ dist: number, ele: number, grade: number }[]} */
+  const rawEleSamples = [];
+  const eleGainDeadband = 2.0;
+
+  for (const seg of rawSegments) {
+    let prev = null;
+    let smoothEle = null;
+    for (const pt of seg) {
+      if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
+      allPoints.push(pt);
+      latSum += pt.lat;
+      lonSum += pt.lon;
+
+      const tVal = pt.time instanceof Date && Number.isFinite(pt.time.getTime()) ? pt.time : null;
+      if (tVal) {
+        if (!startTime || tVal < startTime) startTime = tVal;
+        if (!endTime || tVal > endTime) endTime = tVal;
+      }
+
+      if (Number.isFinite(pt.hr) && pt.hr > 35 && pt.hr < 235) {
+        hrSum += pt.hr;
+        hrCount += 1;
+        if (pt.hr > maxHr) maxHr = pt.hr;
+      }
+
+      const ele = Number.isFinite(pt.ele) ? pt.ele : null;
+      if (ele !== null) {
+        if (ele > maxEle) maxEle = ele;
+        if (ele < minEle) minEle = ele;
+      }
+
+      if (prev) {
+        const d = distanceMeters(prev, pt);
+        if (d > 0 && d < 2500) {
+          distTotal += d;
+          if (tVal && prev.time instanceof Date && Number.isFinite(prev.time.getTime())) {
+            const dt = (tVal.getTime() - prev.time.getTime()) / 1000;
+            if (dt > 0 && dt <= 600) {
+              const speedMs = d / dt;
+              if (speedMs >= 0.2 && speedMs <= 25) movingSeconds += dt;
+            }
+          }
+          if (ele !== null) {
+            if (smoothEle === null) {
+              smoothEle = ele;
+            } else {
+              const delta = ele - smoothEle;
+              if (Math.abs(delta) >= eleGainDeadband && Math.abs(delta) <= 220) {
+                if (delta > 0) ascent += delta;
+                else descent += -delta;
+                smoothEle = ele;
+              }
+            }
+            if (Number.isFinite(prev.ele) && d >= 12) {
+              const g = Math.abs((ele - prev.ele) / d);
+              if (g < 1.0 && g > maxGrade) maxGrade = g;
+            }
+          }
+        }
+      } else if (ele !== null) {
+        smoothEle = ele;
+      }
+
+      if (ele !== null) {
+        rawEleSamples.push({ dist: distTotal, ele, grade: 0 });
+      }
+      prev = pt;
+    }
+  }
+
+  if (allPoints.length < 2) return null;
+
+  // Prefer summary distance if available and sane
+  const summaryDist = Number(item?.summary?.distanceMeters);
+  const finalDist = Number.isFinite(summaryDist) && summaryDist > 0 ? summaryDist : distTotal;
+  const finalAscent = Number.isFinite(item?.ascent) && item.ascent >= 0
+    ? Number(item.ascent)
+    : Math.round(ascent);
+
+  const centroid = {
+    lat: latSum / allPoints.length,
+    lon: lonSum / allPoints.length,
+  };
+  const tzHours = estimateTimezoneHours(centroid.lat, centroid.lon);
+
+  const summaryStart = item?.summary?.start instanceof Date && Number.isFinite(item.summary.start.getTime())
+    ? item.summary.start
+    : startTime;
+  const summaryEnd = item?.summary?.end instanceof Date && Number.isFinite(item.summary.end.getTime())
+    ? item.summary.end
+    : endTime;
+
+  const startParts = summaryStart ? toLocalParts(summaryStart, tzHours) : null;
+  const endParts = summaryEnd ? toLocalParts(summaryEnd, tzHours) : null;
+
+  // Compute solar context for start/end
+  let preDawnMinutes = 0;
+  let afterDuskMinutes = 0;
+  let isDawnHike = false;
+  let isNightFinish = false;
+
+  if (summaryStart && startParts) {
+    const sun = computeSunTimes(centroid.lat, centroid.lon, summaryStart);
+    if (sun.sunrise instanceof Date) {
+      const diffMin = Math.round((sun.sunrise.getTime() - summaryStart.getTime()) / 60000);
+      if (diffMin >= 15 && diffMin <= 360) {
+        preDawnMinutes = diffMin;
+        isDawnHike = true;
+      }
+    }
+  }
+  if (summaryEnd && endParts) {
+    const sunEnd = computeSunTimes(centroid.lat, centroid.lon, summaryEnd);
+    if (sunEnd.sunset instanceof Date) {
+      const diffMin = Math.round((summaryEnd.getTime() - sunEnd.sunset.getTime()) / 60000);
+      if (diffMin >= 15 && diffMin <= 360) {
+        afterDuskMinutes = diffMin;
+        isNightFinish = true;
+      }
+    }
+  }
+
+  // Compute elevation profile samples with smoothed grade
+  const sampledEle = downsampleUniform(rawEleSamples, MAX_PROFILE_SAMPLES);
+  for (let i = 1; i < sampledEle.length; i++) {
+    const dd = sampledEle[i].dist - sampledEle[i - 1].dist;
+    const de = sampledEle[i].ele - sampledEle[i - 1].ele;
+    sampledEle[i].grade = dd > 5 ? Math.max(-0.5, Math.min(0.5, de / dd)) : 0;
+  }
+
+  const polyline = downsampleUniform(allPoints, MAX_POLYLINE_POINTS).map((p) => ({
+    lat: p.lat,
+    lon: p.lon,
+  }));
+
+  const durationSeconds = summaryStart && summaryEnd && summaryEnd > summaryStart
+    ? Math.round((summaryEnd.getTime() - summaryStart.getTime()) / 1000)
+    : (Number(item?.summary?.durationSeconds) || 0);
+  const effectiveMoving = movingSeconds > 60 ? Math.round(movingSeconds) : Math.round(durationSeconds * 0.78);
+
+  const distinctDays = new Set();
+  for (let i = 0; i < allPoints.length; i += Math.max(1, Math.floor(allPoints.length / 60))) {
+    const p = allPoints[i];
+    if (p.time instanceof Date && Number.isFinite(p.time.getTime())) {
+      distinctDays.add(toLocalParts(p.time, tzHours).dayKey);
+    }
+  }
+  const daySpan = Math.max(1, distinctDays.size);
+
+  const cleanName = String(item?.name || parsed.name || `Track ${index + 1}`)
+    .replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '')
+    .replace(/\s*-\s*\d{10,}$/, '')
+    .trim();
+
+  const region = lookupOfflineRegion(centroid.lat, centroid.lon);
+
+  return {
+    id: item?.id || `track-${index}`,
+    name: cleanName || `Track ${index + 1}`,
+    isPrimary: Boolean(item?.isPrimary),
+    distanceMeters: finalDist,
+    ascent: finalAscent,
+    descent: Math.round(descent),
+    maxEle: Number.isFinite(maxEle) ? Math.round(maxEle) : null,
+    minEle: Number.isFinite(minEle) ? Math.round(minEle) : null,
+    maxGrade: Number(maxGrade.toFixed(3)),
+    durationSeconds,
+    movingSeconds: effectiveMoving,
+    avgSpeedKmh: effectiveMoving > 60 ? (finalDist / 1000) / (effectiveMoving / 3600) : null,
+    hasHr: hrCount >= 5,
+    avgHr: hrCount >= 5 ? Math.round(hrSum / hrCount) : null,
+    maxHr: hrCount >= 5 ? Math.round(maxHr) : null,
+    startTime: summaryStart,
+    endTime: summaryEnd,
+    year: startParts ? startParts.year : null,
+    month: startParts ? startParts.month : null,
+    dayKey: startParts ? startParts.dayKey : null,
+    localStartHour: startParts ? startParts.hour : null,
+    localEndHour: endParts ? endParts.hour : null,
+    daySpan,
+    isMultiDay: daySpan >= 2,
+    preDawnMinutes,
+    afterDuskMinutes,
+    isDawnHike,
+    isNightFinish,
+    centroid,
+    startPoint: { lat: allPoints[0].lat, lon: allPoints[0].lon },
+    endPoint: { lat: allPoints[allPoints.length - 1].lat, lon: allPoints[allPoints.length - 1].lon },
+    region,
+    polyline,
+    eleSamples: sampledEle,
+  };
+}
+
+/**
+ * Determine the dominant outdoor persona from aggregated annual metrics.
+ * @param {any} stats
+ */
+function resolvePersona(stats) {
+  const totalKm = stats.totalDistanceMeters / 1000;
+  const ascentPerKm = totalKm > 1 ? stats.totalAscent / totalKm : 0;
+  const activeSeasons = stats.seasonCounts.filter((c) => c > 0).length;
+
+  if (stats.solarStats.dawnStartCount >= 3 || stats.solarStats.nightFinishCount >= 3) {
+    return {
+      id: 'dawn-chaser',
+      zhTitle: '破晓追光者',
+      enTitle: 'Dawn Chaser',
+      zhSub: '别人还在梦乡时，你已在山脊迎接第一束光',
+      enSub: 'Already on the ridge before the sun breaks the horizon',
+    };
+  }
+  if (stats.totalAscent >= 15000 || ascentPerKm >= 55) {
+    return {
+      id: 'vertical-alpinist',
+      zhTitle: '千升爬坡狂魔',
+      enTitle: 'Vertical Alpinist',
+      zhSub: '重力从来拦不住你，山越陡，心跳越稳',
+      enSub: 'Gravity never slowed you down — steeper ridges only steadied your stride',
+    };
+  }
+  if (stats.multiDayCount >= 2) {
+    return {
+      id: 'backcountry-nomad',
+      zhTitle: '重装荒野行者',
+      enTitle: 'Backcountry Nomad',
+      zhSub: '把家背在肩上，把星河当做屋檐',
+      enSub: 'Carrying camp on your shoulders beneath alpine stars',
+    };
+  }
+  if (stats.regions.length >= 5 || totalKm >= 350) {
+    return {
+      id: 'horizon-roamer',
+      zhTitle: '山河丈量师',
+      enTitle: 'Horizon Roamer',
+      zhSub: '跨越群山与省界，用双脚把地图走成真实风景',
+      enSub: 'Crossing ranges and borders, turning contour lines into memory',
+    };
+  }
+  if (activeSeasons === 4) {
+    return {
+      id: 'all-season',
+      zhTitle: '四季山野常客',
+      enTitle: 'All-Season Trailblazer',
+      zhSub: '春花秋叶夏风冬雪，山里四季都有你的脚印',
+      enSub: 'Spring blooms to winter frost — the trails knew you every season',
+    };
+  }
+  return {
+    id: 'ridge-runner',
+    zhTitle: '周末山系行者',
+    enTitle: 'Weekend Ridge Seeker',
+    zhSub: '一有空闲就钻进山里，在起伏之间找回松弛',
+    enSub: 'Escaping into the hills whenever the calendar clears',
+  };
+}
+
+/**
+ * Aggregate an array of extracted recap tracks for a chosen year (or 'all').
+ * @param {readonly any[]} allExtracted
+ * @param {{ year?: number | 'all' }} [options]
+ */
+export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
+  const valid = (Array.isArray(allExtracted) ? allExtracted : []).filter(Boolean);
+
+  // Deduplicate tracks that look identical (same name + nearly identical distance)
+  const deduped = [];
+  for (const tr of valid) {
+    const dup = deduped.find((e) => e.name === tr.name && Math.abs(e.distanceMeters - tr.distanceMeters) < 30);
+    if (!dup) deduped.push(tr);
+  }
+
+  // Collect available years sorted descending
+  const yearCounts = new Map();
+  for (const tr of deduped) {
+    if (Number.isInteger(tr.year)) {
+      yearCounts.set(tr.year, (yearCounts.get(tr.year) || 0) + 1);
+    }
+  }
+  const availableYears = [...yearCounts.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([y]) => y);
+
+  // Pick default year when not explicitly specified
+  let activeYear = year;
+  if (activeYear !== 'all' && !yearCounts.has(activeYear)) {
+    activeYear = 'all';
+  }
+
+  const tracks = activeYear === 'all'
+    ? deduped
+    : deduped.filter((tr) => tr.year === activeYear);
+
+  // Smart trip count: merge tracks on the same local dayKey
+  const datedDays = new Set();
+  let undatedCount = 0;
+  for (const tr of tracks) {
+    if (tr.dayKey) datedDays.add(tr.dayKey);
+    else undatedCount += 1;
+  }
+  const tripCount = datedDays.size + undatedCount;
+
+  let totalDistanceMeters = 0;
+  let totalAscent = 0;
+  let totalDescent = 0;
+  let totalMovingSeconds = 0;
+  let multiDayCount = 0;
+
+  let highestPeakTrack = null;
+  let longestTrack = null;
+  let biggestAscentTrack = null;
+  let hardestTrack = null;
+  let hardestScore = -1;
+
+  const monthlyCounts = new Array(12).fill(0);
+  const monthlyDistKm = new Array(12).fill(0);
+  // Seasons: 0=Spring(3-5), 1=Summer(6-8), 2=Autumn(9-11), 3=Winter(12,1,2)
+  const seasonCounts = [0, 0, 0, 0];
+  const hourHistogram = new Array(24).fill(0);
+
+  let dawnStartCount = 0;
+  let nightFinishCount = 0;
+  let earliestStart = null;
+  let latestFinish = null;
+
+  let hrTrackCount = 0;
+  let hrAvgSum = 0;
+  let maxHr = 0;
+  let maxHrTrack = null;
+
+  const regionMap = new Map();
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  let northTrack = null;
+  let southTrack = null;
+  let eastTrack = null;
+  let westTrack = null;
+
+  for (const tr of tracks) {
+    totalDistanceMeters += tr.distanceMeters;
+    totalAscent += tr.ascent;
+    totalDescent += tr.descent;
+    totalMovingSeconds += tr.movingSeconds;
+    if (tr.isMultiDay) multiDayCount += 1;
+
+    if (tr.maxEle !== null && (!highestPeakTrack || tr.maxEle > highestPeakTrack.maxEle)) {
+      highestPeakTrack = tr;
+    }
+    if (!longestTrack || tr.distanceMeters > longestTrack.distanceMeters) {
+      longestTrack = tr;
+    }
+    if (!biggestAscentTrack || tr.ascent > biggestAscentTrack.ascent) {
+      biggestAscentTrack = tr;
+    }
+    const score = (tr.distanceMeters / 1000) + (tr.ascent / 100) * 1.35 + (tr.maxGrade * 20);
+    if (score > hardestScore) {
+      hardestScore = score;
+      hardestTrack = tr;
+    }
+
+    if (tr.month !== null && tr.month >= 0 && tr.month < 12) {
+      monthlyCounts[tr.month] += 1;
+      monthlyDistKm[tr.month] += tr.distanceMeters / 1000;
+      const seasonIdx = tr.month >= 2 && tr.month <= 4
+        ? 0
+        : (tr.month >= 5 && tr.month <= 7 ? 1 : (tr.month >= 8 && tr.month <= 10 ? 2 : 3));
+      seasonCounts[seasonIdx] += 1;
+    }
+
+    if (tr.localStartHour !== null) {
+      const startH = Math.floor(tr.localStartHour) % 24;
+      const spanH = Math.max(1, Math.min(14, Math.ceil((tr.movingSeconds || 7200) / 3600)));
+      for (let h = 0; h < spanH; h++) {
+        hourHistogram[(startH + h) % 24] += 1;
+      }
+      if (!earliestStart || tr.localStartHour < earliestStart.localStartHour) {
+        earliestStart = tr;
+      }
+    }
+    if (tr.localEndHour !== null) {
+      if (!latestFinish || tr.localEndHour > latestFinish.localEndHour) {
+        latestFinish = tr;
+      }
+    }
+    if (tr.isDawnHike) dawnStartCount += 1;
+    if (tr.isNightFinish) nightFinishCount += 1;
+
+    if (tr.hasHr) {
+      hrTrackCount += 1;
+      hrAvgSum += tr.avgHr;
+      if (tr.maxHr > maxHr) {
+        maxHr = tr.maxHr;
+        maxHrTrack = tr;
+      }
+    }
+
+    if (tr.region) {
+      const prev = regionMap.get(tr.region.key);
+      if (prev) prev.count += 1;
+      else regionMap.set(tr.region.key, { ...tr.region, count: 1 });
+    }
+
+    if (tr.centroid.lat > maxLat) { maxLat = tr.centroid.lat; northTrack = tr; }
+    if (tr.centroid.lat < minLat) { minLat = tr.centroid.lat; southTrack = tr; }
+    if (tr.centroid.lon > maxLon) { maxLon = tr.centroid.lon; eastTrack = tr; }
+    if (tr.centroid.lon < minLon) { minLon = tr.centroid.lon; westTrack = tr; }
+  }
+
+  let peakMonthIndex = -1;
+  let peakMonthCount = 0;
+  for (let m = 0; m < 12; m++) {
+    if (monthlyCounts[m] > peakMonthCount) {
+      peakMonthCount = monthlyCounts[m];
+      peakMonthIndex = m;
+    }
+  }
+
+  const regions = [...regionMap.values()].sort((a, b) => b.count - a.count);
+  const provinces = new Set(regions.map((r) => r.provinceEn));
+  const spanKm = Number.isFinite(minLat) && Number.isFinite(maxLat)
+    ? Math.round(distanceMeters({ lat: minLat, lon: minLon }, { lat: maxLat, lon: maxLon }) / 1000)
+    : 0;
+
+  const stats = {
+    activeYear,
+    availableYears,
+    dominantYear: availableYears[0] || null,
+    tracks,
+    trackCount: tracks.length,
+    tripCount,
+    multiDayCount,
+    totalDistanceMeters,
+    totalAscent: Math.round(totalAscent),
+    totalDescent: Math.round(totalDescent),
+    everestRatio: totalAscent / EVEREST_METERS,
+    totalMovingSeconds,
+    highestPeakTrack,
+    longestTrack,
+    biggestAscentTrack,
+    hardestTrack,
+    monthlyCounts,
+    monthlyDistKm,
+    peakMonthIndex,
+    peakMonthCount,
+    seasonCounts,
+    regions,
+    provinceCount: provinces.size,
+    spanKm,
+    extremes: { northTrack, southTrack, eastTrack, westTrack },
+    solarStats: {
+      hasTimes: earliestStart !== null,
+      dawnStartCount,
+      nightFinishCount,
+      earliestStart,
+      latestFinish,
+      hourHistogram,
+    },
+    hrStats: {
+      hasHr: hrTrackCount > 0,
+      trackCount: hrTrackCount,
+      avgHr: hrTrackCount > 0 ? Math.round(hrAvgSum / hrTrackCount) : null,
+      maxHr: maxHr > 0 ? maxHr : null,
+      maxHrTrack,
+    },
+  };
+
+  return {
+    ...stats,
+    persona: resolvePersona(stats),
+  };
+}

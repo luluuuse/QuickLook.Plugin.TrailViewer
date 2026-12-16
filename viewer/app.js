@@ -677,6 +677,43 @@ function comparisonMetricsText(item) {
   return parts.join(' · ');
 }
 
+const RECAP_MIN_OVERLAY_TRACKS = 7;
+
+async function openAnnualRecap() {
+  try {
+    const mod = await import('./recap-studio.js');
+    const primaryGpx = currentEditedGpx || currentLiveState?.gpx;
+    const allTracks = [];
+    if (primaryGpx) {
+      allTracks.push({
+        id: 'primary',
+        name: primaryGpx.name || currentLiveState?.fileName || 'Track',
+        parsed: primaryGpx,
+        summary: currentLiveState?.summary || null,
+        isPrimary: true,
+      });
+    }
+    for (const item of comparisonTracks) {
+      allTracks.push({
+        id: item.id,
+        name: item.name,
+        parsed: item.parsed,
+        summary: item.summary,
+        isPrimary: false,
+      });
+    }
+    await mod.openRecapStudio({
+      tracks: allTracks,
+      zh: isChinese(),
+      t,
+      post,
+      showToast,
+    });
+  } catch (err) {
+    showToast(t('recap.exportFailed', { detail: err?.message || String(err) }), 4000);
+  }
+}
+
 const COMPARE_CLOSE_ICON = '<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
 
 function renderCompareBanner() {
@@ -746,7 +783,16 @@ function renderCompareBanner() {
   clearAllBtn.title = t('compare.clearAll');
   clearAllBtn.setAttribute('aria-label', t('compare.clearAll'));
   clearAllBtn.addEventListener('click', () => clearComparisonTrack());
-  head.append(swatches, titleEl, compactCountEl, sep, toggleBtn, clearAllBtn);
+  if (comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS) {
+    const recapBtn = el('button', 'compare-banner-recap', `✦ ${t('recap.entry')}`);
+    recapBtn.type = 'button';
+    recapBtn.title = t('recap.entryTitle');
+    recapBtn.setAttribute('aria-label', t('recap.entryTitle'));
+    recapBtn.addEventListener('click', () => { void openAnnualRecap(); });
+    head.append(swatches, titleEl, compactCountEl, sep, recapBtn, toggleBtn, clearAllBtn);
+  } else {
+    head.append(swatches, titleEl, compactCountEl, sep, toggleBtn, clearAllBtn);
+  }
 
   const listEl = el('div', 'compare-banner-list');
   listEl.hidden = !compareBannerExpanded;
@@ -1533,6 +1579,7 @@ async function main() {
   };
   const liveState = {
     gpx,
+    fileName,
     routeModel,
     summary,
     elevations,
