@@ -30,6 +30,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **3D 回放拖动/缩放/旋转时图标脱轨漂移与拖拽手势打断**：
   - 将 3D 回放图标与贴地投影重构为原生 WebGL 地图符号层，与 3D 地形网格和轨迹线共用同一套 GPU 顶点高程采样，根治拖动、缩放、旋转及瓦片加载期的图标飘移；同时全部 6 款图标保持直立迎向镜头（不再被俯仰角压扁）并按需预烘 4 帧关键动作，兼顾立体纵深、微动画与 60fps 性能。
   - 修复 3D 跟随状态下每帧镜头刷新打断地图拖拽/缩放手势的问题：鼠标按下瞬间立即挂起跟随刷新，保证每次拖拽与滚轮缩放 100% 顺畅触发，单击依然不打断跟随。
+  - 修复刚进 3D 立即开启回放时图标走出视角的问题：回放跟随激活时跳过 3D 入场俯仰动画并合并未就绪期的首帧位置，给滚轮缩放保护增加 350ms 自动超时释放，同时计入底部海拔面板留白并增加轻量级屏幕安全区自愈追赶。
 - **Sentinel-2 无云卫星升级与地形提示同步**：将内置 Sentinel-2 无云卫星图源升级至 **2025** 年最新拼接版本，并移除地形图按钮提示中已下线的 Esri 国家地理旧文案。
 - **全局快捷键与回放态 `Esc` 协同**：在底层全局键盘钩子与 WPF 预处理层补全回放及近期快捷键（`H / J / K / L / C / P / X / [ / ]`），并在回放激活时由前端向宿主同步 `playback-state`，使预览未获焦点时按 `Esc` 优先退出回放而非直接关闭 QuickLook 窗口。
 - **瓦片缓存异步卸载**：将 WebView2 `WebResourceRequested` 缓存读取与响应流读取/写入全部移至后台线程池，配合 `CoreWebView2Deferral` 消除快速平移/缩放时的 UI 线程阻塞。
@@ -60,7 +61,8 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 - **3D playback marker terrain drift & follow drag interruption:**
   - Rebuilt the 3D playback actor and ground shadow as native WebGL symbol layers sampling the exact same GPU terrain elevation shader as the 3D track mesh (eliminating all drift during drag/zoom/rotate), keeping all 6 icons upright in viewport pitch alignment with lazily baked 4-frame keyframe sprites for crisp 3D depth and speed-linked micro-animations at 60fps.
-  - Paused follow-camera `jumpTo()` immediately on pointer-down and during active wheel zoom so MapLibre's pan/zoom gestures are never cancelled mid-press, while preserving click-safe elastic follow.
+  - Paused follow-camera `jumpTo()` immediately on pointer-down and during active wheel zoom (with a 350ms auto-expiry guard) so MapLibre's pan/zoom gestures are never cancelled mid-press and follow can never stick.
+  - Prevented playback icons from walking off-screen right after entering 3D: skipped the 3D enter `easeTo` when follow is active, coalesced pre-load playback poses, accounted for the bottom profile panel padding, and added lightweight screen-safe-zone self-healing catch-up.
 - **Sentinel-2 2025 imagery & terrain tooltip cleanup:** Upgraded the built-in Sentinel-2 Cloudless satellite layer to the **2025** mosaic and removed the retired Esri National Geographic reference from the terrain button tooltip.
 - **Global keyboard hook & playback-aware `Esc` handling:** Added playback and recent shortcuts (`H / J / K / L / C / P / X / [ / ]`) to both `GlobalKeys` and WPF input pre-processing, and synced `playback-state` from the viewer to the host so pressing `Esc` while playback is active exits playback instead of closing the QuickLook window when unfocused.
 - **Non-blocking tile cache I/O:** Offloaded `TileCache.TryRead` and response-stream reading/writing off the WebView2 UI thread onto the thread pool using `CoreWebView2Deferral`, eliminating UI stalls during rapid panning and zooming.

@@ -1397,13 +1397,14 @@ export function createMap3D() {
     });
     map.on('wheel', () => {
       if (followEnabled) {
-        followWheelPending = true;
+        const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        followWheelPendingUntilMs = nowMs + WHEEL_FOLLOW_GUARD_MS;
       }
       onUserInteract?.();
     });
     map.on('zoomend', () => {
-      if (followEnabled && followWheelPending && map) {
-        followWheelPending = false;
+      if (followEnabled && followWheelPendingUntilMs > 0 && map) {
+        followWheelPendingUntilMs = 0;
         followUserZoom = map.getZoom();
       }
     });
@@ -1419,14 +1420,21 @@ export function createMap3D() {
         if (lastPlaybackLatLon) syncPlaybackSymbolLayer(true);
       });
       flushPending();
+      if (pendingPlaybackPose) {
+        const latestPose = pendingPlaybackPose;
+        pendingPlaybackPose = null;
+        applyPlaybackPoseReady(latestPose);
+      }
       emitScale();
       emitCompass();
       if (!map) return;
-      map.easeTo({
-        pitch,
-        bearing,
-        duration: prefersReducedMotion() ? 0 : 520,
-      });
+      if (!followEnabled) {
+        map.easeTo({
+          pitch,
+          bearing,
+          duration: prefersReducedMotion() ? 0 : 520,
+        });
+      }
       if (onFirstFrame) {
         let notified = false;
         const notify = () => {
@@ -1522,6 +1530,7 @@ export function createMap3D() {
   }
 
   const ELASTIC_FOLLOW_RESUME_MS = 1800;
+  const WHEEL_FOLLOW_GUARD_MS = 350;
   let currentBaseMaxZoom = 18;
   let followEnabled = false;
   let followEngaging = false;
@@ -1529,13 +1538,39 @@ export function createMap3D() {
   let followUserDragging = false;
   let followManualHoldUntilMs = 0;
   let followHoldingReported = false;
-  let followWheelPending = false;
+  let followWheelPendingUntilMs = 0;
   let followTargetZoom = null;
   let followUserZoom = null;
   let followLastCamMs = 0;
   let followTargetPose = null;
   let followIdleRaf = 0;
   let followHoldNotify = null;
+  let pendingPlaybackPose = null;
+  let pendingFollowJustEnabled = false;
+  let cachedFollowPadBottom = 0;
+  let cachedFollowPadAtMs = 0;
+
+  function getFollowPaddingBottom(nowMs) {
+    if (nowMs - cachedFollowPadAtMs < 250) return cachedFollowPadBottom;
+    cachedFollowPadAtMs = nowMs;
+    if (typeof document === 'undefined') {
+      cachedFollowPadBottom = 0;
+      return 0;
+    }
+    const profileEl = document.getElementById('profile');
+    if (!profileEl || profileEl.hidden || profileEl.classList.contains('is-collapsed')) {
+      cachedFollowPadBottom = 0;
+      return 0;
+    }
+    const rect = profileEl.getBoundingClientRect();
+    const vh = hostContainer?.clientHeight || window.innerHeight || 800;
+    if (!(rect.height > 40) || rect.top >= vh - 10) {
+      cachedFollowPadBottom = 0;
+      return 0;
+    }
+    cachedFollowPadBottom = Math.round(Math.min(Math.max(0, vh * 0.36), rect.height * 0.78));
+    return cachedFollowPadBottom;
+  }
 
   function extractBaseMaxZoom(sources) {
     if (!sources || typeof sources !== 'object') return 16.2;
@@ -1574,6 +1609,7 @@ export function createMap3D() {
   function releaseElasticFollowHold() {
     if (!followEnabled) return;
     followUserDragging = false;
+    followWheelPendingUntilMs = 0;
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     followManualHoldUntilMs = nowMs + ELASTIC_FOLLOW_RESUME_MS;
     reportFollowHolding(true);
@@ -1588,7 +1624,11 @@ export function createMap3D() {
 
   function stepFollowCamera(nowMs) {
     if (!map || !followEnabled || !followTargetPose) return false;
-    if (followUserDragging || followPointerDown || followWheelPending || map.isZooming?.()) return false;
+    if (followWheelPendingUntilMs > 0 && nowMs >= followWheelPendingUntilMs) {
+      followWheelPendingUntilMs = 0;
+      followUserZoom = map.getZoom();
+    }
+    if (followUserDragging || followPointerDown || followWheelPendingUntilMs > 0) return false;
     if (followManualHoldUntilMs > 0) {
       if (nowMs < followManualHoldUntilMs) return false;
       followManualHoldUntilMs = 0;
@@ -1614,6 +1654,30 @@ export function createMap3D() {
       ? followUserZoom
       : (Number.isFinite(followTargetZoom) ? followTargetZoom : curZoom);
 
+    const padBottom = getFollowPaddingBottom(nowMs);
+    const followPadding = { top: 24, right: 0, bottom: padBottom, left: 0 };
+
+    // Lightweight screen-safe-zone self-healing: if the actor drifts near or outside the visible frame, re-engage glide
+    if (!followEngaging && lastPlaybackLatLon) {
+      const projected = map.project?.([lastPlaybackLatLon[1], lastPlaybackLatLon[0]]);
+      const vw = hostContainer?.clientWidth || window.innerWidth || 1200;
+      const vh = hostContainer?.clientHeight || window.innerHeight || 800;
+      const visH = Math.max(140, vh - padBottom);
+      if (
+        projected
+        && Number.isFinite(projected.x)
+        && Number.isFinite(projected.y)
+        && (
+          projected.x < vw * 0.14
+          || projected.x > vw * 0.86
+          || projected.y < visH * 0.14
+          || projected.y > visH * 0.88
+        )
+      ) {
+        followEngaging = true;
+      }
+    }
+
     if (followEngaging) {
       const alpha = 1 - Math.exp(-dtSec * 6.8);
       const nextLng = curCenter.lng + (targetLon - curCenter.lng) * alpha;
@@ -1638,6 +1702,7 @@ export function createMap3D() {
           bearing: targetBearing,
           pitch: targetPitch,
           zoom: desiredZoom,
+          padding: followPadding,
         });
         return false;
       }
@@ -1647,6 +1712,7 @@ export function createMap3D() {
         bearing: nextBearing,
         pitch: nextPitch,
         zoom: nextZoom,
+        padding: followPadding,
       });
       return true;
     }
@@ -1656,6 +1722,7 @@ export function createMap3D() {
       center: [targetLon, targetLat],
       bearing: targetBearing,
       pitch: targetPitch,
+      padding: followPadding,
     });
     return false;
   }
@@ -1781,11 +1848,13 @@ export function createMap3D() {
     followPointerDown = false;
     followUserDragging = false;
     followManualHoldUntilMs = 0;
-    followWheelPending = false;
+    followWheelPendingUntilMs = 0;
     followTargetZoom = null;
     followUserZoom = null;
     followLastCamMs = 0;
     followTargetPose = null;
+    pendingPlaybackPose = null;
+    pendingFollowJustEnabled = false;
     cancelFollowIdleRaf();
     reportFollowHolding(false);
     if (playbackRotateHooked && map) {
@@ -1868,11 +1937,15 @@ export function createMap3D() {
       followPointerDown = false;
       followUserDragging = false;
       followManualHoldUntilMs = 0;
-      followWheelPending = false;
+      followWheelPendingUntilMs = 0;
       followUserZoom = null;
       followTargetZoom = null;
+      pendingFollowJustEnabled = false;
       cancelFollowIdleRaf();
       reportFollowHolding(false);
+    }
+    if (followJustEnabled) {
+      pendingFollowJustEnabled = true;
     }
     followEnabled = nextFollow;
     playbackFollowActive = Boolean(nextFollow && isPlaying);
@@ -1880,44 +1953,71 @@ export function createMap3D() {
 
     const targetLat = Number.isFinite(camLat) ? camLat : lat;
     const targetLon = Number.isFinite(camLon) ? camLon : lon;
-    runWhenReady(() => {
-      if (!map) return;
-      if (nextFollow && Number.isFinite(targetLat) && Number.isFinite(targetLon)) {
-        if (followJustEnabled) {
-          followUserZoom = null;
-          followManualHoldUntilMs = 0;
-          followUserDragging = false;
-          followEngaging = true;
-          followLastCamMs = nowMs;
-          reportFollowHolding(false);
-          const vh = hostContainer?.clientHeight || window.innerHeight || 800;
-          followTargetZoom = computeOptimalFollowZoom({
-            totalDistanceMeters,
-            lat: targetLat,
-            viewportHeightPx: vh,
-            baseMaxZoom: currentBaseMaxZoom,
-          });
-        }
-        const curPitch = map.getPitch() || 0;
-        const targetPitch = Math.max(52, Math.min(60, curPitch >= 48 && curPitch <= 64 ? curPitch : 56));
-        followTargetPose = {
-          targetLat,
-          targetLon,
-          targetBearing: Number.isFinite(bearing) ? bearing : map.getBearing(),
-          targetPitch,
-        };
-        const stillTransitioning = stepFollowCamera(nowMs);
-        if (stillTransitioning && !isPlaying) {
-          schedulePausedFollowTick();
-        }
+    const readyPayload = {
+      nextFollow,
+      targetLat,
+      targetLon,
+      bearing,
+      totalDistanceMeters,
+      isPlaying,
+      nowMs,
+    };
+    if (!styleReady || !map) {
+      pendingPlaybackPose = readyPayload;
+      return;
+    }
+    applyPlaybackPoseReady(readyPayload);
+  }
+
+  function applyPlaybackPoseReady({
+    nextFollow,
+    targetLat,
+    targetLon,
+    bearing,
+    totalDistanceMeters,
+    isPlaying,
+    nowMs,
+  }) {
+    if (!map) return;
+    if (nextFollow && Number.isFinite(targetLat) && Number.isFinite(targetLon)) {
+      if (pendingFollowJustEnabled) {
+        pendingFollowJustEnabled = false;
+        followUserZoom = null;
+        followManualHoldUntilMs = 0;
+        followUserDragging = false;
+        followPointerDown = false;
+        followWheelPendingUntilMs = 0;
+        followEngaging = true;
+        followLastCamMs = nowMs;
+        reportFollowHolding(false);
+        const vh = hostContainer?.clientHeight || window.innerHeight || 800;
+        const padBottom = getFollowPaddingBottom(nowMs);
+        followTargetZoom = computeOptimalFollowZoom({
+          totalDistanceMeters,
+          lat: targetLat,
+          viewportHeightPx: Math.max(240, vh - padBottom),
+          baseMaxZoom: currentBaseMaxZoom,
+        });
       }
-      if (!playbackRotateHooked) {
-        map.on?.('rotate', handlePlaybackCameraRotate);
-        map.on?.('pitch', handlePlaybackCameraRotate);
-        playbackRotateHooked = true;
+      const curPitch = map.getPitch() || 0;
+      const targetPitch = Math.max(52, Math.min(60, curPitch >= 48 && curPitch <= 64 ? curPitch : 56));
+      followTargetPose = {
+        targetLat,
+        targetLon,
+        targetBearing: Number.isFinite(bearing) ? bearing : map.getBearing(),
+        targetPitch,
+      };
+      const stillTransitioning = stepFollowCamera(nowMs);
+      if (stillTransitioning && !isPlaying) {
+        schedulePausedFollowTick();
       }
-      syncPlaybackSymbolLayer(false);
-    });
+    }
+    if (!playbackRotateHooked) {
+      map.on?.('rotate', handlePlaybackCameraRotate);
+      map.on?.('pitch', handlePlaybackCameraRotate);
+      playbackRotateHooked = true;
+    }
+    syncPlaybackSymbolLayer(false);
   }
 
   function setHighlightRange(segments) {
