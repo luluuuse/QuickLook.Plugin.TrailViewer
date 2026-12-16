@@ -3,6 +3,7 @@
 
 import { distanceMeters, estimateTimezoneHours } from './geo.js';
 import { computeSunTimes } from './sun-times.js';
+import { findChinaProvince } from './recap-china-map.js';
 import {
   extractCoreMountainName,
   extractDescPeakHint,
@@ -227,14 +228,52 @@ export function extractRecapTrack(item, index = 0) {
     : (Number(item?.summary?.durationSeconds) || 0);
   const effectiveMoving = movingSeconds > 60 ? Math.round(movingSeconds) : Math.round(durationSeconds * 0.78);
 
-  const distinctDays = new Set();
-  for (let i = 0; i < allPoints.length; i += Math.max(1, Math.floor(allPoints.length / 60))) {
-    const p = allPoints[i];
+  // Accurate per-local-day breakdown across ALL timed points (filters midnight tail noise < 500m & < 10min)
+  /** @type {Map<string, { dayKey: string, distanceMeters: number, firstMs: number, lastMs: number }>} */
+  const dayBuckets = new Map();
+  let prevTimedPt = null;
+  for (const p of allPoints) {
     if (p.time instanceof Date && Number.isFinite(p.time.getTime())) {
-      distinctDays.add(toLocalParts(p.time, tzHours).dayKey);
+      const ms = p.time.getTime();
+      const dk = toLocalParts(p.time, tzHours).dayKey;
+      let bucket = dayBuckets.get(dk);
+      if (!bucket) {
+        bucket = { dayKey: dk, distanceMeters: 0, firstMs: ms, lastMs: ms };
+        dayBuckets.set(dk, bucket);
+      } else {
+        if (ms < bucket.firstMs) bucket.firstMs = ms;
+        if (ms > bucket.lastMs) bucket.lastMs = ms;
+      }
+      if (prevTimedPt) {
+        const segD = distanceMeters(prevTimedPt, p);
+        if (segD > 0 && segD < 2500) {
+          bucket.distanceMeters += segD;
+        }
+      }
+      prevTimedPt = p;
     }
   }
-  const daySpan = Math.max(1, distinctDays.size);
+
+  let dayList = [...dayBuckets.values()].sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+  if (dayList.length >= 2) {
+    const filtered = dayList.filter((b) => b.distanceMeters >= 500 || (b.lastMs - b.firstMs) >= 600000);
+    if (filtered.length >= 1) dayList = filtered;
+  }
+  const activeDays = dayList.map((b) => b.dayKey);
+  const daySpan = Math.max(1, activeDays.length);
+  const isMultiDay = daySpan >= 2;
+  let maxSingleDayDistMeters = finalDist;
+  let maxSingleDayKey = startParts ? startParts.dayKey : null;
+  if (dayList.length >= 2) {
+    const rawBucketTotal = dayList.reduce((acc, b) => acc + b.distanceMeters, 0);
+    const scaleRatio = rawBucketTotal > 100 ? finalDist / rawBucketTotal : 1;
+    let bestDay = dayList[0];
+    for (const b of dayList) {
+      if (b.distanceMeters > bestDay.distanceMeters) bestDay = b;
+    }
+    maxSingleDayDistMeters = Math.round(bestDay.distanceMeters * scaleRatio);
+    maxSingleDayKey = bestDay.dayKey;
+  }
 
   const cleanName = String(item?.name || parsed.name || `Track ${index + 1}`)
     .replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '')
@@ -298,7 +337,11 @@ export function extractRecapTrack(item, index = 0) {
     localStartHour: startParts ? startParts.hour : null,
     localEndHour: endParts ? endParts.hour : null,
     daySpan,
-    isMultiDay: daySpan >= 2,
+    isMultiDay,
+    activeDays,
+    endDayKey: activeDays.length ? activeDays[activeDays.length - 1] : (endParts ? endParts.dayKey : (startParts ? startParts.dayKey : null)),
+    maxSingleDayDistMeters,
+    maxSingleDayKey,
     preDawnMinutes,
     afterDuskMinutes,
     isDawnHike,
@@ -454,23 +497,119 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     ? deduped
     : deduped.filter((tr) => tr.year === activeYear);
 
-  // Smart trip count: merge tracks on the same local dayKey
-  const datedDays = new Set();
-  let undatedCount = 0;
-  for (const tr of tracks) {
-    if (tr.dayKey) datedDays.add(tr.dayKey);
-    else undatedCount += 1;
+  const dayKeyToEpochDay = (dk) => {
+    if (!dk || !/^\d{4}-\d{2}-\d{2}$/.test(dk)) return null;
+    const ms = Date.parse(`${dk}T00:00:00Z`);
+    return Number.isFinite(ms) ? Math.floor(ms / 86400000) : null;
+  };
+
+  // Group same-day or consecutive-day nearby tracks into logical trips (handles multi-day split files AND single multi-day files)
+  const datedTracks = tracks
+    .filter((tr) => Boolean(tr.dayKey))
+    .sort((a, b) => {
+      const ta = a.startTime instanceof Date ? a.startTime.getTime() : 0;
+      const tb = b.startTime instanceof Date ? b.startTime.getTime() : 0;
+      return ta - tb;
+    });
+  const undatedTracks = tracks.filter((tr) => !tr.dayKey);
+
+  /** @type {Array<{ id: string, tracks: any[], daySet: Set<string>, startDay: string | null, endDay: string | null, dayCount: number, totalDistanceMeters: number, totalAscent: number, maxEle: number, isMultiDay: boolean, primaryTrack: any }>} */
+  const trips = [];
+  for (const tr of datedTracks) {
+    const trDays = Array.isArray(tr.activeDays) && tr.activeDays.length ? tr.activeDays : [tr.dayKey];
+    const trStartEpoch = dayKeyToEpochDay(trDays[0]);
+    const prevTrip = trips[trips.length - 1];
+    let mergeIntoPrev = false;
+    if (prevTrip && prevTrip.endDay && trStartEpoch !== null) {
+      const prevEndEpoch = dayKeyToEpochDay(prevTrip.endDay);
+      if (prevEndEpoch !== null) {
+        const dayGap = trStartEpoch - prevEndEpoch;
+        if (dayGap <= 0) {
+          // Same day or overlapping day
+          mergeIntoPrev = true;
+        } else if (dayGap === 1) {
+          // Consecutive calendar day: merge if spatially close (<= 25 km between endpoints or centroids)
+          const lastTr = prevTrip.tracks[prevTrip.tracks.length - 1];
+          const dEndStart = lastTr.endPoint && tr.startPoint ? distanceMeters(lastTr.endPoint, tr.startPoint) : Infinity;
+          const dCent = lastTr.centroid && tr.centroid ? distanceMeters(lastTr.centroid, tr.centroid) : Infinity;
+          if (Math.min(dEndStart, dCent) <= 25000) {
+            mergeIntoPrev = true;
+          }
+        }
+      }
+    }
+    if (mergeIntoPrev && prevTrip) {
+      prevTrip.tracks.push(tr);
+      for (const dk of trDays) prevTrip.daySet.add(dk);
+      const sortedDays = [...prevTrip.daySet].sort();
+      prevTrip.startDay = sortedDays[0];
+      prevTrip.endDay = sortedDays[sortedDays.length - 1];
+      prevTrip.dayCount = Math.max(prevTrip.daySet.size, prevTrip.tracks.reduce((m, x) => Math.max(m, x.daySpan || 1), 1));
+      prevTrip.totalDistanceMeters += tr.distanceMeters;
+      prevTrip.totalAscent += tr.ascent;
+      prevTrip.maxEle = Math.max(prevTrip.maxEle, tr.maxEle || 0);
+      prevTrip.isMultiDay = prevTrip.dayCount >= 2;
+      if (tr.distanceMeters > prevTrip.primaryTrack.distanceMeters) prevTrip.primaryTrack = tr;
+    } else {
+      const daySet = new Set(trDays);
+      const sortedDays = [...daySet].sort();
+      const dayCount = Math.max(daySet.size, tr.daySpan || 1);
+      trips.push({
+        id: `trip-${trips.length + 1}`,
+        tracks: [tr],
+        daySet,
+        startDay: sortedDays[0] || null,
+        endDay: sortedDays[sortedDays.length - 1] || null,
+        dayCount,
+        totalDistanceMeters: tr.distanceMeters,
+        totalAscent: tr.ascent,
+        maxEle: tr.maxEle || 0,
+        isMultiDay: dayCount >= 2,
+        primaryTrack: tr,
+      });
+    }
   }
-  const tripCount = datedDays.size + undatedCount;
+  for (const tr of undatedTracks) {
+    const dayCount = tr.daySpan || 1;
+    trips.push({
+      id: `trip-${trips.length + 1}`,
+      tracks: [tr],
+      daySet: new Set(),
+      startDay: null,
+      endDay: null,
+      dayCount,
+      totalDistanceMeters: tr.distanceMeters,
+      totalAscent: tr.ascent,
+      maxEle: tr.maxEle || 0,
+      isMultiDay: dayCount >= 2,
+      primaryTrack: tr,
+    });
+  }
+
+  const allActiveDays = new Set();
+  for (const tr of datedTracks) {
+    const days = Array.isArray(tr.activeDays) && tr.activeDays.length ? tr.activeDays : [tr.dayKey];
+    for (const dk of days) if (dk) allActiveDays.add(dk);
+  }
+  const totalMountainDays = allActiveDays.size + undatedTracks.length;
+  const tripCount = trips.length;
+  const multiDayCount = trips.filter((tp) => tp.isMultiDay).length;
+
+  let longestTrip = null;
+  for (const tp of trips) {
+    if (!longestTrip || tp.totalDistanceMeters > longestTrip.totalDistanceMeters) {
+      longestTrip = tp;
+    }
+  }
 
   let totalDistanceMeters = 0;
   let totalAscent = 0;
   let totalDescent = 0;
   let totalMovingSeconds = 0;
-  let multiDayCount = 0;
 
   let highestPeakTrack = null;
   let longestTrack = null;
+  let longestSingleDay = null;
   let biggestAscentTrack = null;
   let hardestTrack = null;
   let hardestScore = -1;
@@ -492,6 +631,7 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
   let maxHrTrack = null;
 
   const regionMap = new Map();
+  const visitedProvinceIds = new Set();
   let minLat = Infinity;
   let maxLat = -Infinity;
   let minLon = Infinity;
@@ -506,7 +646,6 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     totalAscent += tr.ascent;
     totalDescent += tr.descent;
     totalMovingSeconds += tr.movingSeconds;
-    if (tr.isMultiDay) multiDayCount += 1;
 
     if (tr.maxEle !== null && (!highestPeakTrack || tr.maxEle > highestPeakTrack.maxEle)) {
       highestPeakTrack = tr;
@@ -514,9 +653,19 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     if (!longestTrack || tr.distanceMeters > longestTrack.distanceMeters) {
       longestTrack = tr;
     }
+    const singleDayDist = Number.isFinite(tr.maxSingleDayDistMeters) ? tr.maxSingleDayDistMeters : tr.distanceMeters;
+    if (!longestSingleDay || singleDayDist > longestSingleDay.distanceMeters) {
+      longestSingleDay = {
+        track: tr,
+        distanceMeters: singleDayDist,
+        dayKey: tr.maxSingleDayKey || tr.dayKey || null,
+      };
+    }
     if (!biggestAscentTrack || tr.ascent > biggestAscentTrack.ascent) {
       biggestAscentTrack = tr;
     }
+    const prov = findChinaProvince(tr.centroid.lon, tr.centroid.lat);
+    if (prov) visitedProvinceIds.add(prov.id);
     const score = (tr.distanceMeters / 1000) + (tr.ascent / 100) * 1.35 + (tr.maxGrade * 20);
     if (score > hardestScore) {
       hardestScore = score;
@@ -582,6 +731,7 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
 
   const regions = [...regionMap.values()].sort((a, b) => b.count - a.count);
   const provinces = new Set(regions.map((r) => r.provinceEn));
+  const provinceCount = visitedProvinceIds.size > 0 ? visitedProvinceIds.size : provinces.size;
   const spanKm = Number.isFinite(minLat) && Number.isFinite(maxLat)
     ? Math.round(distanceMeters({ lat: minLat, lon: minLon }, { lat: maxLat, lon: maxLon }) / 1000)
     : 0;
@@ -645,6 +795,8 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     isChinaOnly,
     trackCount: tracks.length,
     tripCount,
+    totalMountainDays,
+    trips,
     multiDayCount,
     totalDistanceMeters,
     totalAscent: Math.round(totalAscent),
@@ -653,6 +805,8 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     totalMovingSeconds,
     highestPeakTrack,
     longestTrack,
+    longestTrip,
+    longestSingleDay,
     biggestAscentTrack,
     hardestTrack,
     monthlyCounts,
@@ -661,7 +815,8 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     peakMonthCount,
     seasonCounts,
     regions,
-    provinceCount: provinces.size,
+    provinceCount,
+    visitedProvinceIds: [...visitedProvinceIds],
     spanKm,
     extremes: { northTrack, southTrack, eastTrack, westTrack },
     solarStats: {

@@ -225,12 +225,18 @@ export async function openRecapStudio({
   let editorOpen = false;
   let onlyUnnamed = false;
   let batchOpen = false;
+  let lightboxOpen = false;
+  let zoomScale = 1;
+  let panX = 0;
+  let panY = 0;
 
   let dataset = buildRecapDataset(extracted, { year: selectedYear });
   let cards = buildRecapCards(dataset, zh);
 
   /** @type {Map<string, HTMLCanvasElement>} */
   const previewCache = new Map();
+  /** @type {Map<string, HTMLCanvasElement>} */
+  const fullCache = new Map();
 
   const backdrop = createEl('div', 'recap-backdrop');
   backdrop.setAttribute('role', 'dialog');
@@ -285,7 +291,11 @@ export async function openRecapStudio({
   stageCanvas.className = 'recap-stage-canvas';
   stageCanvas.width = 540;
   stageCanvas.height = 960;
-  canvasFrame.append(stageCanvas);
+  stageCanvas.title = t('recap.zoomOpenTitle');
+  const zoomHintBtn = createEl('button', 'recap-zoom-hint-btn', `🔍 ${t('recap.zoomOpen')}`);
+  zoomHintBtn.type = 'button';
+  zoomHintBtn.title = t('recap.zoomOpenTitle');
+  canvasFrame.append(stageCanvas, zoomHintBtn);
 
   const nextBtn = createEl('button', 'recap-nav-btn recap-nav-next');
   nextBtn.type = 'button';
@@ -352,8 +362,129 @@ export async function openRecapStudio({
 
   footer.append(thumbsWrap, actions);
   modal.append(header, stage, footer);
-  backdrop.append(modal);
+
+  // --- Fullscreen 1080x1920 High-Res Lightbox ---
+  const lightbox = createEl('div', 'recap-lightbox');
+  lightbox.hidden = true;
+
+  const lbToolbar = createEl('div', 'recap-lb-toolbar');
+  const lbTitle = createEl('span', 'recap-lb-title');
+  const lbControls = createEl('div', 'recap-lb-controls');
+  const lbPrevBtn = createEl('button', 'recap-lb-btn');
+  lbPrevBtn.type = 'button';
+  lbPrevBtn.innerHTML = PREV_ICON;
+  lbPrevBtn.title = t('recap.prev');
+  const lbNextBtn = createEl('button', 'recap-lb-btn');
+  lbNextBtn.type = 'button';
+  lbNextBtn.innerHTML = NEXT_ICON;
+  lbNextBtn.title = t('recap.next');
+  const lbZoomOutBtn = createEl('button', 'recap-lb-btn', '−');
+  lbZoomOutBtn.type = 'button';
+  const lbZoomLabel = createEl('span', 'recap-lb-zoom', '100%');
+  const lbZoomInBtn = createEl('button', 'recap-lb-btn', '+');
+  lbZoomInBtn.type = 'button';
+  const lbFitBtn = createEl('button', 'recap-lb-btn', t('recap.zoomFit'));
+  lbFitBtn.type = 'button';
+  const lbOneToOneBtn = createEl('button', 'recap-lb-btn', '1:1');
+  lbOneToOneBtn.type = 'button';
+  const lbCloseBtn = createEl('button', 'recap-lb-btn');
+  lbCloseBtn.type = 'button';
+  lbCloseBtn.innerHTML = CLOSE_ICON;
+  lbCloseBtn.title = t('recap.close');
+
+  lbControls.append(lbPrevBtn, lbNextBtn, lbZoomOutBtn, lbZoomLabel, lbZoomInBtn, lbFitBtn, lbOneToOneBtn, lbCloseBtn);
+  lbToolbar.append(lbTitle, lbControls);
+
+  const lbViewport = createEl('div', 'recap-lb-viewport');
+  const lbCanvas = document.createElement('canvas');
+  lbCanvas.className = 'recap-lb-canvas';
+  lbCanvas.width = 1080;
+  lbCanvas.height = 1920;
+  lbViewport.append(lbCanvas);
+
+  const lbHint = createEl('div', 'recap-lb-hint', t('recap.zoomHint'));
+  lightbox.append(lbToolbar, lbViewport, lbHint);
+
+  backdrop.append(modal, lightbox);
   document.body.append(backdrop);
+
+  function clearRenderCaches() {
+    previewCache.clear();
+    fullCache.clear();
+  }
+
+  function getFullCanvas(idx) {
+    const card = cards[idx];
+    if (!card) return null;
+    const key = `${selectedYear}|${skinId}|${coverLabelMode}|${showRegions ? '1' : '0'}|${card.id}|${idx}/${cards.length}`;
+    let cached = fullCache.get(key);
+    if (!cached) {
+      cached = renderRecapCardCanvas({
+        dataset,
+        cardId: card.id,
+        pageIndex: idx,
+        totalPages: cards.length,
+        skinId,
+        zh,
+        showRegions,
+        coverLabelMode,
+        preview: false,
+      });
+      fullCache.set(key, cached);
+    }
+    return cached;
+  }
+
+  function computeFitScale() {
+    const vw = Math.max(320, lbViewport.clientWidth || window.innerWidth - 48);
+    const vh = Math.max(320, lbViewport.clientHeight || window.innerHeight - 120);
+    return Math.min((vw - 32) / 1080, (vh - 24) / 1920);
+  }
+
+  function applyLightboxTransform() {
+    lbCanvas.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
+    lbZoomLabel.textContent = `${Math.round(zoomScale * 100)}%`;
+    lbViewport.classList.toggle('is-zoomed', zoomScale > computeFitScale() * 1.05);
+  }
+
+  function renderLightbox() {
+    if (!lightboxOpen) return;
+    const src = getFullCanvas(activeIndex);
+    const ctx = lbCanvas.getContext('2d');
+    if (src && ctx) {
+      ctx.clearRect(0, 0, lbCanvas.width, lbCanvas.height);
+      ctx.drawImage(src, 0, 0, lbCanvas.width, lbCanvas.height);
+    }
+    const card = cards[activeIndex];
+    lbTitle.textContent = `${activeIndex + 1} / ${cards.length} · ${card?.label || ''} (1080×1920)`;
+    lbPrevBtn.disabled = activeIndex <= 0;
+    lbNextBtn.disabled = activeIndex >= cards.length - 1;
+    applyLightboxTransform();
+  }
+
+  function openLightbox() {
+    lightboxOpen = true;
+    lightbox.hidden = false;
+    panX = 0;
+    panY = 0;
+    zoomScale = computeFitScale();
+    renderLightbox();
+  }
+
+  function closeLightbox() {
+    lightboxOpen = false;
+    lightbox.hidden = true;
+  }
+
+  function setLightboxZoom(nextScale) {
+    const minS = Math.min(0.25, computeFitScale() * 0.7);
+    zoomScale = Math.max(minS, Math.min(3.0, nextScale));
+    if (zoomScale <= computeFitScale() * 1.02) {
+      panX = 0;
+      panY = 0;
+    }
+    applyLightboxTransform();
+  }
 
   function getPreviewCanvas(idx) {
     const card = cards[idx];
@@ -460,7 +591,7 @@ export async function openRecapStudio({
       btn.addEventListener('click', () => {
         if (skinId === s.id) return;
         skinId = s.id;
-        previewCache.clear();
+        clearRenderCaches();
         renderControls();
         renderThumbs();
         renderStage();
@@ -482,7 +613,7 @@ export async function openRecapStudio({
       btn.addEventListener('click', () => {
         if (coverLabelMode === m.id) return;
         coverLabelMode = m.id;
-        previewCache.clear();
+        clearRenderCaches();
         renderControls();
         renderThumbs();
         renderStage();
@@ -603,11 +734,16 @@ export async function openRecapStudio({
   }
 
   async function handleCopyAiList() {
-    const list = currentOrderedTracks();
-    const text = formatAiExportList(list, zh);
+    const allList = currentOrderedTracks();
+    const targetPairs = allList
+      .map((tr, idx) => ({ tr, seq: idx + 1 }))
+      .filter(({ tr }) => (!onlyUnnamed || tr.nameSource === 'fallback' || tr.nameSource === 'cluster'));
+    const exportTracks = targetPairs.length > 0 ? targetPairs.map((p) => p.tr) : allList;
+    const exportIndices = targetPairs.length > 0 ? targetPairs.map((p) => p.seq) : undefined;
+    const text = formatAiExportList(exportTracks, zh, { indices: exportIndices });
     const ok = await copyTextSafe(text);
     if (ok) {
-      showToast?.(t('recap.aiCopied', { count: list.length }), 3600);
+      showToast?.(t('recap.aiCopied', { count: exportTracks.length }), 3600);
     } else {
       showToast?.(t('recap.aiCopyFailed'), 3200);
     }
@@ -664,10 +800,11 @@ export async function openRecapStudio({
     cards = buildRecapCards(dataset, zh);
     const nextIdx = cards.findIndex((c) => c.id === prevId);
     activeIndex = nextIdx >= 0 ? nextIdx : 0;
-    previewCache.clear();
+    clearRenderCaches();
     renderControls();
     renderThumbs();
     renderStage();
+    if (lightboxOpen) renderLightbox();
   }
 
   async function exportCardAt(idx) {
@@ -736,8 +873,10 @@ export async function openRecapStudio({
 
   function closeModal() {
     document.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('mousemove', onMouseMove);
+    window.removeEventListener('mouseup', onMouseUp);
     backdrop.remove();
-    previewCache.clear();
+    clearRenderCaches();
     if (activeClose === closeModal) activeClose = null;
   }
 
@@ -756,16 +895,20 @@ export async function openRecapStudio({
       if (activeIndex > 0) {
         activeIndex -= 1;
         renderStage();
+        if (lightboxOpen) renderLightbox();
       }
       ev.preventDefault();
     } else if (ev.key === 'ArrowRight') {
       if (activeIndex < cards.length - 1) {
         activeIndex += 1;
         renderStage();
+        if (lightboxOpen) renderLightbox();
       }
       ev.preventDefault();
     } else if (ev.key === 'Escape') {
-      if (editorOpen) {
+      if (lightboxOpen) {
+        closeLightbox();
+      } else if (editorOpen) {
         editorOpen = false;
         nameEditor.hidden = true;
         editNamesBtn.classList.remove('is-active');
@@ -775,6 +918,88 @@ export async function openRecapStudio({
       ev.preventDefault();
     }
   }
+
+  // Lightbox interactions: wheel zoom, drag pan, double-click 1:1/fit toggle
+  let dragging = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragOrigPanX = 0;
+  let dragOrigPanY = 0;
+
+  stageCanvas.addEventListener('click', openLightbox);
+  zoomHintBtn.addEventListener('click', openLightbox);
+  lbCloseBtn.addEventListener('click', closeLightbox);
+  lbPrevBtn.addEventListener('click', () => {
+    if (activeIndex > 0) {
+      activeIndex -= 1;
+      renderStage();
+      renderLightbox();
+    }
+  });
+  lbNextBtn.addEventListener('click', () => {
+    if (activeIndex < cards.length - 1) {
+      activeIndex += 1;
+      renderStage();
+      renderLightbox();
+    }
+  });
+  lbZoomInBtn.addEventListener('click', () => setLightboxZoom(zoomScale * 1.25));
+  lbZoomOutBtn.addEventListener('click', () => setLightboxZoom(zoomScale / 1.25));
+  lbFitBtn.addEventListener('click', () => {
+    panX = 0;
+    panY = 0;
+    setLightboxZoom(computeFitScale());
+  });
+  lbOneToOneBtn.addEventListener('click', () => {
+    panX = 0;
+    panY = 0;
+    setLightboxZoom(1);
+  });
+
+  lbViewport.addEventListener('wheel', (ev) => {
+    if (!lightboxOpen) return;
+    ev.preventDefault();
+    const factor = ev.deltaY < 0 ? 1.15 : 1 / 1.15;
+    setLightboxZoom(zoomScale * factor);
+  }, { passive: false });
+
+  lbViewport.addEventListener('dblclick', () => {
+    const fit = computeFitScale();
+    panX = 0;
+    panY = 0;
+    if (Math.abs(zoomScale - fit) < 0.08) setLightboxZoom(1);
+    else setLightboxZoom(fit);
+  });
+
+  lbViewport.addEventListener('mousedown', (ev) => {
+    if (ev.button !== 0) return;
+    if (ev.target === lbViewport) {
+      closeLightbox();
+      return;
+    }
+    dragging = true;
+    dragStartX = ev.clientX;
+    dragStartY = ev.clientY;
+    dragOrigPanX = panX;
+    dragOrigPanY = panY;
+    lbViewport.classList.add('is-dragging');
+  });
+
+  function onMouseMove(ev) {
+    if (!dragging) return;
+    panX = dragOrigPanX + (ev.clientX - dragStartX);
+    panY = dragOrigPanY + (ev.clientY - dragStartY);
+    applyLightboxTransform();
+  }
+
+  function onMouseUp() {
+    if (!dragging) return;
+    dragging = false;
+    lbViewport.classList.remove('is-dragging');
+  }
+
+  window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('mouseup', onMouseUp);
 
   smartPeakBtn.addEventListener('click', () => { void handleResolveOnlinePeaks(); });
 
@@ -815,7 +1040,7 @@ export async function openRecapStudio({
 
   regionBtn.addEventListener('click', () => {
     showRegions = !showRegions;
-    previewCache.clear();
+    clearRenderCaches();
     renderControls();
     renderThumbs();
     renderStage();

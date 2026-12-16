@@ -284,30 +284,78 @@ export async function resolveOnlinePeaksForTracks(tracks) {
 }
 
 /**
- * Format a compact AI-ready prompt list of tracks for 5-second bulk colloquial route naming.
+ * Format a compact AI-ready prompt list of tracks with start/peak/end coordinates
+ * and strict copyable code-block output requirements.
  * @param {any[]} tracks
  * @param {boolean} zh
+ * @param {{ indices?: number[] }} [options] Optional 1-based original row numbers when filtered
  */
-export function formatAiExportList(tracks, zh = true) {
+export function formatAiExportList(tracks, zh = true, options = {}) {
+  const customIndices = Array.isArray(options?.indices) ? options.indices : null;
   const header = zh
-    ? '请根据以下户外轨迹的日期、山顶坐标、里程、海拔与路线形态，推断每条线在户外圈最常用的简称（每行严格按“编号. 路线名”返回，2~6字）：'
-    : 'Identify the common hiking trail or mountain name for each track below (reply strictly one per line as "01. Trail Name"):';
+    ? [
+        '请根据以下户外轨迹的起点、最高点、终点坐标以及里程、海拔和形态，推断每条线在户外圈（两步路/六只脚/小红书）最常用的路线简称（2~8字，如“三峡龙脊”“双峰山小环线”）。',
+        '',
+        '【严格输出要求】',
+        '1. 必须将最终结果放在一个独立的纯文本代码块中（```text ... ```），方便我一键复制；',
+        '2. 代码块内每行只保留“编号. 路线名”，不要附加任何说明、括号备注或海拔里程；',
+        '3. 编号必须与下方清单保持一致；实在无法确认的小众线，请结合起终点所在乡镇/山谷给出最贴切的民间路线名。',
+        '',
+        '【输出示例】',
+        '```text',
+        '01. 三峡龙脊',
+        '02. 双峰山小环线',
+        '```',
+        '',
+        '【待识别轨迹清单】',
+      ].join('\n')
+    : [
+        'Identify the most common hiking trail or mountain name (2-5 words) for each track below using its start, peak, and end coordinates plus distance and elevation.',
+        '',
+        '[STRICT OUTPUT FORMAT]',
+        '1. Put the final answer inside a single plain-text code block (```text ... ```) so I can copy it in one click;',
+        '2. One line per track strictly as "01. Trail Name" with NO extra notes, parentheses, or metrics inside the code block;',
+        '3. Keep the exact track numbers from the list below.',
+        '',
+        '[EXAMPLE]',
+        '```text',
+        '01. Three Gorges Ridge',
+        '02. Shuangfeng Loop',
+        '```',
+        '',
+        '[TRACK LIST]',
+      ].join('\n');
+
+  const fmtPt = (pt) => (pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lon)
+    ? `${pt.lat.toFixed(4)},${pt.lon.toFixed(4)}`
+    : '--');
+
   const rows = tracks.map((tr, idx) => {
-    const num = String(idx + 1).padStart(2, '0');
-    const pt = tr.peakPoint || tr.centroid;
-    const coord = pt ? `${pt.lat.toFixed(4)},${pt.lon.toFixed(4)}` : '--';
+    const seq = customIndices && Number.isInteger(customIndices[idx]) ? customIndices[idx] : idx + 1;
+    const num = String(seq).padStart(2, '0');
+    const startCoord = fmtPt(tr.startPoint || tr.centroid);
+    const peakCoord = fmtPt(tr.peakPoint || tr.centroid);
+    const endCoord = fmtPt(tr.endPoint || tr.centroid);
     const km = `${(tr.distanceMeters / 1000).toFixed(1)}km`;
-    const ele = tr.maxEle ? `${zh ? '最高' : 'Max '}${tr.maxEle}m` : '';
-    const shape = tr.isLoop ? (zh ? '环线' : 'Loop') : (zh ? '穿越' : 'Trail');
+    const asc = tr.ascent > 0 ? ` +${Math.round(tr.ascent)}m` : '';
+    const ele = tr.maxEle ? `(${tr.maxEle}m)` : '';
+    const shape = tr.isMultiDay
+      ? (zh ? `${tr.daySpan}天穿越` : `${tr.daySpan}d trek`)
+      : (tr.isLoop ? (zh ? '环线' : 'Loop') : (zh ? '穿越' : 'Trail'));
     const date = tr.dayKey || '';
-    const cur = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
-    return `${num} | ${date} | ${coord} | ${km} | ${ele} | ${shape} | ${tr.name || cur}`;
+    const region = tr.region ? (zh ? tr.region.zh : tr.region.en).split(' · ')[0] : '';
+    const raw = tr.name || (zh ? tr.smartNameZh : tr.smartNameEn) || '';
+    if (zh) {
+      return `${num} | ${date} | 起点 ${startCoord} | 最高 ${peakCoord}${ele} | 终点 ${endCoord} | ${km}${asc} | ${shape}${region ? ` | ${region}` : ''} | 原名: ${raw}`;
+    }
+    return `${num} | ${date} | Start ${startCoord} | Peak ${peakCoord}${ele} | End ${endCoord} | ${km}${asc} | ${shape}${region ? ` | ${region}` : ''} | Raw: ${raw}`;
   });
   return `${header}\n${rows.join('\n')}`;
 }
 
 /**
- * Parse pasted "01. 三峡龙脊" / "1: 双峰山" lines and save them to persistent custom names.
+ * Parse pasted "01. 三峡龙脊" / "1: 双峰山" lines (tolerant of Markdown code fences)
+ * and save them to persistent custom names.
  * @param {string} rawText
  * @param {any[]} tracks
  */
@@ -315,11 +363,17 @@ export function parseAndApplyAiBatchImport(rawText, tracks) {
   const lines = String(rawText || '').split(/\r?\n/);
   let updated = 0;
   const customMap = loadCustomNames();
-  for (const line of lines) {
-    const m = line.trim().match(/^#?0*(\d{1,3})\s*[.、:：|\-—\s]\s*(.+)$/);
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('```')) continue;
+    const m = trimmed.match(/^#?0*(\d{1,3})\s*[.、:：|\-—)\]]\s*(.+)$/);
     if (!m) continue;
     const idx = Number(m[1]) - 1;
-    const label = m[2].trim().replace(/^["'「【]|["'」】]$/g, '').trim();
+    const label = m[2]
+      .trim()
+      .replace(/^["'「【]|["'」】]$/g, '')
+      .replace(/\s*[（(][^）)]{1,24}[）)]\s*$/, '')
+      .trim();
     if (idx < 0 || idx >= tracks.length || !label) continue;
     const tr = tracks[idx];
     if (!tr?.fingerprint) continue;

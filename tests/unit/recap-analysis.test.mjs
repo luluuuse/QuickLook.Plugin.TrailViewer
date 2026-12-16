@@ -19,6 +19,10 @@ import {
   formatAiExportList,
   parseAndApplyAiBatchImport,
 } from '../../viewer/recap-geocode.js';
+import {
+  CHINA_PROVINCES,
+  findChinaProvince,
+} from '../../viewer/recap-china-map.js';
 
 function makeTrack({
   id,
@@ -234,13 +238,67 @@ test('bans township/street admin names, enforces strict peak radius, builds situ
     extractRecapTrack(makeTrack({ id: 'ai2', name: '2026-06-01_安庆_14km.fit', lat: 30.54, lon: 117.06, elePeak: 1439 }), 1),
   ].filter(Boolean);
 
-  const exportedText = formatAiExportList(tracks, true);
-  assert.ok(exportedText.includes('01 |'));
-  assert.ok(exportedText.includes('02 |'));
+  const exportedText = formatAiExportList(tracks, true, { indices: [3, 7] });
+  assert.ok(exportedText.includes('03 |'));
+  assert.ok(exportedText.includes('07 |'));
+  assert.ok(exportedText.includes('起点'));
+  assert.ok(exportedText.includes('终点'));
+  assert.ok(exportedText.includes('```text'));
 
-  const updated = parseAndApplyAiBatchImport('01. 九宫山铜鼓包\n02. 巨石山小环线', tracks);
+  const updated = parseAndApplyAiBatchImport('```text\n01. 九宫山铜鼓包\n02. 巨石山小环线（经典）\n```', tracks);
   assert.equal(updated, 2);
   assert.equal(tracks[0].smartNameZh, '九宫山铜鼓包');
   assert.equal(tracks[0].nameSource, 'custom');
   assert.equal(tracks[1].smartNameZh, '巨石山小环线');
+});
+
+test('China provincial map lookup and multi-day trip vs single-day longest distance accuracy', () => {
+  assert.equal(CHINA_PROVINCES.length, 34);
+  assert.equal(findChinaProvince(114.30, 30.59)?.zh, '湖北');
+  assert.equal(findChinaProvince(104.06, 30.67)?.zh, '四川');
+  assert.equal(findChinaProvince(91.11, 29.65)?.zh, '西藏');
+  assert.equal(findChinaProvince(-150, 0), null);
+
+  // Single track spanning 2 full days (10km each day = ~20km total, max single day ~10km)
+  const day1Start = Date.parse('2026-05-01T08:00:00+08:00');
+  const day2Start = Date.parse('2026-05-02T08:00:00+08:00');
+  const multiSeg = [];
+  for (let i = 0; i < 20; i++) {
+    multiSeg.push({ lat: 30.0 + i * 0.004, lon: 110.0, ele: 1000 + i * 20, time: new Date(day1Start + i * 600000) });
+  }
+  for (let i = 0; i < 20; i++) {
+    multiSeg.push({ lat: 30.08 + i * 0.004, lon: 110.0, ele: 1400 - i * 15, time: new Date(day2Start + i * 600000) });
+  }
+  const multiFileTrack = extractRecapTrack({
+    id: 'multi-1',
+    name: '神农架两日连穿',
+    parsed: { name: '神农架两日连穿', tracks: [{ name: '神农架两日连穿', segments: [multiSeg] }], routes: [], waypoints: [] },
+  }, 0);
+  assert.ok(multiFileTrack);
+  assert.equal(multiFileTrack.isMultiDay, true);
+  assert.equal(multiFileTrack.daySpan, 2);
+  assert.ok(multiFileTrack.maxSingleDayDistMeters < multiFileTrack.distanceMeters * 0.65);
+
+  // Single-day 14km hike should beat the 2-day trek's ~8.5km single-day leg, while the 2-day trek wins longestTrip
+  const longSingleDay = extractRecapTrack(makeTrack({
+    id: 'day-1',
+    name: '嵩山单日大环',
+    lat: 34.48,
+    lon: 113.03,
+    startIso: '2026-06-15T06:00:00+08:00',
+    points: 40,
+    stepLat: 0.0032,
+  }), 1);
+  assert.ok(longSingleDay);
+  assert.equal(longSingleDay.isMultiDay, false);
+
+  const ds = buildRecapDataset([multiFileTrack, longSingleDay], { year: 'all' });
+  assert.equal(ds.tripCount, 2);
+  assert.equal(ds.totalMountainDays, 3);
+  assert.equal(ds.multiDayCount, 1);
+  assert.equal(ds.longestTrip?.isMultiDay, true);
+  assert.equal(ds.longestTrip?.dayCount, 2);
+  assert.equal(ds.longestSingleDay?.track.id, 'day-1');
+  assert.ok(ds.visitedProvinceIds.includes(420000)); // Hubei
+  assert.ok(ds.visitedProvinceIds.includes(410000)); // Henan
 });

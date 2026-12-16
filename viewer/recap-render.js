@@ -3,7 +3,8 @@
 // independent elevation peak skyline, pro hardest-day telemetry, volumetric solar sky,
 // and stacked Mountain DNA ridge waves.
 
-import { CHINA_MAP_OUTLINE, WORLD_MAP_POLYGONS } from './recap-regions.js';
+import { CHINA_MAP_BOUNDS, CHINA_NINE_DASH, CHINA_PROVINCES } from './recap-china-map.js';
+import { WORLD_MAP_POLYGONS } from './recap-regions.js';
 
 export const RECAP_FULL_W = 1080;
 export const RECAP_FULL_H = 1920;
@@ -299,9 +300,14 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
 
   ctx.font = `500 24px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
-  const sub = zh
-    ? `收录全部 ${ds.trackCount} 条轨迹 · 累计 ${ds.tripCount} 次走进山野`
-    : `All ${ds.trackCount} recorded tracks · ${ds.tripCount} outdoor journeys`;
+  const days = ds.totalMountainDays || ds.tripCount;
+  const sub = days > ds.tripCount
+    ? (zh
+      ? `收录全部 ${ds.trackCount} 条轨迹 · ${ds.tripCount} 次进山 · 共 ${days} 天山野`
+      : `All ${ds.trackCount} tracks · ${ds.tripCount} trips · ${days} days outdoors`)
+    : (zh
+      ? `收录全部 ${ds.trackCount} 条轨迹 · 累计 ${ds.tripCount} 次走进山野`
+      : `All ${ds.trackCount} recorded tracks · ${ds.tripCount} outdoor journeys`);
   ctx.fillText(sub, 72, 352);
   ctx.restore();
 
@@ -557,58 +563,85 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   }
 
   let project;
+  const visitedSet = new Set(Array.isArray(ds.visitedProvinceIds) ? ds.visitedProvinceIds : []);
   if (ds.isChinaOnly) {
-    const { minLon, maxLon, minLat, maxLat } = CHINA_MAP_OUTLINE.bounds;
+    const { minLon, maxLon, minLat, maxLat } = CHINA_MAP_BOUNDS;
     const cosLat = Math.cos((35 * Math.PI) / 180);
     const spanX = (maxLon - minLon) * cosLat;
     const spanY = maxLat - minLat;
-    const padX = 48;
+    const padX = 44;
     const padY = 58;
     const scale = Math.min((mapW - padX * 2) / spanX, (mapH - padY * 2) / spanY);
     const ox = mapX + (mapW - spanX * scale) / 2;
-    const oy = mapY + (mapH - spanY * scale) / 2;
+    const oy = mapY + (mapH - spanY * scale) / 2 + 6;
     project = (lon, lat) => ({
       x: ox + (lon - minLon) * cosLat * scale,
       y: oy + (maxLat - lat) * scale,
     });
 
-    // Mainland, Hainan, Taiwan silhouettes
-    drawMapPoly(ctx, CHINA_MAP_OUTLINE.mainland, project, {
-      fill: skin.mapFill,
-      stroke: skin.mapStroke,
-      lineWidth: 2.4,
-    });
-    drawMapPoly(ctx, CHINA_MAP_OUTLINE.hainan, project, {
-      fill: skin.mapFill,
-      stroke: skin.mapStroke,
-      lineWidth: 2,
-    });
-    drawMapPoly(ctx, CHINA_MAP_OUTLINE.taiwan, project, {
-      fill: skin.mapFill,
-      stroke: skin.mapStroke,
-      lineWidth: 2,
-    });
+    const visitedFill = skin.id === 'night' ? 'rgba(56, 211, 159, 0.22)' : 'rgba(214, 54, 38, 0.16)';
+    const visitedStroke = skin.id === 'night' ? 'rgba(75, 227, 181, 0.72)' : 'rgba(214, 54, 38, 0.62)';
+    const baseFill = skin.id === 'night' ? 'rgba(24, 42, 68, 0.64)' : 'rgba(28, 93, 68, 0.08)';
+    const baseStroke = skin.id === 'night' ? 'rgba(130, 178, 225, 0.34)' : 'rgba(28, 93, 68, 0.34)';
 
-    // Interior subtle geographic lines
-    ctx.save();
-    ctx.setLineDash([6, 8]);
-    for (const line of CHINA_MAP_OUTLINE.interiorLines) {
-      drawMapPoly(ctx, line, project, { stroke: skin.mapGuide, lineWidth: 1.4, close: false });
+    // Draw unvisited provinces first, then visited provinces on top so lit borders stay crisp
+    for (const prov of CHINA_PROVINCES) {
+      if (visitedSet.has(prov.id)) continue;
+      for (const ring of prov.rings) {
+        drawMapPoly(ctx, ring, project, { fill: baseFill, stroke: baseStroke, lineWidth: 1.15 });
+      }
     }
-    ctx.restore();
+    for (const prov of CHINA_PROVINCES) {
+      if (!visitedSet.has(prov.id)) continue;
+      for (const ring of prov.rings) {
+        drawMapPoly(ctx, ring, project, { fill: visitedFill, stroke: visitedStroke, lineWidth: 1.6 });
+      }
+    }
 
-    // Nine-dash line
+    // Standard South China Sea inset frame bottom-right
+    const inW = 136;
+    const inH = 172;
+    const inX = mapX + mapW - inW - 22;
+    const inY = mapY + mapH - inH - 22;
     ctx.save();
+    drawRoundedRect(ctx, inX, inY, inW, inH, 12);
+    ctx.fillStyle = skin.id === 'night' ? 'rgba(10, 17, 29, 0.84)' : 'rgba(244, 238, 226, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = skin.cardBorder;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.clip();
+
+    const inProject = (lon, lat) => ({
+      x: inX + ((lon - 106.5) / 17.5) * inW,
+      y: inY + ((24.2 - lat) / 21.0) * inH,
+    });
+    for (const prov of CHINA_PROVINCES) {
+      if (prov.id !== 460000 && prov.id !== 710000) continue;
+      for (const ring of prov.rings) {
+        drawMapPoly(ctx, ring, inProject, {
+          fill: visitedSet.has(prov.id) ? visitedFill : baseFill,
+          stroke: visitedSet.has(prov.id) ? visitedStroke : baseStroke,
+          lineWidth: 1.1,
+        });
+      }
+    }
     ctx.lineCap = 'round';
-    for (const seg of CHINA_MAP_OUTLINE.nineDash) {
-      drawMapPoly(ctx, seg, project, { stroke: skin.mapStroke, lineWidth: 2.2, close: false });
+    for (const seg of CHINA_NINE_DASH) {
+      drawMapPoly(ctx, seg, inProject, { stroke: skin.mapStroke, lineWidth: 1.6, close: false });
     }
+    ctx.font = `600 12px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.fillText(zh ? '南海诸岛' : 'S. China Sea', inX + 10, inY + inH - 10);
     ctx.restore();
 
     // Subtle map badge top-left
     ctx.font = `700 17px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
-    ctx.fillText(zh ? 'CHINA · 中国山野版图' : 'CHINA · NATIONAL FOOTPRINT', mapX + 26, mapY + 38);
+    const provBadge = visitedSet.size > 0
+      ? (zh ? `CHINA · 已点亮 ${visitedSet.size} / 34 个省级行政区` : `CHINA · ${visitedSet.size} / 34 PROVINCES LIT`)
+      : (zh ? 'CHINA · 中国山野版图' : 'CHINA · NATIONAL FOOTPRINT');
+    ctx.fillText(provBadge, mapX + 26, mapY + 38);
   } else {
     // World map silhouette
     const padX = 36;
@@ -630,110 +663,45 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     ctx.fillText(zh ? 'WORLD · 全球山野足迹' : 'WORLD · GLOBAL FOOTPRINT', mapX + 26, mapY + 38);
   }
 
-  // Chronological dashed migration arcs between visited spots
+  // Pure precise coordinate beacons ONLY (zero cluttered text annotations on the map)
   const ordered = ds.chronologicalTracks?.length ? ds.chronologicalTracks : ds.tracks;
-  if (ordered.length >= 2) {
-    ctx.save();
-    ctx.strokeStyle = skin.id === 'night' ? 'rgba(56, 211, 159, 0.36)' : 'rgba(214, 54, 38, 0.32)';
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([7, 7]);
-    for (let i = 1; i < ordered.length; i++) {
-      const a = project(ordered[i - 1].centroid.lon, ordered[i - 1].centroid.lat);
-      const b = project(ordered[i].centroid.lon, ordered[i].centroid.lat);
-      const distPx = Math.hypot(b.x - a.x, b.y - a.y);
-      if (distPx < 10) continue;
-      const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2 - Math.min(55, distPx * 0.16);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(mx, my, b.x, b.y);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // Cluster tracks into map beacons so nearby tracks stack cleanly into visit count badges
-  /** @type {Array<{ x: number, y: number, count: number, label: string, maxEle: number }>} */
-  const clusters = [];
+  /** @type {Array<{ x: number, y: number, count: number, isHardest: boolean }>} */
+  const beacons = [];
+  const hardestId = ds.hardestTrack?.id;
   for (const tr of ordered) {
     const pt = project(tr.centroid.lon, tr.centroid.lat);
-    const label = tr.peak ? (zh ? tr.peak.zh : tr.peak.en) : trackTitle(tr, zh);
-    const hit = clusters.find((c) => Math.hypot(c.x - pt.x, c.y - pt.y) < 34);
+    const hit = beacons.find((b) => Math.hypot(b.x - pt.x, b.y - pt.y) < 12);
     if (hit) {
       hit.count += 1;
-      if ((tr.maxEle || 0) > hit.maxEle) {
-        hit.maxEle = tr.maxEle || 0;
-        hit.label = label;
-      }
+      if (tr.id === hardestId) hit.isHardest = true;
     } else {
-      clusters.push({ x: pt.x, y: pt.y, count: 1, label, maxEle: tr.maxEle || 0 });
+      beacons.push({ x: pt.x, y: pt.y, count: 1, isHardest: tr.id === hardestId });
     }
   }
 
-  // Draw glowing beacons
-  clusters.sort((a, b) => a.count - b.count);
-  for (const c of clusters) {
-    const r = Math.min(14, 6.5 + c.count * 1.8);
-    const halo = ctx.createRadialGradient(c.x, c.y, 1, c.x, c.y, r * 3.8);
-    halo.addColorStop(0, skin.id === 'night' ? 'rgba(56, 211, 159, 0.55)' : 'rgba(214, 54, 38, 0.42)');
+  beacons.sort((a, b) => a.count - b.count);
+  for (const b of beacons) {
+    const r = Math.min(11, 4.8 + Math.sqrt(b.count) * 1.9);
+    const dotColor = b.isHardest ? skin.gold : skin.accent;
+    const halo = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, r * 4.2);
+    halo.addColorStop(0, b.isHardest
+      ? 'rgba(251, 191, 36, 0.58)'
+      : (skin.id === 'night' ? 'rgba(56, 211, 159, 0.56)' : 'rgba(214, 54, 38, 0.44)'));
     halo.addColorStop(1, 'transparent');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(c.x, c.y, r * 3.8, 0, Math.PI * 2);
+    ctx.arc(b.x, b.y, r * 4.2, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = skin.accent;
+    ctx.fillStyle = dotColor;
     ctx.beginPath();
-    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+    ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(c.x, c.y, Math.max(2.5, r * 0.4), 0, Math.PI * 2);
+    ctx.arc(b.x, b.y, Math.max(2, r * 0.42), 0, Math.PI * 2);
     ctx.fill();
-  }
-
-  // Place non-overlapping callout labels for top clusters (when showRegions is enabled)
-  if (showRegions) {
-    const placedBoxes = [];
-    const topClusters = clusters.slice().sort((a, b) => b.count - a.count || b.maxEle - a.maxEle).slice(0, 10);
-    ctx.font = `700 18px ${FONT_SANS}`;
-    for (const c of topClusters) {
-      const text = c.count > 1 ? `${c.label} ×${c.count}` : c.label;
-      const tw = ctx.measureText(text).width;
-      const bw = tw + 20;
-      const bh = 30;
-      const candidates = [
-        { lx: c.x + 14, ly: c.y - bh / 2 },
-        { lx: c.x - bw - 14, ly: c.y - bh / 2 },
-        { lx: c.x - bw / 2, ly: c.y - bh - 14 },
-        { lx: c.x - bw / 2, ly: c.y + 14 },
-      ];
-      let chosen = null;
-      for (const cand of candidates) {
-        if (cand.lx < mapX + 12 || cand.lx + bw > mapX + mapW - 12 || cand.ly < mapY + 46 || cand.ly + bh > mapY + mapH - 12) continue;
-        const collides = placedBoxes.some((b) => !(cand.lx + bw + 6 < b.x || cand.lx > b.x + b.w + 6 || cand.ly + bh + 6 < b.y || cand.ly > b.y + b.h + 6));
-        if (!collides) {
-          chosen = cand;
-          break;
-        }
-      }
-      if (!chosen) continue;
-      placedBoxes.push({ x: chosen.lx, y: chosen.ly, w: bw, h: bh });
-
-      ctx.save();
-      drawRoundedRect(ctx, chosen.lx, chosen.ly, bw, bh, 8);
-      ctx.fillStyle = skin.id === 'night' ? 'rgba(11, 18, 30, 0.86)' : 'rgba(246, 242, 234, 0.92)';
-      ctx.fill();
-      ctx.strokeStyle = skin.accent;
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-
-      ctx.fillStyle = skin.ink;
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, chosen.lx + 10, chosen.ly + bh / 2 + 1);
-      ctx.restore();
-    }
   }
   ctx.restore();
 
@@ -766,13 +734,13 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     ctx.restore();
   }
 
-  // Bottom 2-column summary cards (Span + Extremes)
+  // Bottom 2-column summary cards (Longest Journey w/ multi-day awareness + Geographic Span)
   const bY = 1525;
   const bH = 240;
   const bGap = 20;
   const bW = (FULL_W - 144 - bGap) / 2;
 
-  // Left card: Longest single hike
+  // Left card: Longest journey (clearly distinguishes multi-day trek vs single-day hike)
   ctx.save();
   drawRoundedRect(ctx, 72, bY, bW, bH, 24);
   ctx.fillStyle = skin.cardBg;
@@ -781,16 +749,35 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
+  const trip = ds.longestTrip;
+  const singleDay = ds.longestSingleDay;
+  const isMultiTrip = Boolean(trip?.isMultiDay);
+
   ctx.font = `700 20px ${FONT_SANS}`;
   ctx.fillStyle = skin.accent;
-  ctx.fillText(zh ? '最长单次穿越' : 'LONGEST JOURNEY', 100, bY + 46);
-  const longest = ds.longestTrack;
+  const tripHeading = isMultiTrip
+    ? (zh ? `最长多日穿越 · ${trip.dayCount}天` : `LONGEST TREK · ${trip.dayCount}D`)
+    : (zh ? '最长单日穿越' : 'LONGEST DAY HIKE');
+  ctx.fillText(tripHeading, 100, bY + 46);
+
+  const tripKm = trip ? (trip.totalDistanceMeters / 1000).toFixed(1) : (ds.longestTrack ? (ds.longestTrack.distanceMeters / 1000).toFixed(1) : null);
   ctx.font = `800 54px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(longest ? `${(longest.distanceMeters / 1000).toFixed(1)} km` : '--', 100, bY + 124);
-  ctx.font = `600 24px ${FONT_SANS}`;
+  ctx.fillText(tripKm ? `${tripKm} km` : '--', 100, bY + 122);
+
+  const tripTitle = trackTitle(trip?.primaryTrack || ds.longestTrack, zh);
+  ctx.font = `600 22px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(truncateText(ctx, trackTitle(longest, zh), bW - 56), 100, bY + 186);
+  ctx.fillText(truncateText(ctx, tripTitle, bW - 56), 100, bY + 174);
+
+  if (isMultiTrip && singleDay && singleDay.distanceMeters > 0) {
+    ctx.font = `600 18px ${FONT_MONO}`;
+    ctx.fillStyle = skin.inkMute;
+    const sdText = zh
+      ? `单日极限 ${(singleDay.distanceMeters / 1000).toFixed(1)} km`
+      : `Best single day ${(singleDay.distanceMeters / 1000).toFixed(1)} km`;
+    ctx.fillText(truncateText(ctx, sdText, bW - 56), 100, bY + 210);
+  }
   ctx.restore();
 
   // Right card: Geographic span & N/S extremes
