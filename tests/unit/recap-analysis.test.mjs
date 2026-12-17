@@ -532,6 +532,9 @@ test('extractCoreMountainName strips short mountain suffixes and highlightPeakNa
   assert.equal(extractCoreMountainName('庐山大穿越'), '庐山');
   assert.equal(extractCoreMountainName('长江三峡D3'), '长江三峡');
   assert.equal(extractCoreMountainName('七藏沟穿越D1-2'), '七藏沟');
+  assert.equal(extractCoreMountainName('阿岭扎嘎'), '阿岭扎嘎');
+  assert.equal(extractCoreMountainName('少太连穿'), '少太连穿');
+  assert.equal(extractCoreMountainName('天堂寨八字环'), '天堂寨');
 
   const earlyShort = extractRecapTrack(makeTrack({
     id: 'early-short',
@@ -557,4 +560,74 @@ test('extractCoreMountainName strips short mountain suffixes and highlightPeakNa
   }), 1);
   const ds = buildRecapDataset([earlyShort, lateEpic], { year: 2026 });
   assert.equal(ds.highlightPeakNames[0], '七藏沟');
+});
+
+test('disables noisy waypoint auto-naming, honors user filenames, and bridges mountain-switchback vehicle gaps', () => {
+  assert.equal(cleanTrackTitle('竖向_漓江百公里.kml'), '漓江百公里');
+  assert.equal(cleanTrackTitle('横向_嵩山少太连穿.kml'), '嵩山少太连穿');
+  assert.equal(cleanTrackTitle('环_五台山顺朝.kml'), '五台山顺朝');
+
+  // User filenames like "雨崩徒步" and "竖向_漓江百公里" must never be hijacked by waypoints like "石头路" or "回到原来路线"
+  const yubeng = extractRecapTrack({
+    id: 'yubeng',
+    name: '雨崩徒步.kml',
+    parsed: {
+      name: '雨崩徒步',
+      tracks: [{
+        name: '雨崩徒步',
+        segments: [[
+          { lat: 28.40, lon: 98.75, ele: 3100, time: new Date('2026-06-19T01:00:00Z') },
+          { lat: 28.41, lon: 98.75, ele: 3864, time: new Date('2026-06-19T02:00:00Z') },
+          { lat: 28.42, lon: 98.75, ele: 3200, time: new Date('2026-06-19T03:00:00Z') },
+        ]],
+      }],
+      routes: [],
+      waypoints: [
+        { name: '石头路', lat: 28.41, lon: 98.75 },
+        { name: '回到原来路线', lat: 28.41, lon: 98.75 },
+      ],
+    },
+  }, 0);
+  assert.equal(yubeng?.smartNameZh, '雨崩徒步');
+  assert.equal(yubeng?.nameSource, 'title');
+
+  // Sandwich vehicle-gap bridging: 4 km hike + 2 km fast car (36 km/h) + 2 km switchback climb (18 km/h) + 2 km fast car (36 km/h)
+  const seg = [];
+  const t0 = Date.parse('2026-06-04T06:00:00Z');
+  let curLat = 29.50;
+  let curT = t0;
+  // 4 km hike at ~3.6 km/h (1 m/s) in 100s steps
+  for (let i = 0; i <= 40; i++) {
+    seg.push({ lat: curLat, lon: 101.80, ele: 3800, time: new Date(curT) });
+    curLat += 0.0009; // ~100 m
+    curT += 100 * 1000;
+  }
+  // 2 km fast car #1 at ~36 km/h (10 m/s) in 20s steps (200 m each)
+  for (let i = 0; i < 10; i++) {
+    seg.push({ lat: curLat, lon: 101.80, ele: 3850, time: new Date(curT) });
+    curLat += 0.0018; // ~200 m
+    curT += 20 * 1000;
+  }
+  // 2 km switchback climb at ~18 km/h (5 m/s) in 40s steps (200 m each)
+  for (let i = 0; i < 10; i++) {
+    seg.push({ lat: curLat, lon: 101.80, ele: 4200, time: new Date(curT) });
+    curLat += 0.0018; // ~200 m
+    curT += 40 * 1000;
+  }
+  // 2 km fast car #2 at ~36 km/h (10 m/s) in 20s steps (200 m each)
+  for (let i = 0; i <= 10; i++) {
+    seg.push({ lat: curLat, lon: 101.80, ele: 3900, time: new Date(curT) });
+    curLat += 0.0018; // ~200 m
+    curT += 20 * 1000;
+  }
+  const bridged = extractRecapTrack({
+    id: 'gongga-bridge',
+    name: '贡嘎大环线',
+    parsed: { name: '贡嘎大环线', tracks: [{ name: '贡嘎大环线', segments: [seg] }], routes: [], waypoints: [] },
+  }, 1);
+  assert.ok(bridged?.hasVehicleTrim);
+  // All ~6 km of car (2 + 2 + 2 km) should be trimmed, leaving ~4 km of hike
+  assert.ok((bridged?.vehicleTrimmedMeters || 0) > 5400);
+  assert.ok((bridged?.distanceMeters || 0) < 4600);
+  assert.ok(Boolean(bridged?.vehicleTrimSummaryZh));
 });

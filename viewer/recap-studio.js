@@ -750,6 +750,10 @@ export async function openRecapStudio({
 
       const keptRaw = keepVehicleIds.has(tr.id);
       const badge = createEl('span', `recap-name-badge ${keptRaw ? 'is-custom' : 'is-online'}`, t('recap.cleanReasonVehicle', { km: trimmedKm }));
+      const trimHint = zh ? tr.vehicleTrimSummaryZh : tr.vehicleTrimSummaryEn;
+      if (trimHint) {
+        badge.title = zh ? `截断时段：${trimHint}` : `Trimmed: ${trimHint}`;
+      }
       const actionBtn = createEl('button', 'recap-toggle-btn recap-clean-action', keptRaw ? t('recap.cleanTrimVehicle') : t('recap.cleanKeepVehicle'));
       actionBtn.type = 'button';
       actionBtn.classList.toggle('is-active', keptRaw);

@@ -4,8 +4,8 @@
 // and stacked Mountain DNA ridge waves.
 
 import { CHINA_MAP_BOUNDS, CHINA_NINE_DASH, CHINA_PROVINCES, findChinaProvince } from './recap-china-map.js';
+import { WORLD_COUNTRIES, WORLD_MAP_BOUNDS, findWorldCountry } from './recap-world-map.js';
 import { sampleElevationGrid } from './dem-elevation.js';
-import { WORLD_MAP_POLYGONS } from './recap-regions.js';
 
 export const RECAP_FULL_W = 1080;
 export const RECAP_FULL_H = 1920;
@@ -45,27 +45,27 @@ const SKINS = {
   swiss: {
     id: 'swiss',
     isDark: false,
-    bgTop: '#f6f2ea',
-    bgMid: '#efe9dc',
-    bgBot: '#e7dfd0',
-    cardBg: 'rgba(25, 29, 36, 0.045)',
-    cardBgStrong: 'rgba(25, 29, 36, 0.075)',
-    cardBorder: 'rgba(25, 29, 36, 0.13)',
-    contour: 'rgba(85, 74, 56, 0.08)',
-    ink: '#161a20',
-    inkSoft: 'rgba(22, 26, 32, 0.74)',
-    inkMute: 'rgba(22, 26, 32, 0.48)',
-    accent: '#d63626',
-    accentAlt: '#1c5d44',
-    gold: '#b86b11',
-    warm: '#c96f16',
-    danger: '#c82333',
-    trackStroke: '#d63626',
-    trackGlow: 'rgba(214, 54, 38, 0.18)',
-    mapFill: 'rgba(28, 93, 68, 0.10)',
-    mapStroke: 'rgba(28, 93, 68, 0.48)',
-    mapGuide: 'rgba(28, 93, 68, 0.16)',
-    dnaMask: '#f0eadf',
+    bgTop: '#eff4f8',
+    bgMid: '#e7f0f5',
+    bgBot: '#dfeaef',
+    cardBg: 'rgba(250, 253, 255, 0.86)',
+    cardBgStrong: 'rgba(242, 248, 252, 0.94)',
+    cardBorder: 'rgba(34, 74, 110, 0.19)',
+    contour: 'rgba(59, 103, 140, 0.16)',
+    ink: '#13202c',
+    inkSoft: 'rgba(19, 32, 44, 0.78)',
+    inkMute: 'rgba(19, 32, 44, 0.56)',
+    accent: '#e84a27',
+    accentAlt: '#0e7c66',
+    gold: '#d97706',
+    warm: '#0f5fa8',
+    danger: '#e84a27',
+    trackStroke: '#e84a27',
+    trackGlow: 'rgba(232, 74, 39, 0.22)',
+    mapFill: 'rgba(59, 103, 140, 0.12)',
+    mapStroke: 'rgba(34, 74, 110, 0.50)',
+    mapGuide: 'rgba(59, 103, 140, 0.16)',
+    dnaMask: '#e9f1f6',
   },
   navy: {
     id: 'navy',
@@ -355,9 +355,10 @@ function chaikinSmoothPts(pts, closed, iterations = 2) {
   return arr;
 }
 
-function drawNavyTopographicContours(ctx, seed = 1) {
+function drawNavyTopographicContours(ctx, seed = 1, variant = 'navy') {
   if (typeof document === 'undefined') return;
-  let cached = NAVY_TOPO_CACHE.get(seed);
+  const cacheKey = `${variant}:${seed}`;
+  let cached = NAVY_TOPO_CACHE.get(cacheKey);
   if (!cached) {
     const off = document.createElement('canvas');
     off.width = FULL_W;
@@ -398,6 +399,8 @@ function drawNavyTopographicContours(ctx, seed = 1) {
       field[i] = (field[i] - fMin) / fSpan;
     }
 
+    const isGlacier = variant === 'glacier';
+    const isNightTopo = variant === 'night';
     octx.lineCap = 'round';
     octx.lineJoin = 'round';
     const levelCount = 34;
@@ -419,8 +422,12 @@ function drawNavyTopographicContours(ctx, seed = 1) {
           octx.lineTo(smooth[i][0], smooth[i][1]);
         }
       }
-      octx.strokeStyle = isMajor ? 'rgba(154, 192, 240, 0.52)' : 'rgba(122, 160, 210, 0.34)';
-      octx.lineWidth = isMajor ? 1.85 : 1.25;
+      octx.strokeStyle = isGlacier
+        ? (isMajor ? 'rgba(59, 103, 140, 0.34)' : 'rgba(59, 103, 140, 0.19)')
+        : isNightTopo
+          ? (isMajor ? 'rgba(116, 178, 198, 0.34)' : 'rgba(92, 146, 168, 0.20)')
+          : (isMajor ? 'rgba(154, 192, 240, 0.52)' : 'rgba(122, 160, 210, 0.34)');
+      octx.lineWidth = (isGlacier || isNightTopo) ? (isMajor ? 1.75 : 1.15) : (isMajor ? 1.85 : 1.25);
       octx.stroke();
     }
 
@@ -430,7 +437,7 @@ function drawNavyTopographicContours(ctx, seed = 1) {
     maskCanvas.height = FULL_H;
     const mctx = maskCanvas.getContext('2d');
     if (mctx) {
-      mctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+      mctx.fillStyle = isGlacier ? 'rgba(255, 255, 255, 0.16)' : (isNightTopo ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.03)');
       mctx.fillRect(0, 0, FULL_W, FULL_H);
 
       // Upper-right summit fade
@@ -466,7 +473,7 @@ function drawNavyTopographicContours(ctx, seed = 1) {
       octx.globalCompositeOperation = 'source-over';
     }
 
-    NAVY_TOPO_CACHE.set(seed, off);
+    NAVY_TOPO_CACHE.set(cacheKey, off);
     cached = off;
   }
 
@@ -483,13 +490,21 @@ function drawTopoBackground(ctx, skin, seed = 1) {
 
   // Subtle radial ambient glow
   const glow = ctx.createRadialGradient(FULL_W * 0.78, FULL_H * 0.16, 20, FULL_W * 0.78, FULL_H * 0.16, 620);
-  glow.addColorStop(0, skin.id === 'navy' ? 'rgba(26, 50, 96, 0.46)' : (skin.id === 'night' ? 'rgba(56, 211, 159, 0.08)' : 'rgba(214, 54, 38, 0.055)'));
+  glow.addColorStop(0, skin.id === 'navy' ? 'rgba(26, 50, 96, 0.46)' : (skin.id === 'night' ? 'rgba(56, 211, 159, 0.08)' : 'rgba(15, 95, 168, 0.08)'));
   glow.addColorStop(1, 'transparent');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, FULL_W, FULL_H);
 
   if (skin.id === 'navy') {
-    drawNavyTopographicContours(ctx, seed);
+    drawNavyTopographicContours(ctx, seed, 'navy');
+    return;
+  }
+  if (skin.id === 'night') {
+    drawNavyTopographicContours(ctx, seed, 'night');
+    return;
+  }
+  if (!skin.isDark) {
+    drawNavyTopographicContours(ctx, seed, 'glacier');
     return;
   }
 
@@ -681,10 +696,10 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
         { label: '26+ km', stroke: '#fb7185', glow: 'rgba(251, 113, 133, 0.42)', border: 'rgba(251, 113, 133, 0.72)', bg: 'rgba(251, 113, 133, 0.085)', widthMul: 1.16 },
       ]
       : [
-      { label: '<10', stroke: '#6b8299', glow: 'rgba(107, 130, 153, 0.12)', border: null, bg: null, widthMul: 0.94 },
-      { label: '10–18', stroke: '#1c6b4e', glow: 'rgba(28, 107, 78, 0.14)', border: null, bg: null, widthMul: 1.0 },
-      { label: '18–26', stroke: '#c96f16', glow: 'rgba(201, 111, 22, 0.16)', border: 'rgba(201, 111, 22, 0.28)', bg: null, widthMul: 1.08 },
-      { label: '26+ km', stroke: '#d63626', glow: 'rgba(214, 54, 38, 0.22)', border: 'rgba(214, 54, 38, 0.68)', bg: 'rgba(214, 54, 38, 0.065)', widthMul: 1.16 },
+      { label: '<10', stroke: '#5b7a96', glow: 'rgba(91, 122, 150, 0.14)', border: null, bg: null, widthMul: 0.94 },
+      { label: '10–18', stroke: '#0e7c66', glow: 'rgba(14, 124, 102, 0.16)', border: null, bg: null, widthMul: 1.0 },
+      { label: '18–26', stroke: '#0f5fa8', glow: 'rgba(15, 95, 168, 0.18)', border: 'rgba(15, 95, 168, 0.28)', bg: null, widthMul: 1.08 },
+      { label: '26+ km', stroke: '#e84a27', glow: 'rgba(232, 74, 39, 0.24)', border: 'rgba(232, 74, 39, 0.68)', bg: 'rgba(232, 74, 39, 0.075)', widthMul: 1.16 },
     ];
   const resolveDistanceTier = (km) => {
     if (km >= 26) return distanceTiers[3];
@@ -843,18 +858,30 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
     ctx.font = `700 18px ${FONT_SANS}`;
     const badgeW = ctx.measureText(badgeText).width + 26;
     drawRoundedRect(ctx, 88, ribY + 18, badgeW, 38, 10);
-    ctx.fillStyle = isNavy ? 'rgba(245, 166, 35, 0.16)' : (isDark ? 'rgba(56, 211, 159, 0.16)' : 'rgba(214, 54, 38, 0.12)');
+    ctx.fillStyle = isNavy ? 'rgba(245, 166, 35, 0.16)' : (isDark ? 'rgba(56, 211, 159, 0.16)' : skin.accent);
     ctx.fill();
-    ctx.fillStyle = skin.accent;
+    ctx.fillStyle = isDark ? skin.accent : '#ffffff';
     ctx.textBaseline = 'middle';
     ctx.fillText(badgeText, 101, ribY + 37);
 
     const listStartX = 88 + badgeW + 18;
     const listMaxW = FULL_W - 72 - listStartX - 20;
     ctx.font = `600 21px ${FONT_SANS}`;
-    ctx.fillStyle = skin.inkSoft;
-    const joined = highlights.join(' · ');
-    ctx.fillText(truncateText(ctx, joined, listMaxW), listStartX, ribY + 37);
+    ctx.fillStyle = isDark ? skin.inkSoft : skin.ink;
+    // Pack whole route names cleanly without mid-word truncation or dangling "· …"
+    const fittedRoutes = [];
+    for (const name of highlights) {
+      const candidate = fittedRoutes.length ? `${fittedRoutes.join(' · ')} · ${name}` : name;
+      if (ctx.measureText(candidate).width <= listMaxW) {
+        fittedRoutes.push(name);
+      } else {
+        break;
+      }
+    }
+    const routeLine = fittedRoutes.length > 0
+      ? fittedRoutes.join(' · ')
+      : truncateText(ctx, highlights[0] || '', listMaxW);
+    ctx.fillText(routeLine, listStartX, ribY + 37);
     ctx.restore();
   }
 
@@ -999,7 +1026,7 @@ function separateTrackPins(rawPins, minDist = 14) {
   return placed;
 }
 
-function drawDiamondPin(ctx, x, y, size, fill, outline, isGold) {
+function drawDiamondPin(ctx, x, y, size, fill, outline, isGold, outlineWidth = 1.6) {
   ctx.save();
   if (isGold) {
     // Crisp concentric diamond target frame for the standout hardest track
@@ -1024,7 +1051,7 @@ function drawDiamondPin(ctx, x, y, size, fill, outline, isGold) {
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = outlineWidth;
   ctx.stroke();
 
   // Tiny crisp white specular core
@@ -1033,6 +1060,65 @@ function drawDiamondPin(ctx, x, y, size, fill, outline, isGold) {
   ctx.arc(x, y, isGold ? 2.1 : 1.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+}
+
+function computeSmartWorldViewport(tracks) {
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let validCount = 0;
+
+  for (const tr of tracks) {
+    const lon = tr.centroid?.lon;
+    const lat = tr.centroid?.lat;
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+    validCount += 1;
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+  }
+
+  if (validCount === 0) return { bounds: WORLD_MAP_BOUNDS, isFocused: false };
+  const rawLonSpan = maxLon - minLon;
+  const rawLatSpan = maxLat - minLat;
+
+  // If tracks span most of the globe, show the full world cleanly
+  if (rawLonSpan > 210 || rawLatSpan > 95) {
+    return { bounds: WORLD_MAP_BOUNDS, isFocused: false };
+  }
+
+  const padLon = Math.max(18, rawLonSpan * 0.16);
+  const padLat = Math.max(16, rawLatSpan * 0.42);
+  let bMinLon = Math.max(WORLD_MAP_BOUNDS.minLon, minLon - padLon);
+  let bMaxLon = Math.min(WORLD_MAP_BOUNDS.maxLon, maxLon + padLon);
+  let bMinLat = Math.max(WORLD_MAP_BOUNDS.minLat, minLat - padLat);
+  let bMaxLat = Math.min(WORLD_MAP_BOUNDS.maxLat, maxLat + padLat);
+
+  // Enforce a balanced aspect ratio for the 968x840 map card so regions fill the frame
+  const midLat = (bMinLat + bMaxLat) / 2;
+  const cosLat = Math.max(0.45, Math.cos((midLat * Math.PI) / 180));
+  const targetRatio = 1.28;
+  const curSpanX = (bMaxLon - bMinLon) * cosLat;
+  const curSpanY = bMaxLat - bMinLat;
+  if (curSpanX / Math.max(curSpanY, 1) > targetRatio) {
+    const needLat = curSpanX / targetRatio;
+    const extra = (needLat - curSpanY) / 2;
+    bMinLat = Math.max(WORLD_MAP_BOUNDS.minLat, bMinLat - extra);
+    bMaxLat = Math.min(WORLD_MAP_BOUNDS.maxLat, bMaxLat + extra);
+  } else if (curSpanX / Math.max(curSpanY, 1) < targetRatio * 0.72) {
+    const needLon = (curSpanY * targetRatio) / cosLat;
+    const extra = (needLon - (bMaxLon - bMinLon)) / 2;
+    bMinLon = Math.max(WORLD_MAP_BOUNDS.minLon, bMinLon - extra);
+    bMaxLon = Math.min(WORLD_MAP_BOUNDS.maxLon, bMaxLon + extra);
+  }
+
+  const isFocused = (bMaxLon - bMinLon) < 260 || (bMaxLat - bMinLat) < 105;
+  return {
+    bounds: { minLon: bMinLon, maxLon: bMaxLon, minLat: bMinLat, maxLat: bMaxLat },
+    isFocused,
+  };
 }
 
 function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
@@ -1064,10 +1150,14 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
 
   const ordered = ds.chronologicalTracks?.length ? ds.chronologicalTracks : ds.tracks;
 
-  // Count tracks & total distance per Chinese province for choropleth + TOP 4 panel
+  // Count tracks & total distance per Chinese province (or World country) for choropleth + TOP 4 panel
   /** @type {Map<number, { id: number, zh: string, en: string, count: number, distMeters: number }>} */
   const provStatsMap = new Map();
   const visitedSet = new Set(Array.isArray(ds.visitedProvinceIds) ? ds.visitedProvinceIds : []);
+  /** @type {Map<string, { id: string, zh: string, en: string, count: number, distMeters: number, sumLon: number, sumLat: number }>} */
+  const countryStatsMap = new Map();
+  /** @type {Set<string>} */
+  const visitedCountrySet = new Set();
   if (ds.isChinaOnly) {
     for (const tr of ordered) {
       const p = findChinaProvince(tr.centroid?.lon, tr.centroid?.lat);
@@ -1079,17 +1169,34 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
         visitedSet.add(p.id);
       }
     }
+  } else {
+    for (const tr of ordered) {
+      const c = findWorldCountry(tr.centroid?.lon, tr.centroid?.lat);
+      if (c) {
+        const cur = countryStatsMap.get(c.id) || { id: c.id, zh: c.zh, en: c.en, count: 0, distMeters: 0, sumLon: 0, sumLat: 0 };
+        cur.count += 1;
+        cur.distMeters += tr.distanceMeters || 0;
+        cur.sumLon += tr.centroid.lon;
+        cur.sumLat += tr.centroid.lat;
+        countryStatsMap.set(c.id, cur);
+        visitedCountrySet.add(c.id);
+      }
+    }
   }
   let maxProvCount = 1;
   for (const s of provStatsMap.values()) {
     if (s.count > maxProvCount) maxProvCount = s.count;
+  }
+  let maxCountryCount = 1;
+  for (const s of countryStatsMap.values()) {
+    if (s.count > maxCountryCount) maxCountryCount = s.count;
   }
 
   const isDark = Boolean(skin.isDark);
   const isNavy = skin.id === 'navy';
   ctx.save();
   drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 26);
-  ctx.fillStyle = isDark ? skin.cardBg : 'rgba(232, 236, 230, 0.56)';
+  ctx.fillStyle = isDark ? skin.cardBg : 'rgba(232, 241, 248, 0.72)';
   ctx.fill();
   ctx.strokeStyle = skin.cardBorder;
   ctx.lineWidth = 1.5;
@@ -1097,7 +1204,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   ctx.clip();
 
   // Subtle lat/lon cartographic grid inside map frame
-  ctx.strokeStyle = isNavy ? 'rgba(123, 150, 191, 0.08)' : (isDark ? 'rgba(130, 180, 235, 0.065)' : 'rgba(54, 78, 70, 0.08)');
+  ctx.strokeStyle = isNavy ? 'rgba(123, 150, 191, 0.08)' : (isDark ? 'rgba(130, 180, 235, 0.065)' : 'rgba(34, 74, 110, 0.09)');
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 6]);
   for (let gx = mapX + 80; gx < mapX + mapW; gx += 120) {
@@ -1116,11 +1223,12 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
 
   let project;
   let isFocusedChina = false;
+  let isFocusedWorld = false;
   let focusBounds = CHINA_MAP_BOUNDS;
+  let worldFocusBounds = WORLD_MAP_BOUNDS;
 
-  const provHeatFill = (provId) => {
-    const count = provStatsMap.get(provId)?.count || 1;
-    const ratio = maxProvCount > 1 ? Math.pow(count / maxProvCount, 0.68) : 0.65;
+  const heatFillForCount = (count, maxCount) => {
+    const ratio = maxCount > 1 ? Math.pow(count / maxCount, 0.68) : 0.65;
     if (isNavy) {
       if (count <= 1) return 'rgba(40, 75, 132, 0.86)';
       if (count <= 3) return 'rgba(78, 117, 173, 0.86)';
@@ -1128,15 +1236,18 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
       return 'rgba(245, 166, 35, 0.78)';
     }
     if (isDark) {
-      const alpha = (0.16 + ratio * 0.38).toFixed(3);
-      return `rgba(28, 188, 142, ${alpha})`;
+      if (count <= 1) return 'rgba(26, 138, 118, 0.24)';
+      if (count <= 3) return 'rgba(32, 178, 136, 0.44)';
+      if (count <= 6 && ratio < 0.85) return 'rgba(46, 206, 156, 0.62)';
+      return 'rgba(56, 224, 168, 0.78)';
     }
-    const alpha = (0.20 + ratio * 0.44).toFixed(3);
-    return `rgba(214, 54, 38, ${alpha})`;
+    if (count <= 1) return 'rgba(15, 95, 168, 0.24)';
+    if (count <= 3) return 'rgba(15, 95, 168, 0.42)';
+    if (count <= 6 && ratio < 0.85) return 'rgba(232, 74, 39, 0.42)';
+    return 'rgba(232, 74, 39, 0.62)';
   };
-  const provHeatStroke = (provId) => {
-    const count = provStatsMap.get(provId)?.count || 1;
-    const ratio = maxProvCount > 1 ? Math.pow(count / maxProvCount, 0.68) : 0.65;
+  const heatStrokeForCount = (count, maxCount) => {
+    const ratio = maxCount > 1 ? Math.pow(count / maxCount, 0.68) : 0.65;
     if (isNavy) {
       return ratio >= 0.85 ? 'rgba(248, 245, 238, 0.80)' : 'rgba(123, 150, 191, 0.68)';
     }
@@ -1144,9 +1255,12 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
       const alpha = (0.58 + ratio * 0.36).toFixed(3);
       return `rgba(82, 234, 188, ${alpha})`;
     }
-    const alpha = (0.62 + ratio * 0.32).toFixed(3);
-    return `rgba(182, 36, 22, ${alpha})`;
+    return count > 3 || ratio >= 0.85 ? 'rgba(194, 52, 20, 0.86)' : 'rgba(15, 95, 168, 0.72)';
   };
+  const provHeatFill = (provId) => heatFillForCount(provStatsMap.get(provId)?.count || 1, maxProvCount);
+  const provHeatStroke = (provId) => heatStrokeForCount(provStatsMap.get(provId)?.count || 1, maxProvCount);
+  const countryHeatFill = (countryId) => heatFillForCount(countryStatsMap.get(countryId)?.count || 1, maxCountryCount);
+  const countryHeatStroke = (countryId) => heatStrokeForCount(countryStatsMap.get(countryId)?.count || 1, maxCountryCount);
 
   if (ds.isChinaOnly) {
     const vp = computeSmartChinaViewport(ordered, visitedSet);
@@ -1168,8 +1282,8 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
       y: oy + (maxLat - lat) * scale,
     });
 
-    const baseFill = isNavy ? 'rgba(22, 43, 82, 0.84)' : (isDark ? 'rgba(20, 35, 56, 0.66)' : 'rgba(116, 138, 128, 0.22)');
-    const baseStroke = isNavy ? 'rgba(43, 70, 120, 0.76)' : (isDark ? 'rgba(122, 170, 220, 0.28)' : 'rgba(72, 96, 86, 0.42)');
+    const baseFill = isNavy ? 'rgba(22, 43, 82, 0.84)' : (isDark ? 'rgba(20, 35, 56, 0.66)' : 'rgba(130, 162, 188, 0.22)');
+    const baseStroke = isNavy ? 'rgba(43, 70, 120, 0.76)' : (isDark ? 'rgba(122, 170, 220, 0.28)' : 'rgba(59, 103, 140, 0.42)');
 
     // Draw unvisited provinces first, then visited provinces in stepped choropleth order
     for (const prov of CHINA_PROVINCES) {
@@ -1194,13 +1308,14 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
         ? `CHINA · 已点亮 ${visitedSet.size} / 34 个省级行政区${isFocusedChina ? ' · 聚焦视野' : ''}`
         : `CHINA · ${visitedSet.size} / 34 PROVINCES LIT${isFocusedChina ? ' · FOCUSED' : ''}`)
       : (zh ? 'CHINA · 中国轨迹分布' : 'CHINA · NATIONAL FOOTPRINT');
-    const provBadgeRightX = mapX + 24 + ctx.measureText(provBadge).width + 26;
+    const provBadgeW = ctx.measureText(provBadge).width;
+    const provBadgeRightX = mapX + 24 + provBadgeW + (isDark ? 26 : 44);
 
     // Crisp Swiss cartographic lat/lon border tick marks
     ctx.save();
     ctx.font = `600 12px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
-    ctx.strokeStyle = isDark ? 'rgba(130, 180, 235, 0.28)' : 'rgba(62, 82, 74, 0.34)';
+    ctx.strokeStyle = isDark ? 'rgba(130, 180, 235, 0.28)' : 'rgba(34, 74, 110, 0.34)';
     ctx.lineWidth = 1;
     const lonStep = isFocusedChina ? 5 : 10;
     const startLon = Math.ceil(minLon / lonStep) * lonStep;
@@ -1231,27 +1346,155 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     ctx.restore();
 
     ctx.font = `700 16px ${FONT_MONO}`;
-    ctx.fillStyle = skin.inkMute;
-    ctx.fillText(provBadge, mapX + 24, mapY + 34);
-  } else {
-    // World map silhouette
-    const padX = 36;
-    const padY = 80;
-    const scaleX = (mapW - padX * 2) / 360;
-    const scaleY = (mapH - padY * 2) / 150;
-    const scale = Math.min(scaleX, scaleY);
-    const ox = mapX + (mapW - 360 * scale) / 2;
-    const oy = mapY + (mapH - 150 * scale) / 2;
-    project = (lon, lat) => ({
-      x: ox + (lon + 180) * scale,
-      y: oy + (80 - lat) * scale,
-    });
-    for (const poly of WORLD_MAP_POLYGONS) {
-      drawMapPoly(ctx, poly, project, { fill: skin.mapFill, stroke: skin.mapStroke, lineWidth: 1.8 });
+    if (!isDark) {
+      ctx.save();
+      drawRoundedRect(ctx, mapX + 16, mapY + 14, provBadgeW + 24, 30, 15);
+      ctx.fillStyle = 'rgba(250, 253, 255, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = skin.cardBorder;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = skin.inkSoft;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(provBadge, mapX + 28, mapY + 30);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = skin.inkMute;
+      ctx.fillText(provBadge, mapX + 24, mapY + 34);
     }
+  } else {
+    // High-resolution offline Natural Earth world country choropleth with smart viewport focusing
+    const vp = computeSmartWorldViewport(ordered);
+    worldFocusBounds = vp.bounds;
+    isFocusedWorld = vp.isFocused;
+
+    const { minLon, maxLon, minLat, maxLat } = worldFocusBounds;
+    const midLat = (minLat + maxLat) / 2;
+    const cosLat = Math.max(0.45, Math.cos((midLat * Math.PI) / 180));
+    const spanX = (maxLon - minLon) * cosLat;
+    const spanY = maxLat - minLat;
+    const padX = isFocusedWorld ? 42 : 34;
+    const padY = isFocusedWorld ? 62 : 56;
+    const scale = Math.min((mapW - padX * 2) / spanX, (mapH - padY * 2) / spanY);
+    const ox = mapX + (mapW - spanX * scale) / 2;
+    const oy = mapY + (mapH - spanY * scale) / 2 + 4;
+    project = (lon, lat) => ({
+      x: ox + (lon - minLon) * cosLat * scale,
+      y: oy + (maxLat - lat) * scale,
+    });
+
+    const baseFill = isNavy ? 'rgba(22, 43, 82, 0.84)' : (isDark ? 'rgba(20, 35, 56, 0.66)' : 'rgba(130, 162, 188, 0.22)');
+    const baseStroke = isNavy ? 'rgba(43, 70, 120, 0.76)' : (isDark ? 'rgba(122, 170, 220, 0.28)' : 'rgba(59, 103, 140, 0.42)');
+
+    // Draw unvisited countries first, then visited countries in stepped choropleth order
+    for (const country of WORLD_COUNTRIES) {
+      if (visitedCountrySet.has(country.id)) continue;
+      for (const ring of country.rings) {
+        drawMapPoly(ctx, ring, project, { fill: baseFill, stroke: baseStroke, lineWidth: 1.0 });
+      }
+    }
+    for (const country of WORLD_COUNTRIES) {
+      if (!visitedCountrySet.has(country.id)) continue;
+      const fill = countryHeatFill(country.id);
+      const stroke = countryHeatStroke(country.id);
+      for (const ring of country.rings) {
+        drawMapPoly(ctx, ring, project, { fill, stroke, lineWidth: 1.6 });
+      }
+    }
+
+    // Subtle expedition arcs linking the primary country hub to overseas countries
+    if (countryStatsMap.size >= 2) {
+      const sortedCountries = Array.from(countryStatsMap.values())
+        .sort((a, b) => (b.count - a.count) || (b.distMeters - a.distMeters));
+      const home = sortedCountries[0];
+      const homePt = project(home.sumLon / home.count, home.sumLat / home.count);
+      ctx.save();
+      ctx.strokeStyle = isNavy
+        ? 'rgba(245, 166, 35, 0.46)'
+        : (isDark ? 'rgba(56, 211, 159, 0.42)' : 'rgba(232, 74, 39, 0.44)');
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 5]);
+      for (let ci = 1; ci < sortedCountries.length; ci++) {
+        const dest = sortedCountries[ci];
+        const destPt = project(dest.sumLon / dest.count, dest.sumLat / dest.count);
+        const dx = destPt.x - homePt.x;
+        const dy = destPt.y - homePt.y;
+        const distPx = Math.hypot(dx, dy);
+        if (distPx < 32) continue;
+        const midXPt = (homePt.x + destPt.x) / 2;
+        const midYPt = (homePt.y + destPt.y) / 2 - Math.min(110, distPx * 0.24);
+        ctx.beginPath();
+        ctx.moveTo(homePt.x, homePt.y);
+        ctx.quadraticCurveTo(midXPt, midYPt, destPt.x, destPt.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Subtle map badge top-left (measured first so top longitude ticks never collide with it)
     ctx.font = `700 16px ${FONT_MONO}`;
+    const worldBadge = visitedCountrySet.size > 0
+      ? (zh
+        ? `WORLD · 已点亮 ${visitedCountrySet.size} 个国家/地区${isFocusedWorld ? ' · 聚焦视野' : ''}`
+        : `WORLD · ${visitedCountrySet.size} ${visitedCountrySet.size === 1 ? 'COUNTRY' : 'COUNTRIES'} LIT${isFocusedWorld ? ' · FOCUSED' : ''}`)
+      : (zh ? 'WORLD · 全球轨迹分布' : 'WORLD · GLOBAL FOOTPRINT');
+    const wbW = ctx.measureText(worldBadge).width;
+    const worldBadgeRightX = mapX + 24 + wbW + (isDark ? 26 : 44);
+
+    // Crisp Swiss cartographic lat/lon border tick marks
+    ctx.save();
+    ctx.font = `600 12px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
-    ctx.fillText(zh ? 'WORLD · 全球轨迹分布' : 'WORLD · GLOBAL FOOTPRINT', mapX + 24, mapY + 34);
+    ctx.strokeStyle = isDark ? 'rgba(130, 180, 235, 0.28)' : 'rgba(34, 74, 110, 0.34)';
+    ctx.lineWidth = 1;
+    const lonStep = isFocusedWorld ? ((maxLon - minLon) > 100 ? 30 : 20) : 60;
+    const startLon = Math.ceil(minLon / lonStep) * lonStep;
+    ctx.textAlign = 'center';
+    for (let lon = startLon; lon <= maxLon; lon += lonStep) {
+      const pt = project(lon, maxLat);
+      if (pt.x > worldBadgeRightX && pt.x < mapX + mapW - 44) {
+        ctx.beginPath();
+        ctx.moveTo(pt.x, mapY);
+        ctx.lineTo(pt.x, mapY + 8);
+        ctx.stroke();
+        const lonLbl = lon === 0 ? '0°' : (lon > 0 ? `${lon}°E` : `${Math.abs(lon)}°W`);
+        ctx.fillText(lonLbl, pt.x, mapY + 22);
+      }
+    }
+    const latStep = isFocusedWorld ? 15 : 30;
+    const startLat = Math.ceil(minLat / latStep) * latStep;
+    ctx.textAlign = 'right';
+    for (let lat = startLat; lat <= maxLat; lat += latStep) {
+      const pt = project(maxLon, lat);
+      if (pt.y > mapY + 56 && pt.y < mapY + mapH - (isFocusedWorld ? 168 : 64)) {
+        ctx.beginPath();
+        ctx.moveTo(mapX + mapW, pt.y);
+        ctx.lineTo(mapX + mapW - 8, pt.y);
+        ctx.stroke();
+        const latLbl = lat === 0 ? '0°' : (lat > 0 ? `${lat}°N` : `${Math.abs(lat)}°S`);
+        ctx.fillText(latLbl, mapX + mapW - 12, pt.y + 4);
+      }
+    }
+    ctx.restore();
+
+    ctx.font = `700 16px ${FONT_MONO}`;
+    if (!isDark) {
+      ctx.save();
+      drawRoundedRect(ctx, mapX + 16, mapY + 14, wbW + 24, 30, 15);
+      ctx.fillStyle = 'rgba(250, 253, 255, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = skin.cardBorder;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = skin.inkSoft;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(worldBadge, mapX + 28, mapY + 30);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = skin.inkMute;
+      ctx.fillText(worldBadge, mapX + 24, mapY + 34);
+    }
   }
 
   // Scheme A: Crisp individual track diamond pins with micro-separation (zero muddy blur)
@@ -1272,14 +1515,15 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   // Sort so hardest track is drawn last on top
   rawPins.sort((a, b) => Number(a.isHardest) - Number(b.isHardest));
   const pins = separateTrackPins(rawPins, isFocusedChina ? 15 : 12);
-  const pinOutline = isNavy ? 'rgba(12, 26, 54, 0.92)' : (isDark ? 'rgba(8, 13, 21, 0.88)' : 'rgba(255, 255, 255, 0.94)');
+  const pinOutline = isNavy ? 'rgba(12, 26, 54, 0.92)' : (isDark ? 'rgba(8, 13, 21, 0.88)' : 'rgba(255, 255, 255, 0.98)');
+  const pinOutlineWidth = isDark ? 1.6 : 2.3;
 
   for (const pin of pins) {
     const size = pin.isHardest ? 8.2 : 6.2;
     const fill = pin.isHardest
       ? skin.gold
       : (isNavy ? (pin.isHigh ? skin.warm : skin.danger) : (pin.isHigh ? skin.accentAlt : skin.accent));
-    drawDiamondPin(ctx, pin.x, pin.y, size, fill, pinOutline, pin.isHardest);
+    drawDiamondPin(ctx, pin.x, pin.y, size, fill, pinOutline, pin.isHardest, pinOutlineWidth);
   }
 
   // Bottom-right inset: National Locator Minimap (when zoomed) or South China Sea (when full view)
@@ -1290,7 +1534,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     const inY = mapY + mapH - inH - 22;
     ctx.save();
     drawRoundedRect(ctx, inX, inY, inW, inH, 14);
-    ctx.fillStyle = isNavy ? 'rgba(15, 32, 66, 0.92)' : (isDark ? 'rgba(8, 14, 24, 0.88)' : 'rgba(246, 241, 232, 0.92)');
+    ctx.fillStyle = isNavy ? 'rgba(15, 32, 66, 0.92)' : (isDark ? 'rgba(8, 14, 24, 0.88)' : 'rgba(246, 250, 253, 0.94)');
     ctx.fill();
     ctx.strokeStyle = skin.cardBorder;
     ctx.lineWidth = 1.25;
@@ -1308,10 +1552,10 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
       y: fOy + (CHINA_MAP_BOUNDS.maxLat - lat) * fScale,
     });
 
-    const miniBaseFill = isNavy ? 'rgba(22, 43, 82, 0.78)' : (isDark ? 'rgba(32, 54, 82, 0.52)' : 'rgba(28, 93, 68, 0.08)');
-    const miniBaseStroke = isNavy ? 'rgba(123, 150, 191, 0.34)' : (isDark ? 'rgba(130, 178, 225, 0.30)' : 'rgba(28, 93, 68, 0.28)');
-    const miniLitFill = isNavy ? 'rgba(245, 166, 35, 0.42)' : (isDark ? 'rgba(56, 211, 159, 0.38)' : 'rgba(214, 54, 38, 0.28)');
-    const miniLitStroke = isNavy ? 'rgba(251, 91, 122, 0.80)' : (isDark ? 'rgba(82, 234, 188, 0.78)' : 'rgba(214, 54, 38, 0.72)');
+    const miniBaseFill = isNavy ? 'rgba(22, 43, 82, 0.78)' : (isDark ? 'rgba(32, 54, 82, 0.52)' : 'rgba(59, 103, 140, 0.10)');
+    const miniBaseStroke = isNavy ? 'rgba(123, 150, 191, 0.34)' : (isDark ? 'rgba(130, 178, 225, 0.30)' : 'rgba(59, 103, 140, 0.32)');
+    const miniLitFill = isNavy ? 'rgba(245, 166, 35, 0.42)' : (isDark ? 'rgba(56, 211, 159, 0.38)' : 'rgba(232, 74, 39, 0.32)');
+    const miniLitStroke = isNavy ? 'rgba(251, 91, 122, 0.80)' : (isDark ? 'rgba(82, 234, 188, 0.78)' : 'rgba(232, 74, 39, 0.80)');
 
     for (const prov of CHINA_PROVINCES) {
       const lit = visitedSet.has(prov.id);
@@ -1330,7 +1574,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     ctx.strokeStyle = skin.accent;
     ctx.lineWidth = 1.6;
     ctx.strokeRect(tl.x, tl.y, Math.max(8, br.x - tl.x), Math.max(8, br.y - tl.y));
-    ctx.fillStyle = isNavy ? 'rgba(245, 166, 35, 0.12)' : (isDark ? 'rgba(56, 211, 159, 0.10)' : 'rgba(214, 54, 38, 0.08)');
+    ctx.fillStyle = isNavy ? 'rgba(245, 166, 35, 0.12)' : (isDark ? 'rgba(56, 211, 159, 0.10)' : 'rgba(232, 74, 39, 0.09)');
     ctx.fillRect(tl.x, tl.y, Math.max(8, br.x - tl.x), Math.max(8, br.y - tl.y));
     ctx.restore();
   } else if (ds.isChinaOnly) {
@@ -1341,15 +1585,15 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     const inY = mapY + mapH - inH - 22;
     ctx.save();
     drawRoundedRect(ctx, inX, inY, inW, inH, 12);
-    ctx.fillStyle = isNavy ? 'rgba(15, 32, 66, 0.90)' : (isDark ? 'rgba(10, 17, 29, 0.84)' : 'rgba(244, 238, 226, 0.88)');
+    ctx.fillStyle = isNavy ? 'rgba(15, 32, 66, 0.90)' : (isDark ? 'rgba(10, 17, 29, 0.84)' : 'rgba(246, 250, 253, 0.92)');
     ctx.fill();
     ctx.strokeStyle = skin.cardBorder;
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.clip();
 
-    const baseFill = isNavy ? 'rgba(22, 43, 82, 0.84)' : (isDark ? 'rgba(20, 35, 56, 0.66)' : 'rgba(28, 93, 68, 0.065)');
-    const baseStroke = isNavy ? 'rgba(43, 70, 120, 0.76)' : (isDark ? 'rgba(122, 170, 220, 0.28)' : 'rgba(28, 93, 68, 0.28)');
+    const baseFill = isNavy ? 'rgba(22, 43, 82, 0.84)' : (isDark ? 'rgba(20, 35, 56, 0.66)' : 'rgba(59, 103, 140, 0.10)');
+    const baseStroke = isNavy ? 'rgba(43, 70, 120, 0.76)' : (isDark ? 'rgba(122, 170, 220, 0.28)' : 'rgba(59, 103, 140, 0.34)');
     const inProject = (lon, lat) => ({
       x: inX + ((lon - 106.5) / 17.5) * inW,
       y: inY + ((24.2 - lat) / 21.0) * inH,
@@ -1373,6 +1617,55 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     ctx.fillStyle = skin.inkMute;
     ctx.fillText(zh ? '南海诸岛' : 'S. China Sea', inX + 10, inY + inH - 10);
     ctx.restore();
+  } else if (isFocusedWorld) {
+    // Global locator minimap bottom-right showing full world + focused region box
+    const inW = 216;
+    const inH = 124;
+    const inX = mapX + mapW - inW - 22;
+    const inY = mapY + mapH - inH - 22;
+    ctx.save();
+    drawRoundedRect(ctx, inX, inY, inW, inH, 14);
+    ctx.fillStyle = isNavy ? 'rgba(15, 32, 66, 0.92)' : (isDark ? 'rgba(8, 14, 24, 0.88)' : 'rgba(246, 250, 253, 0.94)');
+    ctx.fill();
+    ctx.strokeStyle = skin.cardBorder;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+    ctx.clip();
+
+    const fSpanX = WORLD_MAP_BOUNDS.maxLon - WORLD_MAP_BOUNDS.minLon;
+    const fSpanY = WORLD_MAP_BOUNDS.maxLat - WORLD_MAP_BOUNDS.minLat;
+    const fScale = Math.min((inW - 18) / fSpanX, (inH - 18) / fSpanY);
+    const fOx = inX + (inW - fSpanX * fScale) / 2;
+    const fOy = inY + (inH - fSpanY * fScale) / 2;
+    const miniProject = (lon, lat) => ({
+      x: fOx + (lon - WORLD_MAP_BOUNDS.minLon) * fScale,
+      y: fOy + (WORLD_MAP_BOUNDS.maxLat - lat) * fScale,
+    });
+
+    const miniBaseFill = isNavy ? 'rgba(22, 43, 82, 0.78)' : (isDark ? 'rgba(32, 54, 82, 0.52)' : 'rgba(59, 103, 140, 0.12)');
+    const miniBaseStroke = isNavy ? 'rgba(123, 150, 191, 0.30)' : (isDark ? 'rgba(130, 178, 225, 0.26)' : 'rgba(59, 103, 140, 0.30)');
+    const miniLitFill = isNavy ? 'rgba(245, 166, 35, 0.48)' : (isDark ? 'rgba(56, 211, 159, 0.44)' : 'rgba(232, 74, 39, 0.36)');
+    const miniLitStroke = isNavy ? 'rgba(251, 91, 122, 0.82)' : (isDark ? 'rgba(82, 234, 188, 0.82)' : 'rgba(232, 74, 39, 0.82)');
+
+    for (const country of WORLD_COUNTRIES) {
+      const lit = visitedCountrySet.has(country.id);
+      for (const ring of country.rings) {
+        drawMapPoly(ctx, ring, miniProject, {
+          fill: lit ? miniLitFill : miniBaseFill,
+          stroke: lit ? miniLitStroke : miniBaseStroke,
+          lineWidth: lit ? 0.8 : 0.45,
+        });
+      }
+    }
+
+    const tl = miniProject(worldFocusBounds.minLon, worldFocusBounds.maxLat);
+    const br = miniProject(worldFocusBounds.maxLon, worldFocusBounds.minLat);
+    ctx.strokeStyle = skin.accent;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(tl.x, tl.y, Math.max(10, br.x - tl.x), Math.max(8, br.y - tl.y));
+    ctx.fillStyle = isNavy ? 'rgba(245, 166, 35, 0.12)' : (isDark ? 'rgba(56, 211, 159, 0.10)' : 'rgba(232, 74, 39, 0.09)');
+    ctx.fillRect(tl.x, tl.y, Math.max(10, br.x - tl.x), Math.max(8, br.y - tl.y));
+    ctx.restore();
   }
 
   // Subtle bottom-left map legend pill
@@ -1381,13 +1674,13 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   const trackLbl = zh ? '单条轨迹' : 'Track';
   const hardLbl = zh ? '巅峰一役' : 'Hardest';
   const freqLbl = zh ? '足迹频次' : 'Frequency';
-  const showHeatLegend = ds.isChinaOnly && visitedSet.size > 0;
+  const showHeatLegend = (ds.isChinaOnly && visitedSet.size > 0) || (!ds.isChinaOnly && visitedCountrySet.size > 0);
   const legW = 24 + ctx.measureText(trackLbl).width + 26 + ctx.measureText(hardLbl).width
     + (showHeatLegend ? 68 + ctx.measureText(freqLbl).width : 0) + 18;
   const legX = mapX + 22;
   const legBoxY = mapY + mapH - 52;
   drawRoundedRect(ctx, legX, legBoxY, legW, 30, 15);
-  ctx.fillStyle = isNavy ? 'rgba(15, 32, 66, 0.88)' : (isDark ? 'rgba(8, 14, 24, 0.78)' : 'rgba(246, 241, 232, 0.86)');
+  ctx.fillStyle = isNavy ? 'rgba(15, 32, 66, 0.88)' : (isDark ? 'rgba(8, 14, 24, 0.78)' : 'rgba(250, 253, 255, 0.90)');
   ctx.fill();
   ctx.strokeStyle = skin.cardBorder;
   ctx.lineWidth = 1;
@@ -1407,13 +1700,14 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   if (showHeatLegend) {
     const heatSteps = [0.22, 0.56, 1.0];
     const navyHeatSwatches = ['#4E75AD', '#DFA06E', '#F5A623'];
+    const glacierHeatSwatches = ['rgba(15, 95, 168, 0.42)', 'rgba(232, 74, 39, 0.50)', 'rgba(232, 74, 39, 0.78)'];
     heatSteps.forEach((ratio, idx) => {
       const sx = curX + idx * 14;
       ctx.fillStyle = isNavy
         ? navyHeatSwatches[idx]
         : (isDark
           ? `rgba(28, 188, 142, ${(0.16 + ratio * 0.38).toFixed(2)})`
-          : `rgba(214, 54, 38, ${(0.20 + ratio * 0.44).toFixed(2)})`);
+          : glacierHeatSwatches[idx]);
       ctx.fillRect(sx, legTextY - 11, 11, 11);
     });
     ctx.fillStyle = skin.inkSoft;
@@ -1479,7 +1773,12 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   const maxRankVal = Math.max(1, ...rankRows.map((r) => r.val));
   const rowStartY = midY + 86;
   const rowStep = 46;
-  const barTrackBg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(28, 42, 36, 0.09)';
+  const barTrackBg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(34, 74, 110, 0.11)';
+
+  const isProvRank = ds.isChinaOnly && provStatsMap.size > 0;
+  const labelMaxW = isProvRank ? 96 : 154;
+  const barOffset = isProvRank ? 130 : 190;
+  const valColW = isProvRank ? 94 : 62;
 
   rankRows.forEach((row, idx) => {
     const ry = rowStartY + idx * rowStep;
@@ -1488,13 +1787,12 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     ctx.fillStyle = skin.inkMute;
     ctx.fillText(String(idx + 1).padStart(2, '0'), leftX, ry);
 
-    ctx.font = `700 19px ${FONT_SANS}`;
+    ctx.font = `700 18px ${FONT_SANS}`;
     ctx.fillStyle = skin.ink;
-    ctx.fillText(truncateText(ctx, row.label, 86), leftX + 30, ry);
+    ctx.fillText(truncateText(ctx, row.label, labelMaxW), leftX + 30, ry);
 
-    const barX = leftX + 120;
-    const valColW = 94;
-    const barW = Math.max(60, leftW - 120 - valColW);
+    const barX = leftX + barOffset;
+    const barW = Math.max(60, leftW - barOffset - valColW);
     const barY = ry - 12;
     const barH = 12;
     drawRoundedRect(ctx, barX, barY, barW, barH, 6);
@@ -1503,7 +1801,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
 
     const fillW = Math.max(12, Math.round(barW * (row.val / maxRankVal)));
     drawRoundedRect(ctx, barX, barY, fillW, barH, 6);
-    ctx.fillStyle = idx === 0 ? skin.accent : (isNavy ? 'rgba(123, 150, 191, 0.78)' : (isDark ? 'rgba(56, 211, 159, 0.68)' : 'rgba(214, 54, 38, 0.72)'));
+    ctx.fillStyle = idx === 0 ? skin.accent : (isNavy ? 'rgba(123, 150, 191, 0.78)' : (isDark ? 'rgba(56, 211, 159, 0.68)' : 'rgba(15, 95, 168, 0.82)'));
     ctx.fill();
 
     ctx.textAlign = 'right';
@@ -1758,7 +2056,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
     ? ['#7B96BF', '#DFA06E', '#F5A623', '#FB5B7A']
     : (isDark
       ? ['#6495c2', '#38d39f', '#fbbf24', '#fb7185']
-      : ['#6b8299', '#1c6b4e', '#c96f16', '#d63626']);
+      : ['#5b7a96', '#0e7c66', '#0f5fa8', '#e84a27']);
   const bandInk = isNavy ? '#0A1529' : (isDark ? '#081018' : '#FFFFFF');
 
   const eleTracks = (ds.tracks || []).filter((tr) => tr.maxEle !== null && tr.maxEle > 0);
@@ -1922,7 +2220,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
     const x1 = xForEle(e);
     const x2 = xForEle(Math.min(maxAxisEle, e + stepEle));
     if (idx % 2 === 1) {
-      ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.022)' : 'rgba(28, 42, 36, 0.025)';
+      ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.022)' : 'rgba(34, 74, 110, 0.032)';
       ctx.fillRect(x1, axisTop, x2 - x1, gridBot - axisTop);
     }
   }
@@ -1969,7 +2267,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
     const rowStep = rowsH / Math.max(picked.length, 6);
     const highestId = ds.highestPeakTrack?.id;
     const biggestId = ds.biggestAscentTrack?.id;
-    const pinBorder = isNavy ? '#0F2042' : (isDark ? '#0c1522' : '#f7f3eb');
+    const pinBorder = isNavy ? '#0F2042' : (isDark ? '#0c1522' : '#f4f8fb');
 
     picked.forEach((tr, idx) => {
       const cy = rowsTop + rowStep * idx + rowStep * 0.5;
@@ -2260,10 +2558,10 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
         { label: '26+ km', color: '#fb7185' },
       ]
       : [
-        { label: '<10', color: '#6b8299' },
-        { label: '10–18', color: '#1c6b4e' },
-        { label: '18–26', color: '#c96f16' },
-        { label: '26+ km', color: '#d63626' },
+        { label: '<10', color: '#5b7a96' },
+        { label: '10–18', color: '#0e7c66' },
+        { label: '18–26', color: '#0f5fa8' },
+        { label: '26+ km', color: '#e84a27' },
       ];
   const colorForDistKm = (km) => {
     if (km >= 26) return distTiers[3].color;
@@ -2343,11 +2641,11 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
 
   // Subtle seasonal vertical background bands (Winter / Spring / Summer / Autumn)
   const bandDefs = [
-    { startM: 2, span: 3, label: zh ? '春' : 'SPR', fill: isDark ? 'rgba(56, 211, 159, 0.045)' : 'rgba(28, 93, 68, 0.055)' },
-    { startM: 5, span: 3, label: zh ? '夏' : 'SUM', fill: isDark ? 'rgba(56, 189, 248, 0.045)' : 'rgba(180, 150, 90, 0.055)' },
-    { startM: 8, span: 3, label: zh ? '秋' : 'AUT', fill: isDark ? 'rgba(245, 166, 35, 0.05)' : 'rgba(214, 54, 38, 0.045)' },
-    { startM: 11, span: 1, label: zh ? '冬' : 'WIN', fill: isDark ? 'rgba(148, 163, 184, 0.045)' : 'rgba(72, 92, 108, 0.045)' },
-    { startM: 0, span: 2, label: zh ? '冬' : 'WIN', fill: isDark ? 'rgba(148, 163, 184, 0.045)' : 'rgba(72, 92, 108, 0.045)' },
+    { startM: 2, span: 3, label: zh ? '春' : 'SPR', fill: isDark ? 'rgba(56, 211, 159, 0.045)' : 'rgba(14, 124, 102, 0.055)' },
+    { startM: 5, span: 3, label: zh ? '夏' : 'SUM', fill: isDark ? 'rgba(56, 189, 248, 0.045)' : 'rgba(15, 95, 168, 0.055)' },
+    { startM: 8, span: 3, label: zh ? '秋' : 'AUT', fill: isDark ? 'rgba(245, 166, 35, 0.05)' : 'rgba(232, 74, 39, 0.045)' },
+    { startM: 11, span: 1, label: zh ? '冬' : 'WIN', fill: isDark ? 'rgba(148, 163, 184, 0.045)' : 'rgba(91, 122, 150, 0.055)' },
+    { startM: 0, span: 2, label: zh ? '冬' : 'WIN', fill: isDark ? 'rgba(148, 163, 184, 0.045)' : 'rgba(91, 122, 150, 0.055)' },
   ];
   for (const b of bandDefs) {
     const bx1 = plotLeft + b.startM * colW + 2;
@@ -2420,7 +2718,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.fillText(zh ? '次' : 'TRIPS', plotLeft - 10, baseY + 60);
 
   // Stacked per-trip KM bars + km top label + month/count bottom rows
-  const normalBarColor = isNavy ? '#7B96BF' : (isDark ? 'rgba(56, 211, 159, 0.68)' : '#2d6a54');
+  const normalBarColor = isNavy ? '#7B96BF' : (isDark ? 'rgba(56, 211, 159, 0.68)' : '#0e7c66');
   for (let m = 0; m < 12; m++) {
     const cnt = ds.monthlyCounts[m] || 0;
     const mKm = ds.monthlyDistKm[m] || 0;
@@ -2529,9 +2827,9 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.fillText(heatTitle, hX + 48, hY + 43);
 
   // Legend top-right of heatmap card
-  const singleColor = isNavy ? '#7B96BF' : (isDark ? '#34d399' : '#2d6a54');
+  const singleColor = isNavy ? '#7B96BF' : (isDark ? '#34d399' : '#0e7c66');
   const multiColor = isNavy ? '#FB5B7A' : (isDark ? '#f59e0b' : skin.accent);
-  const restColor = isNavy ? 'rgba(16, 32, 63, 0.92)' : (isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(28, 42, 36, 0.085)');
+  const restColor = isNavy ? 'rgba(16, 32, 63, 0.92)' : (isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(34, 74, 110, 0.095)');
   const legItems = [
     { color: singleColor, label: zh ? '单日徒步' : 'Day hike' },
     { color: multiColor, label: zh ? '多日行程' : 'Multi-day' },
@@ -2684,7 +2982,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.font = `500 14px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkMute;
   const singleLegendWord = isNavy ? '冰川蓝' : '绿色';
-  const multiLegendWord = isNavy ? '珊瑚红' : (isDark ? '琥珀色' : '朱红色');
+  const multiLegendWord = isNavy ? '珊瑚红' : (isDark ? '琥珀色' : '焰橙色');
   ctx.fillText(
     zh ? `共点亮 ${activeDaysCount} 个户外日 · ${singleLegendWord}为单日徒步，${multiLegendWord}为多日连穿` : `${activeDaysCount} active trail days highlighted across the calendar`,
     hX + 28,
@@ -2712,7 +3010,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   const sGap = 16;
   const sW = (FULL_W - 112 - sGap * 3) / 4;
   const sH = 244;
-  const barTrackBg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(28, 42, 36, 0.09)';
+  const barTrackBg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(34, 74, 110, 0.11)';
   const navySeasonAccents = ['#68B9A6', '#5D9CEC', '#F5A623', '#8FAFD9'];
 
   seasons.forEach((s, i) => {
@@ -2875,9 +3173,9 @@ function resolveHardestStamp(tr, zh) {
 }
 
 function gradeRidgelineColor(absGrade, isNight, isNavy = false) {
-  const cLow = isNavy ? [123, 150, 191] : (isNight ? [52, 211, 153] : [45, 118, 86]);
+  const cLow = isNavy ? [123, 150, 191] : (isNight ? [52, 211, 153] : [14, 124, 102]);
   const cMid = isNavy ? [245, 166, 35] : (isNight ? [251, 191, 36] : [217, 119, 6]);
-  const cHigh = isNavy ? [251, 91, 122] : (isNight ? [244, 63, 94] : [214, 54, 38]);
+  const cHigh = isNavy ? [251, 91, 122] : (isNight ? [244, 63, 94] : [232, 74, 39]);
   const lerp = (a, b, t) => Math.round(a + (b - a) * t);
   if (absGrade <= 0.08) {
     return `rgb(${cLow[0]}, ${cLow[1]}, ${cLow[2]})`;
@@ -3088,14 +3386,14 @@ function drawRealDemTerrain(ctx, dem, box, isNight, isNavy = false) {
               data[pIdx + 3] = Math.round(-relief * (isNavy ? 54 : 48));
             }
           } else if (relief >= 0) {
-            data[pIdx] = 255;
-            data[pIdx + 1] = 252;
-            data[pIdx + 2] = 244;
-            data[pIdx + 3] = Math.round(relief * 36);
+            data[pIdx] = 252;
+            data[pIdx + 1] = 254;
+            data[pIdx + 2] = 255;
+            data[pIdx + 3] = Math.round(relief * 38);
           } else {
-            data[pIdx] = 92;
-            data[pIdx + 1] = 76;
-            data[pIdx + 2] = 56;
+            data[pIdx] = 46;
+            data[pIdx + 1] = 78;
+            data[pIdx + 2] = 108;
             data[pIdx + 3] = Math.round(-relief * 34);
           }
         }
@@ -3141,7 +3439,7 @@ function drawRealDemTerrain(ctx, dem, box, isNight, isNavy = false) {
       ? (isIndex ? 'rgba(91, 127, 179, 0.30)' : 'rgba(91, 127, 179, 0.14)')
       : isNight
         ? (isIndex ? 'rgba(148, 163, 184, 0.24)' : 'rgba(148, 163, 184, 0.10)')
-        : (isIndex ? 'rgba(120, 96, 68, 0.26)' : 'rgba(120, 96, 68, 0.12)');
+        : (isIndex ? 'rgba(46, 86, 122, 0.30)' : 'rgba(59, 103, 140, 0.15)');
     ctx.lineWidth = isIndex ? 1.2 : 0.72;
     ctx.beginPath();
 
@@ -3193,8 +3491,8 @@ function drawRealDemTerrain(ctx, dem, box, isNight, isNavy = false) {
     ctx.font = `600 12px ${FONT_MONO}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const labelHalo = isNavy ? '#0B1730' : (isNight ? '#0f172a' : '#f4efe5');
-    const labelInk = isNavy ? 'rgba(148, 170, 203, 0.62)' : (isNight ? 'rgba(148, 163, 184, 0.52)' : 'rgba(112, 90, 64, 0.58)');
+    const labelHalo = isNavy ? '#0B1730' : (isNight ? '#0f172a' : '#edf3f8');
+    const labelInk = isNavy ? 'rgba(148, 170, 203, 0.62)' : (isNight ? 'rgba(148, 163, 184, 0.52)' : 'rgba(46, 82, 114, 0.62)');
     for (const lb of indexLabels) {
       ctx.strokeStyle = labelHalo;
       ctx.lineWidth = 4;
@@ -3255,7 +3553,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   ctx.font = `800 22px ${FONT_SANS}`;
   const stW = ctx.measureText(stamp).width + 36;
   drawRoundedRect(ctx, padX, 144, stW, 42, 21);
-  ctx.fillStyle = isNight ? 'rgba(244, 63, 94, 0.20)' : 'rgba(214, 54, 38, 0.12)';
+  ctx.fillStyle = isNight ? 'rgba(244, 63, 94, 0.20)' : 'rgba(232, 74, 39, 0.13)';
   ctx.fill();
   ctx.strokeStyle = skin.danger;
   ctx.lineWidth = 1.5;
@@ -3283,10 +3581,10 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   const mapY = HARDEST_MAP_Y;
   const mapW = HARDEST_MAP_W;
   const mapH = HARDEST_MAP_H;
-  const startCol = isNavy ? '#7B96BF' : (isNight ? '#34d399' : '#16a34a');
-  const endCol = isNavy ? '#FB5B7A' : (isNight ? '#fb7185' : '#e11d48');
-  const ringCol = isNavy ? '#0B1730' : (isNight ? '#0f172a' : '#faf6ef');
-  const solidStageBg = isNavy ? '#0B1730' : (isNight ? '#0f172a' : '#f4efe5');
+  const startCol = isNavy ? '#7B96BF' : (isNight ? '#34d399' : '#0e7c66');
+  const endCol = isNavy ? '#FB5B7A' : (isNight ? '#fb7185' : '#e84a27');
+  const ringCol = isNavy ? '#0B1730' : (isNight ? '#0f172a' : '#f7fafd');
+  const solidStageBg = isNavy ? '#0B1730' : (isNight ? '#0f172a' : '#edf3f8');
 
   ctx.save();
   drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 24);
@@ -3383,7 +3681,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
 
     // Soft halo under slope-colored trail for crisp separation from topo contours
     ctx.save();
-    ctx.strokeStyle = isNight ? 'rgba(15, 23, 42, 0.65)' : 'rgba(250, 246, 239, 0.85)';
+    ctx.strokeStyle = isNight ? 'rgba(15, 23, 42, 0.65)' : 'rgba(245, 250, 253, 0.88)';
     ctx.lineWidth = 10.5;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -3480,7 +3778,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
         const tag = `${mKm}k`;
 
         // Soft paper halo behind text so contour lines never interfere
-        ctx.strokeStyle = isNight ? 'rgba(15, 23, 42, 0.85)' : 'rgba(250, 246, 239, 0.92)';
+        ctx.strokeStyle = isNight ? 'rgba(15, 23, 42, 0.85)' : 'rgba(245, 250, 253, 0.94)';
         ctx.lineWidth = 4;
         ctx.strokeText(tag, lx, ly);
         ctx.fillStyle = skin.inkSoft;
@@ -3908,11 +4206,11 @@ function drawSolarSkyBackground(ctx, skin) {
     grad.addColorStop(0.92, '#14192a');
     grad.addColorStop(1, '#070b14');
   } else {
-    grad.addColorStop(0, '#e8eef5');
-    grad.addColorStop(0.28, '#f3ece2');
-    grad.addColorStop(0.56, '#f8e6d2');
-    grad.addColorStop(0.82, '#efe5d8');
-    grad.addColorStop(1, '#e5dcd1');
+    grad.addColorStop(0, '#e2ecf4');
+    grad.addColorStop(0.28, '#edf4f9');
+    grad.addColorStop(0.56, '#f4f3f0');
+    grad.addColorStop(0.82, '#e6eff6');
+    grad.addColorStop(1, '#dce7f0');
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, FULL_W, FULL_H);
@@ -3926,9 +4224,9 @@ function drawSolarSkyBackground(ctx, skin) {
     centerBloom.addColorStop(0.75, 'rgba(56, 189, 248, 0.08)');
     centerBloom.addColorStop(1, 'transparent');
   } else {
-    centerBloom.addColorStop(0, 'rgba(245, 158, 11, 0.24)');
-    centerBloom.addColorStop(0.45, 'rgba(234, 88, 12, 0.10)');
-    centerBloom.addColorStop(0.8, 'rgba(214, 54, 38, 0.04)');
+    centerBloom.addColorStop(0, 'rgba(245, 158, 11, 0.18)');
+    centerBloom.addColorStop(0.45, 'rgba(15, 95, 168, 0.08)');
+    centerBloom.addColorStop(0.8, 'rgba(59, 103, 140, 0.04)');
     centerBloom.addColorStop(1, 'transparent');
   }
   ctx.fillStyle = centerBloom;
@@ -3962,6 +4260,13 @@ function drawSolarSkyBackground(ctx, skin) {
   ctx.fillStyle = westBloom;
   ctx.fillRect(0, 0, FULL_W, FULL_H);
 
+  // 3b. Unified procedural topographic contours (matches cards 01-05 & 07 across all 3 skins)
+  ctx.save();
+  const topoVariant = isNavy ? 'navy' : (isNight ? 'night' : 'glacier');
+  ctx.globalAlpha = isNight ? 0.85 : 1;
+  drawNavyTopographicContours(ctx, 6, topoVariant);
+  ctx.restore();
+
   // 4. Procedural crisp starfield in upper nocturnal sky (night skin)
   if (isNight) {
     for (let i = 0; i < 72; i++) {
@@ -3991,8 +4296,8 @@ function drawSolarSkyBackground(ctx, skin) {
     ctx.fillStyle = color;
     ctx.fill();
   };
-  drawRidge(1560, 110, 0.0042, 0.8, isNight ? 'rgba(18, 24, 42, 0.52)' : 'rgba(130, 118, 108, 0.10)');
-  drawRidge(1655, 85, 0.0055, 2.4, isNight ? 'rgba(10, 15, 28, 0.72)' : 'rgba(100, 92, 84, 0.13)');
+  drawRidge(1560, 110, 0.0042, 0.8, isNight ? 'rgba(18, 24, 42, 0.52)' : 'rgba(59, 103, 140, 0.11)');
+  drawRidge(1655, 85, 0.0055, 2.4, isNight ? 'rgba(10, 15, 28, 0.72)' : 'rgba(34, 74, 110, 0.15)');
   ctx.restore();
 }
 
@@ -4116,7 +4421,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   const cardH = 1096;
   ctx.save();
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 26);
-  ctx.fillStyle = isNavy ? 'rgba(15, 31, 62, 0.84)' : (isNight ? 'rgba(11, 18, 34, 0.78)' : 'rgba(250, 246, 239, 0.85)');
+  ctx.fillStyle = isNavy ? 'rgba(15, 31, 62, 0.84)' : (isNight ? 'rgba(11, 18, 34, 0.78)' : 'rgba(250, 253, 255, 0.88)');
   ctx.fill();
   ctx.strokeStyle = skin.cardBorder;
   ctx.lineWidth = 1.5;
@@ -4233,7 +4538,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     dialGlow.addColorStop(1, 'transparent');
   } else {
     dialGlow.addColorStop(0, 'rgba(245, 158, 11, 0.14)');
-    dialGlow.addColorStop(0.6, 'rgba(214, 54, 38, 0.04)');
+    dialGlow.addColorStop(0.6, 'rgba(15, 95, 168, 0.05)');
     dialGlow.addColorStop(1, 'transparent');
   }
   ctx.fillStyle = dialGlow;
@@ -4279,11 +4584,11 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   );
 
   // Concentric Polar Grid Rings & 24 Radial Hour Spokes
-  const gridStroke = isNight ? 'rgba(148, 163, 184, 0.14)' : 'rgba(30, 41, 59, 0.10)';
+  const gridStroke = isNight ? 'rgba(148, 163, 184, 0.14)' : 'rgba(19, 32, 44, 0.17)';
   const ringSteps = [innerR, innerR + (outerR - innerR) * 0.33, innerR + (outerR - innerR) * 0.66, outerR];
   ringSteps.forEach((r, idx) => {
     ctx.strokeStyle = idx === 3
-      ? (isNight ? 'rgba(148, 163, 184, 0.28)' : 'rgba(30, 41, 59, 0.22)')
+      ? (isNight ? 'rgba(148, 163, 184, 0.28)' : 'rgba(19, 32, 44, 0.32)')
       : gridStroke;
     ctx.lineWidth = idx === 3 ? 1.5 : 1;
     ctx.beginPath();
@@ -4295,8 +4600,8 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     const a = hourAngle(h);
     const isMajor = h % 3 === 0;
     ctx.strokeStyle = isMajor
-      ? (isNight ? 'rgba(148, 163, 184, 0.20)' : 'rgba(30, 41, 59, 0.14)')
-      : (isNight ? 'rgba(148, 163, 184, 0.08)' : 'rgba(30, 41, 59, 0.06)');
+      ? (isNight ? 'rgba(148, 163, 184, 0.20)' : 'rgba(19, 32, 44, 0.22)')
+      : (isNight ? 'rgba(148, 163, 184, 0.08)' : 'rgba(19, 32, 44, 0.11)');
     ctx.lineWidth = isMajor ? 1.2 : 0.8;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * innerR, cy + Math.sin(a) * innerR);
@@ -4308,7 +4613,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     const lx = cx + Math.cos(a) * labelR;
     const ly = cy + Math.sin(a) * labelR;
     ctx.font = isMajor ? `800 20px ${FONT_MONO}` : `600 15px ${FONT_MONO}`;
-    ctx.fillStyle = isMajor ? skin.ink : skin.inkMute;
+    ctx.fillStyle = isMajor ? skin.ink : (isNight ? skin.inkMute : 'rgba(19, 32, 44, 0.70)');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(h).padStart(2, '0'), lx, ly);
@@ -4340,9 +4645,9 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
       else ctx.lineTo(p.x, p.y);
     });
     ctx.closePath();
-    ctx.fillStyle = isNight ? 'rgba(52, 211, 153, 0.08)' : 'rgba(45, 106, 84, 0.075)';
+    ctx.fillStyle = isNight ? 'rgba(52, 211, 153, 0.08)' : 'rgba(14, 124, 102, 0.085)';
     ctx.fill();
-    ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.26)' : 'rgba(45, 106, 84, 0.26)';
+    ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.26)' : 'rgba(14, 124, 102, 0.28)';
     ctx.lineWidth = 1.4;
     ctx.setLineDash([5, 5]);
     ctx.stroke();
@@ -4376,10 +4681,10 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
         { label: '26+ km', color: '#fb7185' },
       ]
       : [
-        { label: '<10', color: '#6b8299' },
-        { label: '10–18', color: '#1c6b4e' },
-        { label: '18–26', color: '#c96f16' },
-        { label: '26+ km', color: '#d63626' },
+        { label: '<10', color: '#5b7a96' },
+        { label: '10–18', color: '#0e7c66' },
+        { label: '18–26', color: '#0f5fa8' },
+        { label: '26+ km', color: '#e84a27' },
       ];
   const resolveSolarTier = (tr) => {
     const km = (tr.distanceMeters || 0) / 1000;
@@ -4450,7 +4755,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   const drawDialCallout = (dot, timeStr, nameStr, isRightSide) => {
     if (!dot) return;
     ctx.save();
-    const ringBg = isNavy ? '#0F1F3E' : (isNight ? '#0b1222' : '#faf6ef');
+    const ringBg = isNavy ? '#0F1F3E' : (isNight ? '#0b1222' : '#f4f8fb');
     const pinColor = dot.color || solarDistTiers[3].color;
     ctx.fillStyle = pinColor;
     ctx.strokeStyle = ringBg;
@@ -4465,6 +4770,15 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     const labelY = goUpper ? (cy - 228) : (cy + 236);
     const edgePad = 24;
     const anchorX = isRightSide ? (cardX + cardW - edgePad) : (cardX + edgePad);
+    ctx.textAlign = isRightSide ? 'right' : 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `800 18px ${FONT_MONO}`;
+    const timeW = ctx.measureText(timeStr).width;
+    ctx.font = `600 15px ${FONT_SANS}`;
+    const fittedName = truncateText(ctx, nameStr, 178);
+    const nameW = ctx.measureText(fittedName).width;
+    const shelfSpan = Math.min(116, Math.max(72, Math.max(timeW, nameW) - 18));
+
     // Route leader outside the numeral ring (r = outerR + 54 = 396) along outer margin before reaching a crisp underline under the label
     const clearAng = dot.ang + (isRightSide ? (goUpper ? -0.14 : 0.14) : (goUpper ? 0.14 : -0.14));
     const elbowR = outerR + 54;
@@ -4472,7 +4786,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     const elbowY = cy + Math.sin(clearAng) * elbowR;
     const railX = isRightSide ? Math.max(elbowX, cardX + cardW - 44) : Math.min(elbowX, cardX + 44);
     const shelfY = labelY + 26;
-    const shelfEndX = isRightSide ? (anchorX - 148) : (anchorX + 148);
+    const shelfEndX = isRightSide ? (anchorX - shelfSpan) : (anchorX + shelfSpan);
 
     ctx.strokeStyle = isNight ? 'rgba(226, 232, 240, 0.42)' : 'rgba(51, 65, 85, 0.36)';
     ctx.lineWidth = 1.3;
@@ -4485,14 +4799,12 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.textAlign = isRightSide ? 'right' : 'left';
-    ctx.textBaseline = 'alphabetic';
     ctx.font = `800 18px ${FONT_MONO}`;
     ctx.fillStyle = pinColor;
     ctx.fillText(timeStr, anchorX, labelY - 2);
     ctx.font = `600 15px ${FONT_SANS}`;
     ctx.fillStyle = skin.inkSoft;
-    ctx.fillText(truncateText(ctx, nameStr, 178), anchorX, labelY + 18);
+    ctx.fillText(fittedName, anchorX, labelY + 18);
     ctx.restore();
   };
 
@@ -4517,7 +4829,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
-  ctx.fillStyle = isNavy ? '#0F1F3E' : (isNight ? '#0e172a' : '#f7f3eb');
+  ctx.fillStyle = isNavy ? '#0F1F3E' : (isNight ? '#0e172a' : '#f4f8fb');
   ctx.fill();
   ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.28)' : 'rgba(30, 41, 59, 0.18)';
   ctx.lineWidth = 1.6;
@@ -4606,7 +4918,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     const bx = padX + idx * (bW + bGap);
     ctx.save();
     drawRoundedRect(ctx, bx, bY, bW, bH, 22);
-    ctx.fillStyle = isNavy ? 'rgba(19, 37, 72, 0.84)' : (isNight ? 'rgba(11, 18, 34, 0.80)' : 'rgba(250, 246, 239, 0.86)');
+    ctx.fillStyle = isNavy ? 'rgba(19, 37, 72, 0.84)' : (isNight ? 'rgba(11, 18, 34, 0.80)' : 'rgba(250, 253, 255, 0.88)');
     ctx.fill();
     ctx.strokeStyle = skin.cardBorder;
     ctx.lineWidth = 1.5;
@@ -4751,7 +5063,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   const isNavy = skin.id === 'navy';
   const padX = 56;
   const contentW = FULL_W - padX * 2;
-  const solidBg = isNavy ? '#0F1F3E' : (isNight ? '#0f172a' : '#f7f3eb');
+  const solidBg = isNavy ? '#0F1F3E' : (isNight ? '#0f172a' : '#f4f8fb');
 
   // 1. Upper Visual Stage: 360° Polar Mountain DNA Ring (Alpine Elevation Crown)
   const dnaX = padX;
@@ -4771,7 +5083,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   const ordered = (ds.chronologicalTracks?.length ? ds.chronologicalTracks : ds.tracks || []).filter(Boolean);
   const totalKmAll = (ds.totalDistanceMeters || 0) / 1000;
   const totalKmStr = totalKmAll.toFixed(1);
-  const heroHardColor = isNavy ? '#FB5B7A' : (isNight ? '#fb7185' : '#d63626');
+  const heroHardColor = isNavy ? '#FB5B7A' : (isNight ? '#fb7185' : '#e84a27');
   const heroHighColor = isNavy ? '#F5A623' : (isNight ? '#fbbf24' : '#d97706');
 
   // Header & sub-caption inside the Mountain DNA card
@@ -4851,9 +5163,9 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
     ambientGlow.addColorStop(0.62, 'rgba(251, 191, 36, 0.04)');
     ambientGlow.addColorStop(1, 'rgba(15, 23, 42, 0)');
   } else {
-    ambientGlow.addColorStop(0, 'rgba(217, 119, 6, 0.05)');
-    ambientGlow.addColorStop(0.62, 'rgba(28, 33, 32, 0.02)');
-    ambientGlow.addColorStop(1, 'rgba(247, 243, 235, 0)');
+    ambientGlow.addColorStop(0, 'rgba(15, 95, 168, 0.06)');
+    ambientGlow.addColorStop(0.62, 'rgba(59, 103, 140, 0.025)');
+    ambientGlow.addColorStop(1, 'rgba(244, 248, 251, 0)');
   }
   ctx.fillStyle = ambientGlow;
   ctx.beginPath();
@@ -4863,8 +5175,8 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
 
   // Outer precision 360° watchmaker degree bezel + radial spokes every 30°
   ctx.save();
-  const bezelHair = isNight ? 'rgba(148, 163, 184, 0.24)' : 'rgba(28, 33, 32, 0.13)';
-  const bezelMajor = isNight ? 'rgba(203, 213, 225, 0.52)' : 'rgba(28, 33, 32, 0.34)';
+  const bezelHair = isNight ? 'rgba(148, 163, 184, 0.24)' : 'rgba(19, 32, 44, 0.22)';
+  const bezelMajor = isNight ? 'rgba(203, 213, 225, 0.52)' : 'rgba(19, 32, 44, 0.44)';
 
   // Concentric inner reference circles
   const innerRefRadii = [rBase * 0.46, rBase * 0.72, rBase - 8, rBase];
@@ -4884,7 +5196,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
     eleGuideRings.push({ ele: e, r: gr });
     ctx.beginPath();
     ctx.arc(cx, cy, gr, 0, Math.PI * 2);
-    ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.14)' : 'rgba(28, 33, 32, 0.08)';
+    ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.14)' : 'rgba(19, 32, 44, 0.15)';
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 5]);
     ctx.stroke();
@@ -4910,7 +5222,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
 
     if (isMajor) {
       // Subtle radial spoke from inner ring to outer tick
-      ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.11)' : 'rgba(28, 33, 32, 0.07)';
+      ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.11)' : 'rgba(19, 32, 44, 0.13)';
       ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(rad) * (rBase * 0.46), cy + Math.sin(rad) * (rBase * 0.46));
@@ -4922,7 +5234,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
       const dly = cy + Math.sin(rad) * rDegLabel;
       degreeLabelPts.push({ x: dlx, y: dly });
       ctx.font = `600 11px ${FONT_MONO}`;
-      ctx.fillStyle = isNight ? 'rgba(203, 213, 225, 0.62)' : skin.inkMute;
+      ctx.fillStyle = isNight ? 'rgba(203, 213, 225, 0.62)' : 'rgba(19, 32, 44, 0.70)';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(`${deg}°`, dlx, dly);
@@ -5081,9 +5393,9 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
         grad.addColorStop(0.55, 'rgba(225, 29, 72, 0.66)');
         grad.addColorStop(1, 'rgba(253, 164, 175, 0.94)');
       } else {
-        grad.addColorStop(0, 'rgba(214, 54, 38, 0.16)');
-        grad.addColorStop(0.55, 'rgba(214, 54, 38, 0.42)');
-        grad.addColorStop(1, 'rgba(214, 54, 38, 0.74)');
+        grad.addColorStop(0, 'rgba(232, 74, 39, 0.18)');
+        grad.addColorStop(0.55, 'rgba(232, 74, 39, 0.46)');
+        grad.addColorStop(1, 'rgba(232, 74, 39, 0.78)');
       }
     } else if (isHighMassif) {
       if (isNight) {
@@ -5106,9 +5418,9 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
         grad.addColorStop(0.58, alt ? 'rgba(71, 85, 105, 0.56)' : 'rgba(51, 65, 85, 0.52)');
         grad.addColorStop(1, alt ? 'rgba(203, 213, 225, 0.68)' : 'rgba(148, 163, 184, 0.60)');
       } else {
-        grad.addColorStop(0, alt ? 'rgba(220, 214, 202, 0.56)' : 'rgba(210, 204, 192, 0.56)');
-        grad.addColorStop(0.58, alt ? 'rgba(168, 162, 150, 0.64)' : 'rgba(156, 150, 140, 0.62)');
-        grad.addColorStop(1, alt ? 'rgba(98, 96, 90, 0.72)' : 'rgba(84, 82, 78, 0.70)');
+        grad.addColorStop(0, alt ? 'rgba(205, 222, 236, 0.62)' : 'rgba(192, 212, 228, 0.60)');
+        grad.addColorStop(0.58, alt ? 'rgba(136, 168, 196, 0.68)' : 'rgba(120, 154, 184, 0.66)');
+        grad.addColorStop(1, alt ? 'rgba(62, 98, 130, 0.78)' : 'rgba(48, 82, 114, 0.76)');
       }
     }
     ctx.fillStyle = grad;
@@ -5463,13 +5775,13 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
       tagY += tagH + 10;
     }
     drawRoundedRect(ctx, tagX, tagY, tw, tagH, 21);
-    ctx.fillStyle = isNight ? 'rgba(255, 255, 255, 0.06)' : 'rgba(28, 33, 32, 0.05)';
+    ctx.fillStyle = isNight ? 'rgba(255, 255, 255, 0.06)' : 'rgba(232, 241, 248, 0.72)';
     ctx.fill();
-    ctx.strokeStyle = skin.cardBorder;
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = isNight ? skin.cardBorder : 'rgba(34, 74, 110, 0.28)';
+    ctx.lineWidth = isNight ? 1.1 : 1.25;
     ctx.stroke();
 
-    ctx.fillStyle = skin.inkSoft;
+    ctx.fillStyle = isNight ? skin.inkSoft : skin.ink;
     ctx.textBaseline = 'middle';
     ctx.fillText(tag, tagX + 14, tagY + tagH / 2 + 1);
     ctx.textBaseline = 'alphabetic';
@@ -5490,7 +5802,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   const rCy = midY + midH / 2 + 12;
   const rMax = 104;
   const axisAngle = (i) => -Math.PI / 2 + (i * Math.PI * 2) / 5;
-  const radarColor = isNavy ? '#F5A623' : (isNight ? '#fb7185' : '#d63626');
+  const radarColor = isNavy ? '#F5A623' : (isNight ? '#fb7185' : '#e84a27');
   const maxRadarScore = Math.max(...radarAxes.map((ax) => ax.score || 0));
 
   // 4 Concentric pentagon rings
@@ -5557,7 +5869,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
     rGrad.addColorStop(1, 'rgba(245, 166, 35, 0.30)');
     ctx.fillStyle = rGrad;
   } else {
-    ctx.fillStyle = isNight ? 'rgba(251, 113, 133, 0.24)' : 'rgba(214, 54, 38, 0.20)';
+    ctx.fillStyle = isNight ? 'rgba(251, 113, 133, 0.24)' : 'rgba(232, 74, 39, 0.22)';
   }
   ctx.fill();
   ctx.strokeStyle = radarColor;

@@ -7,7 +7,6 @@ import { findChinaProvince } from './recap-china-map.js';
 import {
   extractCoreMountainName,
   extractDescPeakHint,
-  extractWaypointPeakHint,
   lookupOfflinePeakMultiPoint,
   lookupOfflineRegion,
   resolveSmartTrackMeta,
@@ -21,6 +20,8 @@ const MIN_VALID_YEAR = 2000;
 const STATIONARY_SPEED_MS = 0.35;
 const STATIONARY_STEP_M = 8;
 const VEHICLE_SPEED_MS = 7.0; // ~25.2 km/h sustained vehicle speed
+const VEHICLE_BRIDGE_SPEED_MS = 4.2; // ~15.1 km/h mountain switchback climb between two confirmed vehicle runs
+const VEHICLE_BRIDGE_MAX_WALL_SEC = 3600; // max 60 min gap to bridge two confirmed vehicle runs
 const VEHICLE_MIN_SECONDS = 180;
 const VEHICLE_MIN_METERS = 1200;
 const SPEED_WINDOW_MIN_SECONDS = 30;
@@ -142,13 +143,15 @@ function collectWindowSpeedsKmh(steps, vehicleFlags, excludeVehicle, target) {
 /**
  * Mark sustained vehicle/shuttle runs (smoothed speed >= 25.2 km/h for >= 3 min and >= 1.2 km) inside a segment's step list.
  * Allows brief (< 15s) slowdowns inside a run (e.g. traffic stops).
- * @param {Array<{ d: number, dt: number | null, speedMs: number | null }>} steps
+ * @param {Array<{ prev?: any, pt?: any, d: number, dt: number | null, speedMs: number | null }>} steps
  * @param {Array<number | null>} smoothedSpeeds
  * @returns {boolean[]}
  */
 function detectVehicleSteps(steps, smoothedSpeeds) {
   const n = steps.length;
   const flags = new Array(n).fill(false);
+  /** @type {Array<{ start: number, end: number }>} */
+  const confirmedRuns = [];
   let i = 0;
   while (i < n) {
     const st = steps[i];
@@ -180,12 +183,37 @@ function detectVehicleSteps(steps, smoothedSpeeds) {
       }
       if (runSec >= VEHICLE_MIN_SECONDS && runDist >= VEHICLE_MIN_METERS) {
         for (let k = i; k <= lastFastIdx; k++) flags[k] = true;
+        confirmedRuns.push({ start: i, end: lastFastIdx });
       }
       i = Math.max(i + 1, lastFastIdx + 1);
     } else {
       i += 1;
     }
   }
+
+  // Bridge intermediate mountain-switchback / slow-climb gaps sandwiched between two confirmed vehicle runs
+  for (let r = 0; r < confirmedRuns.length - 1; r++) {
+    const gapStart = confirmedRuns[r].end + 1;
+    const gapEnd = confirmedRuns[r + 1].start - 1;
+    if (gapStart > gapEnd) continue;
+    const prevEndTime = steps[confirmedRuns[r].end]?.pt?.time;
+    const nextStartTime = steps[confirmedRuns[r + 1].start]?.prev?.time;
+    if (prevEndTime && nextStartTime) {
+      const wallSec = (nextStartTime.getTime() - prevEndTime.getTime()) / 1000;
+      if (wallSec <= 0 || wallSec > VEHICLE_BRIDGE_MAX_WALL_SEC) continue;
+    }
+    let gapDist = 0;
+    let gapSec = 0;
+    for (let k = gapStart; k <= gapEnd; k++) {
+      const st = steps[k];
+      if (st.d > 0 && st.d < 2500) gapDist += st.d;
+      if (st.dt !== null && st.dt > 0) gapSec += st.dt;
+    }
+    if (gapSec > 0 && gapDist / gapSec >= VEHICLE_BRIDGE_SPEED_MS) {
+      for (let k = gapStart; k <= gapEnd; k++) flags[k] = true;
+    }
+  }
+
   return flags;
 }
 
@@ -330,6 +358,8 @@ export function extractRecapTrack(item, index = 0) {
   const allWindowSpeedsKmh = [];
   /** @type {number[]} */
   const cleanWindowSpeedsKmh = [];
+  /** @type {Array<{ start: Date, end: Date }>} */
+  const vehicleSpans = [];
   /** @type {{ dist: number, ele: number, grade: number }[]} */
   const rawEleSamples = [];
   /** @type {{ lat: number, lon: number, ele: number | null, dist: number }[]} */
@@ -354,6 +384,17 @@ export function extractRecapTrack(item, index = 0) {
     const vehicleFlags = detectVehicleSteps(steps, smoothedSpeeds);
     collectWindowSpeedsKmh(steps, vehicleFlags, false, allWindowSpeedsKmh);
     collectWindowSpeedsKmh(steps, vehicleFlags, true, cleanWindowSpeedsKmh);
+
+    for (let sIdx = 0; sIdx < vehicleFlags.length; sIdx++) {
+      if (!vehicleFlags[sIdx]) continue;
+      const spanStart = sIdx;
+      while (sIdx + 1 < vehicleFlags.length && vehicleFlags[sIdx + 1]) sIdx += 1;
+      const stTime = steps[spanStart]?.prev?.time;
+      const enTime = steps[sIdx]?.pt?.time;
+      if (stTime instanceof Date && enTime instanceof Date) {
+        vehicleSpans.push({ start: stTime, end: enTime });
+      }
+    }
 
     // Seed first point of segment
     const first = seg[0];
@@ -678,13 +719,33 @@ export function extractRecapTrack(item, index = 0) {
   const resolvedMaxEle = Number.isFinite(maxEle) ? Math.round(maxEle) : null;
   const startEndDist = distanceMeters(allPoints[0], allPoints[allPoints.length - 1]);
   const isLoop = finalDist >= 1000 && startEndDist <= Math.max(400, finalDist * 0.12);
-  const waypointHint = extractWaypointPeakHint(parsed.waypoints || [], effectivePeakPoint);
   const descHint = extractDescPeakHint(
     parsed.description || parsed.tracks?.[0]?.desc || parsed.tracks?.[0]?.cmt || '',
   );
   const extraMeta = { isLoop, ascent: finalAscent, distanceMeters: finalDist, descHint };
-  const zhMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, true, waypointHint, extraMeta);
-  const enMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, false, waypointHint, extraMeta);
+  const zhMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, true, null, extraMeta);
+  const enMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, false, null, extraMeta);
+  const EN_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const fmtHm = (hr) => {
+    const totalMin = Math.max(0, Math.round(hr * 60));
+    const hh = String(Math.floor(totalMin / 60) % 24).padStart(2, '0');
+    const mm = String(totalMin % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  };
+  const vehicleTrimSummaryZh = hasVehicleTrim && vehicleSpans.length > 0
+    ? vehicleSpans.map((sp) => {
+      const s = toLocalParts(sp.start, tzHours);
+      const e = toLocalParts(sp.end, tzHours);
+      return `${s.month + 1}月${s.day}日 ${fmtHm(s.hour)}–${fmtHm(e.hour)}`;
+    }).join('、')
+    : '';
+  const vehicleTrimSummaryEn = hasVehicleTrim && vehicleSpans.length > 0
+    ? vehicleSpans.map((sp) => {
+      const s = toLocalParts(sp.start, tzHours);
+      const e = toLocalParts(sp.end, tzHours);
+      return `${EN_MON[s.month]} ${s.day} ${fmtHm(s.hour)}–${fmtHm(e.hour)}`;
+    }).join(', ')
+    : '';
   const itraKm = Number((distKm + finalAscent / 100).toFixed(1));
   const estKcal = Math.round(distKm * 58 + finalAscent * 0.65);
   const fingerprint = `${cleanName}|${Math.round(finalDist / 25)}|${centroid.lat.toFixed(2)},${centroid.lon.toFixed(2)}`;
@@ -722,6 +783,8 @@ export function extractRecapTrack(item, index = 0) {
     isShortTest,
     hasVehicleTrim,
     vehicleTrimmedMeters,
+    vehicleTrimSummaryZh,
+    vehicleTrimSummaryEn,
     rawMetrics: hasVehicleTrim ? {
       distanceMeters: effectiveRawDist,
       ascent: effectiveRawAscent,

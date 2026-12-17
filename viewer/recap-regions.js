@@ -848,6 +848,7 @@ export function cleanTrackTitle(raw) {
   s = s.replace(/[\s_-]*\d+(?:\.\d+)?\s*(?:km|公里|千米|mi|m)\b/gi, '');
   s = s.replace(/[\s_-]*\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/u, '');
   s = s.replace(/[\s_-]*\d{10,}$/u, '');
+  s = s.replace(/^(?:竖向|横向|环)[_\-\s]+/u, '');
   s = s.replace(/^[_-\s]+|[_-\s]+$/g, '');
   // Strip redundant leading city/province prefix like "孝感市双峰山小环线" -> "双峰山小环线"
   if (!GENERIC_ADMIN_ONLY_RE.test(s)) {
@@ -866,9 +867,11 @@ export function extractCoreMountainName(title) {
   const s = String(title || '').trim()
     .replace(/(?:[\s·_-]*D\d+(?:[-–]\d+)?|第[一二三四五六七八九十\d]+天)$/iu, '')
     .trim();
-  const m = s.match(/^([\u4e00-\u9fa5]{1,6}(?:大峡谷|森林公园|峡谷|古道|山|峰|岭|顶|尖|巅|脊|寨|峡|沟))/);
+  const m = s.match(/^([\u4e00-\u9fa5]{1,6}(?:大峡谷|森林公园|峡谷|古道|山|峰|岭|顶|尖|巅|脊|寨|峡|沟))(?:八字环线|八字环|小环线|大环线|环线|大穿越|小穿越|连穿|反穿|正穿|穿越|一日游|徒步|登山|路线|轨迹|[\u4e00-\u9fa5]{1,4}线)/u);
   if (m && m[1].length >= 2) return m[1];
-  return s.replace(/(?:八字环线|小环线|大环线|环线|大穿越|小穿越|连穿|反穿|正穿|穿越|一日游|徒步|登山|路线|轨迹)$/u, '').trim() || s;
+  const stripped = s.replace(/(?:八字环线|八字环|小环线|大环线|环线|大穿越|小穿越|反穿|正穿|穿越|一日游|徒步|登山|路线|轨迹)$/u, '').trim();
+  if (stripped.length >= 2) return stripped;
+  return s;
 }
 
 /**
@@ -914,18 +917,17 @@ export function extractWaypointPeakHint(waypoints, peakPoint) {
  * @param {{ zh: string, en: string } | null} region
  * @param {number | null} maxEle
  * @param {boolean} zh
- * @param {string | null} [waypointHint]
+ * @param {string | null} [_waypointHint]
  * @param {{ isLoop?: boolean, ascent?: number, distanceMeters?: number, descHint?: string | null }} [extra]
  * @returns {{ name: string, source: 'title' | 'waypoint' | 'peak' | 'fallback' }}
  */
-export function resolveSmartTrackMeta(rawName, peak, region, maxEle, zh = true, waypointHint = null, extra = {}) {
+export function resolveSmartTrackMeta(rawName, peak, region, maxEle, zh = true, _waypointHint = null, extra = {}) {
   const cleaned = cleanTrackTitle(rawName);
   const isGenericAdmin = isBannedAdminPlaceName(cleaned);
-  const isGenericDevice = !cleaned || GENERIC_DEVICE_RE.test(cleaned) || /^[\d\s._-]+$/.test(cleaned);
-  const hasMountainCue = MOUNTAIN_KEYWORD_RE.test(cleaned);
+  const isGenericDevice = !cleaned || GENERIC_DEVICE_RE.test(cleaned) || /^[\d\s.:_-]+$/.test(cleaned);
 
-  // 1. Explicit mountain/route title already in filename (e.g. "嵩山少太连穿", "双峰山小环线")
-  if (!isGenericAdmin && !isGenericDevice && hasMountainCue && cleaned.length >= 2) {
+  // 1. Explicit user-named route title already in filename (e.g. "嵩山少太连穿", "雨崩徒步", "漓江百公里")
+  if (!isGenericAdmin && !isGenericDevice && cleaned.length >= 2) {
     return { name: cleaned, source: 'title' };
   }
 
@@ -934,22 +936,12 @@ export function resolveSmartTrackMeta(rawName, peak, region, maxEle, zh = true, 
     return { name: extra.descHint, source: 'title' };
   }
 
-  // 3. High-confidence summit/scenic waypoint inside the track
-  if (waypointHint && !isBannedAdminPlaceName(waypointHint)) {
-    return { name: waypointHint, source: 'waypoint' };
-  }
-
-  // 4. Strict-radius offline mountain peak match
+  // 3. Strict-radius offline mountain peak match
   if (peak) {
     return { name: zh ? peak.zh : peak.en, source: 'peak' };
   }
 
-  // 5. Non-generic custom title without mountain keyword
-  if (!isGenericAdmin && !isGenericDevice && cleaned.length >= 2) {
-    return { name: cleaned, source: 'title' };
-  }
-
-  // 6. Clean situational outdoor label (zero ugly township/street names!)
+  // 4. Clean situational outdoor label (zero ugly township/street names!)
   const sitStats = {
     isLoop: extra?.isLoop,
     ascent: extra?.ascent,
