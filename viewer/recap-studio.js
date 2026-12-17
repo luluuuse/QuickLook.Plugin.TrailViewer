@@ -227,7 +227,7 @@ export async function openRecapStudio({
   applySavedTrackNames(extracted);
 
   let selectedYear = pickInitialYear(extracted);
-  /** @type {'night' | 'swiss'} */
+  /** @type {'night' | 'swiss' | 'navy'} */
   let skinId = 'night';
   /** @type {'date' | 'clean' | 'name'} */
   let coverLabelMode = 'date';
@@ -236,14 +236,19 @@ export async function openRecapStudio({
   let exporting = false;
   let resolvingPeaks = false;
   let editorOpen = false;
+  let cleanDrawerOpen = false;
   let onlyUnnamed = false;
   let batchOpen = false;
   let lightboxOpen = false;
   let zoomScale = 1;
   let panX = 0;
   let panY = 0;
+  /** @type {Set<string>} */
+  const includeExcludedIds = new Set();
+  /** @type {Set<string>} */
+  const keepVehicleIds = new Set();
 
-  let dataset = buildRecapDataset(extracted, { year: selectedYear });
+  let dataset = buildRecapDataset(extracted, { year: selectedYear, includeExcludedIds, keepVehicleIds });
   let cards = buildRecapCards(dataset, zh);
 
   /** @type {Map<string, HTMLCanvasElement>} */
@@ -286,7 +291,12 @@ export async function openRecapStudio({
   editNamesBtn.type = 'button';
   editNamesBtn.title = t('recap.editNamesTitle');
 
-  controls.append(yearGroup, skinGroup, coverModeGroup, regionBtn, editNamesBtn);
+  const cleanBtn = createEl('button', 'recap-toggle-btn');
+  cleanBtn.type = 'button';
+  cleanBtn.title = t('recap.cleanBtnTitle');
+  cleanBtn.hidden = true;
+
+  controls.append(yearGroup, skinGroup, coverModeGroup, regionBtn, editNamesBtn, cleanBtn);
   header.append(headerTop, controls);
 
   // --- Stage ---
@@ -361,7 +371,18 @@ export async function openRecapStudio({
   const nameEditorList = createEl('div', 'recap-name-editor-list');
   nameEditor.append(nameEditorHead, batchBox, nameEditorList);
 
-  stage.append(prevBtn, canvasFrame, nextBtn, nameEditor);
+  // Transparent Data Cleaning Log Drawer (hidden by default)
+  const cleanDrawer = createEl('div', 'recap-name-editor');
+  cleanDrawer.hidden = true;
+  const cleanHead = createEl('div', 'recap-name-editor-head');
+  const cleanTitle = createEl('span', 'recap-name-editor-title', t('recap.cleanHeading'));
+  const cleanDoneBtn = createEl('button', 'recap-btn recap-btn-primary', t('recap.editNamesDone'));
+  cleanDoneBtn.type = 'button';
+  cleanHead.append(cleanTitle, cleanDoneBtn);
+  const cleanList = createEl('div', 'recap-name-editor-list');
+  cleanDrawer.append(cleanHead, cleanList);
+
+  stage.append(prevBtn, canvasFrame, nextBtn, nameEditor, cleanDrawer);
 
   // --- Footer (thumbnails + export actions) ---
   const footer = createEl('div', 'recap-footer');
@@ -617,6 +638,7 @@ export async function openRecapStudio({
     const skins = [
       { id: /** @type {'night'} */ ('night'), label: t('recap.skinNight') },
       { id: /** @type {'swiss'} */ ('swiss'), label: t('recap.skinSwiss') },
+      { id: /** @type {'navy'} */ ('navy'), label: t('recap.skinNavy') },
     ];
     for (const s of skins) {
       const btn = createEl('button', 'recap-seg-btn', s.label);
@@ -659,8 +681,87 @@ export async function openRecapStudio({
     regionBtn.classList.toggle('is-active', showRegions);
     regionBtn.setAttribute('aria-pressed', String(showRegions));
 
+    const cleanTotal = (dataset.excludedTracks?.length || 0) + (dataset.vehicleTrimmedTracks?.length || 0);
+    cleanBtn.hidden = cleanTotal === 0;
+    if (cleanTotal > 0) {
+      cleanBtn.textContent = `🧹 ${t('recap.cleanBtn', { count: cleanTotal })}`;
+      cleanBtn.classList.toggle('is-active', cleanDrawerOpen);
+    } else if (cleanDrawerOpen) {
+      cleanDrawerOpen = false;
+      cleanDrawer.hidden = true;
+    }
+
     if (!exporting) {
       saveAllBtn.textContent = t('recap.saveAll', { count: cards.length });
+    }
+  }
+
+  function renderCleanDrawer() {
+    cleanList.replaceChildren();
+    const excluded = dataset.excludedTracks || [];
+    const trimmed = dataset.vehicleTrimmedTracks || [];
+
+    const reasonText = (reason) => {
+      if (reason === 'duplicate') return t('recap.cleanReasonDuplicate');
+      if (reason === 'non_hiking') return t('recap.cleanReasonNonHiking');
+      return t('recap.cleanReasonShort');
+    };
+
+    for (const item of excluded) {
+      const tr = item.track;
+      const row = createEl('div', 'recap-clean-row');
+      const mainCol = createEl('div', 'recap-name-main');
+      const labelText = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
+      const title = createEl('span', 'recap-clean-title', labelText);
+      title.title = labelText;
+      const speedText = Number.isFinite(tr.avgSpeedKmh) ? `${tr.avgSpeedKmh.toFixed(1)}km/h` : '';
+      const subParts = [tr.dayKey || '', `${(tr.distanceMeters / 1000).toFixed(1)}km`, tr.ascent > 0 ? `+${Math.round(tr.ascent)}m` : '', speedText, tr.name].filter(Boolean);
+      const sub = createEl('span', 'recap-name-sub', subParts.join(' · '));
+      sub.title = subParts.join(' · ');
+      mainCol.append(title, sub);
+
+      const badge = createEl('span', `recap-name-badge ${item.restored ? 'is-custom' : 'is-fallback'}`, reasonText(item.reason));
+      const actionBtn = createEl('button', 'recap-toggle-btn recap-clean-action', item.restored ? t('recap.cleanReFilter') : t('recap.cleanRestore'));
+      actionBtn.type = 'button';
+      actionBtn.classList.toggle('is-active', item.restored);
+      actionBtn.addEventListener('click', () => {
+        if (includeExcludedIds.has(tr.id)) includeExcludedIds.delete(tr.id);
+        else includeExcludedIds.add(tr.id);
+        rebuildDataset();
+        renderCleanDrawer();
+      });
+
+      row.append(mainCol, badge, actionBtn);
+      cleanList.append(row);
+    }
+
+    for (const tr of trimmed) {
+      const row = createEl('div', 'recap-clean-row');
+      const mainCol = createEl('div', 'recap-name-main');
+      const labelText = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
+      const title = createEl('span', 'recap-clean-title', labelText);
+      title.title = labelText;
+      const trimmedKm = ((tr.vehicleTrimmedMeters || 0) / 1000).toFixed(1);
+      const speedText = Number.isFinite(tr.avgSpeedKmh) ? `${tr.avgSpeedKmh.toFixed(1)}km/h` : '';
+      const subParts = [tr.dayKey || '', `${(tr.distanceMeters / 1000).toFixed(1)}km`, tr.ascent > 0 ? `+${Math.round(tr.ascent)}m` : '', speedText, tr.name].filter(Boolean);
+      const sub = createEl('span', 'recap-name-sub', subParts.join(' · '));
+      sub.title = subParts.join(' · ');
+      mainCol.append(title, sub);
+
+      const keptRaw = keepVehicleIds.has(tr.id);
+      const badge = createEl('span', `recap-name-badge ${keptRaw ? 'is-custom' : 'is-online'}`, t('recap.cleanReasonVehicle', { km: trimmedKm }));
+      const actionBtn = createEl('button', 'recap-toggle-btn recap-clean-action', keptRaw ? t('recap.cleanTrimVehicle') : t('recap.cleanKeepVehicle'));
+      actionBtn.type = 'button';
+      actionBtn.classList.toggle('is-active', keptRaw);
+      actionBtn.addEventListener('click', () => {
+        if (keepVehicleIds.has(tr.id)) keepVehicleIds.delete(tr.id);
+        else keepVehicleIds.add(tr.id);
+        rebuildDataset();
+        renderCleanDrawer();
+      });
+
+      row.append(mainCol, badge, actionBtn);
+      cleanList.append(row);
     }
   }
 
@@ -735,7 +836,7 @@ export async function openRecapStudio({
 
       input.addEventListener('change', () => {
         const val = input.value.trim();
-        saveCustomName(tr.fingerprint, val);
+        saveCustomName(tr.fingerprint, val, tr);
         applySavedTrackNames(extracted);
         rebuildDataset();
         if (editorOpen) renderNameEditorList();
@@ -747,7 +848,7 @@ export async function openRecapStudio({
           const val = input.value.trim();
           const nextInput = inputs[rowPos + 1];
           if (val !== (zh ? tr.smartNameZh : tr.smartNameEn)) {
-            saveCustomName(tr.fingerprint, val);
+            saveCustomName(tr.fingerprint, val, tr);
             applySavedTrackNames(extracted);
             rebuildDataset();
             if (editorOpen) {
@@ -872,7 +973,7 @@ export async function openRecapStudio({
 
   function rebuildDataset() {
     applySavedTrackNames(extracted);
-    dataset = buildRecapDataset(extracted, { year: selectedYear });
+    dataset = buildRecapDataset(extracted, { year: selectedYear, includeExcludedIds, keepVehicleIds });
     const prevId = cards[activeIndex]?.id;
     cards = buildRecapCards(dataset, zh);
     const nextIdx = cards.findIndex((c) => c.id === prevId);
@@ -882,6 +983,7 @@ export async function openRecapStudio({
     renderThumbs();
     renderStage();
     if (lightboxOpen) renderLightbox();
+    if (cleanDrawerOpen) renderCleanDrawer();
     scheduleHardestDemRefresh();
   }
 
@@ -1021,6 +1123,10 @@ export async function openRecapStudio({
     } else if (ev.key === 'Escape') {
       if (lightboxOpen) {
         closeLightbox();
+      } else if (cleanDrawerOpen) {
+        cleanDrawerOpen = false;
+        cleanDrawer.hidden = true;
+        cleanBtn.classList.remove('is-active');
       } else if (editorOpen) {
         editorOpen = false;
         nameEditor.hidden = true;
@@ -1042,6 +1148,23 @@ export async function openRecapStudio({
   stageCanvas.addEventListener('click', openLightbox);
   zoomHintBtn.addEventListener('click', openLightbox);
   lbCloseBtn.addEventListener('click', closeLightbox);
+
+  cleanBtn.addEventListener('click', () => {
+    cleanDrawerOpen = !cleanDrawerOpen;
+    if (cleanDrawerOpen && editorOpen) {
+      editorOpen = false;
+      nameEditor.hidden = true;
+      editNamesBtn.classList.remove('is-active');
+    }
+    cleanDrawer.hidden = !cleanDrawerOpen;
+    cleanBtn.classList.toggle('is-active', cleanDrawerOpen);
+    if (cleanDrawerOpen) renderCleanDrawer();
+  });
+  cleanDoneBtn.addEventListener('click', () => {
+    cleanDrawerOpen = false;
+    cleanDrawer.hidden = true;
+    cleanBtn.classList.remove('is-active');
+  });
   lbPrevBtn.addEventListener('click', () => {
     if (activeIndex > 0) {
       activeIndex -= 1;
@@ -1115,6 +1238,11 @@ export async function openRecapStudio({
 
   editNamesBtn.addEventListener('click', () => {
     editorOpen = !editorOpen;
+    if (editorOpen && cleanDrawerOpen) {
+      cleanDrawerOpen = false;
+      cleanDrawer.hidden = true;
+      cleanBtn.classList.remove('is-active');
+    }
     nameEditor.hidden = !editorOpen;
     editNamesBtn.classList.toggle('is-active', editorOpen);
     if (editorOpen) renderNameEditorList();

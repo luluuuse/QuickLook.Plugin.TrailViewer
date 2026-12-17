@@ -8,7 +8,7 @@ import {
   extractCoreMountainName,
   extractDescPeakHint,
   extractWaypointPeakHint,
-  lookupOfflinePeak,
+  lookupOfflinePeakMultiPoint,
   lookupOfflineRegion,
   resolveSmartTrackMeta,
 } from './recap-regions.js';
@@ -17,6 +17,177 @@ export const RECAP_MIN_OVERLAY_TRACKS = 7;
 const EVEREST_METERS = 8848.86;
 const MAX_POLYLINE_POINTS = 180;
 const MAX_PROFILE_SAMPLES = 150;
+const MIN_VALID_YEAR = 2000;
+const STATIONARY_SPEED_MS = 0.35;
+const STATIONARY_STEP_M = 8;
+const VEHICLE_SPEED_MS = 7.0; // ~25.2 km/h sustained vehicle speed
+const VEHICLE_MIN_SECONDS = 180;
+const VEHICLE_MIN_METERS = 1200;
+const SPEED_WINDOW_MIN_SECONDS = 30;
+const SPEED_WINDOW_MIN_METERS = 50;
+const NON_HIKING_SPORT_RE = /\b(?:cycl\w*|bik\w*|ride|riding|driving|auto\w*|car|motor\w*|ski\w*|snowboard\w*|swim\w*|kayak\w*|row\w*|sail\w*|boat\w*|flight|golf)\b|骑行|自行车|公路车|山地车|自驾|开车|驾车|滑雪|游泳|划船|皮划艇|帆船/i;
+const HIKING_SPORT_RE = /\b(?:hik\w*|walk\w*|mountaineer\w*|trek\w*|trail\w*|climb\w*|backcountry|foot)\b|徒步|登山|爬山|穿越|越野跑|步行|健行/i;
+
+function isValidCoord(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return false;
+  if (Math.abs(lat) < 0.001 && Math.abs(lon) < 0.001) return false;
+  return true;
+}
+
+function isValidTimestamp(d) {
+  if (!(d instanceof Date)) return false;
+  const ms = d.getTime();
+  if (!Number.isFinite(ms)) return false;
+  if (d.getUTCFullYear() < MIN_VALID_YEAR) return false;
+  if (ms > Date.now() + 86400000) return false;
+  return true;
+}
+
+function medianOf(values) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function percentileNum(arr, p) {
+  if (!arr.length) return 0;
+  const sorted = arr.slice().sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.max(0, (sorted.length - 1) * p));
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  return lo === hi ? sorted[lo] : sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
+
+/**
+ * Compute rolling-window smoothed speed (m/s) for each step (>= 30s or >= 50m) to reject single-point GPS spikes.
+ * @param {Array<{ d: number, dt: number | null, speedMs: number | null }>} steps
+ * @returns {Array<number | null>}
+ */
+function computeSmoothedStepSpeeds(steps) {
+  const n = steps.length;
+  /** @type {Array<number | null>} */
+  const out = new Array(n).fill(null);
+  for (let i = 0; i < n; i++) {
+    const cur = steps[i];
+    if (cur.dt === null || cur.dt <= 0 || cur.dt > 300 || cur.d >= 2500) continue;
+    let winSec = cur.dt;
+    let winDist = cur.d;
+    let lo = i;
+    let hi = i;
+    while (winSec < SPEED_WINDOW_MIN_SECONDS && winDist < SPEED_WINDOW_MIN_METERS) {
+      let expanded = false;
+      if (lo > 0) {
+        const prev = steps[lo - 1];
+        if (prev.dt !== null && prev.dt > 0 && prev.dt <= 300 && prev.d < 2500) {
+          lo -= 1;
+          winSec += prev.dt;
+          winDist += prev.d;
+          expanded = true;
+        }
+      }
+      if (winSec >= SPEED_WINDOW_MIN_SECONDS || winDist >= SPEED_WINDOW_MIN_METERS) break;
+      if (hi + 1 < n) {
+        const next = steps[hi + 1];
+        if (next.dt !== null && next.dt > 0 && next.dt <= 300 && next.d < 2500) {
+          hi += 1;
+          winSec += next.dt;
+          winDist += next.d;
+          expanded = true;
+        }
+      }
+      if (!expanded || winSec >= 90) break;
+    }
+    out[i] = winSec > 0 ? winDist / winSec : cur.speedMs;
+  }
+  return out;
+}
+
+/**
+ * Collect smoothed window speeds (km/h, each bucket >= 30s or >= 50m) for robust non-hiking speed percentiles.
+ * @param {Array<{ d: number, dt: number | null, speedMs: number | null }>} steps
+ * @param {boolean[]} vehicleFlags
+ * @param {boolean} excludeVehicle
+ * @param {number[]} target
+ */
+function collectWindowSpeedsKmh(steps, vehicleFlags, excludeVehicle, target) {
+  let winDist = 0;
+  let winSec = 0;
+  for (let i = 0; i < steps.length; i++) {
+    const { d, dt, speedMs } = steps[i];
+    const isVehicle = vehicleFlags[i];
+    const isStationary = dt !== null && speedMs !== null && speedMs < STATIONARY_SPEED_MS && d < STATIONARY_STEP_M;
+    const isValid = d > 0 && d < 2500 && dt !== null && dt > 0 && dt <= 300 && !isStationary && !(excludeVehicle && isVehicle);
+    if (!isValid) {
+      if (winSec >= SPEED_WINDOW_MIN_SECONDS || (winDist >= SPEED_WINDOW_MIN_METERS && winSec > 0)) {
+        target.push((winDist / winSec) * 3.6);
+      }
+      winDist = 0;
+      winSec = 0;
+      continue;
+    }
+    winDist += d;
+    winSec += dt;
+    if (winSec >= SPEED_WINDOW_MIN_SECONDS || winDist >= SPEED_WINDOW_MIN_METERS) {
+      target.push((winDist / winSec) * 3.6);
+      winDist = 0;
+      winSec = 0;
+    }
+  }
+  if (winSec >= SPEED_WINDOW_MIN_SECONDS || (winDist >= SPEED_WINDOW_MIN_METERS && winSec > 0)) {
+    target.push((winDist / winSec) * 3.6);
+  }
+}
+
+/**
+ * Mark sustained vehicle/shuttle runs (smoothed speed >= 25.2 km/h for >= 3 min and >= 1.2 km) inside a segment's step list.
+ * Allows brief (< 15s) slowdowns inside a run (e.g. traffic stops).
+ * @param {Array<{ d: number, dt: number | null, speedMs: number | null }>} steps
+ * @param {Array<number | null>} smoothedSpeeds
+ * @returns {boolean[]}
+ */
+function detectVehicleSteps(steps, smoothedSpeeds) {
+  const n = steps.length;
+  const flags = new Array(n).fill(false);
+  let i = 0;
+  while (i < n) {
+    const st = steps[i];
+    const effSpeed = smoothedSpeeds[i] ?? st.speedMs;
+    if (effSpeed !== null && effSpeed >= VEHICLE_SPEED_MS && st.dt !== null && st.dt > 0 && st.dt <= 300) {
+      let j = i;
+      let runSec = 0;
+      let runDist = 0;
+      let slowGapSec = 0;
+      let lastFastIdx = i;
+      while (j < n) {
+        const cur = steps[j];
+        if (cur.dt === null || cur.dt <= 0 || cur.dt > 300) break;
+        const curSpeed = smoothedSpeeds[j] ?? cur.speedMs;
+        if (curSpeed !== null && curSpeed >= VEHICLE_SPEED_MS) {
+          runSec += cur.dt;
+          runDist += cur.d;
+          slowGapSec = 0;
+          lastFastIdx = j;
+          j += 1;
+        } else if (slowGapSec + cur.dt <= 15) {
+          slowGapSec += cur.dt;
+          runSec += cur.dt;
+          runDist += cur.d;
+          j += 1;
+        } else {
+          break;
+        }
+      }
+      if (runSec >= VEHICLE_MIN_SECONDS && runDist >= VEHICLE_MIN_METERS) {
+        for (let k = i; k <= lastFastIdx; k++) flags[k] = true;
+      }
+      i = Math.max(i + 1, lastFastIdx + 1);
+    } else {
+      i += 1;
+    }
+  }
+  return flags;
+}
 
 /**
  * Downsample an array uniformly while preserving first and last points.
@@ -68,103 +239,75 @@ export function extractRecapTrack(item, index = 0) {
   if (rawSegments.length === 0) return null;
 
   const allPoints = [];
-  let distTotal = 0;
-  let ascent = 0;
-  let descent = 0;
-  let maxEle = -Infinity;
-  let minEle = Infinity;
-  /** @type {{ lat: number, lon: number } | null} */
-  let peakPoint = null;
-  let maxGrade = 0;
-  let movingSeconds = 0;
-  let hrSum = 0;
-  let hrCount = 0;
-  let maxHr = 0;
+  /** @type {Array<Array<{ lat: number, lon: number, ele: number | null, time: Date | null, hr: number | null }>>} */
+  const cleanSegments = [];
   let latSum = 0;
   let lonSum = 0;
   let startTime = null;
   let endTime = null;
-
-  /** @type {{ dist: number, ele: number, grade: number }[]} */
-  const rawEleSamples = [];
-  /** @type {{ lat: number, lon: number, ele: number | null, dist: number }[]} */
-  const rawRoutePts = [];
-  const eleGainDeadband = 2.0;
+  let hrSum = 0;
+  let hrCount = 0;
+  let maxHr = 0;
 
   for (const seg of rawSegments) {
-    let prev = null;
-    let smoothEle = null;
+    /** @type {Array<{ lat: number, lon: number, ele: number | null, time: Date | null, hr: number | null }>} */
+    const cleaned = [];
     for (const pt of seg) {
-      if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
-      allPoints.push(pt);
+      if (!pt || !isValidCoord(pt.lat, pt.lon)) continue;
+      const tVal = isValidTimestamp(pt.time) ? pt.time : null;
+      const ele = Number.isFinite(pt.ele) && pt.ele >= -430 && pt.ele <= 9000 ? pt.ele : null;
+      const hr = Number.isFinite(pt.hr) && pt.hr > 35 && pt.hr < 235 ? pt.hr : null;
+      const norm = { lat: pt.lat, lon: pt.lon, ele, time: tVal, hr };
+      cleaned.push(norm);
+      allPoints.push(norm);
       latSum += pt.lat;
       lonSum += pt.lon;
-
-      const tVal = pt.time instanceof Date && Number.isFinite(pt.time.getTime()) ? pt.time : null;
       if (tVal) {
         if (!startTime || tVal < startTime) startTime = tVal;
         if (!endTime || tVal > endTime) endTime = tVal;
       }
-
-      if (Number.isFinite(pt.hr) && pt.hr > 35 && pt.hr < 235) {
-        hrSum += pt.hr;
+      if (hr !== null) {
+        hrSum += hr;
         hrCount += 1;
-        if (pt.hr > maxHr) maxHr = pt.hr;
+        if (hr > maxHr) maxHr = hr;
       }
-
-      const ele = Number.isFinite(pt.ele) ? pt.ele : null;
-      if (ele !== null) {
-        if (ele > maxEle) {
-          maxEle = ele;
-          peakPoint = { lat: pt.lat, lon: pt.lon };
-        }
-        if (ele < minEle) minEle = ele;
-      }
-
-      if (prev) {
-        const d = distanceMeters(prev, pt);
-        if (d > 0 && d < 2500) {
-          distTotal += d;
-          if (tVal && prev.time instanceof Date && Number.isFinite(prev.time.getTime())) {
-            const dt = (tVal.getTime() - prev.time.getTime()) / 1000;
-            if (dt > 0 && dt <= 600) {
-              const speedMs = d / dt;
-              if (speedMs >= 0.2 && speedMs <= 25) movingSeconds += dt;
-            }
-          }
-          if (ele !== null) {
-            if (smoothEle === null) {
-              smoothEle = ele;
-            } else {
-              const delta = ele - smoothEle;
-              if (Math.abs(delta) >= eleGainDeadband && Math.abs(delta) <= 220) {
-                if (delta > 0) ascent += delta;
-                else descent += -delta;
-                smoothEle = ele;
-              }
-            }
-          }
-        }
-      } else if (ele !== null) {
-        smoothEle = ele;
-      }
-
-      if (ele !== null) {
-        rawEleSamples.push({ dist: distTotal, ele, grade: 0 });
-      }
-      rawRoutePts.push({ lat: pt.lat, lon: pt.lon, ele, dist: distTotal });
-      prev = pt;
     }
+    if (cleaned.length >= 2) cleanSegments.push(cleaned);
   }
 
-  if (allPoints.length < 2) return null;
+  if (allPoints.length < 2 || cleanSegments.length === 0) return null;
 
-  // Prefer summary distance if available and sane
-  const summaryDist = Number(item?.summary?.distanceMeters);
-  const finalDist = Number.isFinite(summaryDist) && summaryDist > 0 ? summaryDist : distTotal;
-  const finalAscent = Number.isFinite(item?.ascent) && item.ascent >= 0
-    ? Number(item.ascent)
-    : Math.round(ascent);
+  // Spike-aware 5-point median filter: preserves true sharp summits while neutralizing isolated GPS altitude spikes (>120m jump)
+  let maxEle = -Infinity;
+  let minEle = Infinity;
+  /** @type {{ lat: number, lon: number } | null} */
+  let peakPoint = null;
+  const eleIndexed = allPoints.filter((p) => p.ele !== null);
+  if (eleIndexed.length >= 5) {
+    for (let i = 0; i < eleIndexed.length; i++) {
+      const lo = Math.max(0, i - 2);
+      const hi = Math.min(eleIndexed.length - 1, i + 2);
+      const win = [];
+      for (let k = lo; k <= hi; k++) win.push(/** @type {number} */ (eleIndexed[k].ele));
+      const rawE = /** @type {number} */ (eleIndexed[i].ele);
+      const med = medianOf(win);
+      const safeE = Math.abs(rawE - med) > 120 ? med : rawE;
+      if (safeE > maxEle) {
+        maxEle = safeE;
+        peakPoint = { lat: eleIndexed[i].lat, lon: eleIndexed[i].lon };
+      }
+      if (safeE < minEle) minEle = safeE;
+    }
+  } else {
+    for (const p of eleIndexed) {
+      const e = /** @type {number} */ (p.ele);
+      if (e > maxEle) {
+        maxEle = e;
+        peakPoint = { lat: p.lat, lon: p.lon };
+      }
+      if (e < minEle) minEle = e;
+    }
+  }
 
   const centroid = {
     lat: latSum / allPoints.length,
@@ -172,12 +315,174 @@ export function extractRecapTrack(item, index = 0) {
   };
   const tzHours = estimateTimezoneHours(centroid.lat, centroid.lon);
 
-  const summaryStart = item?.summary?.start instanceof Date && Number.isFinite(item.summary.start.getTime())
-    ? item.summary.start
-    : startTime;
-  const summaryEnd = item?.summary?.end instanceof Date && Number.isFinite(item.summary.end.getTime())
-    ? item.summary.end
-    : endTime;
+  let rawDistTotal = 0;
+  let rawAscent = 0;
+  let rawDescent = 0;
+  let rawMovingSeconds = 0;
+
+  let cleanDistTotal = 0;
+  let cleanAscent = 0;
+  let cleanDescent = 0;
+  let cleanMovingSeconds = 0;
+  let maxGrade = 0;
+
+  /** @type {number[]} */
+  const allWindowSpeedsKmh = [];
+  /** @type {number[]} */
+  const cleanWindowSpeedsKmh = [];
+  /** @type {{ dist: number, ele: number, grade: number }[]} */
+  const rawEleSamples = [];
+  /** @type {{ lat: number, lon: number, ele: number | null, dist: number }[]} */
+  const rawRoutePts = [];
+  /** @type {Map<string, { dayKey: string, year: number, month: number, distanceMeters: number, ascent: number, firstMs: number, lastMs: number }>} */
+  const dayBuckets = new Map();
+  const eleGainDeadband = 2.0;
+
+  for (const seg of cleanSegments) {
+    /** @type {Array<{ prev: any, pt: any, d: number, dt: number | null, speedMs: number | null }>} */
+    const steps = [];
+    for (let i = 1; i < seg.length; i++) {
+      const prev = seg[i - 1];
+      const pt = seg[i];
+      const d = distanceMeters(prev, pt);
+      const dt = prev.time && pt.time ? (pt.time.getTime() - prev.time.getTime()) / 1000 : null;
+      const validDt = dt !== null && dt > 0 && dt <= 600 ? dt : null;
+      const speedMs = validDt !== null ? d / validDt : null;
+      steps.push({ prev, pt, d, dt: validDt, speedMs });
+    }
+    const smoothedSpeeds = computeSmoothedStepSpeeds(steps);
+    const vehicleFlags = detectVehicleSteps(steps, smoothedSpeeds);
+    collectWindowSpeedsKmh(steps, vehicleFlags, false, allWindowSpeedsKmh);
+    collectWindowSpeedsKmh(steps, vehicleFlags, true, cleanWindowSpeedsKmh);
+
+    // Seed first point of segment
+    const first = seg[0];
+    let rawSmoothEle = first.ele;
+    let cleanSmoothEle = first.ele;
+    let daySmoothEle = first.ele;
+    if (first.ele !== null) {
+      rawEleSamples.push({ dist: cleanDistTotal, ele: first.ele, grade: 0 });
+    }
+    rawRoutePts.push({ lat: first.lat, lon: first.lon, ele: first.ele, dist: cleanDistTotal });
+    if (first.time) {
+      const lp = toLocalParts(first.time, tzHours);
+      const ms = first.time.getTime();
+      let b = dayBuckets.get(lp.dayKey);
+      if (!b) {
+        b = { dayKey: lp.dayKey, year: lp.year, month: lp.month, distanceMeters: 0, ascent: 0, firstMs: ms, lastMs: ms };
+        dayBuckets.set(lp.dayKey, b);
+      } else {
+        if (ms < b.firstMs) b.firstMs = ms;
+        if (ms > b.lastMs) b.lastMs = ms;
+      }
+    }
+
+    for (let i = 0; i < steps.length; i++) {
+      const { pt, d, dt, speedMs } = steps[i];
+      const isVehicle = vehicleFlags[i];
+      const isStationaryJitter = dt !== null && speedMs !== null && speedMs < STATIONARY_SPEED_MS && d < STATIONARY_STEP_M;
+      const isValidStep = d > 0 && d < 2500 && !isStationaryJitter;
+
+      if (isValidStep) {
+        rawDistTotal += d;
+        if (dt !== null && speedMs !== null && speedMs >= 0.2 && speedMs <= 25) {
+          rawMovingSeconds += dt;
+        }
+        if (pt.ele !== null) {
+          if (rawSmoothEle === null) {
+            rawSmoothEle = pt.ele;
+          } else {
+            const delta = pt.ele - rawSmoothEle;
+            if (Math.abs(delta) >= eleGainDeadband && Math.abs(delta) <= 220) {
+              if (delta > 0) rawAscent += delta;
+              else rawDescent += -delta;
+              rawSmoothEle = pt.ele;
+            }
+          }
+        }
+
+        if (!isVehicle) {
+          cleanDistTotal += d;
+          if (dt !== null && speedMs !== null && speedMs >= 0.2 && speedMs <= 6.5) {
+            cleanMovingSeconds += dt;
+          }
+          if (pt.ele !== null) {
+            if (cleanSmoothEle === null) {
+              cleanSmoothEle = pt.ele;
+            } else {
+              const delta = pt.ele - cleanSmoothEle;
+              if (Math.abs(delta) >= eleGainDeadband && Math.abs(delta) <= 220) {
+                if (delta > 0) cleanAscent += delta;
+                else cleanDescent += -delta;
+                cleanSmoothEle = pt.ele;
+              }
+            }
+          }
+        }
+      }
+
+      if (pt.time && !isVehicle) {
+        const lp = toLocalParts(pt.time, tzHours);
+        const ms = pt.time.getTime();
+        let b = dayBuckets.get(lp.dayKey);
+        if (!b) {
+          b = { dayKey: lp.dayKey, year: lp.year, month: lp.month, distanceMeters: 0, ascent: 0, firstMs: ms, lastMs: ms };
+          dayBuckets.set(lp.dayKey, b);
+        } else {
+          if (ms < b.firstMs) b.firstMs = ms;
+          if (ms > b.lastMs) b.lastMs = ms;
+        }
+        if (isValidStep) {
+          b.distanceMeters += d;
+          if (pt.ele !== null) {
+            if (daySmoothEle === null) {
+              daySmoothEle = pt.ele;
+            } else {
+              const delta = pt.ele - daySmoothEle;
+              if (Math.abs(delta) >= eleGainDeadband && Math.abs(delta) <= 220) {
+                if (delta > 0) b.ascent += delta;
+                daySmoothEle = pt.ele;
+              }
+            }
+          }
+        }
+      } else if (pt.ele !== null && isVehicle) {
+        daySmoothEle = pt.ele;
+        cleanSmoothEle = pt.ele;
+      }
+
+      if (pt.ele !== null && !isVehicle) {
+        rawEleSamples.push({ dist: cleanDistTotal, ele: pt.ele, grade: 0 });
+      }
+      if (!isVehicle) {
+        rawRoutePts.push({ lat: pt.lat, lon: pt.lon, ele: pt.ele, dist: cleanDistTotal });
+      }
+    }
+  }
+
+  const vehicleTrimmedMeters = Math.max(0, Math.round(rawDistTotal - cleanDistTotal));
+  const hasVehicleTrim = vehicleTrimmedMeters >= VEHICLE_MIN_METERS && cleanDistTotal >= 500;
+
+  // Prefer summary distance/ascent ONLY when no vehicle segment was trimmed and clean distance is close
+  const summaryDist = Number(item?.summary?.distanceMeters);
+  const effectiveRawDist = Number.isFinite(summaryDist) && summaryDist > 0 ? summaryDist : rawDistTotal;
+  const effectiveRawAscent = Number.isFinite(item?.ascent) && item.ascent >= 0
+    ? Number(item.ascent)
+    : Math.round(rawAscent);
+
+  const finalDist = hasVehicleTrim
+    ? cleanDistTotal
+    : (Number.isFinite(summaryDist) && summaryDist > 0 && Math.abs(summaryDist - cleanDistTotal) / Math.max(summaryDist, 1) < 0.25
+      ? summaryDist
+      : (cleanDistTotal > 0 ? cleanDistTotal : effectiveRawDist));
+  const finalAscent = hasVehicleTrim
+    ? Math.round(cleanAscent)
+    : (Number.isFinite(item?.ascent) && item.ascent >= 0 ? Number(item.ascent) : Math.round(cleanAscent));
+  const finalDescent = Math.round(hasVehicleTrim ? cleanDescent : rawDescent);
+  const movingSeconds = hasVehicleTrim ? cleanMovingSeconds : (cleanMovingSeconds > 0 ? cleanMovingSeconds : rawMovingSeconds);
+
+  const summaryStart = isValidTimestamp(item?.summary?.start) ? item.summary.start : startTime;
+  const summaryEnd = isValidTimestamp(item?.summary?.end) ? item.summary.end : endTime;
 
   const startParts = summaryStart ? toLocalParts(summaryStart, tzHours) : null;
   const endParts = summaryEnd ? toLocalParts(summaryEnd, tzHours) : null;
@@ -209,10 +514,12 @@ export function extractRecapTrack(item, index = 0) {
     }
   }
 
-  // Compute sustained max grade over a rolling distance window (handles 1Hz dense GPS)
+  // Compute sustained max grade over a rolling distance window (120m window + 98th percentile to avoid GPS cliff spikes)
   if (rawEleSamples.length >= 2) {
     const totalEleDist = rawEleSamples[rawEleSamples.length - 1].dist - rawEleSamples[0].dist;
-    const gradeWindowM = totalEleDist >= 120 ? 80 : 25;
+    const gradeWindowM = totalEleDist >= 180 ? 120 : 25;
+    /** @type {number[]} */
+    const gradeSamples = [];
     let left = 0;
     for (let right = 1; right < rawEleSamples.length; right++) {
       while (left + 1 < right && rawEleSamples[right].dist - rawEleSamples[left + 1].dist >= gradeWindowM) {
@@ -221,8 +528,13 @@ export function extractRecapTrack(item, index = 0) {
       const dd = rawEleSamples[right].dist - rawEleSamples[left].dist;
       if (dd >= gradeWindowM * 0.8) {
         const g = Math.abs((rawEleSamples[right].ele - rawEleSamples[left].ele) / dd);
-        if (g < 0.75 && g > maxGrade) maxGrade = g;
+        if (g < 0.72) gradeSamples.push(g);
       }
+    }
+    if (gradeSamples.length >= 10) {
+      maxGrade = percentileNum(gradeSamples, 0.98);
+    } else if (gradeSamples.length > 0) {
+      maxGrade = Math.max(...gradeSamples);
     }
   }
 
@@ -260,51 +572,57 @@ export function extractRecapTrack(item, index = 0) {
     : (Number(item?.summary?.durationSeconds) || 0);
   const effectiveMoving = movingSeconds > 60 ? Math.round(movingSeconds) : Math.round(durationSeconds * 0.78);
 
-  // Accurate per-local-day breakdown across ALL timed points (filters midnight tail noise < 500m & < 10min)
-  /** @type {Map<string, { dayKey: string, distanceMeters: number, firstMs: number, lastMs: number }>} */
-  const dayBuckets = new Map();
-  let prevTimedPt = null;
-  for (const p of allPoints) {
-    if (p.time instanceof Date && Number.isFinite(p.time.getTime())) {
-      const ms = p.time.getTime();
-      const dk = toLocalParts(p.time, tzHours).dayKey;
-      let bucket = dayBuckets.get(dk);
-      if (!bucket) {
-        bucket = { dayKey: dk, distanceMeters: 0, firstMs: ms, lastMs: ms };
-        dayBuckets.set(dk, bucket);
-      } else {
-        if (ms < bucket.firstMs) bucket.firstMs = ms;
-        if (ms > bucket.lastMs) bucket.lastMs = ms;
-      }
-      if (prevTimedPt) {
-        const segD = distanceMeters(prevTimedPt, p);
-        if (segD > 0 && segD < 2500) {
-          bucket.distanceMeters += segD;
-        }
-      }
-      prevTimedPt = p;
-    }
-  }
-
+  // Filter midnight tail noise (< 500m & < 10min) and short overnight-crossing single hikes (< 12h total)
   let dayList = [...dayBuckets.values()].sort((a, b) => a.dayKey.localeCompare(b.dayKey));
   if (dayList.length >= 2) {
     const filtered = dayList.filter((b) => b.distanceMeters >= 500 || (b.lastMs - b.firstMs) >= 600000);
     if (filtered.length >= 1) dayList = filtered;
+  }
+  if (dayList.length === 2 && durationSeconds > 0 && durationSeconds < 12 * 3600) {
+    const minDay = dayList[0].distanceMeters <= dayList[1].distanceMeters ? dayList[0] : dayList[1];
+    if (minDay.distanceMeters < 2000 || (minDay.lastMs - minDay.firstMs) < 7200000) {
+      dayList = [dayList[0].distanceMeters >= dayList[1].distanceMeters ? dayList[0] : dayList[1]];
+    }
   }
   const activeDays = dayList.map((b) => b.dayKey);
   const daySpan = Math.max(1, activeDays.length);
   const isMultiDay = daySpan >= 2;
   let maxSingleDayDistMeters = finalDist;
   let maxSingleDayKey = startParts ? startParts.dayKey : null;
+  let maxSingleDayAscent = finalAscent;
+  let maxSingleDayAscentKey = startParts ? startParts.dayKey : null;
+  /** @type {Array<{ dayKey: string, year: number, month: number, distanceMeters: number, ascent: number }>} */
+  let dayBreakdown = [];
   if (dayList.length >= 2) {
-    const rawBucketTotal = dayList.reduce((acc, b) => acc + b.distanceMeters, 0);
-    const scaleRatio = rawBucketTotal > 100 ? finalDist / rawBucketTotal : 1;
-    let bestDay = dayList[0];
-    for (const b of dayList) {
-      if (b.distanceMeters > bestDay.distanceMeters) bestDay = b;
+    const rawBucketDistTotal = dayList.reduce((acc, b) => acc + b.distanceMeters, 0);
+    const distScale = rawBucketDistTotal > 100 ? finalDist / rawBucketDistTotal : 1;
+    const rawBucketAscTotal = dayList.reduce((acc, b) => acc + b.ascent, 0);
+    const ascScale = rawBucketAscTotal > 10 ? finalAscent / rawBucketAscTotal : 1;
+    dayBreakdown = dayList.map((b) => ({
+      dayKey: b.dayKey,
+      year: b.year,
+      month: b.month,
+      distanceMeters: Math.round(b.distanceMeters * distScale),
+      ascent: Math.round(b.ascent * ascScale),
+    }));
+    let bestDistDay = dayBreakdown[0];
+    let bestAscDay = dayBreakdown[0];
+    for (const b of dayBreakdown) {
+      if (b.distanceMeters > bestDistDay.distanceMeters) bestDistDay = b;
+      if (b.ascent > bestAscDay.ascent) bestAscDay = b;
     }
-    maxSingleDayDistMeters = Math.round(bestDay.distanceMeters * scaleRatio);
-    maxSingleDayKey = bestDay.dayKey;
+    maxSingleDayDistMeters = bestDistDay.distanceMeters;
+    maxSingleDayKey = bestDistDay.dayKey;
+    maxSingleDayAscent = Math.min(finalAscent, bestAscDay.ascent);
+    maxSingleDayAscentKey = bestAscDay.dayKey;
+  } else if (dayList.length === 1) {
+    dayBreakdown = [{
+      dayKey: dayList[0].dayKey,
+      year: dayList[0].year,
+      month: dayList[0].month,
+      distanceMeters: Math.round(finalDist),
+      ascent: finalAscent,
+    }];
   }
 
   const cleanName = String(item?.name || parsed.name || `Track ${index + 1}`)
@@ -312,10 +630,51 @@ export function extractRecapTrack(item, index = 0) {
     .replace(/\s*-\s*\d{10,}$/, '')
     .trim();
 
+  // Sport type & kinematic non-hiking detection (smoothed rolling windows + mountain hike protection)
+  const rawSportHint = [
+    parsed.sport,
+    parsed.type,
+    parsed.tracks?.[0]?.type,
+    parsed.tracks?.[0]?.sport,
+    item?.summary?.sport,
+  ].filter(Boolean).join(' ');
+  const distKm = finalDist / 1000;
+  const ascentPerKm = distKm > 0.2 ? Math.round(finalAscent / distKm) : 0;
+  const avgSpeedKmh = effectiveMoving > 60 ? distKm / (effectiveMoving / 3600) : null;
+  const speedSeries = hasVehicleTrim ? cleanWindowSpeedsKmh : allWindowSpeedsKmh;
+  const p50SpeedKmh = speedSeries.length >= 4 ? percentileNum(speedSeries, 0.5) : 0;
+  const p90SpeedKmh = speedSeries.length >= 6 ? percentileNum(speedSeries, 0.9) : 0;
+  let activityCategory = 'hiking';
+  if (rawSportHint && NON_HIKING_SPORT_RE.test(rawSportHint) && !HIKING_SPORT_RE.test(rawSportHint)) {
+    activityCategory = 'non_hiking';
+  } else if (!HIKING_SPORT_RE.test(rawSportHint)) {
+    const rawAvgKmh = rawMovingSeconds > 60 ? (effectiveRawDist / 1000) / (rawMovingSeconds / 3600) : 0;
+    const isProtectedMountainHike = (avgSpeedKmh !== null && avgSpeedKmh < 11)
+      || (ascentPerKm >= 45 && (avgSpeedKmh === null || avgSpeedKmh < 14));
+    const isWholeTrackVehicle = !hasVehicleTrim && !isProtectedMountainHike && finalDist >= 5000 && (
+      (avgSpeedKmh !== null && avgSpeedKmh >= 13 && p50SpeedKmh >= 12 && p90SpeedKmh >= 22)
+      || (cleanDistTotal < 500 && rawAvgKmh >= 16)
+    );
+    if (isWholeTrackVehicle) {
+      activityCategory = 'non_hiking';
+    }
+  }
+  const isShortTest = (finalDist < 1000 && finalAscent < 50)
+    || (allPoints.length < 15 && durationSeconds > 0 && durationSeconds < 300 && finalDist < 1500);
+
   const region = lookupOfflineRegion(centroid.lat, centroid.lon);
   const effectivePeakPoint = peakPoint || centroid;
-  const peak = lookupOfflinePeak(effectivePeakPoint.lat, effectivePeakPoint.lon)
-    || lookupOfflinePeak(centroid.lat, centroid.lon);
+  const nPts = allPoints.length;
+  const probePoints = [
+    { lat: effectivePeakPoint.lat, lon: effectivePeakPoint.lon, priority: true },
+    centroid,
+    allPoints[0],
+    allPoints[nPts - 1],
+    allPoints[Math.floor(nPts * 0.25)],
+    allPoints[Math.floor(nPts * 0.5)],
+    allPoints[Math.floor(nPts * 0.75)],
+  ];
+  const peak = lookupOfflinePeakMultiPoint(probePoints);
   const resolvedMaxEle = Number.isFinite(maxEle) ? Math.round(maxEle) : null;
   const startEndDist = distanceMeters(allPoints[0], allPoints[allPoints.length - 1]);
   const isLoop = finalDist >= 1000 && startEndDist <= Math.max(400, finalDist * 0.12);
@@ -326,15 +685,15 @@ export function extractRecapTrack(item, index = 0) {
   const extraMeta = { isLoop, ascent: finalAscent, distanceMeters: finalDist, descHint };
   const zhMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, true, waypointHint, extraMeta);
   const enMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, false, waypointHint, extraMeta);
-  const distKm = finalDist / 1000;
   const itraKm = Number((distKm + finalAscent / 100).toFixed(1));
-  const ascentPerKm = distKm > 0.2 ? Math.round(finalAscent / distKm) : 0;
   const estKcal = Math.round(distKm * 58 + finalAscent * 0.65);
   const fingerprint = `${cleanName}|${Math.round(finalDist / 25)}|${centroid.lat.toFixed(2)},${centroid.lon.toFixed(2)}`;
+  const geoFingerprint = `${startParts ? startParts.dayKey : ''}|${Math.round(finalDist / 25)}|${centroid.lat.toFixed(2)},${centroid.lon.toFixed(2)}`;
 
   return {
     id: item?.id || `track-${index}`,
     fingerprint,
+    geoFingerprint,
     name: cleanName || `Track ${index + 1}`,
     smartNameZh: zhMeta.name,
     smartNameEn: enMeta.name,
@@ -348,7 +707,7 @@ export function extractRecapTrack(item, index = 0) {
     isLoop,
     distanceMeters: finalDist,
     ascent: finalAscent,
-    descent: Math.round(descent),
+    descent: finalDescent,
     maxEle: resolvedMaxEle,
     minEle: Number.isFinite(minEle) ? Math.round(minEle) : null,
     maxGrade: Number(maxGrade.toFixed(3)),
@@ -357,7 +716,19 @@ export function extractRecapTrack(item, index = 0) {
     estKcal,
     durationSeconds,
     movingSeconds: effectiveMoving,
-    avgSpeedKmh: effectiveMoving > 60 ? (finalDist / 1000) / (effectiveMoving / 3600) : null,
+    avgSpeedKmh,
+    p90SpeedKmh: Number(p90SpeedKmh.toFixed(1)),
+    activityCategory,
+    isShortTest,
+    hasVehicleTrim,
+    vehicleTrimmedMeters,
+    rawMetrics: hasVehicleTrim ? {
+      distanceMeters: effectiveRawDist,
+      ascent: effectiveRawAscent,
+      descent: Math.round(rawDescent),
+      movingSeconds: rawMovingSeconds > 60 ? Math.round(rawMovingSeconds) : effectiveMoving,
+    } : null,
+    pointCount: allPoints.length,
     hasHr: hrCount >= 5,
     avgHr: hrCount >= 5 ? Math.round(hrSum / hrCount) : null,
     maxHr: hrCount >= 5 ? Math.round(maxHr) : null,
@@ -371,9 +742,12 @@ export function extractRecapTrack(item, index = 0) {
     daySpan,
     isMultiDay,
     activeDays,
+    dayBreakdown,
     endDayKey: activeDays.length ? activeDays[activeDays.length - 1] : (endParts ? endParts.dayKey : (startParts ? startParts.dayKey : null)),
     maxSingleDayDistMeters,
     maxSingleDayKey,
+    maxSingleDayAscent,
+    maxSingleDayAscentKey,
     preDawnMinutes,
     afterDuskMinutes,
     isDawnHike,
@@ -446,37 +820,37 @@ function resolvePersona(stats) {
   }
   const avgSpeedKmh = speedTimeSum > 0 ? speedWeightedSum / speedTimeSum : 0;
 
-  // Calibrated concave benchmark curve against true elite outdoor ceilings
-  // (entry ~15-35, intermediate ~40-65, hardcore ~65-82, elite ~85-98)
-  const normPow = (x, cap, gamma = 0.72) => (
+  // Calibrated concave benchmark curve for active-to-elite outdoor hikers
+  // (entry ~20-40, active ~45-65, hardcore ~65-85, elite ~86-98)
+  const normPow = (x, cap, gamma = 0.68) => (
     x > 0 && cap > 0 ? Math.min(100, Math.pow(Math.max(0, x) / cap, gamma) * 100) : 0
   );
-  const clampAxis = (v) => Math.round(Math.max(tracks.length > 0 ? 8 : 0, Math.min(98, v)));
+  const clampAxis = (v) => Math.round(Math.max(tracks.length > 0 ? 10 : 0, Math.min(98, v)));
 
   const verticalScore = clampAxis(
-    normPow(medianAscentPerKm, 95, 0.76) * 0.35
-    + normPow(totalAscent, 85000, 0.72) * 0.35
-    + normPow(bigClimbCount, 12, 0.72) * 0.30,
+    normPow(medianAscentPerKm, 85, 0.68) * 0.35
+    + normPow(totalAscent, 42000, 0.66) * 0.35
+    + normPow(bigClimbCount, 8, 0.66) * 0.30,
   );
   const enduranceScore = clampAxis(
-    normPow(totalKm, 1500, 0.72) * 0.25
-    + normPow(maxSingleDayKm, 85, 0.72) * 0.25
-    + normPow(multiDayCount, 12, 0.72) * 0.25
-    + normPow(totalHours, 300, 0.72) * 0.25,
+    normPow(totalKm, 800, 0.66) * 0.25
+    + normPow(maxSingleDayKm, 55, 0.68) * 0.25
+    + normPow(multiDayCount, 8, 0.66) * 0.25
+    + normPow(totalHours, 180, 0.66) * 0.25,
   );
   const altitudeScore = clampAxis(
-    normPow(p75TripEle, 4800, 0.85) * 0.40
-    + normPow(highAltTripRatio, 0.50, 0.75) * 0.35
-    + normPow(maxEle, 6200, 0.82) * 0.25,
+    normPow(p75TripEle, 3600, 0.76) * 0.40
+    + normPow(highAltTripRatio, 0.35, 0.68) * 0.35
+    + normPow(maxEle, 5400, 0.74) * 0.25,
   );
   const consistencyScore = clampAxis(
-    normPow(totalDays, 90, 0.88) * 0.75
-    + normPow(activeMonths, 12, 1.5) * 0.25,
+    normPow(totalDays, 52, 0.75) * 0.75
+    + normPow(activeMonths, 12, 1.2) * 0.25,
   );
   const explorationScore = clampAxis(
-    normPow(provinceCount, 18, 0.72) * 0.42
-    + normPow(regionCount, 20, 0.72) * 0.28
-    + normPow(spanKm, 3600, 0.72) * 0.30,
+    normPow(provinceCount, 12, 0.68) * 0.42
+    + normPow(regionCount, 14, 0.68) * 0.28
+    + normPow(spanKm, 2400, 0.68) * 0.30,
   );
 
   const radar = [
@@ -667,19 +1041,137 @@ export function propagateClusterNames(tracks) {
   }
 }
 
+function trackQualityScore(tr) {
+  let score = 0;
+  if (tr.nameSource === 'custom') score += 10;
+  if (tr.hasHr) score += 4;
+  if ((tr.pointCount || 0) >= 100) score += 2;
+  if (tr.maxEle !== null) score += 1;
+  return score;
+}
+
+function isDuplicateTrackPair(a, b) {
+  if (a.name === b.name && Math.abs(a.distanceMeters - b.distanceMeters) < 30) return true;
+  if (!a.dayKey || !b.dayKey || a.dayKey !== b.dayKey) return false;
+  const maxDist = Math.max(a.distanceMeters, b.distanceMeters, 1);
+  if (Math.abs(a.distanceMeters - b.distanceMeters) / maxDist > 0.12) return false;
+
+  // Require spatial proximity so two distinct tracks recorded at the same time in different places never collide
+  const dCent = a.centroid && b.centroid ? distanceMeters(a.centroid, b.centroid) : Infinity;
+  const dStart = a.startPoint && b.startPoint ? distanceMeters(a.startPoint, b.startPoint) : Infinity;
+  const dEnd = a.endPoint && b.endPoint ? distanceMeters(a.endPoint, b.endPoint) : Infinity;
+  const spatiallySame = (dStart <= 500 && dEnd <= 500) || dCent <= 800;
+  if (!spatiallySame) return false;
+
+  if (dStart <= 500 && dEnd <= 500) return true;
+
+  // Check time overlap >= 70% when centroids are close
+  if (a.startTime instanceof Date && a.endTime instanceof Date
+    && b.startTime instanceof Date && b.endTime instanceof Date) {
+    const a0 = a.startTime.getTime();
+    const a1 = a.endTime.getTime();
+    const b0 = b.startTime.getTime();
+    const b1 = b.endTime.getTime();
+    const overlap = Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+    const minSpan = Math.min(a1 - a0, b1 - b0);
+    if (minSpan > 300000 && overlap / minSpan >= 0.7) return true;
+  }
+  return false;
+}
+
+function toNightOrderHour(h) {
+  return h < 4 ? h + 24 : h;
+}
+
 /**
  * Aggregate an array of extracted recap tracks for a chosen year (or 'all').
+ * Supports transparent data cleaning (spatiotemporal dedup, non-hiking isolation, short-test filtering,
+ * and vehicle-tail trimming) with per-track override sets.
  * @param {readonly any[]} allExtracted
- * @param {{ year?: number | 'all' }} [options]
+ * @param {{ year?: number | 'all', includeExcludedIds?: Set<string> | string[], keepVehicleIds?: Set<string> | string[] }} [options]
  */
-export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
-  const valid = (Array.isArray(allExtracted) ? allExtracted : []).filter(Boolean);
+export function buildRecapDataset(allExtracted, {
+  year = 'all',
+  includeExcludedIds = null,
+  keepVehicleIds = null,
+} = {}) {
+  const includeSet = includeExcludedIds instanceof Set
+    ? includeExcludedIds
+    : new Set(Array.isArray(includeExcludedIds) ? includeExcludedIds : []);
+  const keepVehSet = keepVehicleIds instanceof Set
+    ? keepVehicleIds
+    : new Set(Array.isArray(keepVehicleIds) ? keepVehicleIds : []);
 
-  // Deduplicate tracks that look identical (same name + nearly identical distance)
-  const deduped = [];
+  const valid = (Array.isArray(allExtracted) ? allExtracted : [])
+    .filter(Boolean)
+    .map((tr) => {
+      if (tr.hasVehicleTrim && tr.rawMetrics && keepVehSet.has(tr.id)) {
+        const rawDist = tr.rawMetrics.distanceMeters;
+        const rawAsc = tr.rawMetrics.ascent;
+        const rawMov = tr.rawMetrics.movingSeconds;
+        const distKm = rawDist / 1000;
+        return {
+          ...tr,
+          distanceMeters: rawDist,
+          ascent: rawAsc,
+          descent: tr.rawMetrics.descent,
+          movingSeconds: rawMov,
+          avgSpeedKmh: rawMov > 60 ? distKm / (rawMov / 3600) : tr.avgSpeedKmh,
+          ascentPerKm: distKm > 0.2 ? Math.round(rawAsc / distKm) : 0,
+          maxSingleDayDistMeters: tr.isMultiDay ? tr.maxSingleDayDistMeters : rawDist,
+          maxSingleDayAscent: tr.isMultiDay ? tr.maxSingleDayAscent : rawAsc,
+          vehicleRestored: true,
+        };
+      }
+      return tr;
+    });
+
+  // 1. Spatiotemporal cross-file deduplication + quality-based winner selection
+  /** @type {any[]} */
+  const keptAfterDedup = [];
+  /** @type {Array<{ track: any, reason: 'duplicate' | 'non_hiking' | 'short_test', restored: boolean }>} */
+  const allCleaningItems = [];
+
   for (const tr of valid) {
-    const dup = deduped.find((e) => e.name === tr.name && Math.abs(e.distanceMeters - tr.distanceMeters) < 30);
-    if (!dup) deduped.push(tr);
+    const dupIdx = keptAfterDedup.findIndex((e) => isDuplicateTrackPair(e, tr));
+    if (dupIdx < 0) {
+      keptAfterDedup.push(tr);
+    } else {
+      const existing = keptAfterDedup[dupIdx];
+      let dropped = tr;
+      if (trackQualityScore(tr) > trackQualityScore(existing)) {
+        keptAfterDedup[dupIdx] = tr;
+        dropped = existing;
+      }
+      const restored = includeSet.has(dropped.id);
+      allCleaningItems.push({ track: dropped, reason: 'duplicate', restored });
+      if (restored) keptAfterDedup.push(dropped);
+    }
+  }
+
+  // 2. Non-hiking & short/test track isolation (transparent & restorable)
+  /** @type {any[]} */
+  const deduped = [];
+  for (const tr of keptAfterDedup) {
+    if (tr.activityCategory === 'non_hiking') {
+      const restored = includeSet.has(tr.id);
+      allCleaningItems.push({ track: tr, reason: 'non_hiking', restored });
+      if (restored) deduped.push(tr);
+      continue;
+    }
+    if (tr.isShortTest) {
+      const restored = includeSet.has(tr.id);
+      allCleaningItems.push({ track: tr, reason: 'short_test', restored });
+      if (restored) deduped.push(tr);
+      continue;
+    }
+    deduped.push(tr);
+  }
+
+  // Safety fallback: if EVERY track in the folder was filtered (e.g. a pure cycling or short-walk folder),
+  // keep all non-duplicate tracks so the recap is never empty.
+  if (deduped.length === 0 && keptAfterDedup.length > 0) {
+    for (const tr of keptAfterDedup) deduped.push(tr);
   }
 
   // Run cross-track spatial cluster peer-learning so unnamed tracks near known peaks inherit them
@@ -705,6 +1197,11 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
   const tracks = activeYear === 'all'
     ? deduped
     : deduped.filter((tr) => tr.year === activeYear);
+
+  const excludedTracks = allCleaningItems.filter((item) => (
+    activeYear === 'all' || item.track.year === activeYear || item.track.year === null
+  ));
+  const vehicleTrimmedTracks = tracks.filter((tr) => tr.hasVehicleTrim);
 
   const dayKeyToEpochDay = (dk) => {
     if (!dk || !/^\d{4}-\d{2}-\d{2}$/.test(dk)) return null;
@@ -733,15 +1230,22 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
       const prevEndEpoch = dayKeyToEpochDay(prevTrip.endDay);
       if (prevEndEpoch !== null) {
         const dayGap = trStartEpoch - prevEndEpoch;
+        const lastTr = prevTrip.tracks[prevTrip.tracks.length - 1];
+        const dEndStart = lastTr.endPoint && tr.startPoint ? distanceMeters(lastTr.endPoint, tr.startPoint) : Infinity;
+        const dCent = lastTr.centroid && tr.centroid ? distanceMeters(lastTr.centroid, tr.centroid) : Infinity;
         if (dayGap <= 0) {
-          // Same day or overlapping day
-          mergeIntoPrev = true;
-        } else if (dayGap === 1) {
-          // Consecutive calendar day: merge if spatially close (<= 25 km between endpoints or centroids)
-          const lastTr = prevTrip.tracks[prevTrip.tracks.length - 1];
-          const dEndStart = lastTr.endPoint && tr.startPoint ? distanceMeters(lastTr.endPoint, tr.startPoint) : Infinity;
-          const dCent = lastTr.centroid && tr.centroid ? distanceMeters(lastTr.centroid, tr.centroid) : Infinity;
+          // Same day or overlapping day: merge if spatially in same area (<= 25 km)
           if (Math.min(dEndStart, dCent) <= 25000) {
+            mergeIntoPrev = true;
+          }
+        } else if (dayGap === 1) {
+          // Consecutive calendar day: require tight endpoint continuity (<= 8 km)
+          // or same recognized peak with < 20h overnight gap (prevents merging two different weekend mountains).
+          const timeGapMs = lastTr.endTime instanceof Date && tr.startTime instanceof Date
+            ? tr.startTime.getTime() - lastTr.endTime.getTime()
+            : Infinity;
+          const samePeak = Boolean(lastTr.peak?.key && tr.peak?.key && lastTr.peak.key === tr.peak.key);
+          if (dEndStart <= 8000 || (samePeak && timeGapMs >= 0 && timeGapMs <= 72000000)) {
             mergeIntoPrev = true;
           }
         }
@@ -819,9 +1323,14 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
   let highestPeakTrack = null;
   let longestTrack = null;
   let longestSingleDay = null;
+  let biggestSingleDayAscent = null;
   let biggestAscentTrack = null;
   let hardestTrack = null;
   let hardestScore = -1;
+
+  // Aggregate per-day distance & ascent across same-day split tracks AND multi-day single files
+  /** @type {Map<string, { dayKey: string, distanceMeters: number, ascent: number, leadDistTrack: any, leadDistVal: number, leadAscTrack: any, leadAscVal: number }>} */
+  const dailyAggregate = new Map();
 
   const monthlyCounts = new Array(12).fill(0);
   const monthlyDistKm = new Array(12).fill(0);
@@ -862,14 +1371,53 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     if (!longestTrack || tr.distanceMeters > longestTrack.distanceMeters) {
       longestTrack = tr;
     }
-    const singleDayDist = Number.isFinite(tr.maxSingleDayDistMeters) ? tr.maxSingleDayDistMeters : tr.distanceMeters;
-    if (!longestSingleDay || singleDayDist > longestSingleDay.distanceMeters) {
-      longestSingleDay = {
-        track: tr,
-        distanceMeters: singleDayDist,
-        dayKey: tr.maxSingleDayKey || tr.dayKey || null,
-      };
+
+    if (Array.isArray(tr.dayBreakdown) && tr.dayBreakdown.length > 0) {
+      for (const db of tr.dayBreakdown) {
+        if (!db.dayKey) continue;
+        let agg = dailyAggregate.get(db.dayKey);
+        if (!agg) {
+          agg = {
+            dayKey: db.dayKey,
+            distanceMeters: 0,
+            ascent: 0,
+            leadDistTrack: tr,
+            leadDistVal: -1,
+            leadAscTrack: tr,
+            leadAscVal: -1,
+          };
+          dailyAggregate.set(db.dayKey, agg);
+        }
+        agg.distanceMeters += db.distanceMeters;
+        agg.ascent += db.ascent;
+        if (db.distanceMeters > agg.leadDistVal) {
+          agg.leadDistVal = db.distanceMeters;
+          agg.leadDistTrack = tr;
+        }
+        if (db.ascent > agg.leadAscVal) {
+          agg.leadAscVal = db.ascent;
+          agg.leadAscTrack = tr;
+        }
+      }
+    } else {
+      const singleDayDist = Number.isFinite(tr.maxSingleDayDistMeters) ? tr.maxSingleDayDistMeters : tr.distanceMeters;
+      if (!longestSingleDay || singleDayDist > longestSingleDay.distanceMeters) {
+        longestSingleDay = {
+          track: tr,
+          distanceMeters: singleDayDist,
+          dayKey: tr.maxSingleDayKey || tr.dayKey || null,
+        };
+      }
+      const singleDayAsc = Number.isFinite(tr.maxSingleDayAscent) ? tr.maxSingleDayAscent : tr.ascent;
+      if (!biggestSingleDayAscent || singleDayAsc > biggestSingleDayAscent.ascent) {
+        biggestSingleDayAscent = {
+          track: tr,
+          ascent: singleDayAsc,
+          dayKey: tr.maxSingleDayAscentKey || tr.dayKey || null,
+        };
+      }
     }
+
     if (!biggestAscentTrack || tr.ascent > biggestAscentTrack.ascent) {
       biggestAscentTrack = tr;
     }
@@ -881,7 +1429,23 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
       hardestTrack = tr;
     }
 
-    if (tr.month !== null && tr.month >= 0 && tr.month < 12) {
+    // Distribute multi-day cross-month mileage accurately across each day's actual month
+    if (Array.isArray(tr.dayBreakdown) && tr.dayBreakdown.length >= 2) {
+      const countedMonths = new Set();
+      for (const db of tr.dayBreakdown) {
+        if (db.month >= 0 && db.month < 12 && (activeYear === 'all' || db.year === activeYear)) {
+          monthlyDistKm[db.month] += db.distanceMeters / 1000;
+          if (!countedMonths.has(db.month)) {
+            countedMonths.add(db.month);
+            monthlyCounts[db.month] += 1;
+            const seasonIdx = db.month >= 2 && db.month <= 4
+              ? 0
+              : (db.month >= 5 && db.month <= 7 ? 1 : (db.month >= 8 && db.month <= 10 ? 2 : 3));
+            seasonCounts[seasonIdx] += 1;
+          }
+        }
+      }
+    } else if (tr.month !== null && tr.month >= 0 && tr.month < 12) {
       monthlyCounts[tr.month] += 1;
       monthlyDistKm[tr.month] += tr.distanceMeters / 1000;
       const seasonIdx = tr.month >= 2 && tr.month <= 4
@@ -901,7 +1465,7 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
       }
     }
     if (tr.localEndHour !== null) {
-      if (!latestFinish || tr.localEndHour > latestFinish.localEndHour) {
+      if (!latestFinish || toNightOrderHour(tr.localEndHour) > toNightOrderHour(latestFinish.localEndHour)) {
         latestFinish = tr;
       }
     }
@@ -929,6 +1493,26 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     if (tr.centroid.lon < minLon) { minLon = tr.centroid.lon; westTrack = tr; }
   }
 
+  for (const agg of dailyAggregate.values()) {
+    if (!longestSingleDay || agg.distanceMeters > longestSingleDay.distanceMeters) {
+      longestSingleDay = {
+        track: agg.leadDistTrack,
+        distanceMeters: agg.distanceMeters,
+        dayKey: agg.dayKey,
+      };
+    }
+    if (!biggestSingleDayAscent || agg.ascent > biggestSingleDayAscent.ascent) {
+      biggestSingleDayAscent = {
+        track: agg.leadAscTrack,
+        ascent: agg.ascent,
+        dayKey: agg.dayKey,
+      };
+    }
+  }
+  if (biggestSingleDayAscent?.track) {
+    biggestAscentTrack = biggestSingleDayAscent.track;
+  }
+
   let peakMonthIndex = -1;
   let peakMonthCount = 0;
   for (let m = 0; m < 12; m++) {
@@ -945,7 +1529,7 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     ? Math.round(distanceMeters({ lat: minLat, lon: minLon }, { lat: maxLat, lon: maxLon }) / 1000)
     : 0;
 
-  // Top 5 distinct peaks by max elevation for the Elevation Skyline chart
+  // Top 10 distinct peaks by max elevation for the Elevation Range Ruler (TOP 8 + headroom)
   const eleSorted = tracks
     .filter((tr) => tr.maxEle !== null && tr.maxEle > 0)
     .sort((a, b) => (b.maxEle || 0) - (a.maxEle || 0));
@@ -956,13 +1540,13 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     if (seenPeakNames.has(key)) continue;
     seenPeakNames.add(key);
     topElevationTracks.push(tr);
-    if (topElevationTracks.length >= 5) break;
+    if (topElevationTracks.length >= 10) break;
   }
-  if (topElevationTracks.length < 5) {
+  if (topElevationTracks.length < 10) {
     for (const tr of eleSorted) {
       if (topElevationTracks.includes(tr)) continue;
       topElevationTracks.push(tr);
-      if (topElevationTracks.length >= 5) break;
+      if (topElevationTracks.length >= 10) break;
     }
   }
 
@@ -977,20 +1561,72 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     return ta - tb;
   });
 
-  // High-confidence recognized mountain/trail names for the Cover editorial highlight ribbon
+  // High-confidence recognized mountain/trail names ranked by 5D route prestige weight
   const CONFIDENT_SOURCES = new Set(['custom', 'title', 'waypoint', 'peak', 'online']);
-  const highlightPeakNames = [];
-  const highlightPeakNamesEn = [];
-  const seenHighlights = new Set();
+  const homeLat = tracks.length > 0 ? medianOf(tracks.map((tr) => tr.centroid.lat)) : 0;
+  const homeLon = tracks.length > 0 ? medianOf(tracks.map((tr) => tr.centroid.lon)) : 0;
+  const honorTrackIds = new Set([
+    hardestTrack?.id,
+    highestPeakTrack?.id,
+    biggestSingleDayAscent?.track?.id,
+    longestTrip?.primaryTrack?.id,
+  ].filter(Boolean));
+  const multiDayTrackIds = new Set();
+  for (const trip of trips) {
+    if (!trip.isMultiDay) continue;
+    for (const tr of trip.tracks || []) multiDayTrackIds.add(tr.id);
+  }
+
+  /** @type {Map<string, { coreZh: string, en: string, bestItra: number, sumItra: number, maxEle: number, days: Set<string>, hasMultiDay: boolean, honorHits: number, maxHomeKm: number, trackCount: number }>} */
+  const routeGroups = new Map();
   for (const tr of chronologicalTracks) {
     if (!CONFIDENT_SOURCES.has(tr.nameSource)) continue;
     const coreZh = extractCoreMountainName(tr.smartNameZh);
-    if (!coreZh || coreZh.length < 2 || seenHighlights.has(coreZh)) continue;
-    seenHighlights.add(coreZh);
-    highlightPeakNames.push(coreZh);
-    highlightPeakNamesEn.push(tr.smartNameEn || coreZh);
-    if (highlightPeakNames.length >= 10) break;
+    if (!coreZh || coreZh.length < 2) continue;
+    let grp = routeGroups.get(coreZh);
+    if (!grp) {
+      grp = {
+        coreZh,
+        en: tr.smartNameEn || coreZh,
+        bestItra: 0,
+        sumItra: 0,
+        maxEle: 0,
+        days: new Set(),
+        hasMultiDay: false,
+        honorHits: 0,
+        maxHomeKm: 0,
+        trackCount: 0,
+      };
+      routeGroups.set(coreZh, grp);
+    }
+    const itra = Number(tr.itraKm) || ((tr.distanceMeters || 0) / 1000 + (tr.ascent || 0) / 100);
+    if (itra > grp.bestItra) grp.bestItra = itra;
+    grp.sumItra += itra;
+    if ((tr.maxEle || 0) > grp.maxEle) grp.maxEle = tr.maxEle || 0;
+    const dKeys = Array.isArray(tr.activeDays) && tr.activeDays.length ? tr.activeDays : (tr.dayKey ? [tr.dayKey] : []);
+    for (const dk of dKeys) grp.days.add(dk);
+    if (tr.isMultiDay || multiDayTrackIds.has(tr.id)) grp.hasMultiDay = true;
+    if (honorTrackIds.has(tr.id)) grp.honorHits += 1;
+    const homeKm = distanceMeters(tr.centroid, { lat: homeLat, lon: homeLon }) / 1000;
+    if (homeKm > grp.maxHomeKm) grp.maxHomeKm = homeKm;
+    grp.trackCount += 1;
   }
+
+  const rankedHighlights = [...routeGroups.values()]
+    .map((g) => {
+      const intensityScore = g.bestItra + Math.min(25, Math.max(0, g.sumItra - g.bestItra) * 0.25);
+      const altBonus = g.maxEle >= 4000 ? 35 : (g.maxEle >= 3000 ? 20 : (g.maxEle >= 1500 ? 8 : 0));
+      const honorBonus = g.honorHits > 0 ? Math.min(35, 25 + (g.honorHits - 1) * 10) : 0;
+      const multiDays = Math.max(g.days.size, g.trackCount);
+      const repeatBonus = Math.min(25, Math.max(0, multiDays - 1) * 10 + (g.hasMultiDay ? 8 : 0));
+      const expeditionBonus = g.maxHomeKm >= 250 ? 8 : 0;
+      return { ...g, weight: intensityScore + altBonus + honorBonus + repeatBonus + expeditionBonus };
+    })
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, 10);
+
+  const highlightPeakNames = rankedHighlights.map((g) => g.coreZh);
+  const highlightPeakNamesEn = rankedHighlights.map((g) => g.en);
 
   const stats = {
     activeYear,
@@ -1016,7 +1652,10 @@ export function buildRecapDataset(allExtracted, { year = 'all' } = {}) {
     longestTrack,
     longestTrip,
     longestSingleDay,
+    biggestSingleDayAscent,
     biggestAscentTrack,
+    excludedTracks,
+    vehicleTrimmedTracks,
     hardestTrack,
     monthlyCounts,
     monthlyDistKm,

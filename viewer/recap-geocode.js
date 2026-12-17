@@ -1,5 +1,5 @@
-// On-demand online peak & scenic name resolver (Chinese Wikipedia Geosearch + strict OSM Overpass)
-// + persistent local cache, custom name store, and AI batch export/import helpers.
+// On-demand online peak & scenic name resolver (Tianditu POI + Chinese Wikipedia Geosearch + strict OSM Overpass)
+// + durable host-backed & localStorage persistence, personal peak library learning, and AI batch export/import helpers.
 // Lazy-loaded exclusively inside Annual Trail Recap studio (zero first-screen cost).
 
 import { distanceMeters } from './geo.js';
@@ -7,6 +7,12 @@ import { isBannedAdminPlaceName } from './recap-regions.js';
 
 const PEAK_CACHE_KEY = 'trailviewer.recap.peakCache.v2';
 const CUSTOM_NAMES_KEY = 'trailviewer.recap.customNames.v1';
+const PERSONAL_PEAKS_KEY = 'trailviewer.recap.personalPeaks.v1';
+const PERSONAL_PEAK_MATCH_METERS = 3500;
+const PERSONAL_PEAK_MERGE_METERS = 2000;
+const MAX_PERSONAL_PEAKS = 600;
+const ONLINE_CONCURRENCY = 6;
+const OVERPASS_BATCH_SIZE = 10;
 
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -14,24 +20,212 @@ const OVERPASS_ENDPOINTS = [
 ];
 
 const SCENIC_CUE_RE = /[山峰岭顶尖巅脊谷峡垭坪寨洞湾岩崖梁关口道径线公园景区湖措寺观]|Peak|Mount|Mt\.|Trail|Ridge|Gorge/i;
+const NON_OUTDOOR_POI_RE = /(?:站|大学|学院|中学|小学|幼儿园|医院|卫生院|诊所|酒店|宾馆|民宿|客栈|农家乐|餐厅|饭店|超市|商店|公司|厂|银行|加油站|停车场|大桥|隧道|水库|电站|机场|高速公路|收费站|服务区|路口|公交|地铁)/;
 
-function readJsonStorage(key) {
+/**
+ * @typedef {{ zh: string, en: string }} PeakCacheEntry
+ * @typedef {{ zh: string, lat: number, lon: number }} PersonalPeakEntry
+ * @typedef {{ v: number, customNames: Record<string, string>, peakCache: Record<string, PeakCacheEntry>, personalPeaks: PersonalPeakEntry[] }} RecapPeakStoreState
+ */
+
+/** @type {RecapPeakStoreState | null} */
+let cachedState = null;
+
+function getWindow() {
+  return typeof window !== 'undefined' ? window : null;
+}
+
+function readJsonStorage(key, fallback) {
+  const win = getWindow();
   try {
-    const raw = window.localStorage?.getItem(key);
-    if (!raw) return {};
+    const raw = win?.localStorage?.getItem(key);
+    if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    if (Array.isArray(fallback)) {
+      return Array.isArray(parsed) ? parsed : fallback;
+    }
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : fallback;
   } catch {
-    return {};
+    return fallback;
   }
 }
 
-function writeJsonStorage(key, obj) {
+function writeJsonStorage(key, value) {
+  const win = getWindow();
   try {
-    window.localStorage?.setItem(key, JSON.stringify(obj));
+    win?.localStorage?.setItem(key, JSON.stringify(value));
   } catch {
     // Ignore storage quota or sandbox restrictions.
   }
+}
+
+function postStateToHost(state) {
+  const win = getWindow();
+  try {
+    win?.chrome?.webview?.postMessage(`recap-peaks\t${JSON.stringify(state)}`);
+  } catch {
+    // Ignore in browser/non-WebView2 environments.
+  }
+}
+
+/**
+ * Sanitize and merge personal peaks list, deduplicating nearby entries with the same name.
+ * @param {any[]} list
+ * @returns {PersonalPeakEntry[]}
+ */
+function normalizePersonalPeaks(list) {
+  /** @type {PersonalPeakEntry[]} */
+  const out = [];
+  if (!Array.isArray(list)) return out;
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const zh = String(item.zh || '').trim();
+    const lat = Number(item.lat);
+    const lon = Number(item.lon);
+    if (zh.length < 2 || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) continue;
+    const dup = out.find((e) => e.zh === zh && distanceMeters(e, { lat, lon }) < PERSONAL_PEAK_MERGE_METERS);
+    if (!dup) {
+      out.push({ zh, lat: Number(lat.toFixed(4)), lon: Number(lon.toFixed(4)) });
+      if (out.length >= MAX_PERSONAL_PEAKS) break;
+    }
+  }
+  return out;
+}
+
+/**
+ * Hydrate unified store from host-injected durable config + localStorage (migrating localStorage to host on first read).
+ * @returns {RecapPeakStoreState}
+ */
+function ensureState() {
+  if (cachedState) return cachedState;
+
+  const win = getWindow();
+  const hostData = win?.__TRAILVIEWER_RUNTIME_CONFIG__?.recapPeaks;
+
+  /** @type {Record<string, string>} */
+  const customNames = {};
+  /** @type {Record<string, PeakCacheEntry>} */
+  const peakCache = {};
+  /** @type {PersonalPeakEntry[]} */
+  const mergedPersonal = [];
+
+  if (hostData && typeof hostData === 'object') {
+    if (hostData.customNames && typeof hostData.customNames === 'object') {
+      for (const [k, v] of Object.entries(hostData.customNames)) {
+        const val = String(v || '').trim();
+        if (k && val) customNames[k] = val;
+      }
+    }
+    if (hostData.peakCache && typeof hostData.peakCache === 'object') {
+      for (const [k, v] of Object.entries(hostData.peakCache)) {
+        if (k && v && typeof v === 'object' && v.zh) {
+          peakCache[k] = { zh: String(v.zh).trim(), en: String(v.en || v.zh).trim() };
+        }
+      }
+    }
+    if (Array.isArray(hostData.personalPeaks)) {
+      mergedPersonal.push(...normalizePersonalPeaks(hostData.personalPeaks));
+    }
+  }
+
+  let migratedFromLocal = false;
+  const localCustom = readJsonStorage(CUSTOM_NAMES_KEY, {});
+  for (const [k, v] of Object.entries(localCustom)) {
+    const val = String(v || '').trim();
+    if (k && val && !customNames[k]) {
+      customNames[k] = val;
+      migratedFromLocal = true;
+    }
+  }
+  const localCache = readJsonStorage(PEAK_CACHE_KEY, {});
+  for (const [k, v] of Object.entries(localCache)) {
+    if (k && v && typeof v === 'object' && v.zh && !peakCache[k]) {
+      peakCache[k] = { zh: String(v.zh).trim(), en: String(v.en || v.zh).trim() };
+      migratedFromLocal = true;
+    }
+  }
+  const localPersonal = normalizePersonalPeaks(readJsonStorage(PERSONAL_PEAKS_KEY, []));
+  for (const entry of localPersonal) {
+    const exists = mergedPersonal.some(
+      (e) => e.zh === entry.zh && distanceMeters(e, entry) < PERSONAL_PEAK_MERGE_METERS,
+    );
+    if (!exists && mergedPersonal.length < MAX_PERSONAL_PEAKS) {
+      mergedPersonal.push(entry);
+      migratedFromLocal = true;
+    }
+  }
+
+  cachedState = {
+    v: 1,
+    customNames,
+    peakCache,
+    personalPeaks: mergedPersonal,
+  };
+
+  if (migratedFromLocal) {
+    postStateToHost(cachedState);
+  }
+  return cachedState;
+}
+
+function persistState() {
+  const state = ensureState();
+  writeJsonStorage(CUSTOM_NAMES_KEY, state.customNames);
+  writeJsonStorage(PEAK_CACHE_KEY, state.peakCache);
+  writeJsonStorage(PERSONAL_PEAKS_KEY, state.personalPeaks);
+  postStateToHost(state);
+}
+
+/**
+ * Reset in-memory cache (for unit tests).
+ */
+export function _resetPeakStoreForTests() {
+  cachedState = null;
+}
+
+/**
+ * Record a user-confirmed peak name into the personal learned peak library.
+ * @param {string} name
+ * @param {{ lat: number, lon: number } | null | undefined} pt
+ */
+function learnPersonalPeak(name, pt) {
+  const zh = String(name || '').trim();
+  if (zh.length < 2 || zh.length > 24 || isBannedAdminPlaceName(zh)) return;
+  if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return;
+  const state = ensureState();
+  const rounded = { zh, lat: Number(pt.lat.toFixed(4)), lon: Number(pt.lon.toFixed(4)) };
+  const idx = state.personalPeaks.findIndex((e) => distanceMeters(e, rounded) < PERSONAL_PEAK_MERGE_METERS);
+  if (idx >= 0) {
+    state.personalPeaks[idx] = rounded;
+  } else {
+    state.personalPeaks.unshift(rounded);
+    if (state.personalPeaks.length > MAX_PERSONAL_PEAKS) {
+      state.personalPeaks.length = MAX_PERSONAL_PEAKS;
+    }
+  }
+}
+
+/**
+ * Find the nearest user-learned peak within PERSONAL_PEAK_MATCH_METERS.
+ * @param {{ lat: number, lon: number } | null | undefined} pt
+ * @returns {PersonalPeakEntry | null}
+ */
+function lookupPersonalPeak(pt) {
+  if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return null;
+  const list = ensureState().personalPeaks;
+  if (!list.length) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const entry of list) {
+    if (Math.abs(pt.lat - entry.lat) > 0.05 || Math.abs(pt.lon - entry.lon) > 0.06) continue;
+    const d = distanceMeters(pt, entry);
+    if (d <= PERSONAL_PEAK_MATCH_METERS && d < bestDist) {
+      bestDist = d;
+      best = entry;
+    }
+  }
+  return best;
 }
 
 export function coordCacheKey(pt) {
@@ -40,41 +234,63 @@ export function coordCacheKey(pt) {
 }
 
 export function loadPeakCache() {
-  return readJsonStorage(PEAK_CACHE_KEY);
+  return ensureState().peakCache;
 }
 
 export function savePeakCache(cache) {
-  writeJsonStorage(PEAK_CACHE_KEY, cache);
+  const state = ensureState();
+  if (cache && typeof cache === 'object') {
+    state.peakCache = cache;
+  }
+  persistState();
 }
 
 export function loadCustomNames() {
-  return readJsonStorage(CUSTOM_NAMES_KEY);
-}
-
-export function saveCustomName(fingerprint, customName) {
-  if (!fingerprint) return;
-  const map = loadCustomNames();
-  const trimmed = String(customName || '').trim();
-  if (trimmed) map[fingerprint] = trimmed;
-  else delete map[fingerprint];
-  writeJsonStorage(CUSTOM_NAMES_KEY, map);
+  return ensureState().customNames;
 }
 
 /**
- * Apply persistent custom names and cached online peak names to extracted tracks in place.
- * Priority: custom > title/waypoint/offline peak > online cached peak > fallback.
+ * Save or clear a custom track name, persisting both fingerprint and rename-resilient geoFingerprint,
+ * and learning the coordinate into the personal peak library.
+ * @param {string} fingerprint
+ * @param {string} customName
+ * @param {{ geoFingerprint?: string, peakPoint?: { lat: number, lon: number }, centroid?: { lat: number, lon: number } }} [trackMeta]
+ */
+export function saveCustomName(fingerprint, customName, trackMeta) {
+  if (!fingerprint && !trackMeta?.geoFingerprint) return;
+  const state = ensureState();
+  const trimmed = String(customName || '').trim();
+  if (trimmed) {
+    if (fingerprint) state.customNames[fingerprint] = trimmed;
+    if (trackMeta?.geoFingerprint) state.customNames[trackMeta.geoFingerprint] = trimmed;
+    const pt = trackMeta?.peakPoint || trackMeta?.centroid;
+    if (pt) learnPersonalPeak(trimmed, pt);
+  } else {
+    if (fingerprint) delete state.customNames[fingerprint];
+    if (trackMeta?.geoFingerprint) delete state.customNames[trackMeta.geoFingerprint];
+  }
+  persistState();
+}
+
+/**
+ * Apply persistent custom names, personal learned peaks, and cached online peak names to extracted tracks in place.
+ * Priority: exact custom > geo custom > title/waypoint/offline peak > personal learned peak > online cached peak > fallback.
  * @param {any[]} tracks
  */
 export function applySavedTrackNames(tracks) {
-  const customMap = loadCustomNames();
-  const peakCache = loadPeakCache();
+  const state = ensureState();
+  const customMap = state.customNames;
+  const peakCache = state.peakCache;
+
   for (const tr of tracks) {
     if (!tr) continue;
     tr.smartNameZh = tr.baseSmartNameZh || tr.smartNameZh;
     tr.smartNameEn = tr.baseSmartNameEn || tr.smartNameEn;
     tr.nameSource = tr.baseNameSource || tr.nameSource;
 
-    const custom = tr.fingerprint ? customMap[tr.fingerprint] : null;
+    const custom = (tr.fingerprint && customMap[tr.fingerprint])
+      || (tr.geoFingerprint && customMap[tr.geoFingerprint])
+      || null;
     if (custom) {
       tr.smartNameZh = custom;
       tr.smartNameEn = custom;
@@ -82,8 +298,17 @@ export function applySavedTrackNames(tracks) {
       continue;
     }
 
-    if (tr.nameSource === 'fallback') {
-      const key = coordCacheKey(tr.peakPoint || tr.centroid);
+    if (tr.nameSource === 'fallback' || tr.nameSource === 'cluster') {
+      const pt = tr.peakPoint || tr.centroid;
+      const personal = lookupPersonalPeak(pt) || lookupPersonalPeak(tr.centroid);
+      if (personal && personal.zh && !isBannedAdminPlaceName(personal.zh)) {
+        tr.smartNameZh = personal.zh;
+        tr.smartNameEn = personal.zh;
+        tr.nameSource = 'custom';
+        continue;
+      }
+
+      const key = coordCacheKey(pt);
       const cached = key ? peakCache[key] : null;
       if (cached && cached.zh && !isBannedAdminPlaceName(cached.zh)) {
         tr.smartNameZh = cached.zh;
@@ -99,6 +324,68 @@ function cleanScenicName(name) {
     .replace(/\s*[（(][^）)]*[）)]$/u, '')
     .replace(/(?:国家森林公园|国家级风景名胜区|风景名胜区|风景区|旅游景区|旅游区|景区|观景台|自然保护区)$/u, '')
     .trim();
+}
+
+/**
+ * Query Tianditu v2 nearby POI search when user has configured a Tianditu key.
+ * Provides fast, high-coverage Chinese mountain/scenic peak names inside China.
+ * @param {{ lat: number, lon: number }} pt
+ * @param {string} tk
+ */
+async function queryTiandituPeakPoi(pt, tk) {
+  if (!tk) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const postStr = JSON.stringify({
+      keyWord: '山',
+      level: 12,
+      queryRadius: 4000,
+      pointLonlat: `${pt.lon.toFixed(5)},${pt.lat.toFixed(5)}`,
+      queryType: 3,
+      start: 0,
+      count: 10,
+    });
+    const url = `https://api.tianditu.gov.cn/v2/search?postStr=${encodeURIComponent(postStr)}&type=query&tk=${encodeURIComponent(tk)}`;
+    const resp = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const pois = Array.isArray(data?.pois) ? data.pois : [];
+    if (pois.length === 0) return null;
+
+    let best = null;
+    let bestScore = -1;
+    for (const poi of pois) {
+      const rawName = String(poi?.name || '').trim();
+      if (!rawName || NON_OUTDOOR_POI_RE.test(rawName)) continue;
+      const cleaned = cleanScenicName(rawName);
+      if (!cleaned || cleaned.length < 2 || cleaned.length > 14) continue;
+      if (isBannedAdminPlaceName(cleaned)) continue;
+      if (!SCENIC_CUE_RE.test(cleaned)) continue;
+
+      let distM = 2500;
+      if (typeof poi?.lonlat === 'string') {
+        const parts = poi.lonlat.split(/[,\s]+/).map(Number);
+        if (parts.length >= 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+          distM = distanceMeters(pt, { lat: parts[1], lon: parts[0] });
+        }
+      }
+      if (distM > 4200) continue;
+
+      const score = Math.max(0, 4200 - distM) / 350
+        + (/[山峰岭顶尖巅脊峡谷]/.test(cleaned) ? 9 : 4)
+        + (cleaned.length <= 6 ? 2 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = { zh: cleaned, en: cleaned };
+      }
+    }
+    return best;
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
 }
 
 /**
@@ -126,7 +413,7 @@ async function queryZhWikiGeo(pt) {
       if (!cleaned || cleaned.length < 2 || cleaned.length > 14) continue;
       if (isBannedAdminPlaceName(cleaned)) continue;
       if (!SCENIC_CUE_RE.test(cleaned)) continue;
-      if (/(?:站|大学|学院|中学|小学|医院|大桥|隧道|水库|电站|机场|高速公路)/.test(rawTitle)) continue;
+      if (NON_OUTDOOR_POI_RE.test(rawTitle)) continue;
 
       const dist = Number(item.dist) || 6000;
       const score = Math.max(0, 6000 - dist) / 400 + (/[山峰岭顶尖巅脊峡谷]/.test(cleaned) ? 8 : 4);
@@ -209,13 +496,38 @@ async function queryOverpassBatch(targets) {
 }
 
 /**
- * Resolve real mountain/trail names online for unresolved ('fallback' / 'cluster') tracks.
- * Uses Chinese Wikipedia Geosearch + strict OSM Overpass (never administrative townships/streets).
+ * Run an async mapper over items with bounded concurrency.
+ * @template T, R
+ * @param {readonly T[]} items
+ * @param {number} limit
+ * @param {(item: T) => Promise<R>} fn
+ * @returns {Promise<R[]>}
+ */
+async function mapWithConcurrency(items, limit, fn) {
+  /** @type {R[]} */
+  const results = new Array(items.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await fn(items[idx]);
+    }
+  }
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
+}
+
+/**
+ * Resolve real mountain/trail names online for all unresolved ('fallback' / 'cluster') tracks.
+ * Priority: Tianditu POI (when configured) -> Chinese Wikipedia Geosearch -> chunked OSM Overpass.
+ * Never returns administrative townships/streets, and persists all hits to durable host storage.
  * @param {any[]} tracks
  * @returns {Promise<{ resolvedCount: number, attemptedCount: number }>}
  */
 export async function resolveOnlinePeaksForTracks(tracks) {
   const peakCache = loadPeakCache();
+  /** @type {Array<{ key: string, pt: { lat: number, lon: number } }>} */
   const candidates = [];
   const seenKeys = new Set();
 
@@ -241,26 +553,55 @@ export async function resolveOnlinePeaksForTracks(tracks) {
     return { resolvedCount: 0, attemptedCount: 0 };
   }
 
-  const batch = candidates.slice(0, 12);
   let resolvedCount = 0;
+  let remaining = candidates;
+  const tiandituKey = getWindow()?.__TRAILVIEWER_RUNTIME_CONFIG__?.tiandituKey || '';
 
-  // 1. Parallel Chinese Wikipedia Geosearch (fast, clean Chinese mountain/scenic names)
-  const wikiResults = await Promise.all(batch.map((item) => queryZhWikiGeo(item.pt)));
-  const remaining = [];
-  batch.forEach((item, idx) => {
-    const hit = wikiResults[idx];
-    if (hit) {
-      peakCache[item.key] = hit;
-      resolvedCount += 1;
-    } else {
-      remaining.push(item);
-    }
-  });
+  // 1. Tianditu POI priority channel (fast & comprehensive for domestic China peaks when key is configured)
+  if (tiandituKey && remaining.length > 0) {
+    const tdtResults = await mapWithConcurrency(
+      remaining,
+      ONLINE_CONCURRENCY,
+      (item) => queryTiandituPeakPoi(item.pt, tiandituKey),
+    );
+    const nextRemaining = [];
+    remaining.forEach((item, idx) => {
+      const hit = tdtResults[idx];
+      if (hit) {
+        peakCache[item.key] = hit;
+        resolvedCount += 1;
+      } else {
+        nextRemaining.push(item);
+      }
+    });
+    remaining = nextRemaining;
+  }
 
-  // 2. Batched OSM Overpass only for remaining tracks (strictly scenic/peak filtered)
+  // 2. Parallel Chinese Wikipedia Geosearch (fast, clean Chinese mountain/scenic names)
   if (remaining.length > 0) {
-    const elements = await queryOverpassBatch(remaining);
-    for (const item of remaining) {
+    const wikiResults = await mapWithConcurrency(
+      remaining,
+      ONLINE_CONCURRENCY,
+      (item) => queryZhWikiGeo(item.pt),
+    );
+    const nextRemaining = [];
+    remaining.forEach((item, idx) => {
+      const hit = wikiResults[idx];
+      if (hit) {
+        peakCache[item.key] = hit;
+        resolvedCount += 1;
+      } else {
+        nextRemaining.push(item);
+      }
+    });
+    remaining = nextRemaining;
+  }
+
+  // 3. Chunked OSM Overpass for all remaining unresolved tracks (no 12-track ceiling)
+  for (let i = 0; i < remaining.length; i += OVERPASS_BATCH_SIZE) {
+    const chunk = remaining.slice(i, i + OVERPASS_BATCH_SIZE);
+    const elements = await queryOverpassBatch(chunk);
+    for (const item of chunk) {
       let best = null;
       for (const el of elements) {
         const scored = scoreOsmElement(el, item.pt);
@@ -280,7 +621,7 @@ export async function resolveOnlinePeaksForTracks(tracks) {
     applySavedTrackNames(tracks);
   }
 
-  return { resolvedCount, attemptedCount: batch.length };
+  return { resolvedCount, attemptedCount: candidates.length };
 }
 
 /**
@@ -354,15 +695,15 @@ export function formatAiExportList(tracks, zh = true, options = {}) {
 }
 
 /**
- * Parse pasted "01. 三峡龙脊" / "1: 双峰山" lines (tolerant of Markdown code fences)
- * and save them to persistent custom names.
+ * Parse pasted "01. 三峡龙脊" / "1: 双峰山" lines (tolerant of Markdown code fences),
+ * save them to durable host storage + localStorage, and learn coordinates into the personal peak library.
  * @param {string} rawText
  * @param {any[]} tracks
  */
 export function parseAndApplyAiBatchImport(rawText, tracks) {
   const lines = String(rawText || '').split(/\r?\n/);
   let updated = 0;
-  const customMap = loadCustomNames();
+  const state = ensureState();
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
     if (!trimmed || trimmed.startsWith('```')) continue;
@@ -376,15 +717,17 @@ export function parseAndApplyAiBatchImport(rawText, tracks) {
       .trim();
     if (idx < 0 || idx >= tracks.length || !label) continue;
     const tr = tracks[idx];
-    if (!tr?.fingerprint) continue;
-    customMap[tr.fingerprint] = label;
+    if (!tr?.fingerprint && !tr?.geoFingerprint) continue;
+    if (tr.fingerprint) state.customNames[tr.fingerprint] = label;
+    if (tr.geoFingerprint) state.customNames[tr.geoFingerprint] = label;
+    learnPersonalPeak(label, tr.peakPoint || tr.centroid);
     tr.smartNameZh = label;
     tr.smartNameEn = label;
     tr.nameSource = 'custom';
     updated += 1;
   }
   if (updated > 0) {
-    writeJsonStorage(CUSTOM_NAMES_KEY, customMap);
+    persistState();
   }
   return updated;
 }

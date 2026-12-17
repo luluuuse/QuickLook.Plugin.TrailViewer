@@ -8,6 +8,7 @@ import {
 import {
   buildSituationalLabel,
   cleanTrackTitle,
+  extractCoreMountainName,
   extractDescPeakHint,
   extractWaypointPeakHint,
   isBannedAdminPlaceName,
@@ -16,8 +17,11 @@ import {
   resolveSmartTrackName,
 } from '../../viewer/recap-regions.js';
 import {
+  _resetPeakStoreForTests,
+  applySavedTrackNames,
   formatAiExportList,
   parseAndApplyAiBatchImport,
+  saveCustomName,
 } from '../../viewer/recap-geocode.js';
 import {
   CHINA_PROVINCES,
@@ -301,4 +305,256 @@ test('China provincial map lookup and multi-day trip vs single-day longest dista
   assert.equal(ds.longestSingleDay?.track.id, 'day-1');
   assert.ok(ds.visitedProvinceIds.includes(420000)); // Hubei
   assert.ok(ds.visitedProvinceIds.includes(410000)); // Henan
+});
+
+test('expanded offline peak library, geoFingerprint rename resilience, personal peak learning, and host persistence', () => {
+  // Expanded offline database hits popular hiking trails like 徽杭古道 and 东西冲
+  assert.equal(lookupOfflinePeak(30.105, 118.815)?.zh, '徽杭古道');
+  assert.equal(lookupOfflinePeak(22.482, 114.558)?.zh, '东西冲');
+
+  // Verify host persistence message, geoFingerprint match after rename, and personal peak spatial learning
+  const posted = [];
+  const prevWindow = globalThis.window;
+  globalThis.window = {
+    __TRAILVIEWER_RUNTIME_CONFIG__: { recapPeaks: { v: 1, customNames: {}, peakCache: {}, personalPeaks: [] } },
+    chrome: { webview: { postMessage: (m) => posted.push(m) } },
+  };
+  try {
+    _resetPeakStoreForTests();
+    const tr1 = extractRecapTrack(makeTrack({
+      id: 'p1',
+      name: '2026-07-01_track',
+      lat: 28.120,
+      lon: 115.120,
+      startIso: '2026-07-01T07:00:00+08:00',
+    }), 0);
+    assert.ok(tr1?.geoFingerprint);
+    saveCustomName(tr1.fingerprint, '私藏小众山', tr1);
+    assert.ok(posted.some((m) => m.startsWith('recap-peaks\t') && m.includes('私藏小众山')));
+
+    // Simulate renaming the file (different fingerprint, same geoFingerprint)
+    const renamed = {
+      ...tr1,
+      fingerprint: `renamed_file|${tr1.fingerprint.split('|').slice(1).join('|')}`,
+      smartNameZh: tr1.baseSmartNameZh,
+      smartNameEn: tr1.baseSmartNameEn,
+      nameSource: 'fallback',
+      baseNameSource: 'fallback',
+    };
+    applySavedTrackNames([renamed]);
+    assert.equal(renamed.smartNameZh, '私藏小众山');
+    assert.equal(renamed.nameSource, 'custom');
+
+    // Simulate a future track ~1.2km away matching the personal learned peak automatically
+    const nearby = {
+      fingerprint: 'future_track|999|28.13,115.12',
+      geoFingerprint: '2026-09-09|999|28.13,115.12',
+      peakPoint: { lat: tr1.peakPoint.lat + 0.008, lon: tr1.peakPoint.lon + 0.005 },
+      centroid: { lat: tr1.centroid.lat + 0.008, lon: tr1.centroid.lon + 0.005 },
+      baseSmartNameZh: '宜春 · 轻徒',
+      baseSmartNameEn: 'Yichun · Hike',
+      baseNameSource: 'fallback',
+      smartNameZh: '宜春 · 轻徒',
+      smartNameEn: 'Yichun · Hike',
+      nameSource: 'fallback',
+    };
+    applySavedTrackNames([nearby]);
+    assert.equal(nearby.smartNameZh, '私藏小众山');
+    assert.equal(nearby.nameSource, 'custom');
+  } finally {
+    _resetPeakStoreForTests();
+    globalThis.window = prevWindow;
+  }
+});
+
+test('data cleaning: Null Island, elevation spike median, vehicle tail trim, dedup, non-hiking, short test, cross-month, midnight finish, and 8km trip continuity', () => {
+  // 1. Null Island (0,0) + 1-second 8500m GPS elevation spike + vehicle tail (25 km/h for 5 min)
+  const baseMs = Date.parse('2026-04-30T08:00:00+08:00');
+  const dirtySeg = [];
+  dirtySeg.push({ lat: 0, lon: 0, ele: 9999, time: new Date(baseMs - 60000) }); // Null Island garbage
+  for (let i = 0; i < 30; i++) {
+    // 30 pts over 90 min hiking (~4.5 km, ele 500 -> 1200)
+    const ele = i === 12 ? 8500 : Math.round(500 + (i / 29) * 700);
+    dirtySeg.push({
+      lat: 30.10 + i * 0.0014,
+      lon: 114.20 + i * 0.0004,
+      ele,
+      time: new Date(baseMs + i * 180000),
+    });
+  }
+  // Append 10 pts of forgotten shuttle ride: ~3.5 km in 300s (~42 km/h)
+  const rideStartMs = baseMs + 30 * 180000;
+  for (let i = 1; i <= 10; i++) {
+    dirtySeg.push({
+      lat: 30.142 + i * 0.0032,
+      lon: 114.212,
+      ele: 500,
+      time: new Date(rideStartMs + i * 30000),
+    });
+  }
+  const cleaned = extractRecapTrack({
+    id: 'dirty-1',
+    name: '忘关表测试',
+    parsed: { name: '忘关表测试', tracks: [{ name: '忘关表测试', segments: [dirtySeg] }], routes: [], waypoints: [] },
+  }, 0);
+  assert.ok(cleaned);
+  assert.ok(cleaned.centroid.lat > 29 && cleaned.centroid.lon > 113); // Null Island stripped
+  assert.ok(cleaned.maxEle !== null && cleaned.maxEle < 1300); // 8500m spike neutralized by 5-pt median
+  assert.equal(cleaned.hasVehicleTrim, true);
+  assert.ok(cleaned.vehicleTrimmedMeters > 2500);
+  assert.ok(cleaned.distanceMeters < 6000); // Vehicle tail excluded by default
+
+  // 2. Cross-file duplicate (different filename, same day & route), non-hiking cycling, and short test track
+  const hikeA = extractRecapTrack(makeTrack({
+    id: 'h-a',
+    name: '20260510_watch',
+    lat: 34.48,
+    lon: 113.03,
+    startIso: '2026-05-10T07:00:00+08:00',
+    hrBase: 140,
+  }), 1);
+  const hikeB = extractRecapTrack(makeTrack({
+    id: 'h-b',
+    name: '嵩山两步路导出',
+    lat: 34.48,
+    lon: 113.03,
+    startIso: '2026-05-10T07:02:00+08:00',
+  }), 2);
+  const cycling = extractRecapTrack({
+    ...makeTrack({ id: 'cyc-1', name: '环湖骑行', lat: 30.50, lon: 114.30, startIso: '2026-05-12T08:00:00+08:00' }),
+    parsed: {
+      ...makeTrack({ id: 'cyc-1', name: '环湖骑行', lat: 30.50, lon: 114.30, startIso: '2026-05-12T08:00:00+08:00' }).parsed,
+      sport: 'cycling',
+    },
+  }, 3);
+  const shortTest = extractRecapTrack(makeTrack({
+    id: 'short-1',
+    name: '测GPS',
+    lat: 30.55,
+    lon: 114.32,
+    startIso: '2026-05-14T08:00:00+08:00',
+    points: 6,
+    stepLat: 0.0003,
+    eleStart: 50,
+    elePeak: 65,
+    durationMinutes: 3,
+  }), 4);
+
+  // 3. Midnight finish (00:30) beats 21:00 finish; two weekend hikes 20km apart NOT merged into multi-day trip
+  const nightFinish = extractRecapTrack(makeTrack({
+    id: 'night-1',
+    name: '夜爬下山',
+    lat: 31.10,
+    lon: 114.45,
+    startIso: '2026-06-06T20:00:00+08:00',
+    durationMinutes: 270, // ends 00:30 next day
+  }), 5);
+  const nextDayFar = extractRecapTrack(makeTrack({
+    id: 'far-2',
+    name: '周日另一座山',
+    lat: 31.29, // ~21km north
+    lon: 114.45,
+    startIso: '2026-06-07T08:00:00+08:00',
+    durationMinutes: 240,
+  }), 6);
+
+  const ds = buildRecapDataset([cleaned, hikeA, hikeB, cycling, shortTest, nightFinish, nextDayFar], { year: 2026 });
+  assert.equal(ds.excludedTracks.length, 3); // duplicate + non_hiking + short_test
+  assert.ok(ds.excludedTracks.some((x) => x.reason === 'duplicate' && x.track.id === 'h-b'));
+  assert.ok(ds.excludedTracks.some((x) => x.reason === 'non_hiking' && x.track.id === 'cyc-1'));
+  assert.ok(ds.excludedTracks.some((x) => x.reason === 'short_test' && x.track.id === 'short-1'));
+  assert.equal(ds.vehicleTrimmedTracks.length, 1);
+  assert.equal(ds.solarStats.latestFinish?.id, 'night-1');
+  assert.equal(ds.multiDayCount, 0); // 21km apart weekend hikes NOT falsely merged
+
+  // Restoring an excluded track and keeping vehicle tail works cleanly
+  const dsRestored = buildRecapDataset([cleaned, hikeA, hikeB, cycling, shortTest, nightFinish, nextDayFar], {
+    year: 2026,
+    includeExcludedIds: ['cyc-1'],
+    keepVehicleIds: ['dirty-1'],
+  });
+  assert.equal(dsRestored.trackCount, ds.trackCount + 1);
+  assert.ok(dsRestored.totalDistanceMeters > ds.totalDistanceMeters + 2500);
+});
+
+test('smoothed window speed protects noisy mountain hikes while still flagging sustained fast rides', () => {
+  // Noisy mountain hike: 120 pts over 3h (~9km, +900m), every 7th point has a 1-second GPS jitter spike (~30 km/h)
+  const hikeStart = Date.parse('2026-07-12T07:00:00+08:00');
+  const noisyHikeSeg = [];
+  let tMs = hikeStart;
+  let lat = 27.45;
+  for (let i = 0; i < 120; i++) {
+    const isJitter = i > 0 && i % 7 === 0;
+    if (isJitter) {
+      tMs += 1000; // 1s spike
+      lat += 0.00009; // ~10m in 1s = 36 km/h raw step
+    } else {
+      tMs += 90000; // 90s normal step (~75m = 3.0 km/h)
+      lat += 0.00068;
+    }
+    noisyHikeSeg.push({
+      lat,
+      lon: 114.17,
+      ele: Math.round(700 + (i / 119) * 900),
+      time: new Date(tMs),
+    });
+  }
+  const noisyHike = extractRecapTrack({
+    id: 'wugong-noisy',
+    name: '武功山沈明线D1',
+    parsed: { name: '武功山沈明线D1', tracks: [{ name: '武功山沈明线D1', segments: [noisyHikeSeg] }], routes: [], waypoints: [] },
+  }, 0);
+  assert.ok(noisyHike);
+  assert.equal(noisyHike.activityCategory, 'hiking');
+  assert.equal(noisyHike.hasVehicleTrim, false);
+
+  // Untagged fast road cycling: 60 pts over 30 min (~12km, ~24 km/h sustained, flat)
+  const rideStart = Date.parse('2026-07-13T08:00:00+08:00');
+  const fastRideSeg = [];
+  for (let i = 0; i < 60; i++) {
+    fastRideSeg.push({
+      lat: 30.50 + i * 0.0018, // ~200m per 30s = 24 km/h
+      lon: 114.30,
+      ele: 30,
+      time: new Date(rideStart + i * 30000),
+    });
+  }
+  const fastRide = extractRecapTrack({
+    id: 'untagged-ride',
+    name: '东湖绿道',
+    parsed: { name: '东湖绿道', tracks: [{ name: '东湖绿道', segments: [fastRideSeg] }], routes: [], waypoints: [] },
+  }, 1);
+  assert.ok(fastRide);
+  assert.equal(fastRide.activityCategory, 'non_hiking');
+});
+
+test('extractCoreMountainName strips short mountain suffixes and highlightPeakNames ranks epic routes ahead of early short loops', () => {
+  assert.equal(extractCoreMountainName('庐山大穿越'), '庐山');
+  assert.equal(extractCoreMountainName('长江三峡D3'), '长江三峡');
+  assert.equal(extractCoreMountainName('七藏沟穿越D1-2'), '七藏沟');
+
+  const earlyShort = extractRecapTrack(makeTrack({
+    id: 'early-short',
+    name: '云雾山小环线',
+    lat: 31.12,
+    lon: 114.22,
+    startIso: '2026-01-15T09:00:00+08:00',
+    points: 20,
+    stepLat: 0.001, // ~2.2km
+    eleStart: 120,
+    elePeak: 320,
+  }), 0);
+  const lateEpic = extractRecapTrack(makeTrack({
+    id: 'late-epic',
+    name: '七藏沟穿越D3',
+    lat: 33.10,
+    lon: 103.50,
+    startIso: '2026-09-06T07:00:00+08:00',
+    points: 40,
+    stepLat: 0.004, // ~17km
+    eleStart: 3350,
+    elePeak: 4280,
+  }), 1);
+  const ds = buildRecapDataset([earlyShort, lateEpic], { year: 2026 });
+  assert.equal(ds.highlightPeakNames[0], '七藏沟');
 });

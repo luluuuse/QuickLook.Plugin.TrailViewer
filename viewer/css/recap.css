@@ -478,6 +478,32 @@
   background: var(--accent-tint);
 }
 
+.recap-clean-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--control-radius);
+  background: var(--surface-control);
+}
+
+.recap-clean-title {
+  overflow: hidden;
+  color: var(--text-bright);
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recap-clean-action {
+  flex: none;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
 .recap-name-thumb {
   display: block;
   width: 42px;

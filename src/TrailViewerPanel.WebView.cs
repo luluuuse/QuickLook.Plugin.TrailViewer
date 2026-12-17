@@ -77,6 +77,9 @@ internal sealed partial class TrailViewerPanel
             RegisterTileCacheFilters(core, _customHostMatchers);
             if (customSources != null)
                 runtimeConfig.Add("customSources: " + customSources);
+            var recapPeaks = RecapPeakStore.LoadJson();
+            if (recapPeaks != null)
+                runtimeConfig.Add("recapPeaks: " + recapPeaks);
             runtimeConfig.Add(string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 "tileCache: {{ enabled: {0}, maxMb: {1}, maxAgeDays: {2} }}",

@@ -244,6 +244,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             Error = detail => Finish(detail, ""),
             SaveSettings = SaveViewerSettings,
             SaveCustomSources = SaveCustomSources,
+            SaveRecapPeaks = SaveRecapPeaks,
             MeasureState = active => _measureActive = active,
             PlaybackState = active => _playbackActive = active,
             EditorState = SetEditorActive,

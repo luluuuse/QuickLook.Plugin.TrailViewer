@@ -282,6 +282,11 @@ internal sealed partial class TrailViewerPanel
             RegisterTileCacheFilters(core, matchers);
     }
 
+    private void SaveRecapPeaks(string json)
+    {
+        _ = RecapPeakStore.SaveJson(json);
+    }
+
     private void RegisterTileCacheFilters(
         CoreWebView2 core,
         System.Collections.Generic.IReadOnlyList<CustomHostMatcher>? customMatchers)
