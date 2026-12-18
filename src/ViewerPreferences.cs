@@ -95,6 +95,7 @@ internal static class ViewerPreferences
         ["coordSystem"] = new[] { "wgs84", "gcj02" },
         ["unitSystem"] = new[] { "metric", "imperial" },
         ["playbackMarker"] = new[] { "pulse", "hiker", "runner", "cyclist", "ufo", "eagle", "suv" },
+        ["recapShare"] = new[] { "0", "1" },
     };
 
     private static readonly string FilePath = Path.Combine(

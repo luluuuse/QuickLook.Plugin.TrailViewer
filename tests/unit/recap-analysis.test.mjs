@@ -23,6 +23,17 @@ import {
   matchRouteFingerprints,
 } from '../../viewer/recap-fingerprint.js';
 import {
+  _resetCloudCacheForTests,
+  _setCloudCacheForTests,
+  contributeRouteNameIfOptedIn,
+  isCloudShareEnabled,
+  lookupCloudRouteFingerprint,
+  provinceCodeForTrack,
+  setCloudShareEnabled,
+  syncCloudShardsForTracks,
+} from '../../viewer/recap-cloud.js';
+import { aggregateProvinceVotes } from '../../cloud/route-consensus/src/aggregate.js';
+import {
   _resetPeakStoreForTests,
   applySavedTrackNames,
   coordCacheKey,
@@ -1172,5 +1183,124 @@ test('Route fingerprint hardening: 100km start-shift, 100km vs D2 sub-route, asc
     assert.equal(genericPeakTrack.fingerprintMatch?.tier, 'exact');
   } finally {
     _resetPeakStoreForTests();
+  }
+});
+
+test('Phase 2 cloud consensus: weighted aggregation, voter dedup, pin/block overrides, client shard sync, and opt-in contribution gate', async () => {
+  // 1. Server-side consensus aggregation rules
+  const pts = Array.from({ length: 80 }, (_, i) => ({
+    lat: 30.80 + (i / 79) * 0.05,
+    lon: 114.30 + (i / 79) * 0.04,
+  }));
+  const fp = anonymizeRouteFingerprint(
+    extractRouteFingerprint(pts, { distanceMeters: 12000, ascent: 860, maxEle: 980, isLoop: false }),
+  );
+  assert.ok(fp);
+  const fpJson = JSON.stringify(fp);
+
+  // Only 2 distinct voters (even with 4 duplicate votes from v1) must NOT publish
+  const underThreshold = aggregateProvinceVotes([
+    { voter_hash: 'v1', route_name: '青云山环线', core_name: '青云山', fp_json: fpJson },
+    { voter_hash: 'v1', route_name: '青云山环线', core_name: '青云山', fp_json: fpJson },
+    { voter_hash: 'v2', route_name: '青云山环线', core_name: '青云山', fp_json: fpJson },
+  ]);
+  assert.equal(underThreshold.length, 0);
+
+  // 3 distinct voters with majority consensus -> publishes winner with exact unique voter count
+  const published = aggregateProvinceVotes([
+    { voter_hash: 'v1', route_name: '青云山大环线', core_name: '青云山', fp_json: fpJson },
+    { voter_hash: 'v2', route_name: '青云山大环线', core_name: '青云山', fp_json: fpJson },
+    { voter_hash: 'v3', route_name: '青云山', core_name: '青云山', fp_json: fpJson },
+    { voter_hash: 'v4', route_name: '测试1', core_name: '测试1', fp_json: fpJson }, // filtered out as temp noise
+  ]);
+  assert.equal(published.length, 1);
+  assert.equal(published[0].name, '青云山大环线');
+  assert.equal(published[0].votes, 3);
+
+  // Block override suppresses matching cluster completely
+  const blocked = aggregateProvinceVotes(
+    [
+      { voter_hash: 'v1', route_name: '青云山大环线', core_name: '青云山', fp_json: fpJson },
+      { voter_hash: 'v2', route_name: '青云山大环线', core_name: '青云山', fp_json: fpJson },
+      { voter_hash: 'v3', route_name: '青云山大环线', core_name: '青云山', fp_json: fpJson },
+    ],
+    [{ route_name: '', core_name: '', fp_json: fpJson, action: 'block' }],
+  );
+  assert.equal(blocked.length, 0);
+
+  // 2. Client shard matching + offline fallback + opt-in contribution gate
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  const store = new Map();
+  globalThis.window = /** @type {any} */ ({
+    location: { search: '' },
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+    },
+  });
+  _resetPeakStoreForTests();
+  _resetCloudCacheForTests();
+  try {
+    const tr = {
+      fingerprint: 'cloud-1|12000|30.82,114.32',
+      geoFingerprint: '2026-11-01|12000|30.82,114.32',
+      peakPoint: { lat: 30.82, lon: 114.32 },
+      centroid: { lat: 30.82, lon: 114.32 },
+      routeFingerprint: extractRouteFingerprint(pts, { distanceMeters: 12000, ascent: 860, maxEle: 980, isLoop: false }),
+      baseSmartNameZh: '武汉 · 穿越',
+      baseSmartNameEn: 'Wuhan · Trail',
+      baseNameSource: 'fallback',
+      smartNameZh: '武汉 · 穿越',
+      smartNameEn: 'Wuhan · Trail',
+      nameSource: 'fallback',
+    };
+    const prov = provinceCodeForTrack(tr);
+    assert.equal(prov, 'cn_420000');
+
+    // Seed community shard -> applySavedTrackNames hits 'cloud' with vote count
+    _setCloudCacheForTests({
+      [prov]: { ver: 'abc123', routes: [{ name: '青云山大环线', core: '青云山', votes: 7, ...fp }] },
+    });
+    const hit = lookupCloudRouteFingerprint(tr);
+    assert.equal(hit?.tier, 'exact');
+    assert.equal(hit?.votes, 7);
+
+    applySavedTrackNames([tr]);
+    assert.equal(tr.smartNameZh, '青云山大环线');
+    assert.equal(tr.nameSource, 'cloud');
+    assert.equal(tr.fingerprintMatch?.origin, 'cloud');
+    assert.equal(tr.fingerprintMatch?.votes, 7);
+
+    // Default opt-out: must NOT send network request
+    let postCalled = 0;
+    globalThis.fetch = /** @type {any} */ (async (url, init) => {
+      if (init?.method === 'POST') {
+        postCalled += 1;
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      }
+      throw new Error('offline');
+    });
+    assert.equal(isCloudShareEnabled(), false);
+    const optOutRes = await contributeRouteNameIfOptedIn('青云山大环线', tr, { baseUrl: 'https://routes.wtod.tech' });
+    assert.equal(optOutRes.sent, false);
+    assert.equal(postCalled, 0);
+
+    // Silent offline degradation for shard sync
+    const offlineSync = await syncCloudShardsForTracks([tr], { baseUrl: 'https://routes.wtod.tech' });
+    assert.equal(offlineSync.updatedProvinces, 0);
+
+    // Explicit opt-in -> sends POST with 200m anonymized fingerprint
+    setCloudShareEnabled(true);
+    assert.equal(isCloudShareEnabled(), true);
+    const optInRes = await contributeRouteNameIfOptedIn('青云山大环线', tr, { baseUrl: 'https://routes.wtod.tech' });
+    assert.equal(optInRes.sent, true);
+    assert.equal(postCalled, 1);
+  } finally {
+    _resetCloudCacheForTests();
+    _resetPeakStoreForTests();
+    globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
   }
 });

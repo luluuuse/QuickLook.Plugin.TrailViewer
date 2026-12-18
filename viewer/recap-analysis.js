@@ -1305,7 +1305,7 @@ export function propagateClusterNames(tracks) {
       }
     }
 
-    const SOURCE_RANK = { custom: 4, title: 3, waypoint: 3, peak: 2, online: 1 };
+    const SOURCE_RANK = { custom: 4, title: 3, waypoint: 3, cloud: 3, peak: 2, online: 1 };
     const peerRank = (p) => SOURCE_RANK[p?.nameSource] || 0;
     let bestFpPeer = null;
     let bestFpRes = null;
@@ -2050,7 +2050,7 @@ export function buildRecapDataset(allExtracted, {
   });
 
   // High-confidence recognized mountain/trail names ranked by 5D route prestige weight
-  const CONFIDENT_SOURCES = new Set(['custom', 'title', 'waypoint', 'peak', 'online']);
+  const CONFIDENT_SOURCES = new Set(['custom', 'title', 'waypoint', 'cloud', 'peak', 'online']);
   const homeLat = tracks.length > 0 ? medianOf(tracks.map((tr) => tr.centroid.lat)) : 0;
   let homeLon = 0;
   if (tracks.length > 0) {

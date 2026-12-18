@@ -33,6 +33,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **年度轨迹智能命名算法与本地路线指纹引擎**：
   - **多源标题清洗与分级匹配**：文件名无效时自动回退读取轨迹内置名称，过滤平台标签、“城市+运动名”与默认英文活动名；离线名山库改为按山体规模分级半径（12 / 18 / 24 km）并按相对距离择优；天地图在线识峰在“山”无果时追加“景区”兜底并复用 1.8 km 内已有缓存；扩充核心山名归并词库并收紧城郊邻近推导防串名。
   - **自适应路线指纹引擎**：新增纯本地 16 / 24 / 32 点自适应弧长路线指纹（55 m 本地精度，预留 200 m 脱敏接口），采用点到折线段双向匹配、转场断口隔离、80% 里程相似度与累计爬升校验，支持精确路线升级（可覆盖泛山名）与核心山名降级两级命中；宿主 `recap-peaks.json` 持久化路线指纹并加 430 KB 自动淘汰守卫保护自定义名，编辑山名来源徽标悬停可查看匹配度，配套本地留一法回测脚本（`scripts/eval-fingerprint.mjs`）。
+  - **社区路线指纹云端协同（默认关闭、可选匿名共享）**：新增 `cloud/route-consensus/`（Cloudflare Workers + D1 + KV，域名 `routes.wtod.tech`）提供按省静态分片分发、匿名投票防刷（单设备同线 1 票、IP 限流、违禁/临时词拦截）、每日 Cron 加权共识聚合（≥3 票且主名占比 ≥50%）与人工锁定/屏蔽表；客户端 `recap-cloud.js` 在打开年度总结时按当前轨迹涉及省份静默增量拉取并本地缓存（断网静默降级），支持「社区路线」徽标与确认人数提示，并在编辑山名抽屉提供默认关闭的「匿名共享」开关（跨版本写入宿主偏好 `recapShare`，仅上传 200 m 模糊轮廓与路线名）。
 
 #### 修复
 
@@ -80,6 +81,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Annual Recap smart naming upgrades & local route fingerprint engine:**
   - **Multi-source title cleanup & tiered peak matching:** Added internal track-name fallback when filenames are generic, stripped platform tags / "city + sport" / default English activity names, switched offline peaks to tiered radii (12 / 18 / 24 km) with normalized overlap ranking, added a Tianditu `"景区"` fallback query with 1.8 km nearby cache reuse, expanded core-mountain suffix normalization, and tightened altitude-aware cluster propagation guards.
   - **Adaptive route fingerprint engine:** Added a local 16 / 24 / 32-point equidistant route fingerprint matcher (~55 m local precision with a 200 m anonymization helper) using bidirectional point-to-segment distance, transit-gap isolation, 80% distance-ratio and ascent-similarity guards, and two-tier matching (exact route upgrades generic peak names; core overlap falls back cleanly); persisted learned route fingerprints in `recap-peaks.json` with a 430 KB eviction budget preserving custom names, added match-score tooltips on naming badges, and added a local leave-one-out evaluation script (`scripts/eval-fingerprint.mjs`).
+  - **Opt-in community route consensus cloud sync:** Added `cloud/route-consensus/` (Cloudflare Workers + D1 + KV on `routes.wtod.tech`) with provincial static shard distribution, hourly IP-hashed rate limiting, single-vote-per-device deduplication, daily Cron weighted consensus aggregation (≥3 voters & ≥50% share), and pin/block overrides; added client-side `recap-cloud.js` for silent per-province incremental shard caching with offline fallback, `"Community"` source badges with vote-count tooltips, and a default-off `"Share: Off/On"` opt-in toggle persisted via `recapShare` (uploading only 200m-blurred shapes and cleaned route names).
 
 #### Fixed
 

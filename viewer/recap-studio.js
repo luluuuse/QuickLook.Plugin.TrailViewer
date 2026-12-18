@@ -13,6 +13,11 @@ import {
   resolveOnlinePeaksForTracks,
   saveCustomName,
 } from './recap-geocode.js';
+import {
+  isCloudShareEnabled,
+  setCloudShareEnabled,
+  syncCloudShardsForTracks,
+} from './recap-cloud.js';
 import { buildRecapCards, clearRecapRenderCaches, ensureHardestTrackDem, renderRecapCardCanvas } from './recap-render.js';
 
 const RECAP_CSS_ID = 'recap-stylesheet';
@@ -250,7 +255,7 @@ function createEl(tag, className, text) {
 
 /**
  * Open the fullscreen Annual Trail Recap studio modal.
- * @param {{ tracks: any[], zh: boolean, t: (key: string, vars?: any) => string, post?: (msg: string) => void, showToast?: (msg: string, ms?: number) => void, copyText?: (text: string) => Promise<void>, awaitOverlayExport?: (timeoutMs?: number) => Promise<string>, syncTextInput?: () => void }} opts
+ * @param {{ tracks: any[], zh: boolean, t: (key: string, vars?: any) => string, post?: (msg: string) => void, showToast?: (msg: string, ms?: number) => void, copyText?: (text: string) => Promise<void>, awaitOverlayExport?: (timeoutMs?: number) => Promise<string>, syncTextInput?: () => void, onPreferenceChange?: () => void }} opts
  */
 export async function openRecapStudio({
   tracks,
@@ -261,6 +266,7 @@ export async function openRecapStudio({
   copyText = null,
   awaitOverlayExport = null,
   syncTextInput = null,
+  onPreferenceChange = null,
 }) {
   let zh = Boolean(initialZh);
   const myToken = ++openToken;
@@ -366,6 +372,7 @@ export async function openRecapStudio({
   let closed = false;
   /** @type {AbortController | null} */
   let peakAbortController = null;
+  const cloudSyncController = new AbortController();
   let editorOpen = false;
   let cleanDrawerOpen = false;
   let onlyUnnamed = false;
@@ -479,6 +486,16 @@ export async function openRecapStudio({
   smartPeakBtn.type = 'button';
   smartPeakBtn.title = t('recap.smartPeakTitle');
 
+  const cloudShareBtn = createEl('button', 'recap-toggle-btn');
+  cloudShareBtn.type = 'button';
+  cloudShareBtn.title = t('recap.cloudShareTitle');
+  function syncCloudShareBtnUi() {
+    const enabled = isCloudShareEnabled();
+    cloudShareBtn.textContent = enabled ? `☁ ${t('recap.cloudShareOn')}` : `☁ ${t('recap.cloudShareOff')}`;
+    cloudShareBtn.classList.toggle('is-active', enabled);
+  }
+  syncCloudShareBtnUi();
+
   const filterBtn = createEl('button', 'recap-toggle-btn');
   filterBtn.type = 'button';
 
@@ -493,7 +510,7 @@ export async function openRecapStudio({
   const nameEditorDone = createEl('button', 'recap-btn recap-btn-primary', t('recap.editNamesDone'));
   nameEditorDone.type = 'button';
 
-  nameEditorTools.append(smartPeakBtn, filterBtn, copyAiBtn, pasteAiBtn, nameEditorDone);
+  nameEditorTools.append(smartPeakBtn, cloudShareBtn, filterBtn, copyAiBtn, pasteAiBtn, nameEditorDone);
   nameEditorHead.append(nameEditorTitle, nameEditorTools);
 
   // Collapsible AI Batch Paste Panel
@@ -1070,6 +1087,7 @@ export async function openRecapStudio({
   function sourceLabel(src) {
     switch (src) {
       case 'custom': return t('recap.srcCustom');
+      case 'cloud': return t('recap.srcCloud');
       case 'online': return t('recap.srcOnline');
       case 'peak': return t('recap.srcPeak');
       case 'cluster': return t('recap.srcCluster');
@@ -1126,9 +1144,16 @@ export async function openRecapStudio({
 
       const badge = createEl('span', `recap-name-badge is-${tr.nameSource || 'fallback'}`, sourceLabel(tr.nameSource));
       if (tr.fingerprintMatch?.score) {
-        badge.title = tr.fingerprintMatch.tier === 'exact'
-          ? t('recap.srcFingerprintExact', { score: tr.fingerprintMatch.score })
-          : t('recap.srcFingerprintCore', { score: tr.fingerprintMatch.score });
+        if (tr.fingerprintMatch.origin === 'cloud') {
+          const votes = tr.fingerprintMatch.votes || 3;
+          badge.title = tr.fingerprintMatch.tier === 'exact'
+            ? t('recap.srcCloudExact', { score: tr.fingerprintMatch.score, votes })
+            : t('recap.srcCloudCore', { score: tr.fingerprintMatch.score, votes });
+        } else {
+          badge.title = tr.fingerprintMatch.tier === 'exact'
+            ? t('recap.srcFingerprintExact', { score: tr.fingerprintMatch.score })
+            : t('recap.srcFingerprintCore', { score: tr.fingerprintMatch.score });
+        }
       }
       primaryRow.append(input, badge);
 
@@ -1487,6 +1512,7 @@ export async function openRecapStudio({
     post?.('recap-state\t0');
     thumbRenderToken += 1;
     peakAbortController?.abort();
+    cloudSyncController.abort();
     peakAbortController = null;
     demAbortController?.abort();
     demAbortController = null;
@@ -1727,6 +1753,14 @@ export async function openRecapStudio({
     renderNameEditorList();
   });
 
+  cloudShareBtn.addEventListener('click', () => {
+    const next = !isCloudShareEnabled();
+    setCloudShareEnabled(next);
+    syncCloudShareBtnUi();
+    onPreferenceChange?.();
+    showRecapToast(next ? t('recap.cloudShareOnToast') : t('recap.cloudShareOffToast'), 3200);
+  });
+
   copyAiBtn.addEventListener('click', () => { void handleCopyAiList(); });
 
   pasteAiBtn.addEventListener('click', () => {
@@ -1781,4 +1815,16 @@ export async function openRecapStudio({
   renderThumbs();
   renderStage();
   scheduleHardestDemRefresh();
+
+  // Silently sync community provincial route shards in the background; refresh only when names improve
+  void syncCloudShardsForTracks(extracted, { signal: cloudSyncController.signal }).then((res) => {
+    if (closed || cloudSyncController.signal.aborted || !res.updatedProvinces) return;
+    const before = extracted.map((x) => `${x.smartNameZh}|${x.nameSource}`);
+    applySavedTrackNames(extracted);
+    const changed = extracted.some((x, i) => `${x.smartNameZh}|${x.nameSource}` !== before[i]);
+    if (changed) {
+      rebuildDataset();
+      if (editorOpen) renderNameEditorList();
+    }
+  });
 }

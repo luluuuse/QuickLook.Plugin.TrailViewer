@@ -732,6 +732,7 @@ async function openAnnualRecap() {
       copyText: hostBridge.copyText,
       awaitOverlayExport: hostBridge.awaitOverlayExport,
       syncTextInput: hostBridge.syncTextInput,
+      onPreferenceChange: () => syncPreferences(),
     });
   } catch (err) {
     showToast(t('recap.openFailed', { detail: err?.message || String(err) }), 4000);
@@ -1489,6 +1490,16 @@ function syncPreferences(layerOverride = null) {
     coordSystem: currentCoordSystem,
     unitSystem: getUnitSystem(),
     playbackMarker: currentPlaybackMarker || getSavedPlaybackMarkerStyle(params),
+    recapShare: (() => {
+      try {
+        const stored = window.localStorage?.getItem('trailviewer.recap.cloudShare.v1');
+        if (stored === '1') return '1';
+        if (stored === '0') return '0';
+      } catch {
+        // Ignore storage restrictions
+      }
+      return params.get('recapShare') === '1' ? '1' : '0';
+    })(),
   });
   post(`settings\t${values.toString()}`);
 }

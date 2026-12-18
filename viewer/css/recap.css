@@ -882,6 +882,7 @@
 }
 
 .recap-name-badge.is-custom,
+.recap-name-badge.is-cloud,
 .recap-name-badge.is-online,
 .recap-name-badge.is-peak {
   background: color-mix(in srgb, var(--accent) 16%, transparent);

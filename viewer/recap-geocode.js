@@ -6,6 +6,7 @@ import { formatDistance, formatElevation } from './format.js';
 import { distanceMeters } from './geo.js';
 import { cleanTrackTitle, extractCoreMountainName, isBannedAdminPlaceName } from './recap-regions.js';
 import { matchRouteFingerprints, normalizeRouteFingerprint } from './recap-fingerprint.js';
+import { contributeRouteNameIfOptedIn, lookupCloudRouteFingerprint } from './recap-cloud.js';
 
 const PEAK_CACHE_KEY = 'trailviewer.recap.peakCache.v2';
 const CUSTOM_NAMES_KEY = 'trailviewer.recap.customNames.v1';
@@ -668,7 +669,10 @@ export function saveCustomName(fingerprint, customName, trackMeta) {
     }
     const pt = trackMeta?.peakPoint || trackMeta?.centroid;
     if (pt) learnPersonalPeak(trimmed, pt);
-    if (trackMeta?.routeFingerprint) learnRouteFingerprint(trimmed, trackMeta.routeFingerprint);
+    if (trackMeta?.routeFingerprint) {
+      learnRouteFingerprint(trimmed, trackMeta.routeFingerprint);
+      void contributeRouteNameIfOptedIn(trimmed, trackMeta);
+    }
   } else {
     /** @type {Set<string>} */
     const removedNames = new Set();
@@ -733,25 +737,51 @@ export function applySavedTrackNames(tracks) {
       continue;
     }
 
-    // Exact learned route fingerprint upgrades even generic offline/online peak names (e.g. "武功山" -> "武功山金顶反穿")
+    // Exact learned personal or community route fingerprint upgrades even generic offline/online peak names
     if (tr.nameSource === 'peak' || tr.nameSource === 'online' || tr.nameSource === 'fallback' || tr.nameSource === 'cluster') {
       const fpMatch = lookupLearnedRouteFingerprint(tr.routeFingerprint);
-      if (fpMatch) {
-        if (fpMatch.tier === 'exact' && fpMatch.name && !isBannedAdminPlaceName(fpMatch.name)) {
-          tr.smartNameZh = fpMatch.name;
-          tr.smartNameEn = fpMatch.name;
-          tr.nameSource = 'peak';
-          tr.fingerprintMatch = { tier: 'exact', score: fpMatch.score, direction: fpMatch.direction };
-          continue;
-        }
-        if (fpMatch.tier === 'core'
-          && (tr.nameSource === 'fallback' || tr.nameSource === 'cluster')
-          && fpMatch.core
-          && !isBannedAdminPlaceName(fpMatch.core)) {
+      if (fpMatch?.tier === 'exact' && fpMatch.name && !isBannedAdminPlaceName(fpMatch.name)) {
+        tr.smartNameZh = fpMatch.name;
+        tr.smartNameEn = fpMatch.name;
+        tr.nameSource = 'peak';
+        tr.fingerprintMatch = { tier: 'exact', score: fpMatch.score, direction: fpMatch.direction, origin: 'personal' };
+        continue;
+      }
+
+      const cloudMatch = lookupCloudRouteFingerprint(tr);
+      if (cloudMatch?.tier === 'exact' && cloudMatch.name && !isBannedAdminPlaceName(cloudMatch.name)) {
+        tr.smartNameZh = cloudMatch.name;
+        tr.smartNameEn = cloudMatch.name;
+        tr.nameSource = 'cloud';
+        tr.fingerprintMatch = {
+          tier: 'exact',
+          score: cloudMatch.score,
+          direction: cloudMatch.direction,
+          votes: cloudMatch.votes,
+          origin: 'cloud',
+        };
+        continue;
+      }
+
+      if (tr.nameSource === 'fallback' || tr.nameSource === 'cluster') {
+        if (fpMatch?.tier === 'core' && fpMatch.core && !isBannedAdminPlaceName(fpMatch.core)) {
           tr.smartNameZh = fpMatch.core;
           tr.smartNameEn = fpMatch.core;
           tr.nameSource = 'peak';
-          tr.fingerprintMatch = { tier: 'core', score: fpMatch.score, direction: fpMatch.direction };
+          tr.fingerprintMatch = { tier: 'core', score: fpMatch.score, direction: fpMatch.direction, origin: 'personal' };
+          continue;
+        }
+        if (cloudMatch?.tier === 'core' && cloudMatch.core && !isBannedAdminPlaceName(cloudMatch.core)) {
+          tr.smartNameZh = cloudMatch.core;
+          tr.smartNameEn = cloudMatch.core;
+          tr.nameSource = 'cloud';
+          tr.fingerprintMatch = {
+            tier: 'core',
+            score: cloudMatch.score,
+            direction: cloudMatch.direction,
+            votes: cloudMatch.votes,
+            origin: 'cloud',
+          };
           continue;
         }
       }
@@ -1256,7 +1286,10 @@ export function parseAndApplyAiBatchImport(rawText, tracks) {
       deletedCustomNames.delete(tr.geoFingerprint);
     }
     learnPersonalPeak(label, tr.peakPoint || tr.centroid);
-    if (tr.routeFingerprint) learnRouteFingerprint(label, tr.routeFingerprint);
+    if (tr.routeFingerprint) {
+      learnRouteFingerprint(label, tr.routeFingerprint);
+      void contributeRouteNameIfOptedIn(label, tr);
+    }
     tr.smartNameZh = label;
     tr.smartNameEn = label;
     tr.nameSource = 'custom';
