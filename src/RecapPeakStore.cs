@@ -19,6 +19,7 @@ internal static class RecapPeakStore
     private const int MaxCustomNameEntries = 2000;
     private const int MaxPeakCacheEntries = 2000;
     private const int MaxPersonalPeakEntries = 600;
+    private const int MaxRouteFingerprintEntries = 400;
     private const int MaxKeyLength = 240;
     private const int MaxNameLength = 80;
     private static readonly object Gate = new();
@@ -162,12 +163,62 @@ internal static class RecapPeakStore
             }
         }
 
+        var routeFingerprints = new List<Dictionary<string, object>>();
+        if (root.TryGetValue("routeFingerprints", out var rawRouteFps)
+            && rawRouteFps is object[] routeFpArr)
+        {
+            foreach (var item in routeFpArr)
+            {
+                if (routeFingerprints.Count >= MaxRouteFingerprintEntries) break;
+                if (item is not IDictionary<string, object> entry) continue;
+                var name = entry.TryGetValue("name", out var rawName) ? CleanText(rawName as string, 60) : string.Empty;
+                if (name.Length < 2) continue;
+                var core = entry.TryGetValue("core", out var rawCore) ? CleanText(rawCore as string, 40) : string.Empty;
+                if (core.Length < 2) core = name;
+                if (!entry.TryGetValue("pts", out var rawPtsObj) || rawPtsObj is not object[] rawPts
+                    || (rawPts.Length != 32 && rawPts.Length != 48 && rawPts.Length != 64))
+                    continue;
+                var pts = new double[rawPts.Length];
+                var validPts = true;
+                for (var i = 0; i < rawPts.Length; i += 2)
+                {
+                    if (!TryNumber(rawPts[i], -90.0, 90.0, out var lat) || !TryNumber(rawPts[i + 1], -180.0, 180.0, out var lon))
+                    {
+                        validPts = false;
+                        break;
+                    }
+                    pts[i] = Math.Round(lat, 4);
+                    pts[i + 1] = Math.Round(lon, 4);
+                }
+                if (!validPts) continue;
+                if (!TryCoord(entry, "distKm", 0.2, 5000.0, out var distKm)) continue;
+                var asc = TryCoord(entry, "asc", 0.0, 100000.0, out var rawAsc) ? (int)Math.Round(rawAsc) : 0;
+                object? maxEleObj = null;
+                if (TryCoord(entry, "maxEle", -500.0, 9000.0, out var rawMaxEle))
+                    maxEleObj = (int)Math.Round(rawMaxEle);
+                var isLoop = entry.TryGetValue("loop", out var rawLoop) && rawLoop is bool b && b;
+                var fpDict = new Dictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["name"] = name,
+                    ["core"] = core,
+                    ["pts"] = pts,
+                    ["distKm"] = Math.Round(distKm, 1),
+                    ["asc"] = asc,
+                    ["loop"] = isLoop,
+                };
+                if (maxEleObj != null)
+                    fpDict["maxEle"] = maxEleObj;
+                routeFingerprints.Add(fpDict);
+            }
+        }
+
         var output = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["v"] = 1,
             ["customNames"] = customNames,
             ["peakCache"] = peakCache,
             ["personalPeaks"] = personalPeaks,
+            ["routeFingerprints"] = routeFingerprints,
         };
 
         return serializer.Serialize(output)
@@ -194,6 +245,14 @@ internal static class RecapPeakStore
     {
         value = 0;
         if (!source.TryGetValue(key, out var raw) || raw == null)
+            return false;
+        return TryNumber(raw, min, max, out value);
+    }
+
+    private static bool TryNumber(object? raw, double min, double max, out double value)
+    {
+        value = 0;
+        if (raw == null)
             return false;
         try
         {

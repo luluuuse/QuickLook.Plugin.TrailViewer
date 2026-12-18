@@ -4,6 +4,7 @@ import {
   RECAP_MIN_OVERLAY_TRACKS,
   extractRecapTrack,
   buildRecapDataset,
+  propagateClusterNames,
 } from '../../viewer/recap-analysis.js';
 import {
   buildSituationalLabel,
@@ -13,18 +14,27 @@ import {
   isBannedAdminPlaceName,
   lookupOfflinePeak,
   lookupOfflineRegion,
+  resolveSmartTrackMeta,
   resolveSmartTrackName,
 } from '../../viewer/recap-regions.js';
 import {
+  anonymizeRouteFingerprint,
+  extractRouteFingerprint,
+  matchRouteFingerprints,
+} from '../../viewer/recap-fingerprint.js';
+import {
   _resetPeakStoreForTests,
   applySavedTrackNames,
+  coordCacheKey,
   flushPeakStore,
   formatAiExportList,
   loadCustomNames,
   loadHostPeakStore,
+  lookupLearnedRouteFingerprint,
   parseAndApplyAiBatchImport,
   resolveOnlinePeaksForTracks,
   saveCustomName,
+  savePeakCache,
 } from '../../viewer/recap-geocode.js';
 import { setUnitSystem } from '../../viewer/format.js';
 import { sampleElevationGrid } from '../../viewer/dem-elevation.js';
@@ -365,7 +375,7 @@ test('expanded offline peak library, geoFingerprint rename resilience, personal 
     };
     applySavedTrackNames([nearby]);
     assert.equal(nearby.smartNameZh, '私藏小众山');
-    assert.equal(nearby.nameSource, 'custom');
+    assert.equal(nearby.nameSource, 'peak');
   } finally {
     _resetPeakStoreForTests();
     globalThis.window = prevWindow;
@@ -887,4 +897,280 @@ test('RL1/RL2/RL3: enclave lookup returns smallest bbox, multi-segment elevation
   assert.equal(amDs.spanPair?.axis, 'ew');
   assert.equal(amDs.spanPair?.from?.id, 'am-w');
   assert.equal(amDs.spanPair?.to?.id, 'am-e');
+});
+
+test('Naming upgrade: platform/device title cleaning, internal track fallback, tiered peak radius, and core mountain normalization', () => {
+  // 1. Platform tags & date-time noise cleaning
+  assert.equal(cleanTrackTitle('【两步路】2026-05-01 08-30-00_武功山反穿的轨迹.gpx'), '武功山反穿');
+  assert.equal(cleanTrackTitle('Garmin_20260501_083012_天堂寨小环线.fit'), '天堂寨小环线');
+
+  // Generic device/app/city+sport titles must fall through to offline peak instead of being treated as 'title'
+  const wugong = lookupOfflinePeak(27.46, 114.17);
+  assert.equal(resolveSmartTrackMeta('2026-05-01 08-30-00_徒步.gpx', wugong, null, 1900, true).source, 'peak');
+  assert.equal(resolveSmartTrackMeta('Morning Hike', wugong, null, 1900, true).source, 'peak');
+  assert.equal(resolveSmartTrackMeta('武汉市 徒步', wugong, null, 1900, true).source, 'peak');
+  assert.equal(resolveSmartTrackMeta('江夏区 登山', wugong, null, 1900, true).source, 'peak');
+
+  // Multi-source fallback: generic filename falls back to internal GPX track name
+  const fallbackItem = makeTrack({ id: 'fb-name', name: '20260501_083012.gpx', lat: 30.1, lon: 115.2 });
+  fallbackItem.parsed.tracks[0].name = '【六只脚】龟峰山杜鹃花环线';
+  const extractedFb = extractRecapTrack(fallbackItem, 0);
+  assert.equal(extractedFb?.smartNameZh, '龟峰山杜鹃花环线');
+  assert.equal(extractedFb?.nameSource, 'title');
+
+  // 2. Tiered offline peak radius & normalized overlap ranking
+  // ~15.5 km south of Wugongshan (radiusKm: 32 -> cap 18 km) should now match Wugongshan
+  assert.equal(lookupOfflinePeak(27.32, 114.17)?.zh, '武功山');
+  // Standing right on Yangshimu (radiusKm: 16 -> cap 12 km) should beat overlapping Wugongshan
+  assert.equal(lookupOfflinePeak(27.520, 114.245)?.zh, '羊狮慕');
+  // ~20 km from Shennongjia (radiusKm: 42 -> cap 24 km) should match Shennongjia
+  assert.equal(lookupOfflinePeak(31.628, 110.308)?.zh, '神农架');
+
+  // 3. Expanded core mountain name extraction
+  assert.equal(extractCoreMountainName('武功山重装反穿D1'), '武功山');
+  assert.equal(extractCoreMountainName('夜爬泰山北坡（2日）'), '泰山');
+  assert.equal(extractCoreMountainName('三峡龙脊AB线'), '三峡龙脊');
+  assert.equal(extractCoreMountainName('少太连穿'), '少太连穿');
+});
+
+test('Naming upgrade: personal peak learning strips route suffixes, cluster propagation guards suburban bleed, and peakCache reuses nearby hits', () => {
+  _resetPeakStoreForTests();
+  try {
+    // Track A is manually named with a route/day suffix
+    const trA = extractRecapTrack(makeTrack({ id: 'p-a', name: '20260501.fit', lat: 30.200, lon: 113.100, elePeak: 900 }), 0);
+    // Track B is ~1.1 km away (same mountain), Track C is ~3.3 km away (different suburban hill)
+    const trB = extractRecapTrack(makeTrack({ id: 'p-b', name: '20260502.fit', lat: 30.210, lon: 113.100, elePeak: 920 }), 1);
+    const trC = extractRecapTrack(makeTrack({ id: 'p-c', name: '20260503.fit', lat: 30.230, lon: 113.100, elePeak: 880 }), 2);
+
+    saveCustomName(trA.fingerprint, '大别云峰重装反穿D1', trA);
+    applySavedTrackNames([trA, trB, trC]);
+
+    assert.equal(trA.smartNameZh, '大别云峰重装反穿D1');
+    assert.equal(trA.nameSource, 'custom');
+    // B inherits purified core mountain name (not "反穿D1") with honest 'peak' source
+    assert.equal(trB.smartNameZh, '大别云峰');
+    assert.equal(trB.nameSource, 'peak');
+    // C is >2.5 km away so personal peak does not bleed across suburban hills
+    assert.equal(trC.nameSource, 'fallback');
+
+    // Cluster propagation: low-elevation suburban hills (>3 km) must not bleed, and >800 m elevation gap must not bleed
+    propagateClusterNames([trA, trC]);
+    assert.equal(trC.nameSource, 'fallback');
+
+    const trHighGap = extractRecapTrack(makeTrack({ id: 'p-gap', name: '20260504.fit', lat: 30.218, lon: 113.100, elePeak: 2100 }), 3);
+    propagateClusterNames([trA, trHighGap]);
+    assert.equal(trHighGap.nameSource, 'fallback');
+
+    // Nearby peakCache reuse within 1.8 km
+    const trCacheTarget = extractRecapTrack(makeTrack({ id: 'p-cache', name: '20260505.fit', lat: 26.100, lon: 115.100, elePeak: 1100 }), 4);
+    const nearbyKey = coordCacheKey({ lat: trCacheTarget.peakPoint.lat + 0.010, lon: trCacheTarget.peakPoint.lon }); // ~1.1 km away
+    savePeakCache({ [nearbyKey]: { zh: '灵山', en: 'Lingshan' } });
+    applySavedTrackNames([trCacheTarget]);
+    assert.equal(trCacheTarget.smartNameZh, '灵山');
+    assert.equal(trCacheTarget.nameSource, 'online');
+  } finally {
+    _resetPeakStoreForTests();
+  }
+});
+
+test('Route fingerprint engine: 6 core boundary scenarios + personal route learning roundtrip', () => {
+  // Helper: synthesize an 80-point ridge traverse (~12 km)
+  const makeRidge = (baseLat, baseLon, n = 80, spanLat = 0.08, spanLon = 0.05) => Array.from({ length: n }, (_, i) => {
+    const t = i / (n - 1);
+    return {
+      lat: baseLat + t * spanLat + Math.sin(t * Math.PI * 2) * 0.004,
+      lon: baseLon + t * spanLon + Math.cos(t * Math.PI) * 0.003,
+    };
+  });
+
+  const basePts = makeRidge(30.50, 114.20, 80, 0.08, 0.05);
+  const fpBase = extractRouteFingerprint(basePts, { distanceMeters: 12000, ascent: 950, maxEle: 1280, isLoop: false });
+  assert.ok(fpBase);
+  assert.equal(fpBase.pts.length, 32);
+
+  // 1. Same route with 30-40m GPS jitter & different sampling rate -> exact match >= 85%
+  const jitterPts = makeRidge(30.50, 114.20, 120, 0.08, 0.05).map((p, i) => ({
+    lat: p.lat + ((i % 2 === 0 ? 1 : -1) * 0.0003),
+    lon: p.lon + ((i % 3 === 0 ? -1 : 1) * 0.0003),
+  }));
+  const fpJitter = extractRouteFingerprint(jitterPts, { distanceMeters: 12150, ascent: 970, maxEle: 1290, isLoop: false });
+  const mJitter = matchRouteFingerprints(fpBase, fpJitter);
+  assert.equal(mJitter.tier, 'exact');
+  assert.ok(mJitter.score >= 85, `expected >= 85, got ${mJitter.score}`);
+
+  // 2. Reversed traverse -> exact match with direction === 'reverse'
+  const revPts = basePts.slice().reverse();
+  const fpRev = extractRouteFingerprint(revPts, { distanceMeters: 12000, ascent: 950, maxEle: 1280, isLoop: false });
+  const mRev = matchRouteFingerprints(fpBase, fpRev);
+  assert.equal(mRev.tier, 'exact');
+  assert.equal(mRev.direction, 'reverse');
+  assert.ok(mRev.score >= 85, `expected >= 85, got ${mRev.score}`);
+
+  // 3. Head/tail 10% trimmed & 1/10 decimated -> still exact match
+  const trimmedDecimated = basePts.slice(8, 72).filter((_p, i) => i % 6 === 0 || i === 63);
+  const fpTrim = extractRouteFingerprint(trimmedDecimated, { distanceMeters: 9600, ascent: 820, maxEle: 1280, isLoop: false });
+  const mTrim = matchRouteFingerprints(fpBase, fpTrim);
+  assert.equal(mTrim.tier, 'exact');
+  assert.ok(mTrim.score >= 75, `expected >= 75, got ${mTrim.score}`);
+
+  // 4. Same trailhead small loop (8 km) vs big loop (22 km) -> MUST NOT be exact, degrades to 'core'
+  const smallLoopPts = Array.from({ length: 40 }, (_, i) => {
+    const a = (i / 39) * Math.PI * 2;
+    return { lat: 30.50 + Math.sin(a) * 0.012, lon: 114.20 + (1 - Math.cos(a)) * 0.012 };
+  });
+  const bigLoopPts = Array.from({ length: 80 }, (_, i) => {
+    const a = (i / 79) * Math.PI * 2;
+    return { lat: 30.50 + Math.sin(a) * 0.036, lon: 114.20 + (1 - Math.cos(a)) * 0.036 };
+  });
+  const fpSmallLoop = extractRouteFingerprint(smallLoopPts, { distanceMeters: 8000, ascent: 520, maxEle: 820, isLoop: true });
+  const fpBigLoop = extractRouteFingerprint(bigLoopPts, { distanceMeters: 22000, ascent: 1450, maxEle: 1180, isLoop: true });
+  const mLoops = matchRouteFingerprints(fpSmallLoop, fpBigLoop);
+  assert.notEqual(mLoops.tier, 'exact');
+
+  // 5. Neighboring suburban hill ~2 km east -> ZERO bleed ('none')
+  const neighborPts = makeRidge(30.50, 114.222, 80, 0.08, 0.05);
+  const fpNeighbor = extractRouteFingerprint(neighborPts, { distanceMeters: 12000, ascent: 950, maxEle: 1280, isLoop: false });
+  const mNeighbor = matchRouteFingerprints(fpBase, fpNeighbor);
+  assert.equal(mNeighbor.tier, 'none');
+
+  // 6. Day 1 sub-route of a 3-day traverse -> degrades to 'core', never 'exact'
+  const multiDayPts = makeRidge(27.40, 114.10, 150, 0.24, 0.12);
+  const day1Pts = multiDayPts.slice(0, 50);
+  const fpMulti = extractRouteFingerprint(multiDayPts, { distanceMeters: 36000, ascent: 2800, maxEle: 1918, isLoop: false });
+  const fpDay1 = extractRouteFingerprint(day1Pts, { distanceMeters: 12000, ascent: 980, maxEle: 1650, isLoop: false });
+  const mSub = matchRouteFingerprints(fpMulti, fpDay1);
+  assert.equal(mSub.tier, 'core');
+
+  // 7. Personal learned route fingerprint roundtrip + exact reverse match + clear cleanup
+  _resetPeakStoreForTests();
+  try {
+    const trOrig = {
+      fingerprint: 'orig|12000|30.54,114.22',
+      geoFingerprint: '2026-05-01|12000|30.54,114.22',
+      peakPoint: { lat: 30.54, lon: 114.22 },
+      centroid: { lat: 30.54, lon: 114.22 },
+      routeFingerprint: fpBase,
+    };
+    saveCustomName(trOrig.fingerprint, '青龙山金顶反穿', trOrig);
+    const learned = lookupLearnedRouteFingerprint(fpRev);
+    assert.equal(learned?.tier, 'exact');
+    assert.equal(learned?.name, '青龙山金顶反穿');
+
+    const unnamedRev = {
+      fingerprint: 'rev|12000|30.54,114.22',
+      geoFingerprint: '2026-10-01|12000|30.54,114.22',
+      peakPoint: { lat: 30.54, lon: 114.22 },
+      centroid: { lat: 30.54, lon: 114.22 },
+      routeFingerprint: fpRev,
+      baseSmartNameZh: '武汉 · 穿越',
+      baseSmartNameEn: 'Wuhan · Trail',
+      baseNameSource: 'fallback',
+      smartNameZh: '武汉 · 穿越',
+      smartNameEn: 'Wuhan · Trail',
+      nameSource: 'fallback',
+    };
+    applySavedTrackNames([unnamedRev]);
+    assert.equal(unnamedRev.smartNameZh, '青龙山金顶反穿');
+    assert.equal(unnamedRev.nameSource, 'peak');
+    assert.equal(unnamedRev.fingerprintMatch?.tier, 'exact');
+    assert.ok((unnamedRev.fingerprintMatch?.score || 0) >= 85);
+
+    // Clearing the custom name removes the unreferenced learned route fingerprint
+    saveCustomName(trOrig.fingerprint, '', trOrig);
+    assert.equal(lookupLearnedRouteFingerprint(fpRev), null);
+  } finally {
+    _resetPeakStoreForTests();
+  }
+});
+
+test('Route fingerprint hardening: 100km start-shift, 100km vs D2 sub-route, ascent guard, trailhead stroll guard, peak upgrade, and temp-name filter', () => {
+  // 1. 100 km ultra traverse (~100 km, 32 control points) vs same route starting 3 km later
+  const makeUltra = (n = 400) => Array.from({ length: n }, (_, i) => {
+    const t = i / (n - 1);
+    return {
+      lat: 29.50 + t * 0.72 + Math.sin(t * Math.PI * 3) * 0.015,
+      lon: 101.80 + t * 0.45 + Math.cos(t * Math.PI * 2) * 0.012,
+    };
+  });
+  const ultraPts = makeUltra(400);
+  const fpUltra = extractRouteFingerprint(ultraPts, { distanceMeters: 100000, ascent: 4800, maxEle: 4650, isLoop: false });
+  assert.ok(fpUltra);
+  assert.equal(fpUltra.pts.length, 64); // 32 control points for >= 80 km
+
+  // 3 km late start (skip first 12 of 400 points) -> point-to-segment distance must still hit 'exact'
+  const shiftedUltra = extractRouteFingerprint(ultraPts.slice(12), { distanceMeters: 97000, ascent: 4700, maxEle: 4650, isLoop: false });
+  const mShifted = matchRouteFingerprints(fpUltra, shiftedUltra);
+  assert.equal(mShifted.tier, 'exact');
+  assert.ok(mShifted.score >= 80, `expected >= 80 for 3km-shifted 100km route, got ${mShifted.score}`);
+
+  // 2. 100 km ultra (32 pts) vs 20 km Day 2 sub-route (16 pts) -> 'core' mountain overlap
+  const day2Pts = ultraPts.slice(100, 180);
+  const fpDay2 = extractRouteFingerprint(day2Pts, { distanceMeters: 20000, ascent: 1400, maxEle: 4400, isLoop: false });
+  assert.equal(fpDay2?.pts.length, 32); // 16 control points for < 35 km
+  const mUltraSub = matchRouteFingerprints(fpUltra, fpDay2);
+  assert.equal(mUltraSub.tier, 'core');
+
+  // 3. Valley flat stroll (+120m) vs ridge climb (+1400m) along same corridor -> ascent guard blocks 'exact'
+  const valleyPts = Array.from({ length: 80 }, (_, i) => ({
+    lat: 30.10 + (i / 79) * 0.10,
+    lon: 114.50 + (i / 79) * 0.04,
+  }));
+  const fpFlat = extractRouteFingerprint(valleyPts, { distanceMeters: 14000, ascent: 120, maxEle: 620, isLoop: false });
+  const fpRidge = extractRouteFingerprint(valleyPts, { distanceMeters: 14000, ascent: 1400, maxEle: 1100, isLoop: false });
+  const mAscent = matchRouteFingerprints(fpFlat, fpRidge);
+  assert.notEqual(mAscent.tier, 'exact');
+
+  // 4. 3 km flat trailhead stroll at foot of 50 km epic mountain traverse -> must NOT match 'core'
+  const epicPts = ultraPts.slice(0, 200);
+  const strollPts = epicPts.slice(0, 12);
+  const fpEpic = extractRouteFingerprint(epicPts, { distanceMeters: 50000, ascent: 2800, maxEle: 4200, isLoop: false });
+  const fpStroll = extractRouteFingerprint(strollPts, { distanceMeters: 3000, ascent: 80, maxEle: 3800, isLoop: false });
+  const mStroll = matchRouteFingerprints(fpEpic, fpStroll);
+  assert.equal(mStroll.tier, 'none');
+
+  // 5. Anonymization produces 200m-quantized copy without mutating local 55m fingerprint
+  const anon = anonymizeRouteFingerprint(fpFlat);
+  assert.ok(anon);
+  assert.equal(anon.pts.length, fpFlat.pts.length);
+
+  // 6. Exact learned route fingerprint upgrades generic offline 'peak' name + sanitizes temp/date names
+  _resetPeakStoreForTests();
+  try {
+    const wugongPts = Array.from({ length: 80 }, (_, i) => ({
+      lat: 27.44 + (i / 79) * 0.06,
+      lon: 114.15 + (i / 79) * 0.05,
+    }));
+    const fpWg = extractRouteFingerprint(wugongPts, { distanceMeters: 16000, ascent: 1350, maxEle: 1918, isLoop: false });
+    const trTemp = {
+      fingerprint: 'wg-temp|16000|27.47,114.17',
+      geoFingerprint: '2026-04-01|16000|27.47,114.17',
+      peakPoint: { lat: 27.47, lon: 114.17 },
+      centroid: { lat: 27.47, lon: 114.17 },
+      routeFingerprint: fpWg,
+    };
+    // Pure temporary/test name must not be learned into route fingerprints
+    saveCustomName(trTemp.fingerprint, '测试1', trTemp);
+    assert.equal(lookupLearnedRouteFingerprint(fpWg), null);
+
+    // Date/holiday-prefixed custom name is sanitized before entering route fingerprints
+    saveCustomName(trTemp.fingerprint, '2026清明武功山金顶反穿', trTemp);
+    const genericPeakTrack = {
+      fingerprint: 'wg-new|16000|27.47,114.17',
+      geoFingerprint: '2026-10-05|16000|27.47,114.17',
+      peakPoint: { lat: 27.47, lon: 114.17 },
+      centroid: { lat: 27.47, lon: 114.17 },
+      routeFingerprint: fpWg,
+      baseSmartNameZh: '武功山',
+      baseSmartNameEn: 'Wugongshan',
+      baseNameSource: 'peak',
+      smartNameZh: '武功山',
+      smartNameEn: 'Wugongshan',
+      nameSource: 'peak',
+    };
+    applySavedTrackNames([genericPeakTrack]);
+    assert.equal(genericPeakTrack.smartNameZh, '武功山金顶反穿');
+    assert.equal(genericPeakTrack.fingerprintMatch?.tier, 'exact');
+  } finally {
+    _resetPeakStoreForTests();
+  }
 });

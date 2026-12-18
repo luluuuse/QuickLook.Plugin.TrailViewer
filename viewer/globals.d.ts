@@ -9,6 +9,7 @@ interface Window {
       customNames?: Record<string, string>;
       peakCache?: Record<string, { zh?: string; en?: string }>;
       personalPeaks?: Array<{ zh: string; lat: number; lon: number }>;
+      routeFingerprints?: Array<{ name: string; core?: string; pts: number[]; distKm: number; asc?: number; maxEle?: number | null; loop?: boolean }>;
     };
     tileCache?: {
       enabled?: boolean;
@@ -21,6 +22,7 @@ interface Window {
     customNames?: Record<string, string>;
     peakCache?: Record<string, { zh?: string; en?: string }>;
     personalPeaks?: Array<{ zh: string; lat: number; lon: number }>;
+    routeFingerprints?: Array<{ name: string; core?: string; pts: number[]; distKm: number; asc?: number; maxEle?: number | null; loop?: boolean }>;
   } | null;
   trailViewer?: any;
   chrome?: {

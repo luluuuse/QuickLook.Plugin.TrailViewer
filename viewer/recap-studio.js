@@ -1125,6 +1125,11 @@ export async function openRecapStudio({
       inputs.push(input);
 
       const badge = createEl('span', `recap-name-badge is-${tr.nameSource || 'fallback'}`, sourceLabel(tr.nameSource));
+      if (tr.fingerprintMatch?.score) {
+        badge.title = tr.fingerprintMatch.tier === 'exact'
+          ? t('recap.srcFingerprintExact', { score: tr.fingerprintMatch.score })
+          : t('recap.srcFingerprintCore', { score: tr.fingerprintMatch.score });
+      }
       primaryRow.append(input, badge);
 
       const regionText = tr.region ? (zh ? tr.region.zh : tr.region.en) : '';

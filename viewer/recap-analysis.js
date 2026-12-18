@@ -13,6 +13,7 @@ import {
   lookupOfflineRegion,
   resolveSmartTrackMeta,
 } from './recap-regions.js';
+import { extractRouteFingerprint, matchRouteFingerprints } from './recap-fingerprint.js';
 
 export const RECAP_MIN_OVERLAY_TRACKS = 7;
 const EVEREST_METERS = 8848.86;
@@ -874,7 +875,12 @@ export function extractRecapTrack(item, index = 0) {
   const descHint = extractDescPeakHint(
     parsed.description || parsed.tracks?.[0]?.desc || parsed.tracks?.[0]?.cmt || '',
   );
-  const extraMeta = { isLoop, ascent: finalAscent, distanceMeters: finalDist, descHint };
+  const fallbackTitles = [
+    parsed.name,
+    parsed.tracks?.[0]?.name,
+    parsed.routes?.[0]?.name,
+  ].filter((v, i, arr) => typeof v === 'string' && v.trim() && v.trim() !== cleanName && arr.indexOf(v) === i);
+  const extraMeta = { isLoop, ascent: finalAscent, distanceMeters: finalDist, descHint, fallbackTitles };
   const zhMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, true, null, extraMeta);
   const enMeta = resolveSmartTrackMeta(cleanName, peak, region, resolvedMaxEle, false, null, extraMeta);
   const EN_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -902,11 +908,19 @@ export function extractRecapTrack(item, index = 0) {
   const estKcal = Math.round(distKm * 58 + finalAscent * 0.65);
   const fingerprint = `${cleanName}|${Math.round(finalDist / 25)}|${centroid.lat.toFixed(2)},${centroid.lon.toFixed(2)}`;
   const geoFingerprint = `${startParts ? startParts.dayKey : ''}|${Math.round(finalDist / 25)}|${centroid.lat.toFixed(2)},${centroid.lon.toFixed(2)}`;
+  const routeFingerprint = extractRouteFingerprint(rawRoutePts, {
+    distanceMeters: finalDist,
+    ascent: finalAscent,
+    maxEle: resolvedMaxEle,
+    isLoop,
+  });
 
   return {
     id: item?.id || `track-${index}`,
     fingerprint,
     geoFingerprint,
+    routeFingerprint,
+    fingerprintMatch: null,
     name: cleanName || `Track ${index + 1}`,
     smartNameZh: zhMeta.name,
     smartNameEn: enMeta.name,
@@ -1291,10 +1305,30 @@ export function propagateClusterNames(tracks) {
       }
     }
 
+    const SOURCE_RANK = { custom: 4, title: 3, waypoint: 3, peak: 2, online: 1 };
+    const peerRank = (p) => SOURCE_RANK[p?.nameSource] || 0;
+    let bestFpPeer = null;
+    let bestFpRes = null;
     let bestPeer = null;
     let bestDist = Infinity;
     for (const peer of candidates) {
       if (peer === tr) continue;
+      if (tr.routeFingerprint && peer.routeFingerprint) {
+        const fpRes = matchRouteFingerprints(tr.routeFingerprint, peer.routeFingerprint);
+        if (fpRes.tier !== 'none') {
+          const isBetter = !bestFpRes
+            || (fpRes.tier === 'exact' && bestFpRes.tier !== 'exact')
+            || (fpRes.tier === bestFpRes.tier && (
+              fpRes.score > bestFpRes.score + 3
+              || (Math.abs(fpRes.score - bestFpRes.score) <= 3 && peerRank(peer) > peerRank(bestFpPeer))
+              || (Math.abs(fpRes.score - bestFpRes.score) <= 3 && peerRank(peer) === peerRank(bestFpPeer) && fpRes.score > bestFpRes.score)
+            ));
+          if (isBetter) {
+            bestFpRes = fpRes;
+            bestFpPeer = peer;
+          }
+        }
+      }
       const dPeak = tr.peakPoint && peer.peakPoint
         ? distanceMeters(tr.peakPoint, peer.peakPoint)
         : Infinity;
@@ -1302,14 +1336,42 @@ export function propagateClusterNames(tracks) {
         ? distanceMeters(tr.centroid, peer.centroid)
         : Infinity;
       const d = Math.min(dPeak, dCent);
-      if (d <= 6000 && d < bestDist) {
+      const bothHighAlpine = Number.isFinite(tr.maxEle) && Number.isFinite(peer.maxEle)
+        && tr.maxEle >= 2500 && peer.maxEle >= 2500;
+      const bothLowHill = Number.isFinite(tr.maxEle) && Number.isFinite(peer.maxEle)
+        && tr.maxEle < 1500 && peer.maxEle < 1500;
+      const maxRadius = bothHighAlpine ? 4500 : (bothLowHill ? 3000 : 3500);
+      if (d > maxRadius) continue;
+      if (Number.isFinite(tr.maxEle) && Number.isFinite(peer.maxEle)
+        && Math.abs(tr.maxEle - peer.maxEle) > 800 && dPeak > 1500) {
+        continue;
+      }
+      if (d < bestDist) {
         bestDist = d;
         bestPeer = peer;
       }
     }
+    if (bestFpPeer && bestFpRes) {
+      const useExact = bestFpRes.tier === 'exact';
+      const chosenZh = useExact ? bestFpPeer.smartNameZh : extractCoreMountainName(bestFpPeer.smartNameZh);
+      const rawEn = String(bestFpPeer.smartNameEn || chosenZh || '')
+        .replace(/(?:[\s·_-]*D\d+(?:[-–]\d+)?|[\s·_-]*Day\s*\d+)$/iu, '')
+        .trim();
+      const chosenEn = useExact ? (bestFpPeer.smartNameEn || chosenZh) : (rawEn || chosenZh);
+      if (chosenZh && chosenZh.length >= 2) {
+        tr.smartNameZh = chosenZh;
+        tr.smartNameEn = chosenEn;
+        tr.nameSource = 'cluster';
+        tr.fingerprintMatch = { tier: bestFpRes.tier, score: bestFpRes.score, direction: bestFpRes.direction };
+        continue;
+      }
+    }
     if (bestPeer) {
       const coreZh = extractCoreMountainName(bestPeer.smartNameZh);
-      const coreEn = bestPeer.smartNameEn || coreZh;
+      const rawEn = String(bestPeer.smartNameEn || coreZh || '')
+        .replace(/(?:[\s·_-]*D\d+(?:[-–]\d+)?|[\s·_-]*Day\s*\d+)$/iu, '')
+        .trim();
+      const coreEn = rawEn || coreZh;
       if (coreZh && coreZh.length >= 2) {
         tr.smartNameZh = coreZh;
         tr.smartNameEn = coreEn;
