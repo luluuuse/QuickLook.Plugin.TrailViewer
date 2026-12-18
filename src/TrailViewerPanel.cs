@@ -113,6 +113,9 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     private volatile TileCacheOptions _tileCacheOptions = ViewerPreferences.ReadTileCacheOptions();
     private volatile IReadOnlyList<CustomHostMatcher> _customHostMatchers = Array.Empty<CustomHostMatcher>();
     private readonly HashSet<string> _registeredTileFilters = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _loadedTrackPathsGate = new();
+    private readonly Dictionary<string, string> _loadedTrackPaths = new(StringComparer.Ordinal);
+    private int _loadedTrackSeq;
     private volatile PanelLifecycleState _lifecycleState;
     private bool _finished => _lifecycleState >= PanelLifecycleState.Active;
     private bool _initializingWebView => _lifecycleState == PanelLifecycleState.InitializingWebView;
@@ -275,6 +278,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             ProbeNode = ProbeNodeAsync,
             ListSiblingTracks = ListSiblingTracksAsync,
             ImportExternalTrack = ImportExternalTrackAsync,
+            RenameTracks = RenameTracksAsync,
             CheckUpdate = CheckUpdateAsync,
             DownloadUpdate = DownloadUpdateAsync,
             IgnoreUpdate = IgnoreUpdateVersion,

@@ -1,6 +1,7 @@
 using Microsoft.Web.WebView2.Core;
 using QuickLook.Common.Helpers;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -1279,8 +1280,11 @@ internal sealed partial class TrailViewerPanel
                             throw new InvalidDataException("selected compare tracks exceed size limit");
                         totalRawBytes += rawBytes.Length;
                         if (count > 0) sb.Append(',');
+                        var sourceId = RegisterLoadedTrackPath(filePath);
                         sb.Append("{\"name\":\"")
                           .Append(EscapeJsonString(Path.GetFileName(filePath)))
+                          .Append("\",\"sourceId\":\"")
+                          .Append(EscapeJsonString(sourceId))
                           .Append("\",\"base64\":\"")
                           .Append(Convert.ToBase64String(rawBytes))
                           .Append("\"}");
@@ -1570,6 +1574,176 @@ internal sealed partial class TrailViewerPanel
         catch
         {
             // Ignore shell launch failures.
+        }
+    }
+
+    private string RegisterLoadedTrackPath(string filePath)
+    {
+        lock (_loadedTrackPathsGate)
+        {
+            foreach (var kv in _loadedTrackPaths)
+            {
+                if (string.Equals(kv.Value, filePath, StringComparison.OrdinalIgnoreCase))
+                    return kv.Key;
+            }
+            var id = $"ref-{++_loadedTrackSeq}";
+            _loadedTrackPaths[id] = filePath;
+            return id;
+        }
+    }
+
+    private string? ResolveLoadedTrackPath(string sourceId)
+    {
+        if (string.Equals(sourceId, "primary", StringComparison.Ordinal))
+            return _sourcePath ?? _path;
+        lock (_loadedTrackPathsGate)
+        {
+            return _loadedTrackPaths.TryGetValue(sourceId, out var path) ? path : null;
+        }
+    }
+
+    private void UpdateLoadedTrackPath(string sourceId, string newPath)
+    {
+        if (string.Equals(sourceId, "primary", StringComparison.Ordinal))
+        {
+            if (_sourcePath != null && string.Equals(_path, _sourcePath, StringComparison.OrdinalIgnoreCase))
+                _path = newPath;
+            _sourcePath = newPath;
+            _name = Path.GetFileName(newPath);
+            Dispatcher.BeginInvoke(new Action(UpdateHostTitle));
+            return;
+        }
+        lock (_loadedTrackPathsGate)
+        {
+            _loadedTrackPaths[sourceId] = newPath;
+        }
+    }
+
+    private static readonly System.Collections.Generic.HashSet<string> ReservedWinFileNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    internal static string SanitizeTrackBaseName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var invalid = Path.GetInvalidFileNameChars();
+        var sb = new System.Text.StringBuilder(raw!.Length);
+        foreach (var ch in raw.Trim())
+        {
+            if (char.IsControl(ch) || Array.IndexOf(invalid, ch) >= 0 || ch == '/' || ch == '\\')
+                continue;
+            sb.Append(ch);
+            if (sb.Length >= 120) break;
+        }
+        var cleaned = sb.ToString().Trim().TrimEnd('.', ' ');
+        if (cleaned.Length == 0 || cleaned == "." || cleaned == ".." || ReservedWinFileNames.Contains(cleaned))
+            return string.Empty;
+        return cleaned;
+    }
+
+    private async System.Threading.Tasks.Task RenameTracksAsync(string rawPayload)
+    {
+        if (_disposed) return;
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 256 * 1024 };
+        string reqId = string.Empty;
+        var results = new List<Dictionary<string, object>>();
+        try
+        {
+            if (serializer.DeserializeObject(rawPayload) is not IDictionary<string, object> root)
+                return;
+            reqId = root.TryGetValue("id", out var rawId) ? Convert.ToString(rawId) ?? string.Empty : string.Empty;
+            if (!root.TryGetValue("items", out var rawItemsObj) || rawItemsObj is not object[] rawItems)
+            {
+                await PostToViewerMessageAsync(ViewerMessages.TrackRenameResult(serializer.Serialize(new Dictionary<string, object>
+                {
+                    ["id"] = reqId,
+                    ["results"] = results,
+                })));
+                return;
+            }
+
+            await System.Threading.Tasks.Task.Run(() =>
+            {
+                foreach (var entryObj in rawItems)
+                {
+                    if (entryObj is not IDictionary<string, object> entry) continue;
+                    var sourceId = entry.TryGetValue("sourceId", out var sid) ? Convert.ToString(sid) ?? string.Empty : string.Empty;
+                    var rawBase = entry.TryGetValue("newBaseName", out var nb) ? Convert.ToString(nb) : string.Empty;
+                    if (string.IsNullOrWhiteSpace(sourceId)) continue;
+
+                    var srcPath = ResolveLoadedTrackPath(sourceId);
+                    if (string.IsNullOrWhiteSpace(srcPath) || !File.Exists(srcPath))
+                    {
+                        results.Add(new Dictionary<string, object> { ["sourceId"] = sourceId, ["status"] = "missing" });
+                        continue;
+                    }
+
+                    var oldFileName = Path.GetFileName(srcPath);
+                    var dir = Path.GetDirectoryName(srcPath);
+                    var ext = Path.GetExtension(srcPath);
+                    var safeBase = SanitizeTrackBaseName(rawBase);
+                    if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(safeBase))
+                    {
+                        results.Add(new Dictionary<string, object> { ["sourceId"] = sourceId, ["status"] = "invalid", ["oldName"] = oldFileName });
+                        continue;
+                    }
+
+                    var newFileName = safeBase + ext;
+                    if (string.Equals(oldFileName, newFileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        results.Add(new Dictionary<string, object> { ["sourceId"] = sourceId, ["status"] = "unchanged", ["oldName"] = oldFileName, ["newName"] = oldFileName });
+                        continue;
+                    }
+
+                    var destPath = Path.Combine(dir, newFileName);
+                    if (File.Exists(destPath))
+                    {
+                        results.Add(new Dictionary<string, object> { ["sourceId"] = sourceId, ["status"] = "exists", ["oldName"] = oldFileName, ["newName"] = newFileName });
+                        continue;
+                    }
+
+                    try
+                    {
+                        File.Move(srcPath, destPath);
+                        UpdateLoadedTrackPath(sourceId, destPath);
+                        results.Add(new Dictionary<string, object>
+                        {
+                            ["sourceId"] = sourceId,
+                            ["status"] = "renamed",
+                            ["oldName"] = oldFileName,
+                            ["newName"] = newFileName,
+                        });
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        results.Add(new Dictionary<string, object>
+                        {
+                            ["sourceId"] = sourceId,
+                            ["status"] = "error",
+                            ["oldName"] = oldFileName,
+                            ["newName"] = newFileName,
+                            ["detail"] = ex.Message,
+                        });
+                    }
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Event("WARN", "rename", ex.Message);
+        }
+
+        if (!_disposed)
+        {
+            var json = serializer.Serialize(new Dictionary<string, object>
+            {
+                ["id"] = reqId,
+                ["results"] = results,
+            });
+            await PostToViewerMessageAsync(ViewerMessages.TrackRenameResult(json));
         }
     }
 

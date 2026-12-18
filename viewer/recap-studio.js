@@ -4,6 +4,7 @@
 
 import { formatDistance, formatElevation, formatSpeed, getUnitSystem } from './format.js';
 import { buildRecapDataset, extractRecapTrack } from './recap-analysis.js';
+import { buildStandardTrackFileName, needsStandardRename } from './recap-regions.js';
 import {
   applySavedTrackNames,
   flushPeakStore,
@@ -255,7 +256,7 @@ function createEl(tag, className, text) {
 
 /**
  * Open the fullscreen Annual Trail Recap studio modal.
- * @param {{ tracks: any[], zh: boolean, t: (key: string, vars?: any) => string, post?: (msg: string) => void, showToast?: (msg: string, ms?: number) => void, copyText?: (text: string) => Promise<void>, awaitOverlayExport?: (timeoutMs?: number) => Promise<string>, syncTextInput?: () => void, onPreferenceChange?: () => void }} opts
+ * @param {{ tracks: any[], zh: boolean, t: (key: string, vars?: any) => string, post?: (msg: string) => void, showToast?: (msg: string, ms?: number) => void, copyText?: (text: string) => Promise<void>, awaitOverlayExport?: (timeoutMs?: number) => Promise<string>, syncTextInput?: () => void, onPreferenceChange?: () => void, renameTracks?: ((items: Array<{ sourceId: string, newBaseName: string }>) => Promise<any[]>) | null, onTrackRenamed?: ((sourceId: string, newName: string) => void) | null }} opts
  */
 export async function openRecapStudio({
   tracks,
@@ -267,6 +268,8 @@ export async function openRecapStudio({
   awaitOverlayExport = null,
   syncTextInput = null,
   onPreferenceChange = null,
+  renameTracks = null,
+  onTrackRenamed = null,
 }) {
   let zh = Boolean(initialZh);
   const myToken = ++openToken;
@@ -377,6 +380,7 @@ export async function openRecapStudio({
   let cleanDrawerOpen = false;
   let onlyUnnamed = false;
   let batchOpen = false;
+  let renameOpen = false;
   let lightboxOpen = false;
   let zoomScale = 1;
   let panX = 0;
@@ -507,11 +511,29 @@ export async function openRecapStudio({
   pasteAiBtn.type = 'button';
   pasteAiBtn.title = t('recap.aiPasteTitle');
 
+  const renameFilesBtn = createEl('button', 'recap-toggle-btn', `✎ ${t('recap.renameFilesBtn')}`);
+  renameFilesBtn.type = 'button';
+  renameFilesBtn.title = t('recap.renameFilesTitle');
+  renameFilesBtn.hidden = typeof renameTracks !== 'function';
+
   const nameEditorDone = createEl('button', 'recap-btn recap-btn-primary', t('recap.editNamesDone'));
   nameEditorDone.type = 'button';
 
-  nameEditorTools.append(smartPeakBtn, cloudShareBtn, filterBtn, copyAiBtn, pasteAiBtn, nameEditorDone);
+  nameEditorTools.append(smartPeakBtn, cloudShareBtn, filterBtn, copyAiBtn, pasteAiBtn, renameFilesBtn, nameEditorDone);
   nameEditorHead.append(nameEditorTitle, nameEditorTools);
+
+  // Collapsible Source File Batch Rename Preview Panel
+  const renameBox = createEl('div', 'recap-ai-batch recap-rename-box');
+  renameBox.hidden = true;
+  const renameHead = createEl('div', 'recap-rename-head');
+  const renameList = createEl('div', 'recap-rename-list');
+  const renameActions = createEl('div', 'recap-ai-batch-actions');
+  const renameCancelBtn = createEl('button', 'recap-btn recap-btn-secondary', t('recap.aiCancel'));
+  renameCancelBtn.type = 'button';
+  const renameConfirmBtn = createEl('button', 'recap-btn recap-btn-primary', t('recap.renameConfirm', { count: 0 }));
+  renameConfirmBtn.type = 'button';
+  renameActions.append(renameCancelBtn, renameConfirmBtn);
+  renameBox.append(renameHead, renameList, renameActions);
 
   // Collapsible AI Batch Paste Panel
   const batchBox = createEl('div', 'recap-ai-batch');
@@ -529,7 +551,7 @@ export async function openRecapStudio({
   batchBox.append(batchTextarea, batchActions);
 
   const nameEditorList = createEl('div', 'recap-name-editor-list');
-  nameEditor.append(nameEditorHead, batchBox, nameEditorList);
+  nameEditor.append(nameEditorHead, batchBox, renameBox, nameEditorList);
 
   // Transparent Data Cleaning Log Drawer (hidden by default)
   const cleanDrawer = createEl('div', 'recap-name-editor');
@@ -651,10 +673,123 @@ export async function openRecapStudio({
     batchOpen = false;
     batchBox.hidden = true;
     pasteAiBtn.classList.remove('is-active');
+    renameOpen = false;
+    renameBox.hidden = true;
+    renameFilesBtn.classList.remove('is-active');
     editorOpen = false;
     nameEditor.hidden = true;
     editNamesBtn.classList.remove('is-active');
     syncControlContext();
+  }
+
+  /** @type {Array<{ tr: any, sourceId: string, oldName: string, newBaseName: string, newFileName: string, checked: boolean }>} */
+  let pendingRenamePlan = [];
+
+  function closeRenameBox() {
+    blurInside(renameBox);
+    renameOpen = false;
+    renameBox.hidden = true;
+    renameFilesBtn.classList.remove('is-active');
+    syncTextInput?.();
+  }
+
+  function updateRenameConfirmState() {
+    const selectedCount = pendingRenamePlan.filter((p) => p.checked).length;
+    renameConfirmBtn.textContent = t('recap.renameConfirm', { count: selectedCount });
+    renameConfirmBtn.disabled = selectedCount === 0;
+  }
+
+  function renderRenamePreview() {
+    const list = currentOrderedTracks();
+    pendingRenamePlan = [];
+    for (const tr of list) {
+      if (!tr?.sourceId) continue;
+      const routeName = (zh ? tr.smartNameZh : tr.smartNameEn) || '';
+      if (!routeName || tr.nameSource === 'fallback') continue;
+      const rawOld = tr.rawFileName || tr.name || '';
+      if (!needsStandardRename(rawOld, routeName)) continue;
+      const std = buildStandardTrackFileName(rawOld, routeName, {
+        dayKey: tr.dayKey,
+        distanceMeters: tr.distanceMeters,
+      });
+      if (!std.baseName || std.fileName.toLowerCase() === rawOld.toLowerCase()) continue;
+      pendingRenamePlan.push({
+        tr,
+        sourceId: tr.sourceId,
+        oldName: rawOld,
+        newBaseName: std.baseName,
+        newFileName: std.fileName,
+        checked: true,
+      });
+    }
+
+    renameList.replaceChildren();
+    if (pendingRenamePlan.length === 0) {
+      renameHead.textContent = t('recap.renamePreviewEmpty');
+      renameConfirmBtn.disabled = true;
+      renameConfirmBtn.textContent = t('recap.renameConfirm', { count: 0 });
+      return;
+    }
+
+    renameHead.textContent = t('recap.renamePreviewTitle', { count: pendingRenamePlan.length });
+    for (const item of pendingRenamePlan) {
+      const row = createEl('label', 'recap-rename-item');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = item.checked;
+      cb.addEventListener('change', () => {
+        item.checked = cb.checked;
+        updateRenameConfirmState();
+      });
+      const oldEl = createEl('span', 'recap-rename-old', item.oldName);
+      oldEl.title = item.oldName;
+      const arrow = createEl('span', 'recap-rename-arrow', '→');
+      const newEl = createEl('span', 'recap-rename-new', item.newFileName);
+      newEl.title = item.newFileName;
+      row.append(cb, oldEl, arrow, newEl);
+      renameList.append(row);
+    }
+    updateRenameConfirmState();
+  }
+
+  async function handleConfirmBatchRename() {
+    if (typeof renameTracks !== 'function') return;
+    const selected = pendingRenamePlan.filter((p) => p.checked);
+    if (selected.length === 0) return;
+    renameConfirmBtn.disabled = true;
+    try {
+      const results = await renameTracks(selected.map((p) => ({
+        sourceId: p.sourceId,
+        newBaseName: p.newBaseName,
+      })));
+      let renamed = 0;
+      let skipped = 0;
+      const bySource = new Map(selected.map((p) => [p.sourceId, p]));
+      for (const r of results || []) {
+        const plan = bySource.get(r.sourceId);
+        if (r.status === 'renamed' && r.newName) {
+          renamed += 1;
+          if (plan) {
+            plan.tr.rawFileName = r.newName;
+            plan.tr.name = r.newName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+          }
+          onTrackRenamed?.(r.sourceId, r.newName);
+        } else if (r.status !== 'unchanged') {
+          skipped += 1;
+        }
+      }
+      closeRenameBox();
+      if (editorOpen) renderNameEditorList();
+      if (skipped > 0) {
+        showRecapToast(t('recap.renameDonePartial', { renamed, skipped }), 3600);
+      } else {
+        showRecapToast(t('recap.renameDone', { renamed }), 3200);
+      }
+    } catch {
+      showRecapToast(t('recap.renameFailed'), 3400);
+    } finally {
+      updateRenameConfirmState();
+    }
   }
 
   function closeBatchBox() {
@@ -1767,12 +1902,28 @@ export async function openRecapStudio({
     if (batchOpen) {
       closeBatchBox();
     } else {
+      if (renameOpen) closeRenameBox();
       batchOpen = true;
       batchBox.hidden = false;
       pasteAiBtn.classList.add('is-active');
       batchTextarea.focus();
     }
   });
+
+  renameFilesBtn.addEventListener('click', () => {
+    if (renameOpen) {
+      closeRenameBox();
+    } else {
+      if (batchOpen) closeBatchBox();
+      renderRenamePreview();
+      renameOpen = true;
+      renameBox.hidden = false;
+      renameFilesBtn.classList.add('is-active');
+    }
+  });
+
+  renameCancelBtn.addEventListener('click', closeRenameBox);
+  renameConfirmBtn.addEventListener('click', () => { void handleConfirmBatchRename(); });
 
   batchCancelBtn.addEventListener('click', closeBatchBox);
 

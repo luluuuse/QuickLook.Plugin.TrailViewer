@@ -733,6 +733,54 @@
   gap: 8px;
 }
 
+.recap-rename-head {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-bright);
+}
+
+.recap-rename-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.recap-rename-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--surface-control);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.recap-rename-old {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recap-rename-arrow {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.recap-rename-new {
+  color: var(--text-bright);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .recap-name-editor-list {
   flex: 1 1 auto;
   overflow-y: auto;

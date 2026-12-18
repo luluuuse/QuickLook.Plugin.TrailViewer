@@ -332,7 +332,7 @@ function computeSafeEleExtrema(elePoints) {
 
 /**
  * Extract normalized metrics and compact vector shapes from a single parsed track entry.
- * @param {{ id?: string, name?: string, parsed: any, summary?: any, ascent?: number | null, isPrimary?: boolean }} item
+ * @param {{ id?: string, sourceId?: string | null, rawFileName?: string, name?: string, parsed: any, summary?: any, ascent?: number | null, isPrimary?: boolean }} item
  * @param {number} index
  */
 export function extractRecapTrack(item, index = 0) {
@@ -917,6 +917,8 @@ export function extractRecapTrack(item, index = 0) {
 
   return {
     id: item?.id || `track-${index}`,
+    sourceId: item?.sourceId || null,
+    rawFileName: item?.rawFileName || item?.name || '',
     fingerprint,
     geoFingerprint,
     routeFingerprint,

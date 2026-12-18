@@ -1,27 +1,36 @@
-// Community route fingerprint shard sync, local matching, and opt-in anonymized contribution
-// for Annual Trail Recap (backed by Cloudflare Workers + D1 + KV at https://routes.wtod.tech).
-// Zero startup cost (lazy-loaded with recap studio); silent offline degradation.
+// Tier 2 server-matched community route consensus client for Annual Trail Recap & single-track preview
+// (backed by Cloudflare Workers + D1 + private KV at https://routes.wtod.tech).
+// Full route geometry shards never leave the backend; clients send 200m-anonymized fingerprints
+// to POST /v1/match (batched up to 50) and cache only the matched route names locally.
 
 import { findChinaProvince } from './recap-china-map.js';
-import { anonymizeRouteFingerprint, matchRouteFingerprints, normalizeRouteFingerprint } from './recap-fingerprint.js';
+import { anonymizeRouteFingerprint } from './recap-fingerprint.js';
 import { cleanTrackTitle, extractCoreMountainName, isBannedAdminPlaceName } from './recap-regions.js';
 
 export const DEFAULT_CLOUD_API_BASE = 'https://routes.wtod.tech';
-const SHARDS_STORAGE_KEY = 'trailviewer.recap.cloudShards.v1';
+const MATCH_CACHE_KEY = 'trailviewer.recap.cloudMatches.v2';
+const SENT_SIGS_KEY = 'trailviewer.recap.cloudSent.v1';
 const VOTER_STORAGE_KEY = 'trailviewer.recap.cloudVoter.v1';
 const SHARE_OPTIN_KEY = 'trailviewer.recap.cloudShare.v1';
-const SYNC_CONCURRENCY = 4;
-const FETCH_TIMEOUT_MS = 5500;
-const MAX_CACHED_PROVINCES = 40;
+const SHARE_PROMPTED_KEY = 'trailviewer.recap.cloudPrompted.v1';
+const MATCH_BATCH_SIZE = 50;
+const FETCH_TIMEOUT_MS = 6000;
+const MAX_CACHED_MATCHES = 1000;
+const MAX_SENT_SIGS = 800;
+const HIT_TTL_MS = 30 * 24 * 3600 * 1000;
+const MISS_TTL_MS = 3 * 24 * 3600 * 1000;
 const TEMP_NON_ROUTE_RE = /^(?:测试|试走|拉练|打卡|随便走走|热身|溜达|散步|记录|未命名|test|demo|temp)[\s_-]*\d*$/iu;
 
 /**
- * @typedef {{ name: string, core: string, votes: number, pts: number[], distKm: number, asc: number, maxEle: number | null, loop: boolean }} CloudRouteEntry
- * @typedef {{ ver: string, updatedAt?: string, routes: CloudRouteEntry[] }} CachedProvinceShard
+ * @typedef {{ name: string, core: string, tier: 'exact' | 'core', score: number, votes: number, ts?: number }} CachedCloudMatch
+ * @typedef {{ miss: true, ts: number }} CachedCloudMiss
+ * @typedef {CachedCloudMatch | CachedCloudMiss} CloudCacheRecord
  */
 
-/** @type {Record<string, CachedProvinceShard> | null} */
-let memoryShards = null;
+/** @type {Record<string, CloudCacheRecord> | null} */
+let memoryMatches = null;
+/** @type {Record<string, string> | null} */
+let memorySent = null;
 
 function getWindow() {
   return typeof window !== 'undefined' ? window : null;
@@ -78,6 +87,24 @@ export function setCloudShareEnabled(enabled) {
   }
 }
 
+export function hasPromptedCloudShare() {
+  const win = getWindow();
+  try {
+    return win?.localStorage?.getItem(SHARE_PROMPTED_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markCloudSharePrompted() {
+  const win = getWindow();
+  try {
+    win?.localStorage?.setItem(SHARE_PROMPTED_KEY, '1');
+  } catch {
+    // Ignore
+  }
+}
+
 /**
  * Return a locally generated random anonymous voter token (never tied to hardware or user identity).
  */
@@ -105,62 +132,106 @@ export function getOrCreateAnonymousVoterId() {
   return id;
 }
 
-function loadShardCache() {
-  if (memoryShards) return memoryShards;
+/**
+ * Compute a deterministic direction-invariant cache key for an anonymized route fingerprint.
+ * @param {{ pts: number[], distKm: number, loop?: boolean } | null | undefined} anonFp
+ */
+export function computeCloudMatchKey(anonFp) {
+  if (!anonFp?.pts || anonFp.pts.length < 4) return '';
+  const n = anonFp.pts.length / 2;
+  const p0 = `${anonFp.pts[0].toFixed(2)},${anonFp.pts[1].toFixed(2)}`;
+  const pEnd = `${anonFp.pts[(n - 1) * 2].toFixed(2)},${anonFp.pts[(n - 1) * 2 + 1].toFixed(2)}`;
+  const midIdx = Math.floor(n / 2) * 2;
+  const pMid = `${anonFp.pts[midIdx].toFixed(2)},${anonFp.pts[midIdx + 1].toFixed(2)}`;
+  const ends = p0 <= pEnd ? `${p0}|${pEnd}` : `${pEnd}|${p0}`;
+  const distBucket = Math.round((anonFp.distKm || 0) * 2) / 2;
+  return `${ends}|${pMid}|${distBucket}|${anonFp.loop ? 1 : 0}`;
+}
+
+function loadMatchCache() {
+  if (memoryMatches) return memoryMatches;
   const win = getWindow();
-  /** @type {Record<string, CachedProvinceShard>} */
+  /** @type {Record<string, CloudCacheRecord>} */
   const out = {};
   try {
-    const raw = win?.localStorage?.getItem(SHARDS_STORAGE_KEY);
+    const raw = win?.localStorage?.getItem(MATCH_CACHE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        for (const [prov, shard] of Object.entries(parsed)) {
-          if (shard && typeof shard === 'object' && Array.isArray(shard.routes)) {
-            out[prov] = {
-              ver: String(shard.ver || ''),
-              updatedAt: typeof shard.updatedAt === 'string' ? shard.updatedAt : '',
-              routes: shard.routes,
-            };
-          }
-        }
+        Object.assign(out, parsed);
       }
     }
   } catch {
     // Ignore corrupt cache
   }
-  memoryShards = out;
-  return memoryShards;
+  memoryMatches = out;
+  return memoryMatches;
 }
 
-function saveShardCache(cache) {
+function saveMatchCache(cache) {
   const keys = Object.keys(cache);
-  if (keys.length > MAX_CACHED_PROVINCES) {
-    for (let i = 0; i < keys.length - MAX_CACHED_PROVINCES; i += 1) {
+  if (keys.length > MAX_CACHED_MATCHES) {
+    for (let i = 0; i < keys.length - MAX_CACHED_MATCHES; i += 1) {
       delete cache[keys[i]];
     }
   }
   const win = getWindow();
   try {
-    win?.localStorage?.setItem(SHARDS_STORAGE_KEY, JSON.stringify(cache));
+    win?.localStorage?.setItem(MATCH_CACHE_KEY, JSON.stringify(cache));
   } catch {
     // Ignore quota errors
   }
 }
 
-/**
- * Reset in-memory cloud shard cache (for unit tests).
- */
-export function _resetCloudCacheForTests() {
-  memoryShards = null;
+function loadSentCache() {
+  if (memorySent) return memorySent;
+  const win = getWindow();
+  /** @type {Record<string, string>} */
+  const out = {};
+  try {
+    const raw = win?.localStorage?.getItem(SENT_SIGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        Object.assign(out, parsed);
+      }
+    }
+  } catch {
+    // Ignore
+  }
+  memorySent = out;
+  return memorySent;
+}
+
+function saveSentCache(cache) {
+  const keys = Object.keys(cache);
+  if (keys.length > MAX_SENT_SIGS) {
+    for (let i = 0; i < keys.length - MAX_SENT_SIGS; i += 1) {
+      delete cache[keys[i]];
+    }
+  }
+  const win = getWindow();
+  try {
+    win?.localStorage?.setItem(SENT_SIGS_KEY, JSON.stringify(cache));
+  } catch {
+    // Ignore
+  }
 }
 
 /**
- * Seed in-memory cloud shard cache directly (for unit tests).
- * @param {Record<string, CachedProvinceShard>} data
+ * Reset in-memory cloud caches (for unit tests).
  */
-export function _setCloudCacheForTests(data) {
-  memoryShards = data ? { ...data } : {};
+export function _resetCloudCacheForTests() {
+  memoryMatches = null;
+  memorySent = null;
+}
+
+/**
+ * Seed in-memory match cache directly (for unit tests).
+ * @param {Record<string, CloudCacheRecord>} data
+ */
+export function _setCloudMatchCacheForTests(data) {
+  memoryMatches = data ? { ...data } : {};
 }
 
 /**
@@ -174,26 +245,18 @@ export function provinceCodeForTrack(tr) {
   return prov?.id ? `cn_${prov.id}` : 'intl';
 }
 
-function sanitizeShardRoutes(rawRoutes) {
-  if (!Array.isArray(rawRoutes)) return [];
-  /** @type {CloudRouteEntry[]} */
-  const out = [];
-  for (const item of rawRoutes) {
-    if (!item || typeof item !== 'object') continue;
-    const name = String(item.name || '').trim();
-    if (name.length < 2 || name.length > 40 || isBannedAdminPlaceName(name)) continue;
-    const norm = normalizeRouteFingerprint(item);
-    if (!norm) continue;
-    const rawCore = String(item.core || '').trim();
-    const core = (rawCore.length >= 2 ? rawCore : extractCoreMountainName(name)) || name;
-    const votes = Math.max(1, Math.round(Number(item.votes) || 1));
-    out.push({ name, core, votes, ...norm });
+function isCacheFresh(entry, now) {
+  if (!entry || typeof entry !== 'object') return false;
+  const ts = Number(entry.ts) || 0;
+  if ('miss' in entry && entry.miss) {
+    return now - ts < MISS_TTL_MS;
   }
-  return out;
+  return Boolean(entry.name) && (ts === 0 || now - ts < HIT_TTL_MS);
 }
 
 /**
- * Incrementally sync provincial consensus route shards needed by the given tracks.
+ * Query the Tier 2 server-side batch matching API (POST /v1/match) for tracks without a fresh local match.
+ * Full route geometry stays private on the server; only matched names, scores, and vote counts are returned.
  * Silently degrades on offline / network / timeout errors without throwing.
  * @param {any[]} tracks
  * @param {{ signal?: AbortSignal, baseUrl?: string }} [options]
@@ -205,122 +268,107 @@ export async function syncCloudShardsForTracks(tracks, options = {}) {
     return { updatedProvinces: 0, totalRoutes: 0 };
   }
   const baseUrl = (options.baseUrl || DEFAULT_CLOUD_API_BASE).replace(/\/+$/, '');
-  const needed = new Set();
+  const cache = loadMatchCache();
+  const now = Date.now();
+
+  /** @type {Array<{ id: string, province: string, fp: any }>} */
+  const toQuery = [];
+  const queuedKeys = new Set();
+
   for (const tr of tracks) {
     if (!tr?.routeFingerprint) continue;
-    needed.add(provinceCodeForTrack(tr));
-  }
-  if (needed.size === 0) return { updatedProvinces: 0, totalRoutes: 0 };
-
-  const cache = loadShardCache();
-  let manifest = null;
-  const manifestAbort = createTimedAbort(signal, FETCH_TIMEOUT_MS);
-  try {
-    const resp = await fetch(`${baseUrl}/v1/manifest.json`, { signal: manifestAbort.signal });
-    if (!resp.ok) return { updatedProvinces: 0, totalRoutes: 0 };
-    manifest = await resp.json();
-  } catch {
-    return { updatedProvinces: 0, totalRoutes: 0 };
-  } finally {
-    manifestAbort.cleanup();
+    const anonFp = anonymizeRouteFingerprint(tr.routeFingerprint);
+    if (!anonFp) continue;
+    const key = computeCloudMatchKey(anonFp);
+    if (!key || queuedKeys.has(key)) continue;
+    if (isCacheFresh(cache[key], now)) continue;
+    queuedKeys.add(key);
+    toQuery.push({
+      id: key,
+      province: provinceCodeForTrack(tr),
+      fp: anonFp,
+    });
   }
 
-  const remoteShards = manifest?.shards;
-  if (!remoteShards || typeof remoteShards !== 'object') {
+  if (toQuery.length === 0) {
     return { updatedProvinces: 0, totalRoutes: 0 };
   }
 
-  /** @type {Array<{ prov: string, ver: string }>} */
-  const toFetch = [];
-  for (const prov of needed) {
-    const meta = remoteShards[prov];
-    if (!meta || !meta.ver || Number(meta.count) <= 0) continue;
-    if (cache[prov]?.ver === String(meta.ver)) continue;
-    toFetch.push({ prov, ver: String(meta.ver) });
-  }
-  if (toFetch.length === 0) {
-    return { updatedProvinces: 0, totalRoutes: 0 };
-  }
+  let matchedCount = 0;
+  let anySettled = false;
 
-  let updatedProvinces = 0;
-  let totalRoutes = 0;
-  let cursor = 0;
-  async function worker() {
-    while (cursor < toFetch.length) {
-      if (signal?.aborted) return;
-      const item = toFetch[cursor++];
-      const shardAbort = createTimedAbort(signal, FETCH_TIMEOUT_MS);
-      try {
-        const resp = await fetch(`${baseUrl}/v1/shards/${encodeURIComponent(item.prov)}.json`, {
-          signal: shardAbort.signal,
-        });
-        if (!resp.ok) continue;
-        const json = await resp.json();
-        const routes = sanitizeShardRoutes(json?.routes);
-        cache[item.prov] = {
-          ver: item.ver,
-          updatedAt: typeof json?.updatedAt === 'string' ? json.updatedAt : '',
-          routes,
-        };
-        updatedProvinces += 1;
-        totalRoutes += routes.length;
-      } catch {
-        // Silent fallback on offline or timeout
-      } finally {
-        shardAbort.cleanup();
+  for (let i = 0; i < toQuery.length; i += MATCH_BATCH_SIZE) {
+    if (signal?.aborted) break;
+    const batch = toQuery.slice(i, i + MATCH_BATCH_SIZE);
+    const timed = createTimedAbort(signal, FETCH_TIMEOUT_MS);
+    try {
+      const resp = await fetch(`${baseUrl}/v1/match`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: batch }),
+        signal: timed.signal,
+      });
+      if (!resp.ok) continue;
+      const json = await resp.json();
+      const matches = json?.matches && typeof json.matches === 'object' ? json.matches : {};
+      const stamp = Date.now();
+      for (const item of batch) {
+        const hit = matches[item.id];
+        if (hit && typeof hit.name === 'string' && hit.name.trim().length >= 2 && !isBannedAdminPlaceName(hit.name)) {
+          cache[item.id] = {
+            name: hit.name.trim(),
+            core: (typeof hit.core === 'string' && hit.core.trim().length >= 2 ? hit.core.trim() : hit.name.trim()),
+            tier: hit.tier === 'exact' ? 'exact' : 'core',
+            score: Math.max(0, Math.min(100, Math.round(Number(hit.score) || 0))),
+            votes: Math.max(1, Math.round(Number(hit.votes) || 1)),
+            ts: stamp,
+          };
+          matchedCount += 1;
+        } else {
+          cache[item.id] = { miss: true, ts: stamp };
+        }
       }
+      anySettled = true;
+    } catch {
+      // Silent fallback on offline or timeout
+    } finally {
+      timed.cleanup();
     }
   }
 
-  const workers = Array.from({ length: Math.min(SYNC_CONCURRENCY, toFetch.length) }, () => worker());
-  await Promise.all(workers);
-  if (updatedProvinces > 0) {
-    saveShardCache(cache);
+  if (anySettled) {
+    saveMatchCache(cache);
   }
-  return { updatedProvinces, totalRoutes };
+  return { updatedProvinces: matchedCount, totalRoutes: matchedCount };
 }
 
 /**
- * Match a track's route fingerprint against locally cached community provincial shards.
+ * Look up a track's cached community match result in O(1) (0 ms local lookup).
  * @param {any} tr
  * @returns {{ name: string, core: string, tier: 'exact' | 'core', score: number, direction: 'forward' | 'reverse' | 'none', votes: number } | null}
  */
 export function lookupCloudRouteFingerprint(tr) {
   if (!tr?.routeFingerprint) return null;
-  const cache = loadShardCache();
-  const prov = provinceCodeForTrack(tr);
-  const shard = cache[prov];
-  if (!shard?.routes?.length) return null;
-
-  /** @type {{ name: string, core: string, tier: 'exact' | 'core', score: number, direction: 'forward' | 'reverse' | 'none', votes: number } | null} */
-  let best = null;
-  for (const entry of shard.routes) {
-    const res = matchRouteFingerprints(tr.routeFingerprint, entry);
-    if (res.tier === 'none') continue;
-    const isBetter = !best
-      || (res.tier === 'exact' && best.tier !== 'exact')
-      || (res.tier === best.tier && (
-        res.score > best.score + 3
-        || (Math.abs(res.score - best.score) <= 3 && entry.votes > best.votes)
-        || (Math.abs(res.score - best.score) <= 3 && entry.votes === best.votes && res.score > best.score)
-      ));
-    if (isBetter) {
-      best = {
-        name: entry.name,
-        core: entry.core || entry.name,
-        tier: res.tier,
-        score: res.score,
-        direction: res.direction,
-        votes: entry.votes || 1,
-      };
-    }
-  }
-  return best;
+  const anonFp = anonymizeRouteFingerprint(tr.routeFingerprint);
+  const key = computeCloudMatchKey(anonFp);
+  if (!key) return null;
+  const cache = loadMatchCache();
+  const entry = cache[key];
+  if (!entry || 'miss' in entry) return null;
+  if (!entry.name || isBannedAdminPlaceName(entry.name)) return null;
+  return {
+    name: entry.name,
+    core: entry.core || entry.name,
+    tier: entry.tier === 'exact' ? 'exact' : 'core',
+    score: entry.score || 80,
+    direction: 'none',
+    votes: entry.votes || 1,
+  };
 }
 
 /**
  * Submit an anonymized 200m-quantized route fingerprint + cleaned route name to the community consensus Worker.
- * Strictly gated behind explicit user opt-in (isCloudShareEnabled() === true).
+ * Strictly gated behind explicit user opt-in (isCloudShareEnabled() === true) and deduplicated locally.
  * @param {string} rawName
  * @param {any} trackMeta
  * @param {{ baseUrl?: string, forceOptIn?: boolean }} [options]
@@ -344,6 +392,12 @@ export async function contributeRouteNameIfOptedIn(rawName, trackMeta, options =
   if (!anonFp) {
     return { sent: false, reason: 'invalid_fingerprint' };
   }
+  const routeKey = computeCloudMatchKey(anonFp);
+  const sentCache = loadSentCache();
+  if (routeKey && sentCache[routeKey] === name) {
+    return { sent: false, reason: 'already_sent' };
+  }
+
   const core = extractCoreMountainName(name) || name;
   const province = provinceCodeForTrack(trackMeta);
   const voter = getOrCreateAnonymousVoterId();
@@ -357,6 +411,10 @@ export async function contributeRouteNameIfOptedIn(rawName, trackMeta, options =
       body: JSON.stringify({ province, name, core, voter, fp: anonFp }),
       signal: timed.signal,
     });
+    if (resp.ok && routeKey) {
+      sentCache[routeKey] = name;
+      saveSentCache(sentCache);
+    }
     return { sent: resp.ok, status: resp.status };
   } catch {
     return { sent: false, reason: 'network_error' };

@@ -15,6 +15,8 @@ export function createToolboxMain({
   compareAvailable = () => true,
   compareCount = () => 0,
   compareLabel = () => '',
+  cloudShareEnabled = () => false,
+  onToggleCloudShare = null,
 }) {
   let weatherMode = weatherModes[0] || 'start';
   let weatherCategory = weatherCategories.includes(initialWeatherCategory)
@@ -51,6 +53,8 @@ export function createToolboxMain({
   let themePick;
   let versionBar;
   let updateButton;
+  let cloudShareRow;
+  let cloudShareStateEl;
   let latestState = null;
 
   function activeWeatherProvider() {
@@ -301,6 +305,17 @@ export function createToolboxMain({
     themePick.append(themeTrigger);
     themePick.hidden = themeModes.length === 0;
 
+    cloudShareRow = el('button', 'toolbox-share-row');
+    cloudShareRow.type = 'button';
+    cloudShareRow.dataset.tool = 'cloud-share';
+    const shareTitle = el('span', 'toolbox-share-label', `☁ ${t('toolbox.cloudShare')}`);
+    cloudShareStateEl = el('span', 'toolbox-share-state');
+    cloudShareRow.append(shareTitle, cloudShareStateEl);
+    cloudShareRow.addEventListener('click', () => {
+      onToggleCloudShare?.();
+      renderCloudShareState();
+    });
+
     versionBar = el('div', 'toolbox-version-bar');
     updateButton = el('button', 'toolbox-version-btn');
     updateButton.type = 'button';
@@ -309,8 +324,20 @@ export function createToolboxMain({
     updateButton.addEventListener('click', () => onUpdate?.());
     versionBar.append(themePick, updateButton);
 
-    view.append(quickGrid, weatherCard, versionBar);
+    view.append(quickGrid, weatherCard, cloudShareRow, versionBar);
     return view;
+  }
+
+  function renderCloudShareState() {
+    if (!cloudShareRow || !cloudShareStateEl) return;
+    const on = Boolean(cloudShareEnabled?.());
+    cloudShareRow.classList.toggle('is-active', on);
+    cloudShareRow.setAttribute('aria-pressed', String(on));
+    const lbl = cloudShareRow.querySelector('.toolbox-share-label');
+    if (lbl) lbl.textContent = `☁ ${t('toolbox.cloudShare')}`;
+    cloudShareStateEl.textContent = t(on ? 'toolbox.cloudShareOn' : 'toolbox.cloudShareOff');
+    cloudShareRow.title = t('recap.cloudShareTitle');
+    cloudShareRow.setAttribute('aria-label', `${t('toolbox.cloudShare')}: ${cloudShareStateEl.textContent}`);
   }
 
   function renderThemeState() {
@@ -491,6 +518,7 @@ export function createToolboxMain({
     syncWeatherButton();
     renderSunBar();
     renderThemeState();
+    renderCloudShareState();
     const hasNew = Boolean(updateState?.hasUpdate && updateState?.latestVersion);
     updateButton.classList.toggle('has-update', hasNew);
     updateButton.textContent = hasNew
@@ -540,6 +568,7 @@ export function createToolboxMain({
       themePick.setAttribute('aria-label', t('theme.label'));
       renderThemeState();
     }
+    renderCloudShareState();
   }
 
   return {

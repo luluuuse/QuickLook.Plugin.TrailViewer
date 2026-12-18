@@ -1001,3 +1001,58 @@ export function resolveSmartTrackMeta(rawName, peak, region, maxEle, zh = true, 
 export function resolveSmartTrackName(rawName, peak, region, maxEle, zh = true) {
   return resolveSmartTrackMeta(rawName, peak, region, maxEle, zh).name;
 }
+
+const INVALID_FILENAME_CHARS_RE = /[<>:"/\\|?*]/g;
+const TRACK_EXT_RE = /\.(gpx|kml|kmz|fit|tcx|geojson)$/i;
+
+/**
+ * Build a standardized track filename: "YYYY-MM-DD_RouteName_12.34km.ext"
+ * Preserves the original extension and strips invalid Windows filename characters.
+ * @param {string} rawFileName
+ * @param {string} routeName
+ * @param {{ dayKey?: string | null, distanceMeters?: number | null }} [meta]
+ * @returns {{ baseName: string, fileName: string, ext: string }}
+ */
+export function buildStandardTrackFileName(rawFileName, routeName, meta = {}) {
+  const raw = String(rawFileName || '').trim();
+  const extMatch = raw.match(TRACK_EXT_RE);
+  const ext = extMatch ? extMatch[0].toLowerCase() : '.gpx';
+  const safeRoute = [...String(routeName || '')]
+    .filter((ch) => ch.charCodeAt(0) >= 32)
+    .join('')
+    .replace(INVALID_FILENAME_CHARS_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\.+$/, '');
+  const parts = [];
+  const dayKey = typeof meta.dayKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(meta.dayKey) ? meta.dayKey : '';
+  if (dayKey) parts.push(dayKey);
+  if (safeRoute) parts.push(safeRoute);
+  const distM = Number(meta.distanceMeters);
+  if (Number.isFinite(distM) && distM >= 50) {
+    parts.push(`${(distM / 1000).toFixed(2)}km`);
+  }
+  const baseName = parts.join('_').slice(0, 120).replace(/[. ]+$/, '');
+  return {
+    baseName,
+    fileName: baseName ? `${baseName}${ext}` : raw,
+    ext,
+  };
+}
+
+/**
+ * Returns true when a raw track filename does not already carry the recognized route name
+ * (used to decide whether to offer the one-click rename suggestion pill).
+ * @param {string} rawFileName
+ * @param {string} routeName
+ */
+export function needsStandardRename(rawFileName, routeName) {
+  const route = String(routeName || '').trim();
+  if (route.length < 2) return false;
+  const cleaned = cleanTrackTitle(rawFileName);
+  if (!cleaned) return true;
+  if (isBannedAdminPlaceName(cleaned) || isGenericTrackTitle(cleaned)) return true;
+  const normRaw = String(rawFileName || '').toLowerCase();
+  const normRoute = route.toLowerCase();
+  return !normRaw.includes(normRoute);
+}

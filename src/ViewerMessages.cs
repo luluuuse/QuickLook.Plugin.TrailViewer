@@ -68,6 +68,9 @@ internal static class ViewerMessages
     internal static string RecapPeaksData(string json) =>
         $"recapPeaksData\t{EncodeBase64Utf8(json)}";
 
+    internal static string TrackRenameResult(string json) =>
+        $"trackRenameResult\t{EncodeBase64Utf8(json)}";
+
     private static string Encode(string value) => Uri.EscapeDataString(value ?? "");
 
     private static string EncodeBase64Utf8(string value) =>

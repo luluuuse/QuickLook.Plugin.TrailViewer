@@ -8,12 +8,14 @@ import {
 } from '../../viewer/recap-analysis.js';
 import {
   buildSituationalLabel,
+  buildStandardTrackFileName,
   cleanTrackTitle,
   extractCoreMountainName,
   extractDescPeakHint,
   isBannedAdminPlaceName,
   lookupOfflinePeak,
   lookupOfflineRegion,
+  needsStandardRename,
   resolveSmartTrackMeta,
   resolveSmartTrackName,
 } from '../../viewer/recap-regions.js';
@@ -24,7 +26,8 @@ import {
 } from '../../viewer/recap-fingerprint.js';
 import {
   _resetCloudCacheForTests,
-  _setCloudCacheForTests,
+  _setCloudMatchCacheForTests,
+  computeCloudMatchKey,
   contributeRouteNameIfOptedIn,
   isCloudShareEnabled,
   lookupCloudRouteFingerprint,
@@ -1259,9 +1262,10 @@ test('Phase 2 cloud consensus: weighted aggregation, voter dedup, pin/block over
     const prov = provinceCodeForTrack(tr);
     assert.equal(prov, 'cn_420000');
 
-    // Seed community shard -> applySavedTrackNames hits 'cloud' with vote count
-    _setCloudCacheForTests({
-      [prov]: { ver: 'abc123', routes: [{ name: '青云山大环线', core: '青云山', votes: 7, ...fp }] },
+    // Seed Tier 2 match result cache -> applySavedTrackNames hits 'cloud' with vote count
+    const matchKey = computeCloudMatchKey(fp);
+    _setCloudMatchCacheForTests({
+      [matchKey]: { name: '青云山大环线', core: '青云山', tier: 'exact', score: 94, votes: 7, ts: Date.now() },
     });
     const hit = lookupCloudRouteFingerprint(tr);
     assert.equal(hit?.tier, 'exact');
@@ -1274,33 +1278,78 @@ test('Phase 2 cloud consensus: weighted aggregation, voter dedup, pin/block over
     assert.equal(tr.fingerprintMatch?.votes, 7);
 
     // Default opt-out: must NOT send network request
-    let postCalled = 0;
+    let contributeCalls = 0;
+    let matchCalls = 0;
     globalThis.fetch = /** @type {any} */ (async (url, init) => {
-      if (init?.method === 'POST') {
-        postCalled += 1;
+      if (String(url).endsWith('/v1/contribute') && init?.method === 'POST') {
+        contributeCalls += 1;
         return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      }
+      if (String(url).endsWith('/v1/match') && init?.method === 'POST') {
+        matchCalls += 1;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            matches: {
+              [matchKey]: { name: '青云山大环线', core: '青云山', tier: 'exact', score: 96, votes: 9 },
+            },
+          }),
+        };
       }
       throw new Error('offline');
     });
     assert.equal(isCloudShareEnabled(), false);
     const optOutRes = await contributeRouteNameIfOptedIn('青云山大环线', tr, { baseUrl: 'https://routes.wtod.tech' });
     assert.equal(optOutRes.sent, false);
-    assert.equal(postCalled, 0);
+    assert.equal(contributeCalls, 0);
 
-    // Silent offline degradation for shard sync
-    const offlineSync = await syncCloudShardsForTracks([tr], { baseUrl: 'https://routes.wtod.tech' });
-    assert.equal(offlineSync.updatedProvinces, 0);
+    // Fresh Tier 2 batch match populates local cache; second call hits local cache with 0 network calls
+    _resetCloudCacheForTests();
+    const sync1 = await syncCloudShardsForTracks([tr], { baseUrl: 'https://routes.wtod.tech' });
+    assert.equal(sync1.updatedProvinces, 1);
+    assert.equal(matchCalls, 1);
+    const sync2 = await syncCloudShardsForTracks([tr], { baseUrl: 'https://routes.wtod.tech' });
+    assert.equal(sync2.updatedProvinces, 0);
+    assert.equal(matchCalls, 1);
 
-    // Explicit opt-in -> sends POST with 200m anonymized fingerprint
+    // Explicit opt-in -> sends POST once, second identical call is locally deduped
     setCloudShareEnabled(true);
     assert.equal(isCloudShareEnabled(), true);
-    const optInRes = await contributeRouteNameIfOptedIn('青云山大环线', tr, { baseUrl: 'https://routes.wtod.tech' });
-    assert.equal(optInRes.sent, true);
-    assert.equal(postCalled, 1);
+    const optInRes1 = await contributeRouteNameIfOptedIn('青云山大环线', tr, { baseUrl: 'https://routes.wtod.tech' });
+    assert.equal(optInRes1.sent, true);
+    assert.equal(contributeCalls, 1);
+    const optInRes2 = await contributeRouteNameIfOptedIn('青云山大环线', tr, { baseUrl: 'https://routes.wtod.tech' });
+    assert.equal(optInRes2.sent, false);
+    assert.equal(optInRes2.reason, 'already_sent');
+    assert.equal(contributeCalls, 1);
   } finally {
     _resetCloudCacheForTests();
     _resetPeakStoreForTests();
     globalThis.window = prevWin;
     globalThis.fetch = prevFetch;
   }
+});
+
+test('Standard track filename builder & rename need detection', () => {
+  const std1 = buildStandardTrackFileName('20260310_0800.fit', '双峰山美人谷', {
+    dayKey: '2026-03-10',
+    distanceMeters: 7920,
+  });
+  assert.equal(std1.baseName, '2026-03-10_双峰山美人谷_7.92km');
+  assert.equal(std1.fileName, '2026-03-10_双峰山美人谷_7.92km.fit');
+  assert.equal(std1.ext, '.fit');
+
+  // Strips Windows invalid filename characters cleanly
+  const std2 = buildStandardTrackFileName('raw.gpx', '武功山/金顶:反穿*?', {
+    dayKey: '2026-06-10',
+    distanceMeters: 25170,
+  });
+  assert.equal(std2.fileName, '2026-06-10_武功山金顶反穿_25.17km.gpx');
+
+  // Detects when a filename needs rename vs already standardized
+  assert.equal(needsStandardRename('20260310_0800.fit', '双峰山美人谷'), true);
+  assert.equal(needsStandardRename('2026-03-10_武汉市_7.92km.fit', '双峰山美人谷'), true);
+  assert.equal(needsStandardRename('2026-03-10_双峰山美人谷_7.92km.fit', '双峰山美人谷'), false);
 });

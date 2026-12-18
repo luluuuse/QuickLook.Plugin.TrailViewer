@@ -54,6 +54,8 @@ internal sealed class ViewerMessageActions
         _ => System.Threading.Tasks.Task.CompletedTask;
     internal Action<string> IgnoreUpdate { get; set; } = _ => { };
     internal Action<string> OpenUpdateRelease { get; set; } = _ => { };
+    internal Func<string, System.Threading.Tasks.Task> RenameTracks { get; set; } =
+        _ => System.Threading.Tasks.Task.CompletedTask;
     internal Action<string>? UnknownMessage { get; set; }
 }
 
@@ -143,6 +145,8 @@ internal sealed class ViewerMessageRouter
             _actions.IgnoreUpdate(message.Substring("update-ignore\t".Length));
         else if (message.StartsWith("update-open\t", StringComparison.Ordinal))
             _actions.OpenUpdateRelease(message.Substring("update-open\t".Length));
+        else if (message.StartsWith("rename-tracks\t", StringComparison.Ordinal))
+            _ = _actions.RenameTracks(message.Substring("rename-tracks\t".Length));
         else
         {
             if (_actions.UnknownMessage != null)

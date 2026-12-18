@@ -13,6 +13,8 @@ export function createHostBridge() {
   const pendingNodeProbes = new Map();
   const pendingTrackImportLists = new Map();
   const pendingTrackImports = new Map();
+  const pendingTrackRenames = new Map();
+  let renameSequence = 0;
   /** @type {{ resolve: (path: string) => void, reject: (err: Error) => void, timer: ReturnType<typeof setTimeout> } | null} */
   let pendingOverlayExport = null;
 
@@ -511,6 +513,23 @@ export function createHostBridge() {
         }
         window.__TRAILVIEWER_RECAP_PEAKS__ = parsed;
         window.dispatchEvent(new CustomEvent('trailviewer-recap-peaks', { detail: parsed }));
+      } else if (parts[0] === 'trackRenameResult') {
+        let parsed = null;
+        try {
+          const bytes = decodeBase64Bytes(parts[1] || '');
+          const text = bytes.length > 0 ? new TextDecoder('utf-8').decode(bytes) : '';
+          parsed = text ? JSON.parse(text) : null;
+        } catch {
+          parsed = null;
+        }
+        if (parsed?.id) {
+          const pending = pendingTrackRenames.get(parsed.id);
+          if (pending) {
+            pendingTrackRenames.delete(parsed.id);
+            clearTimeout(pending.timer);
+            pending.resolve(Array.isArray(parsed.results) ? parsed.results : []);
+          }
+        }
       } else {
         recordDiagnostic('protocol', 'unknown-host-message', {
           prefix: parts[0] || '',
@@ -567,6 +586,21 @@ export function createHostBridge() {
     syncTextInputFn();
   }
 
+  function renameTracks(items) {
+    if (!hasHost || !Array.isArray(items) || items.length === 0) {
+      return Promise.resolve([]);
+    }
+    const id = `${Date.now().toString(36)}-${(renameSequence += 1).toString(36)}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingTrackRenames.delete(id);
+        reject(new Error('rename timed out'));
+      }, 15000);
+      pendingTrackRenames.set(id, { resolve, reject, timer });
+      post(`rename-tracks\t${JSON.stringify({ id, items })}`);
+    });
+  }
+
   return {
     hasHost,
     post,
@@ -584,6 +618,7 @@ export function createHostBridge() {
     probeNode,
     listSiblingTracks,
     importExternalTrack,
+    renameTracks,
     checkUpdate,
     downloadUpdate,
     ignoreUpdate,

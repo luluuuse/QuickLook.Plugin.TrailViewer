@@ -299,6 +299,29 @@ function syncHostTitleMeta(summary, elevations) {
   post(`title-meta\t${parts.length > 0 ? encodeURIComponent(parts.join(' \u00b7 ')) : ''}`);
 }
 
+let primaryRecapTrack = null;
+
+function readCloudShareOptIn() {
+  try {
+    const stored = window.localStorage?.getItem('trailviewer.recap.cloudShare.v1');
+    if (stored === '1') return true;
+    if (stored === '0') return false;
+  } catch {
+    // Ignore storage errors
+  }
+  return params.get('recapShare') === '1';
+}
+
+function writeCloudShareOptIn(enabled) {
+  try {
+    window.localStorage?.setItem('trailviewer.recap.cloudShare.v1', enabled ? '1' : '0');
+  } catch {
+    // Ignore storage errors
+  }
+  syncPreferences();
+  toolboxController?.render?.();
+}
+
 const renderInfo = createSummaryView({
   el,
   fileName,
@@ -315,6 +338,69 @@ const renderInfo = createSummaryView({
       void openTrackEditor({ initialTool: 'clean', initialSubMode: 'smooth-ele' });
     } else if (kind === 'timeline') {
       void openTrackEditor({ initialTool: 'time', initialSubMode: '' });
+    }
+  },
+  onRenamePrimary: async (rawInput, mode = 'match') => {
+    if (!hostBridge.hasHost) return false;
+    try {
+      const currentFile = currentLiveState?.fileName || fileName;
+      let newBaseName = rawInput;
+      let cleanRouteName = rawInput;
+      const [regionsMod, geocodeMod, cloudMod] = await Promise.all([
+        import('./recap-regions.js'),
+        import('./recap-geocode.js'),
+        import('./recap-cloud.js'),
+      ]);
+      if (mode === 'guide') {
+        const std = regionsMod.buildStandardTrackFileName(currentFile, rawInput, {
+          dayKey: primaryRecapTrack?.dayKey || null,
+          distanceMeters: primaryRecapTrack?.distanceMeters || currentLiveState?.summary?.distanceMeters || null,
+        });
+        if (!std.baseName) return false;
+        newBaseName = std.baseName;
+        cleanRouteName = rawInput.trim();
+      } else {
+        cleanRouteName = regionsMod.cleanTrackTitle(rawInput) || rawInput;
+      }
+
+      const results = await hostBridge.renameTracks([{ sourceId: 'primary', newBaseName }]);
+      const hit = results?.[0];
+      if (!hit) return false;
+      if (hit.status === 'renamed' && hit.newName) {
+        renderInfo.setFileName(hit.newName);
+        if (currentLiveState) currentLiveState.fileName = hit.newName;
+        if (currentEditedGpx && (!currentEditedGpx.name || currentEditedGpx.name === hit.oldName || currentEditedGpx.name === fileName)) {
+          currentEditedGpx.name = hit.newName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+        }
+        if (primaryRecapTrack && cleanRouteName.length >= 2) {
+          geocodeMod.saveCustomName(primaryRecapTrack.fingerprint, cleanRouteName, primaryRecapTrack);
+          if (!readCloudShareOptIn() && !cloudMod.hasPromptedCloudShare()) {
+            renderInfo.showShareInvite({
+              onEnable: () => {
+                cloudMod.markCloudSharePrompted();
+                writeCloudShareOptIn(true);
+                void cloudMod.contributeRouteNameIfOptedIn(cleanRouteName, primaryRecapTrack, { forceOptIn: true });
+                showToast(t('recap.cloudShareOnToast'), 3200);
+              },
+              onDismiss: () => {
+                cloudMod.markCloudSharePrompted();
+              },
+            });
+          }
+        }
+        showToast(t('route.renameSuccess', { name: hit.newName }), 3200);
+        return true;
+      }
+      if (hit.status === 'exists') {
+        showToast(t('route.renameExists', { name: hit.newName || newBaseName }), 3400);
+        return false;
+      }
+      if (hit.status === 'unchanged') return true;
+      showToast(t('route.renameError'), 3200);
+      return false;
+    } catch {
+      showToast(t('route.renameError'), 3200);
+      return false;
     }
   },
 });
@@ -613,7 +699,7 @@ const COMPARISON_PALETTE = Object.freeze([
   '#eab308',
   '#38bdf8',
 ]);
-/** @type {Array<{ id: string, name: string, color: string, parsed: any, summary: any, ascent: number | null }>} */
+/** @type {Array<{ id: string, sourceId?: string | null, rawFileName?: string, name: string, color: string, parsed: any, summary: any, ascent: number | null }>} */
 let comparisonTracks = [];
 let compareBannerExpanded = false;
 let compareBanner = null;
@@ -708,6 +794,8 @@ async function openAnnualRecap() {
     if (primaryGpx) {
       allTracks.push({
         id: 'primary',
+        sourceId: 'primary',
+        rawFileName: currentLiveState?.fileName || fileName,
         name: primaryGpx.name || currentLiveState?.fileName || 'Track',
         parsed: primaryGpx,
         summary: currentLiveState?.summary || null,
@@ -717,6 +805,8 @@ async function openAnnualRecap() {
     for (const item of comparisonTracks) {
       allTracks.push({
         id: item.id,
+        sourceId: item.sourceId || null,
+        rawFileName: item.rawFileName || item.name,
         name: item.name,
         parsed: item.parsed,
         summary: item.summary,
@@ -733,6 +823,19 @@ async function openAnnualRecap() {
       awaitOverlayExport: hostBridge.awaitOverlayExport,
       syncTextInput: hostBridge.syncTextInput,
       onPreferenceChange: () => syncPreferences(),
+      renameTracks: hostBridge.hasHost ? hostBridge.renameTracks : null,
+      onTrackRenamed: (sourceId, newName) => {
+        if (sourceId === 'primary') {
+          renderInfo.setFileName(newName);
+          if (currentLiveState) currentLiveState.fileName = newName;
+          return;
+        }
+        const match = comparisonTracks.find((c) => c.sourceId === sourceId);
+        if (match) {
+          match.rawFileName = newName;
+          match.name = newName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+        }
+      },
     });
   } catch (err) {
     showToast(t('recap.openFailed', { detail: err?.message || String(err) }), 4000);
@@ -980,6 +1083,8 @@ async function addComparisonItems(entries) {
     if (existingIdx >= 0) {
       comparisonTracks[existingIdx] = {
         ...comparisonTracks[existingIdx],
+        sourceId: entry.sourceId || comparisonTracks[existingIdx].sourceId || null,
+        rawFileName: entry.name || comparisonTracks[existingIdx].rawFileName || displayName,
         parsed,
         summary: refSummary,
         ascent: refAscent,
@@ -987,6 +1092,8 @@ async function addComparisonItems(entries) {
     } else {
       comparisonTracks.push({
         id: `cmp-${++compareSequence}`,
+        sourceId: entry.sourceId || null,
+        rawFileName: entry.name || displayName,
         name: displayName,
         color: nextComparisonColor(),
         parsed,
@@ -1022,7 +1129,11 @@ async function pickComparisonTrack() {
         const list = JSON.parse(res.text);
         const entries = (Array.isArray(list) ? list : [])
           .filter((item) => item && typeof item.base64 === 'string' && item.base64.length > 0)
-          .map((item) => ({ name: item.name || 'Reference', bytes: decodeBase64Bytes(item.base64) }));
+          .map((item) => ({
+            name: item.name || 'Reference',
+            sourceId: item.sourceId || null,
+            bytes: decodeBase64Bytes(item.base64),
+          }));
         if (entries.length === 0) {
           showToast(t('compare.failed', { detail: 'no valid track files' }), 4000);
           return;
@@ -1651,6 +1762,91 @@ async function main() {
     return splitData;
   };
   renderInfo(gpx, summary, elevations, hikeEstimate);
+  // Deferred single-track route recognition (zero startup cost, lazy-loaded after first paint)
+  setTimeout(() => {
+    void (async () => {
+      try {
+        const currentFile = currentLiveState?.fileName || fileName;
+        const [analysisMod, geocodeMod, cloudMod, regionsMod] = await Promise.all([
+          import('./recap-analysis.js'),
+          import('./recap-geocode.js'),
+          import('./recap-cloud.js'),
+          import('./recap-regions.js'),
+        ]);
+        await geocodeMod.loadHostPeakStore();
+        const tr = analysisMod.extractRecapTrack({
+          id: 'primary',
+          name: gpx.name || currentFile,
+          parsed: gpx,
+          summary,
+          ascent: elevations?.ascent ?? null,
+          isPrimary: true,
+        }, 0);
+        if (!tr) return;
+        primaryRecapTrack = tr;
+
+        // If user opted in to anonymous sharing and this file already has a clean route name, contribute once
+        if (readCloudShareOptIn() && tr.baseNameSource === 'title' && tr.smartNameZh) {
+          void cloudMod.contributeRouteNameIfOptedIn(tr.smartNameZh, tr);
+        }
+
+        const applyAndShow = (allowGuide = false) => {
+          geocodeMod.applySavedTrackNames([tr]);
+          const matchedName = isChinese() ? tr.smartNameZh : tr.smartNameEn;
+          const srcKind = /** @type {string} */ (tr.nameSource);
+          const isConfident = srcKind === 'cloud'
+            || (srcKind === 'peak' && (tr.fingerprintMatch || tr.baseNameSource === 'peak'))
+            || srcKind === 'custom';
+          if (isConfident && matchedName && regionsMod.needsStandardRename(currentFile, matchedName)) {
+            const std = regionsMod.buildStandardTrackFileName(currentFile, matchedName, {
+              dayKey: tr.dayKey,
+              distanceMeters: tr.distanceMeters,
+            });
+            if (!std.baseName) return false;
+            let hint = t('route.matchPeak');
+            if (tr.fingerprintMatch?.origin === 'cloud') {
+              hint = t('route.matchCloud', { score: tr.fingerprintMatch.score, votes: tr.fingerprintMatch.votes || 3 });
+            } else if (tr.fingerprintMatch?.score) {
+              hint = t('route.matchPersonal', { score: tr.fingerprintMatch.score });
+            }
+            renderInfo.setRouteSuggestion({
+              mode: 'match',
+              name: matchedName,
+              hint,
+              suggestedBaseName: std.baseName,
+              suggestedFileName: std.fileName,
+              ext: std.ext,
+              canRename: hostBridge.hasHost,
+            });
+            return true;
+          }
+          if (allowGuide && hostBridge.hasHost && srcKind === 'fallback') {
+            renderInfo.setRouteSuggestion({
+              mode: 'guide',
+              name: t('route.nameThisTrack'),
+              hint: t('route.nameGuideHint'),
+              suggestedBaseName: '',
+              suggestedFileName: '',
+              ext: '',
+              canRename: true,
+            });
+            return true;
+          }
+          return false;
+        };
+
+        const shownLocally = applyAndShow(false);
+        const syncRes = await cloudMod.syncCloudShardsForTracks([tr]);
+        if (syncRes.updatedProvinces > 0) {
+          applyAndShow(true);
+        } else if (!shownLocally) {
+          applyAndShow(true);
+        }
+      } catch {
+        // Silent background degradation
+      }
+    })();
+  }, 450);
   splitController.render(summary, { reset: true, ...splitPreview });
   // Drawn before the map: the fit below needs to know whether the panel is there, and the panel's own height
   // is fixed in CSS, so the map never has to be told its size changed.
@@ -1988,6 +2184,15 @@ async function main() {
     setTheme,
     themeModes: [...THEMES],
     unitSystem: getUnitSystem,
+    cloudShareEnabled: readCloudShareOptIn,
+    onToggleCloudShare: () => {
+      const next = !readCloudShareOptIn();
+      writeCloudShareOptIn(next);
+      showToast(t(next ? 'recap.cloudShareOnToast' : 'recap.cloudShareOffToast'), 3200);
+      if (next && primaryRecapTrack?.baseNameSource === 'title' && primaryRecapTrack?.smartNameZh) {
+        void import('./recap-cloud.js').then((m) => m.contributeRouteNameIfOptedIn(primaryRecapTrack.smartNameZh, primaryRecapTrack, { forceOptIn: true }));
+      }
+    },
     onToggleUnitSystem: () => {
       const next = isImperial() ? 'metric' : 'imperial';
       setUnitSystem(next);

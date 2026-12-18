@@ -195,6 +195,7 @@ body:not(.with-profile) .coordinate-pick-hint {
 }
 
 #info.desktop-collapsed .info-heading,
+#info.desktop-collapsed .info-route-suggest,
 #info.desktop-collapsed .stats,
 #info.desktop-collapsed .facts {
   display: none;
@@ -221,6 +222,7 @@ body:not(.with-profile) .coordinate-pick-hint {
   }
 
   #info:not(.narrow-expanded) .info-heading,
+  #info:not(.narrow-expanded) .info-route-suggest,
   #info:not(.narrow-expanded) .stats,
   #info:not(.narrow-expanded) .facts {
     display: none;
@@ -268,6 +270,190 @@ body:not(.with-profile) .coordinate-pick-hint {
   display: flex;
   align-items: flex-start;
   gap: 8px;
+}
+
+#info .info-route-suggest {
+  margin-top: 6px;
+}
+
+#info .info-route-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 9px;
+  border: 1px solid var(--border-control);
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+
+#info .info-route-pill:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+#info .info-route-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#info .info-route-pill-cta {
+  flex: none;
+  opacity: 0.78;
+}
+
+#info .info-rename-pop {
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#info .info-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#info .info-rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background: var(--surface-input);
+  color: var(--text-bright);
+  font: inherit;
+  font-size: 12px;
+  user-select: text;
+}
+
+#info .info-rename-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+#info .info-rename-ext {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+#info .info-rename-hint {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+#info .info-rename-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+#info .info-rename-btn {
+  padding: 3px 9px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background: var(--surface-control);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+#info .info-rename-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+#info .info-rename-btn.is-primary {
+  border-color: transparent;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+#info .info-rename-btn.is-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+#info .info-rename-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.toolbox-share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--control-radius);
+  background: var(--surface-control);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+
+.toolbox-share-row:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-control);
+}
+
+.toolbox-share-row.is-active {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--text-bright);
+}
+
+.toolbox-share-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolbox-share-state {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
+.toolbox-share-row.is-active .toolbox-share-state {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+#info .info-share-invite {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text);
+  line-height: 1.4;
 }
 
 .info-details-toggle {

@@ -69,14 +69,21 @@ export function trackSummaryText(gpx, summary, elevations, fileName) {
 }
 
 export function createSummaryView({
-  el, fileName, photosOf, onCopySummary, onLayoutChange, onRepairIntent = null,
+  el, fileName: initialFileName, photosOf, onCopySummary, onLayoutChange, onRepairIntent = null, onRenamePrimary = null,
 }) {
+  let fileName = initialFileName;
   let detailsMode = savedDetailsMode();
   let descriptionExpanded = false;
   let narrowExpanded = false;
   let desktopCollapsed = false;
   let activeSyncPill = null;
   let activeSyncDescLimit = null;
+  /** @type {{ mode?: 'match' | 'guide', name: string, hint: string, suggestedBaseName: string, suggestedFileName: string, ext: string, canRename: boolean } | null} */
+  let routeSuggestion = null;
+  /** @type {{ onEnable: () => void, onDismiss: () => void } | null} */
+  let shareInvite = null;
+  let renamePopOpen = false;
+  let lastRenderArgs = null;
   const isNarrow = () => window.innerWidth <= 720 || window.innerHeight <= 520;
 
   if (typeof window !== 'undefined') {
@@ -91,7 +98,8 @@ export function createSummaryView({
     });
   }
 
-  return function renderInfo(gpx, summary, elevations, estimateSeconds) {
+  function renderInfo(gpx, summary, elevations, estimateSeconds) {
+    lastRenderArgs = [gpx, summary, elevations, estimateSeconds];
     const box = document.getElementById('info');
     box.replaceChildren();
     box.dataset.details = detailsMode;
@@ -182,6 +190,138 @@ export function createSummaryView({
     });
     headingRow.append(heading, copyButton, detailsButton);
     box.append(headingRow);
+
+    if (routeSuggestion && routeSuggestion.name) {
+      const isGuide = routeSuggestion.mode === 'guide';
+      const suggestWrap = el('div', 'info-route-suggest');
+      const pill = el('button', 'info-route-pill');
+      pill.type = 'button';
+      const iconSpan = el('span', null, '✦');
+      const nameSpan = el('span', 'info-route-pill-name', routeSuggestion.name);
+      pill.append(iconSpan, nameSpan);
+      if (routeSuggestion.canRename) {
+        if (!isGuide) {
+          pill.append(el('span', 'info-route-pill-cta', `· ${t('route.renameCta')}`));
+          pill.title = `${routeSuggestion.hint}\n→ ${routeSuggestion.suggestedFileName}`;
+        } else {
+          pill.title = routeSuggestion.hint;
+        }
+      } else {
+        pill.title = routeSuggestion.hint;
+        pill.disabled = true;
+      }
+
+      pill.addEventListener('click', () => {
+        if (!routeSuggestion?.canRename) return;
+        renamePopOpen = !renamePopOpen;
+        renderInfo(gpx, summary, elevations, estimateSeconds);
+        onLayoutChange?.();
+        if (renamePopOpen) {
+          requestAnimationFrame(() => {
+            const inp = box.querySelector('.info-rename-input');
+            if (inp instanceof HTMLInputElement) {
+              inp.focus();
+              inp.select();
+            }
+          });
+        }
+      });
+      suggestWrap.append(pill);
+
+      if (renamePopOpen && routeSuggestion.canRename) {
+        const pop = el('div', 'info-rename-pop');
+        const inputRow = el('div', 'info-rename-row');
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'info-rename-input';
+        input.value = isGuide ? '' : routeSuggestion.suggestedBaseName;
+        if (isGuide) input.placeholder = t('route.namePlaceholder');
+        inputRow.append(input);
+        if (!isGuide) {
+          inputRow.append(el('span', 'info-rename-ext', routeSuggestion.ext));
+        }
+
+        const hintEl = el('div', 'info-rename-hint', routeSuggestion.hint);
+        const actions = el('div', 'info-rename-actions');
+        const cancelBtn = el('button', 'info-rename-btn', t('route.renameCancel'));
+        cancelBtn.type = 'button';
+        const confirmBtn = el('button', 'info-rename-btn is-primary', t('route.renameConfirm'));
+        confirmBtn.type = 'button';
+
+        const doConfirm = async () => {
+          const val = input.value.trim();
+          if (!val || !onRenamePrimary || confirmBtn.disabled) return;
+          confirmBtn.disabled = true;
+          cancelBtn.disabled = true;
+          try {
+            const ok = await onRenamePrimary(val, isGuide ? 'guide' : 'match');
+            if (ok) {
+              renamePopOpen = false;
+              routeSuggestion = null;
+              renderInfo(gpx, summary, elevations, estimateSeconds);
+              onLayoutChange?.();
+            }
+          } finally {
+            if (confirmBtn.isConnected) confirmBtn.disabled = false;
+            if (cancelBtn.isConnected) cancelBtn.disabled = false;
+          }
+        };
+
+        cancelBtn.addEventListener('click', () => {
+          renamePopOpen = false;
+          renderInfo(gpx, summary, elevations, estimateSeconds);
+          onLayoutChange?.();
+        });
+        confirmBtn.addEventListener('click', () => { void doConfirm(); });
+        input.addEventListener('keydown', (ev) => {
+          if (ev.isComposing || ev.keyCode === 229) return;
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            void doConfirm();
+          } else if (ev.key === 'Escape') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            renamePopOpen = false;
+            renderInfo(gpx, summary, elevations, estimateSeconds);
+            onLayoutChange?.();
+          }
+        });
+
+        actions.append(cancelBtn, confirmBtn);
+        pop.append(inputRow, hintEl, actions);
+        suggestWrap.append(pop);
+      }
+
+      box.append(suggestWrap);
+    } else if (shareInvite) {
+      const inviteWrap = el('div', 'info-route-suggest');
+      const card = el('div', 'info-share-invite');
+      card.append(el('div', null, t('route.shareInviteText')));
+      const actions = el('div', 'info-rename-actions');
+      const dismissBtn = el('button', 'info-rename-btn', t('route.shareInviteDismiss'));
+      dismissBtn.type = 'button';
+      const enableBtn = el('button', 'info-rename-btn is-primary', t('route.shareInviteEnable'));
+      enableBtn.type = 'button';
+      dismissBtn.addEventListener('click', () => {
+        const cb = shareInvite?.onDismiss;
+        shareInvite = null;
+        cb?.();
+        renderInfo(gpx, summary, elevations, estimateSeconds);
+        onLayoutChange?.();
+      });
+      enableBtn.addEventListener('click', () => {
+        const cb = shareInvite?.onEnable;
+        shareInvite = null;
+        cb?.();
+        renderInfo(gpx, summary, elevations, estimateSeconds);
+        onLayoutChange?.();
+      });
+      actions.append(dismissBtn, enableBtn);
+      card.append(actions);
+      inviteWrap.append(card);
+      box.append(inviteWrap);
+    }
 
     const stats = el('div', 'stats');
     // primary is the typographic tier; accent is the blue rule that marks the two numbers the card answers
@@ -430,5 +570,30 @@ export function createSummaryView({
         onLayoutChange?.();
       });
     }
+  }
+
+  renderInfo.setRouteSuggestion = (suggestion) => {
+    routeSuggestion = suggestion || null;
+    if (!routeSuggestion) renamePopOpen = false;
+    if (lastRenderArgs) {
+      renderInfo(...lastRenderArgs);
+      onLayoutChange?.();
+    }
   };
+
+  renderInfo.showShareInvite = (handlers) => {
+    shareInvite = handlers || null;
+    if (lastRenderArgs) {
+      renderInfo(...lastRenderArgs);
+      onLayoutChange?.();
+    }
+  };
+
+  renderInfo.setFileName = (nextName) => {
+    if (typeof nextName === 'string' && nextName.trim()) {
+      fileName = nextName.trim();
+    }
+  };
+
+  return renderInfo;
 }

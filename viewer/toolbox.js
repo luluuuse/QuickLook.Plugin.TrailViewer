@@ -59,6 +59,8 @@ export function createToolbox({
   themeModes = [],
   unitSystem = () => 'metric',
   onToggleUnitSystem,
+  cloudShareEnabled = () => false,
+  onToggleCloudShare,
   onOpen,
   onLayoutChange,
   onExit3d,
@@ -245,6 +247,8 @@ export function createToolbox({
       if (st.status === 'idle' || st.status === 'error') updateTool.triggerCheck(true);
     },
     onClose: () => closePanel(),
+    cloudShareEnabled,
+    onToggleCloudShare,
   });
 
   function render() {
