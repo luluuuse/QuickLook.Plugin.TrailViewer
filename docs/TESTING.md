@@ -41,7 +41,7 @@ npm run test:live
 
 ## 按改动选择测试
 
-日常迭代不必每次运行全部 25+ 个浏览器套件。每次改动后先运行 `npm run verify`，再按改动选择专项；正式发布、
+日常迭代不必每次运行全部 30+ 个浏览器套件。每次改动后先运行 `npm run verify`，再按改动选择专项；正式发布、
 修改共享样式或事件链时仍运行全量测试。
 
 | 改动范围 | 建议专项 |
@@ -68,7 +68,7 @@ node scripts/pack.cjs
 
 修改 C# 宿主时增加 `npm run test:host`。正式发布前执行 `npm run check`、`npm test`、宿主测试和版本检查。
 先完成版本号与构建，再运行版本测试，避免构建元数据仍指向旧版本。
-Build workflow 使用声明的最低 Node 20，Release workflow 使用 Node 22，两侧共同覆盖最低版本与当前环境。
+Build workflow 与 Release workflow 均使用声明的 Node 22。
 
 当前专项入口：
 

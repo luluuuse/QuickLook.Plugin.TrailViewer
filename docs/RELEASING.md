@@ -29,7 +29,7 @@ node scripts/release.cjs 2.0.0-rc.1
 主 CHANGELOG 保留 `Unreleased` 和公开版本。每个版本使用：
 
 ```markdown
-## 1.18.0 — YYYY-MM-DD
+## X.Y.Z — YYYY-MM-DD
 
 ### 中文
 
@@ -73,14 +73,23 @@ SHA256，并使用 `gh release create --notes-file` 发布。
 
 ## Tag 与发布
 
+在 `dev` 完成版本升级、文档同步并跑通 `npm run release:check` 后，**不要在本地手动打 tag**，改为合入 `main` 并触发 `release.yml`（由工作流自动打 tag 与发布）：
+
 ```powershell
-git tag -a v1.18.0 -m "TrailViewer 1.18.0"
-git push origin main
-git push origin v1.18.0
+git checkout main
+git merge --ff-only dev
+git push origin main dev
+gh workflow run release.yml --ref main -R luluuuse/QuickLook.Plugin.TrailViewer
 ```
 
-`.github/workflows/release.yml` 会检查 tag 与版本源一致，执行全量测试、打包、生成 SHA256 并创建
-GitHub Release，随后通过 `scripts/sync-gitcode-release.cjs` 自动同步发布说明、`.qlplugin` 与 `.sha256` 到 GitCode 国内镜像（供内置更新器双源竞速与回退使用）。预发布 tag 自动标记为 prerelease。
+`.github/workflows/release.yml` 会校验版本源、执行全量测试、打包、生成 SHA256、自动创建 tag 与 GitHub Release，随后通过 `scripts/sync-gitcode-release.cjs` 自动同步发布说明、`.qlplugin` 与 `.sha256` 到 GitCode 国内镜像（供内置更新器双源竞速与回退使用）。预发布版本自动标记为 prerelease。
+
+工作流变绿后，同步远端 tag 并切回 `dev`：
+
+```powershell
+git fetch --tags
+git checkout dev
+```
 
 已推送的 tag 不移动、不覆盖。若发布失败，修复后按 SemVer 创建下一个 PATCH 版本。
 
