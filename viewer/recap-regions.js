@@ -850,7 +850,7 @@ export function cleanTrackTitle(raw) {
   s = s.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
   s = s.replace(/^\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?[\s_-]*/u, '');
   s = s.replace(/^\d{8}(?:[-_T]\d{4,6})?[\s_-]*/u, '');
-  s = s.replace(/[\s_-]*\d+(?:\.\d+)?\s*(?:km|公里|千米|mi|m)\b/gi, '');
+  s = s.replace(/[\s_-]*\d+(?:\.\d+)?\s*(?:(?:km|mi|m)\b|公里|千米)/gi, '');
   s = s.replace(/[\s_-]*\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/u, '');
   s = s.replace(/[\s_-]*\d{10,}$/u, '');
   s = s.replace(/^(?:竖向|横向|环)[_\-\s]+/u, '');

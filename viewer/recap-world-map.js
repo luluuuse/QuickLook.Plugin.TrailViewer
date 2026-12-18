@@ -28,15 +28,23 @@ function pointInRing(lon, lat, ring) {
  */
 export function findWorldCountry(lon, lat) {
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+  let best = null;
+  let bestArea = Infinity;
   for (const country of WORLD_COUNTRIES) {
     const [minX, minY, maxX, maxY] = country.bbox;
     if (lon < minX || lon > maxX || lat < minY || lat > maxY) continue;
     for (const ring of country.rings) {
       if (pointInRing(lon, lat, ring)) {
-        return { id: country.id, zh: country.zh, en: country.en };
+        const area = Math.abs((maxX - minX) * (maxY - minY));
+        if (area < bestArea) {
+          bestArea = area;
+          best = country;
+        }
+        break;
       }
     }
   }
+  if (best) return { id: best.id, zh: best.zh, en: best.en };
   let nearest = null;
   let bestD2 = 1.0;
   const cosLat = Math.max(0.05, Math.cos((lat * Math.PI) / 180));

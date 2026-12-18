@@ -13,6 +13,7 @@ export function createKeyboardController({
   playback: getPlayback,
   editor: getEditor,
   commandPalette: getCommandPalette,
+  recap: getRecap,
   fit,
   toggleChrome,
   toggle3d,
@@ -48,6 +49,11 @@ export function createKeyboardController({
       return;
     }
     if (photoViewer.isOpen()) return;
+    const recap = getRecap?.();
+    if (recap?.isOpen?.()) {
+      if (name === 'escape') recap.handleEscape?.();
+      return;
+    }
     const palette = getCommandPalette?.();
     if (name === 'ctrl+k') {
       palette?.toggle?.();

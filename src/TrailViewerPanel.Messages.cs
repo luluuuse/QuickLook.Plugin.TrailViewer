@@ -315,7 +315,8 @@ internal sealed partial class TrailViewerPanel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                 or ObjectDisposedException or InvalidOperationException)
             {
-                // Best-effort lazy load; viewer falls back cleanly if host store cannot be read.
+                if (!_disposed)
+                    _ = PostToViewerMessageAsync(ViewerMessages.RecapPeaksData("{}"));
             }
         });
     }

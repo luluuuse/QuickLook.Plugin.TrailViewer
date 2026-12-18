@@ -13,6 +13,33 @@ export function createHostBridge() {
   const pendingNodeProbes = new Map();
   const pendingTrackImportLists = new Map();
   const pendingTrackImports = new Map();
+  /** @type {{ resolve: (path: string) => void, reject: (err: Error) => void, timer: ReturnType<typeof setTimeout> } | null} */
+  let pendingOverlayExport = null;
+
+  function awaitOverlayExport(timeoutMs = 20000) {
+    if (pendingOverlayExport) {
+      clearTimeout(pendingOverlayExport.timer);
+      pendingOverlayExport.reject(new Error('superseded by another export'));
+      pendingOverlayExport = null;
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingOverlayExport = null;
+        reject(new Error('export timed out'));
+      }, timeoutMs);
+      pendingOverlayExport = { resolve, reject, timer };
+    });
+  }
+
+  function settleOverlayExport(ok, detail) {
+    if (!pendingOverlayExport) return false;
+    const pending = pendingOverlayExport;
+    pendingOverlayExport = null;
+    clearTimeout(pending.timer);
+    if (ok) pending.resolve(detail);
+    else pending.reject(new Error(detail || 'export failed'));
+    return true;
+  }
   const hasHost = Boolean(
     window.chrome?.webview?.postMessage && window.chrome.webview.addEventListener,
   );
@@ -423,9 +450,15 @@ export function createHostBridge() {
       } else if (parts[0] === 'attachmentResume') {
         api.attachmentResume(parts[1], parts[2], decodeMessage(parts[3]));
       } else if (parts[0] === 'overlayExported') {
-        api.exported(decodeMessage(parts[1]));
+        const exportedPath = decodeMessage(parts[1]);
+        if (!settleOverlayExport(true, exportedPath)) {
+          api.exported(exportedPath);
+        }
       } else if (parts[0] === 'overlayFailed') {
-        api.exportFailed(decodeMessage(parts[1]));
+        const errDetail = decodeMessage(parts[1]);
+        if (!settleOverlayExport(false, errDetail)) {
+          api.exportFailed(errDetail);
+        }
       } else if (parts[0] === 'overlayClipboardResult') {
         overlayClipboardResult(parts[1], parts[2] === '1');
       } else if (parts[0] === 'tianditu-response') {
@@ -487,6 +520,8 @@ export function createHostBridge() {
     });
   }
 
+  let syncTextInputFn = () => {};
+
   function installTextInputReporting(isTextField) {
     let reported = null;
     let composingReported = false;
@@ -500,17 +535,36 @@ export function createHostBridge() {
       composingReported = active;
       post(`text-composing\t${active ? '1' : '0'}`);
     };
-    document.addEventListener('focusin', (event) => report(isTextField(event.target)));
+    const isVisibleConnectedTextField = (node) => {
+      if (!node || !isTextField(node)) return false;
+      if (node.isConnected === false) return false;
+      if (typeof node.closest === 'function' && node.closest('[hidden]')) return false;
+      return true;
+    };
+    syncTextInputFn = () => {
+      const active = isVisibleConnectedTextField(document.activeElement);
+      if (!active) reportComposing(false);
+      report(active);
+    };
+    document.addEventListener('focusin', (event) => report(isVisibleConnectedTextField(event.target)));
     document.addEventListener('focusout', (event) => {
-      if (!isTextField(event.relatedTarget)) {
+      if (!isVisibleConnectedTextField(event.relatedTarget)) {
         reportComposing(false);
         report(false);
       }
     });
+    window.addEventListener?.('blur', () => {
+      reportComposing(false);
+      report(false);
+    });
     document.addEventListener('compositionstart', (event) => {
-      if (isTextField(event.target)) reportComposing(true);
+      if (isVisibleConnectedTextField(event.target)) reportComposing(true);
     });
     document.addEventListener('compositionend', () => reportComposing(false));
+  }
+
+  function syncTextInput() {
+    syncTextInputFn();
   }
 
   return {
@@ -520,6 +574,8 @@ export function createHostBridge() {
     copyText,
     clipboardResult,
     waitOverlayClipboard,
+    awaitOverlayExport,
+    syncTextInput,
     persistCustomSources,
     setEditorState,
     setEditorDirty,

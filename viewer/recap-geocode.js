@@ -12,6 +12,8 @@ const PERSONAL_PEAKS_KEY = 'trailviewer.recap.personalPeaks.v1';
 const PERSONAL_PEAK_MATCH_METERS = 3500;
 const PERSONAL_PEAK_MERGE_METERS = 2000;
 const MAX_PERSONAL_PEAKS = 600;
+const MAX_CUSTOM_NAMES = 1200;
+const MAX_PEAK_CACHE = 1600;
 const ONLINE_CONCURRENCY = 6;
 const OVERPASS_BATCH_SIZE = 10;
 
@@ -335,8 +337,19 @@ export function flushPeakStore() {
   }
 }
 
+function trimObjectCap(obj, maxKeys) {
+  const keys = Object.keys(obj);
+  if (keys.length <= maxKeys) return;
+  const excess = keys.length - maxKeys;
+  for (let i = 0; i < excess; i += 1) {
+    delete obj[keys[i]];
+  }
+}
+
 function persistState(immediate = false) {
   const state = ensureState();
+  trimObjectCap(state.customNames, MAX_CUSTOM_NAMES);
+  trimObjectCap(state.peakCache, MAX_PEAK_CACHE);
   writeJsonStorage(CUSTOM_NAMES_KEY, state.customNames);
   writeJsonStorage(PEAK_CACHE_KEY, state.peakCache);
   writeJsonStorage(PERSONAL_PEAKS_KEY, state.personalPeaks);
@@ -394,8 +407,13 @@ function lookupPersonalPeak(pt) {
   if (!list.length) return null;
   let best = null;
   let bestDist = Infinity;
+  const cosLat = Math.max(0.05, Math.cos((pt.lat * Math.PI) / 180));
+  const maxLonDeg = 0.05 / cosLat;
   for (const entry of list) {
-    if (Math.abs(pt.lat - entry.lat) > 0.05 || Math.abs(pt.lon - entry.lon) > 0.06) continue;
+    if (Math.abs(pt.lat - entry.lat) > 0.05) continue;
+    let dLon = Math.abs(pt.lon - entry.lon);
+    if (dLon > 180) dLon = 360 - dLon;
+    if (dLon > maxLonDeg) continue;
     const d = distanceMeters(pt, entry);
     if (d <= PERSONAL_PEAK_MATCH_METERS && d < bestDist) {
       bestDist = d;
@@ -449,13 +467,26 @@ export function saveCustomName(fingerprint, customName, trackMeta) {
     const pt = trackMeta?.peakPoint || trackMeta?.centroid;
     if (pt) learnPersonalPeak(trimmed, pt);
   } else {
+    /** @type {Set<string>} */
+    const removedNames = new Set();
     if (fingerprint) {
+      if (state.customNames[fingerprint]) removedNames.add(state.customNames[fingerprint]);
       delete state.customNames[fingerprint];
       if (!hostHydrated) deletedCustomNames.add(fingerprint);
     }
     if (trackMeta?.geoFingerprint) {
+      if (state.customNames[trackMeta.geoFingerprint]) removedNames.add(state.customNames[trackMeta.geoFingerprint]);
       delete state.customNames[trackMeta.geoFingerprint];
       if (!hostHydrated) deletedCustomNames.add(trackMeta.geoFingerprint);
+    }
+    const pt = trackMeta?.peakPoint || trackMeta?.centroid;
+    if (pt && removedNames.size > 0 && state.personalPeaks.length > 0) {
+      const stillReferenced = new Set(Object.values(state.customNames));
+      state.personalPeaks = state.personalPeaks.filter((entry) => {
+        if (!removedNames.has(entry.zh)) return true;
+        if (stillReferenced.has(entry.zh)) return true;
+        return distanceMeters(entry, pt) >= PERSONAL_PEAK_MERGE_METERS;
+      });
     }
   }
   persistState();
@@ -670,13 +701,21 @@ function scoreOsmElement(el, targetPt) {
   else if (tags.tourism === 'viewpoint' || tags.tourism === 'attraction') score += 7;
   else if (tags.boundary === 'national_park' || tags.leisure === 'nature_reserve') score += 6;
 
-  if (SCENIC_CUE_RE.test(cleanedZh)) score += 5;
-  else return null; // Require explicit mountain/scenic cue so random POIs never leak in
+  const cleanedEn = cleanScenicName(enName) || cleanedZh;
+  const isExplicitOutdoor = tags.natural === 'peak'
+    || tags.route === 'hiking'
+    || tags.boundary === 'national_park'
+    || tags.leisure === 'nature_reserve';
+  if (SCENIC_CUE_RE.test(cleanedZh) || SCENIC_CUE_RE.test(cleanedEn)) {
+    score += 5;
+  } else if (!isExplicitOutdoor) {
+    return null; // Require explicit mountain/scenic cue for generic attraction/viewpoint POIs
+  }
 
   return {
     score,
     zh: cleanedZh,
-    en: cleanScenicName(enName) || cleanedZh,
+    en: cleanedEn,
   };
 }
 
@@ -941,13 +980,16 @@ export function formatAiExportList(tracks, zh = true, options = {}) {
  * @param {any[]} tracks
  */
 export function parseAndApplyAiBatchImport(rawText, tracks) {
-  const lines = String(rawText || '').split(/\r?\n/);
+  const raw = String(rawText || '');
+  const fenceMatch = raw.match(/```[^\r\n]*\r?\n([\s\S]*?)```/);
+  const sourceText = fenceMatch ? fenceMatch[1] : raw;
+  const lines = sourceText.split(/\r?\n/);
   let updated = 0;
   const state = ensureState();
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
     if (!trimmed || trimmed.startsWith('```')) continue;
-    const m = trimmed.match(/^#?0*(\d{1,3})\s*[.、:：|\-—)\]]\s*(.+)$/);
+    const m = trimmed.match(/^#?0*(\d{1,5})\s*[.、:：|\-—)\]]\s*(.+)$/);
     if (!m) continue;
     const idx = Number(m[1]) - 1;
     const label = m[2]
@@ -958,8 +1000,14 @@ export function parseAndApplyAiBatchImport(rawText, tracks) {
     if (idx < 0 || idx >= tracks.length || !label) continue;
     const tr = tracks[idx];
     if (!tr?.fingerprint && !tr?.geoFingerprint) continue;
-    if (tr.fingerprint) state.customNames[tr.fingerprint] = label;
-    if (tr.geoFingerprint) state.customNames[tr.geoFingerprint] = label;
+    if (tr.fingerprint) {
+      state.customNames[tr.fingerprint] = label;
+      deletedCustomNames.delete(tr.fingerprint);
+    }
+    if (tr.geoFingerprint) {
+      state.customNames[tr.geoFingerprint] = label;
+      deletedCustomNames.delete(tr.geoFingerprint);
+    }
     learnPersonalPeak(label, tr.peakPoint || tr.centroid);
     tr.smartNameZh = label;
     tr.smartNameEn = label;

@@ -35,12 +35,21 @@ function pointInRing(lon, lat, ring) {
  */
 export function findChinaProvince(lon, lat) {
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+  let best = null;
+  let bestArea = Infinity;
   for (const prov of CHINA_PROVINCES) {
     const [minLon, minLat, maxLon, maxLat] = prov.bbox;
     if (lon < minLon || lon > maxLon || lat < minLat || lat > maxLat) continue;
     for (const ring of prov.rings) {
-      if (pointInRing(lon, lat, ring)) return prov;
+      if (pointInRing(lon, lat, ring)) {
+        const area = Math.abs((maxLon - minLon) * (maxLat - minLat));
+        if (area < bestArea) {
+          bestArea = area;
+          best = prov;
+        }
+        break;
+      }
     }
   }
-  return null;
+  return best;
 }

@@ -59,6 +59,7 @@ internal sealed class GlobalKeys : IDisposable
     private readonly Func<bool> _editorActive;
     private readonly Func<bool> _editorDirty;
     private readonly Func<bool> _playbackActive;
+    private readonly Func<bool> _recapActive;
     private readonly Func<bool> _textInputActive;
     private readonly Func<bool> _textComposing;
     private readonly Func<bool> _nativeModalActive;
@@ -103,13 +104,15 @@ internal sealed class GlobalKeys : IDisposable
         Func<bool>? textComposing = null,
         Func<bool>? editorDirty = null,
         Func<bool>? nativeModalActive = null,
-        Func<bool>? playbackActive = null)
+        Func<bool>? playbackActive = null,
+        Func<bool>? recapActive = null)
     {
         _onScreen = onScreen;
         _measureActive = measureActive;
         _editorActive = editorActive ?? (() => false);
         _editorDirty = editorDirty ?? (() => false);
         _playbackActive = playbackActive ?? (() => false);
+        _recapActive = recapActive ?? (() => false);
         _textInputActive = textInputActive;
         _textComposing = textComposing ?? (() => false);
         _nativeModalActive = nativeModalActive ?? (() => false);
@@ -348,7 +351,8 @@ internal sealed class GlobalKeys : IDisposable
         var dirtyEdit = _editorActive() && _editorDirty();
         var inText = TextInputActive() && OwnWindowIsForeground();
         var inPlayback = _playbackActive();
-        if (!dirtyEdit && !inText && !inPlayback)
+        var inRecap = _recapActive();
+        if (!dirtyEdit && !inText && !inPlayback && !inRecap)
         {
             result = IntPtr.Zero;
             return false;
@@ -368,11 +372,12 @@ internal sealed class GlobalKeys : IDisposable
         {
             if (dirtyEdit)
                 _onKey("edit-guard-blocked");
-            else if (inText || inPlayback)
+            else if (inText || inPlayback || inRecap)
                 _onKey("escape");
         }
         Reason = dirtyEdit ? "edit-guard-blocked"
             : inText ? "esc-text-input-blocked"
+            : inRecap ? "esc-recap-blocked"
             : "esc-playback-blocked";
         result = (IntPtr)1;
         return true;

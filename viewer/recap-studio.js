@@ -21,7 +21,23 @@ const PREV_ICON = '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" s
 const NEXT_ICON = '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>';
 
 let activeClose = null;
+/** @type {(() => boolean) | null} */
+let activeEscapeHandler = null;
+/** @type {((opts?: { zh?: boolean }) => void) | null} */
+let activeRefreshHandler = null;
 let openToken = 0;
+
+export function isRecapStudioOpen() {
+  return typeof activeClose === 'function';
+}
+
+export function handleRecapEscape() {
+  return typeof activeEscapeHandler === 'function' ? activeEscapeHandler() : false;
+}
+
+export function refreshRecapStudio(opts = {}) {
+  activeRefreshHandler?.(opts);
+}
 
 function ensureRecapCss() {
   if (document.getElementById(RECAP_CSS_ID)) return Promise.resolve();
@@ -210,15 +226,19 @@ function createEl(tag, className, text) {
 
 /**
  * Open the fullscreen Annual Trail Recap studio modal.
- * @param {{ tracks: any[], zh: boolean, t: (key: string, vars?: any) => string, post?: (msg: string) => void, showToast?: (msg: string, ms?: number) => void }} opts
+ * @param {{ tracks: any[], zh: boolean, t: (key: string, vars?: any) => string, post?: (msg: string) => void, showToast?: (msg: string, ms?: number) => void, copyText?: (text: string) => Promise<void>, awaitOverlayExport?: (timeoutMs?: number) => Promise<string>, syncTextInput?: () => void }} opts
  */
 export async function openRecapStudio({
   tracks,
-  zh,
+  zh: initialZh,
   t,
   post = null,
   showToast = null,
+  copyText = null,
+  awaitOverlayExport = null,
+  syncTextInput = null,
 }) {
+  let zh = Boolean(initialZh);
   const myToken = ++openToken;
   if (typeof activeClose === 'function') {
     activeClose();
@@ -270,6 +290,7 @@ export async function openRecapStudio({
   const keepVehicleIds = new Set();
 
   let dataset = buildRecapDataset(extracted, { year: selectedYear, includeExcludedIds, keepVehicleIds });
+  selectedYear = dataset.activeYear;
   let cards = buildRecapCards(dataset, zh);
 
   /** @type {Map<string, HTMLCanvasElement>} */
@@ -328,11 +349,13 @@ export async function openRecapStudio({
   prevBtn.title = t('recap.prev');
   prevBtn.setAttribute('aria-label', t('recap.prev'));
 
+  const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  const stageScale = dpr >= 1.5 ? 0.75 : 0.5;
   const canvasFrame = createEl('div', 'recap-canvas-frame');
   const stageCanvas = document.createElement('canvas');
   stageCanvas.className = 'recap-stage-canvas';
-  stageCanvas.width = 540;
-  stageCanvas.height = 960;
+  stageCanvas.width = Math.round(1080 * stageScale);
+  stageCanvas.height = Math.round(1920 * stageScale);
   stageCanvas.title = t('recap.zoomOpenTitle');
   const zoomHintBtn = createEl('button', 'recap-zoom-hint-btn', `🔍 ${t('recap.zoomOpen')}`);
   zoomHintBtn.type = 'button';
@@ -484,8 +507,34 @@ export async function openRecapStudio({
   let demAbortController = null;
   let thumbRenderToken = 0;
 
+  function blurInside(container) {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && container && container.contains(active)) {
+      active.blur();
+    }
+    syncTextInput?.();
+  }
+
+  function closeNameEditor() {
+    blurInside(nameEditor);
+    batchOpen = false;
+    batchBox.hidden = true;
+    pasteAiBtn.classList.remove('is-active');
+    editorOpen = false;
+    nameEditor.hidden = true;
+    editNamesBtn.classList.remove('is-active');
+  }
+
+  function closeBatchBox() {
+    blurInside(batchBox);
+    batchOpen = false;
+    batchBox.hidden = true;
+    pasteAiBtn.classList.remove('is-active');
+  }
+
   backdrop.append(modal, lightbox, recapToast);
   document.body.append(backdrop);
+  post?.('recap-state\t1');
 
   function clearRenderCaches() {
     thumbRenderToken += 1;
@@ -523,7 +572,17 @@ export async function openRecapStudio({
     return Math.min((vw - 32) / 1080, (vh - 24) / 1920);
   }
 
+  function clampLightboxPan() {
+    const vw = lbViewport.clientWidth || window.innerWidth;
+    const vh = lbViewport.clientHeight || window.innerHeight;
+    const maxPanX = Math.max(0, (1080 * zoomScale - vw) / 2 + 48);
+    const maxPanY = Math.max(0, (1920 * zoomScale - vh) / 2 + 48);
+    panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
+    panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
+  }
+
   function applyLightboxTransform() {
+    clampLightboxPan();
     lbCanvas.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
     lbZoomLabel.textContent = `${Math.round(zoomScale * 100)}%`;
     lbViewport.classList.toggle('is-zoomed', zoomScale > computeFitScale() * 1.05);
@@ -584,6 +643,7 @@ export async function openRecapStudio({
         showRegions,
         coverLabelMode,
         preview: true,
+        previewScale: stageScale,
       });
       previewCache.set(key, cached);
     }
@@ -609,6 +669,8 @@ export async function openRecapStudio({
       btn.classList.toggle('is-active', idx === activeIndex);
       btn.setAttribute('aria-current', idx === activeIndex ? 'true' : 'false');
     });
+    const activeThumb = thumbButtons[activeIndex];
+    activeThumb?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
   function renderThumbs() {
@@ -629,8 +691,9 @@ export async function openRecapStudio({
       btn.title = card.label;
       const mini = document.createElement('canvas');
       mini.className = 'recap-thumb-canvas';
-      mini.width = 54;
-      mini.height = 96;
+      const thumbW = Math.max(54, Math.round(44 * dpr));
+      mini.width = thumbW;
+      mini.height = Math.round(thumbW * (16 / 9));
       if (idx === activeIndex) {
         paintThumb(idx, mini);
       } else {
@@ -664,8 +727,12 @@ export async function openRecapStudio({
 
     // Year pills
     yearGroup.replaceChildren();
+    const topYears = dataset.availableYears.slice(0, 4);
+    if (selectedYear !== 'all' && !topYears.includes(selectedYear)) {
+      topYears.push(selectedYear);
+    }
     const yearOptions = [
-      ...dataset.availableYears.slice(0, 4).map((y) => ({ value: y, label: String(y) })),
+      ...topYears.map((y) => ({ value: y, label: String(y) })),
       { value: 'all', label: t('recap.yearAll') },
     ];
     for (const opt of yearOptions) {
@@ -751,7 +818,7 @@ export async function openRecapStudio({
     const reasonText = (reason) => {
       if (reason === 'duplicate') return t('recap.cleanReasonDuplicate');
       if (reason === 'non_hiking') return t('recap.cleanReasonNonHiking');
-      return t('recap.cleanReasonShort');
+      return t('recap.cleanReasonShort', { dist: formatDistance(1000) });
     };
 
     for (const item of excluded) {
@@ -775,7 +842,6 @@ export async function openRecapStudio({
         if (includeExcludedIds.has(tr.id)) includeExcludedIds.delete(tr.id);
         else includeExcludedIds.add(tr.id);
         rebuildDataset();
-        renderCleanDrawer();
       });
 
       row.append(mainCol, badge, actionBtn);
@@ -808,7 +874,6 @@ export async function openRecapStudio({
         if (keepVehicleIds.has(tr.id)) keepVehicleIds.delete(tr.id);
         else keepVehicleIds.add(tr.id);
         rebuildDataset();
-        renderCleanDrawer();
       });
 
       row.append(mainCol, badge, actionBtn);
@@ -832,6 +897,7 @@ export async function openRecapStudio({
   }
 
   function renderNameEditorList() {
+    blurInside(nameEditorList);
     nameEditorList.replaceChildren();
     const allList = currentOrderedTracks();
     const unnamedCount = allList.filter((tr) => tr.nameSource === 'fallback' || tr.nameSource === 'cluster').length;
@@ -884,20 +950,33 @@ export async function openRecapStudio({
         `${formatDistance(tr.distanceMeters)}${Number.isFinite(tr.maxEle) ? ` · ${formatElevation(tr.maxEle)}` : ''}`,
       );
 
+      input.dataset.fp = tr.fingerprint;
       input.addEventListener('change', () => {
         const val = input.value.trim();
+        const prevActive = document.activeElement instanceof HTMLInputElement
+          ? document.activeElement.dataset.fp
+          : null;
         saveCustomName(tr.fingerprint, val, tr);
         applySavedTrackNames(extracted);
         rebuildDataset();
-        if (editorOpen) renderNameEditorList();
+        if (editorOpen) {
+          renderNameEditorList();
+          if (prevActive && prevActive !== tr.fingerprint) {
+            const target = [...nameEditorList.querySelectorAll('.recap-name-input')]
+              .find((el) => el instanceof HTMLInputElement && el.dataset.fp === prevActive);
+            if (target instanceof HTMLInputElement) target.focus();
+          }
+        }
       });
 
       input.addEventListener('keydown', (ev) => {
+        if (ev.isComposing || ev.keyCode === 229) return;
         if (ev.key === 'Enter') {
           ev.preventDefault();
           const val = input.value.trim();
           const nextInput = inputs[rowPos + 1];
-          if (val !== (zh ? tr.smartNameZh : tr.smartNameEn)) {
+          const currentShown = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
+          if (val !== currentShown) {
             saveCustomName(tr.fingerprint, val, tr);
             applySavedTrackNames(extracted);
             rebuildDataset();
@@ -935,7 +1014,17 @@ export async function openRecapStudio({
     const exportTracks = targetPairs.length > 0 ? targetPairs.map((p) => p.tr) : allList;
     const exportIndices = targetPairs.length > 0 ? targetPairs.map((p) => p.seq) : undefined;
     const text = formatAiExportList(exportTracks, zh, { indices: exportIndices });
-    const ok = await copyTextSafe(text);
+    let ok = false;
+    if (typeof copyText === 'function') {
+      try {
+        await copyText(text);
+        ok = true;
+      } catch {
+        ok = await copyTextSafe(text);
+      }
+    } else {
+      ok = await copyTextSafe(text);
+    }
     if (ok) {
       showRecapToast(t('recap.aiCopied', { count: exportTracks.length }), 3600);
       copyAiBtn.textContent = `✓ ${t('recap.aiCopiedBtn', { count: exportTracks.length })}`;
@@ -1042,6 +1131,7 @@ export async function openRecapStudio({
   function rebuildDataset() {
     applySavedTrackNames(extracted);
     dataset = buildRecapDataset(extracted, { year: selectedYear, includeExcludedIds, keepVehicleIds });
+    selectedYear = dataset.activeYear;
     const prevId = cards[activeIndex]?.id;
     cards = buildRecapCards(dataset, zh);
     const nextIdx = cards.findIndex((c) => c.id === prevId);
@@ -1083,7 +1173,13 @@ export async function openRecapStudio({
       coverLabelMode: snap.coverLabelMode,
       preview: false,
     });
-    const blob = await canvasToPngBlob(fullCanvas);
+    let blob;
+    try {
+      blob = await canvasToPngBlob(fullCanvas);
+    } finally {
+      fullCanvas.width = 0;
+      fullCanvas.height = 0;
+    }
     if (closed) return;
     const fileName = makeExportFileName(snap.dataset.activeYear, idx, card.id, snap.skinId, {
       coverLabelMode: snap.coverLabelMode,
@@ -1093,7 +1189,9 @@ export async function openRecapStudio({
     if (window.chrome?.webview && typeof post === 'function') {
       const bytes = new Uint8Array(await blob.arrayBuffer());
       if (closed) return;
+      const ack = typeof awaitOverlayExport === 'function' ? awaitOverlayExport() : null;
       postChunkedPng(post, bytes, fileName);
+      if (ack) await ack;
     } else {
       triggerBrowserDownload(blob, fileName);
     }
@@ -1146,7 +1244,9 @@ export async function openRecapStudio({
         saveAllBtn.textContent = t('recap.savingProgress', { current: i + 1, total });
         await exportCardAt(i, stamp, snap);
         if (closed) return;
-        if (i < total - 1) await sleep(140);
+        if (i < total - 1 && !(window.chrome?.webview && typeof awaitOverlayExport === 'function')) {
+          await sleep(140);
+        }
       }
       if (closed) return;
       succeeded = true;
@@ -1178,7 +1278,10 @@ export async function openRecapStudio({
   }
 
   function closeModal() {
+    if (closed) return;
     closed = true;
+    blurInside(backdrop);
+    post?.('recap-state\t0');
     thumbRenderToken += 1;
     peakAbortController?.abort();
     peakAbortController = null;
@@ -1191,21 +1294,51 @@ export async function openRecapStudio({
     if (saveAllBtnTimer) clearTimeout(saveAllBtnTimer);
     if (highlightTimer) clearTimeout(highlightTimer);
     document.removeEventListener('keydown', onKeyDown);
-    window.removeEventListener('mousemove', onMouseMove);
-    window.removeEventListener('mouseup', onMouseUp);
+    window.removeEventListener('resize', onLightboxResize);
     backdrop.remove();
+    syncTextInput?.();
     clearRenderCaches();
     clearRecapRenderCaches();
     if (activeClose === closeModal) activeClose = null;
+    if (activeEscapeHandler === handleEscapeAction) activeEscapeHandler = null;
+    if (activeRefreshHandler === refreshStudio) activeRefreshHandler = null;
+  }
+
+  function refreshStudio(opts = {}) {
+    if (closed) return;
+    if (typeof opts.zh === 'boolean') zh = opts.zh;
+    titleEl.textContent = t('recap.title');
+    zoomHintBtn.textContent = `🔍 ${t('recap.zoomOpen')}`;
+    saveOneBtn.textContent = t('recap.saveOne');
+    clearRenderCaches();
+    rebuildDataset();
+    if (editorOpen) renderNameEditorList();
+  }
+
+  function handleEscapeAction() {
+    if (closed) return false;
+    if (lightboxOpen) {
+      closeLightbox();
+    } else if (batchOpen) {
+      closeBatchBox();
+    } else if (cleanDrawerOpen) {
+      cleanDrawerOpen = false;
+      cleanDrawer.hidden = true;
+      cleanBtn.classList.remove('is-active');
+    } else if (editorOpen) {
+      closeNameEditor();
+    } else {
+      closeModal();
+    }
+    return true;
   }
 
   function onKeyDown(ev) {
+    if (ev.isComposing || ev.keyCode === 229) return;
     const targetTag = ev.target && /** @type {HTMLElement} */ (ev.target).tagName;
     if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') {
       if (ev.key === 'Escape') {
-        editorOpen = false;
-        nameEditor.hidden = true;
-        editNamesBtn.classList.remove('is-active');
+        handleEscapeAction();
         ev.preventDefault();
       }
       return;
@@ -1225,19 +1358,7 @@ export async function openRecapStudio({
       }
       ev.preventDefault();
     } else if (ev.key === 'Escape') {
-      if (lightboxOpen) {
-        closeLightbox();
-      } else if (cleanDrawerOpen) {
-        cleanDrawerOpen = false;
-        cleanDrawer.hidden = true;
-        cleanBtn.classList.remove('is-active');
-      } else if (editorOpen) {
-        editorOpen = false;
-        nameEditor.hidden = true;
-        editNamesBtn.classList.remove('is-active');
-      } else {
-        closeModal();
-      }
+      handleEscapeAction();
       ev.preventDefault();
     }
   }
@@ -1311,32 +1432,50 @@ export async function openRecapStudio({
     else setLightboxZoom(fit);
   });
 
-  lbViewport.addEventListener('mousedown', (ev) => {
+  lbViewport.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0) return;
     if (ev.target === lbViewport) return;
+    if (zoomScale <= computeFitScale() * 1.02) return;
     dragging = true;
     dragStartX = ev.clientX;
     dragStartY = ev.clientY;
     dragOrigPanX = panX;
     dragOrigPanY = panY;
     lbViewport.classList.add('is-dragging');
+    try { lbViewport.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
   });
 
-  function onMouseMove(ev) {
+  lbViewport.addEventListener('pointermove', (ev) => {
     if (!dragging) return;
     panX = dragOrigPanX + (ev.clientX - dragStartX);
     panY = dragOrigPanY + (ev.clientY - dragStartY);
     applyLightboxTransform();
-  }
+  });
 
-  function onMouseUp() {
+  const endLightboxDrag = (ev) => {
     if (!dragging) return;
     dragging = false;
     lbViewport.classList.remove('is-dragging');
-  }
+    try {
+      if (lbViewport.hasPointerCapture?.(ev.pointerId)) {
+        lbViewport.releasePointerCapture(ev.pointerId);
+      }
+    } catch { /* ignore */ }
+  };
+  lbViewport.addEventListener('pointerup', endLightboxDrag);
+  lbViewport.addEventListener('pointercancel', endLightboxDrag);
 
-  window.addEventListener('mousemove', onMouseMove);
-  window.addEventListener('mouseup', onMouseUp);
+  function onLightboxResize() {
+    if (!lightboxOpen) return;
+    const fit = computeFitScale();
+    if (zoomScale <= fit * 1.02) {
+      zoomScale = fit;
+      panX = 0;
+      panY = 0;
+    }
+    applyLightboxTransform();
+  }
+  window.addEventListener('resize', onLightboxResize);
 
   smartPeakBtn.addEventListener('click', () => { void handleResolveOnlinePeaks(); });
 
@@ -1347,9 +1486,13 @@ export async function openRecapStudio({
       cleanDrawer.hidden = true;
       cleanBtn.classList.remove('is-active');
     }
-    nameEditor.hidden = !editorOpen;
-    editNamesBtn.classList.toggle('is-active', editorOpen);
-    if (editorOpen) renderNameEditorList();
+    if (!editorOpen) {
+      closeNameEditor();
+    } else {
+      nameEditor.hidden = false;
+      editNamesBtn.classList.add('is-active');
+      renderNameEditorList();
+    }
   });
 
   filterBtn.addEventListener('click', () => {
@@ -1360,25 +1503,21 @@ export async function openRecapStudio({
   copyAiBtn.addEventListener('click', () => { void handleCopyAiList(); });
 
   pasteAiBtn.addEventListener('click', () => {
-    batchOpen = !batchOpen;
-    batchBox.hidden = !batchOpen;
-    pasteAiBtn.classList.toggle('is-active', batchOpen);
-    if (batchOpen) batchTextarea.focus();
+    if (batchOpen) {
+      closeBatchBox();
+    } else {
+      batchOpen = true;
+      batchBox.hidden = false;
+      pasteAiBtn.classList.add('is-active');
+      batchTextarea.focus();
+    }
   });
 
-  batchCancelBtn.addEventListener('click', () => {
-    batchOpen = false;
-    batchBox.hidden = true;
-    pasteAiBtn.classList.remove('is-active');
-  });
+  batchCancelBtn.addEventListener('click', closeBatchBox);
 
   batchApplyBtn.addEventListener('click', handleApplyAiBatch);
 
-  nameEditorDone.addEventListener('click', () => {
-    editorOpen = false;
-    nameEditor.hidden = true;
-    editNamesBtn.classList.remove('is-active');
-  });
+  nameEditorDone.addEventListener('click', closeNameEditor);
 
   regionBtn.addEventListener('click', () => {
     showRegions = !showRegions;
@@ -1408,6 +1547,8 @@ export async function openRecapStudio({
 
   document.addEventListener('keydown', onKeyDown);
   activeClose = closeModal;
+  activeEscapeHandler = handleEscapeAction;
+  activeRefreshHandler = refreshStudio;
 
   renderControls();
   renderThumbs();

@@ -108,6 +108,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     private int _modalDialogDepth;
     private volatile bool _measureActive;
     private volatile bool _playbackActive;
+    private volatile bool _recapActive;
     private volatile EditorSessionState _editorState;
     private volatile TileCacheOptions _tileCacheOptions = ViewerPreferences.ReadTileCacheOptions();
     private volatile IReadOnlyList<CustomHostMatcher> _customHostMatchers = Array.Empty<CustomHostMatcher>();
@@ -248,6 +249,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             LoadRecapPeaks = LoadRecapPeaks,
             MeasureState = active => _measureActive = active,
             PlaybackState = active => _playbackActive = active,
+            RecapState = active => _recapActive = active,
             EditorState = SetEditorActive,
             EditorDirty = SetEditorDirty,
             TitleMeta = encoded =>
@@ -297,6 +299,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         {
             _measureActive = false;
             _playbackActive = false;
+        _recapActive = false;
             _sourcePath = Path.GetFullPath(path);
             _attachments?.Dispose();
             _path = _sourcePath;
@@ -377,7 +380,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             _keys = new GlobalKeys(
                 () => _onScreen, () => _measureActive, () => IsTextInputActive, OnGlobalKey,
                 () => IsEditorActive, () => IsTextComposing, () => IsEditorDirty,
-                () => IsNativeModalActive, () => _playbackActive);
+                () => IsNativeModalActive, () => _playbackActive, () => _recapActive);
             _keys.Start();
             Trace($"keyboard hook ready in {hookClock.ElapsedMilliseconds} ms (installed={_keys.Installed})");
             // Kept as a fallback: when the hook is unavailable, a preview that did get the keyboard still works.

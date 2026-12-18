@@ -6,7 +6,7 @@
 import { CHINA_MAP_BOUNDS, CHINA_NINE_DASH, CHINA_PROVINCES, findChinaProvince } from './recap-china-map.js';
 import { WORLD_COUNTRIES, WORLD_MAP_BOUNDS, findWorldCountry } from './recap-world-map.js';
 import { sampleElevationGrid } from './dem-elevation.js';
-import { FEET_PER_METER, METERS_PER_MILE, formatDistance, formatSpeed, isImperial } from './format.js';
+import { FEET_PER_METER, METERS_PER_MILE, formatSpeed, isImperial } from './format.js';
 
 const distUnit = () => (isImperial() ? 'mi' : 'km');
 const eleUnit = () => (isImperial() ? 'ft' : 'm');
@@ -157,7 +157,8 @@ function fmtMinSpan(mins, zh) {
 }
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2);
+  if (w <= 0 || h <= 0) return;
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
   ctx.moveTo(x + rad, y);
   ctx.arcTo(x + w, y, x + w, y + h, rad);
@@ -180,6 +181,8 @@ function truncateText(ctx, text, maxWidth) {
 const NAVY_TOPO_CACHE = new Map();
 const MAX_NAVY_TOPO_CACHE = 8;
 const MAX_HARDEST_DEM_CACHE = 8;
+const HARDEST_DEM_RENDER_CACHE = new Map();
+const MAX_HARDEST_DEM_RENDER_CACHE = 8;
 
 function releaseCanvas(canvas) {
   if (canvas && typeof canvas === 'object' && 'width' in canvas && 'height' in canvas) {
@@ -204,6 +207,8 @@ function setBoundedMap(map, key, value, maxSize, onEvict) {
 export function clearRecapRenderCaches() {
   for (const canvas of NAVY_TOPO_CACHE.values()) releaseCanvas(canvas);
   NAVY_TOPO_CACHE.clear();
+  for (const canvas of HARDEST_DEM_RENDER_CACHE.values()) releaseCanvas(canvas);
+  HARDEST_DEM_RENDER_CACHE.clear();
   hardestDemCache.clear();
   hardestDemInflight.clear();
 }
@@ -520,6 +525,7 @@ function drawNavyTopographicContours(ctx, seed = 1, variant = 'navy') {
       octx.drawImage(maskCanvas, 0, 0);
       octx.globalCompositeOperation = 'source-over';
     }
+    releaseCanvas(maskCanvas);
 
     setBoundedMap(NAVY_TOPO_CACHE, cacheKey, off, MAX_NAVY_TOPO_CACHE, releaseCanvas);
     cached = off;
@@ -551,28 +557,7 @@ function drawTopoBackground(ctx, skin, seed = 1) {
     drawNavyTopographicContours(ctx, seed, 'night');
     return;
   }
-  if (!skin.isDark) {
-    drawNavyTopographicContours(ctx, seed, 'glacier');
-    return;
-  }
-
-  // Subtle topographic contour waves (night & swiss skins)
-  ctx.save();
-  ctx.strokeStyle = skin.contour;
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 15; i++) {
-    const baseY = 140 + i * 126 + ((seed * 37) % 55);
-    ctx.beginPath();
-    for (let x = -40; x <= FULL_W + 40; x += 60) {
-      const wave = Math.sin(x * 0.0052 + i * 0.85 + seed) * 34
-        + Math.cos(x * 0.011 - i * 0.5) * 16;
-      const y = baseY + wave;
-      if (x === -40) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
+  drawNavyTopographicContours(ctx, seed, 'glacier');
 }
 
 function drawTopSpectrumRuler(ctx, skin, tracks) {
@@ -897,28 +882,35 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
   const stageW = FULL_W - 144;
   const stageH = hasRibbon ? 1078 : 1162;
 
+  const MAX_COVER_CELLS = 64;
+  const overflowCount = count > MAX_COVER_CELLS ? count - (MAX_COVER_CELLS - 1) : 0;
+  const displayTracks = overflowCount > 0 ? tracks.slice(0, MAX_COVER_CELLS - 1) : tracks;
+  const cellCount = displayTracks.length + (overflowCount > 0 ? 1 : 0);
+
   let cols = 3;
-  if (count <= 4) cols = 2;
-  else if (count <= 12) cols = 3;
-  else if (count <= 20) cols = 4;
-  else if (count <= 30) cols = 5;
-  else cols = 6;
-  const rows = Math.max(1, Math.ceil(count / cols));
-  const gap = count > 20 ? 10 : count > 12 ? 14 : 18;
-  const cellW = (stageW - gap * (cols - 1)) / cols;
-  const cellH = Math.min(260, (stageH - gap * (rows - 1)) / rows);
+  if (cellCount <= 4) cols = 2;
+  else if (cellCount <= 12) cols = 3;
+  else if (cellCount <= 20) cols = 4;
+  else if (cellCount <= 30) cols = 5;
+  else if (cellCount <= 48) cols = 6;
+  else if (cellCount <= 56) cols = 7;
+  else cols = 8;
+  const rows = Math.max(1, Math.ceil(cellCount / cols));
+  const gap = cellCount > 36 ? 8 : cellCount > 20 ? 10 : cellCount > 12 ? 14 : 18;
+  const cellW = Math.max(24, (stageW - gap * (cols - 1)) / cols);
+  const cellH = Math.max(24, Math.min(260, (stageH - gap * (rows - 1)) / rows));
   const totalGridH = rows * cellH + gap * (rows - 1);
   const startY = stageY + Math.max(0, (stageH - totalGridH) / 2);
 
-  const isCleanMode = coverLabelMode === 'clean';
+  const isCleanMode = coverLabelMode === 'clean' || cellH < 72;
   const isNameMode = coverLabelMode === 'name';
   const labelFontSize = cols >= 5 ? (isNameMode ? 14 : 13.5) : cols === 4 ? 17 : 20;
   const subFontSize = cols >= 5 ? 11.5 : cols === 4 ? 13.5 : 15;
   const labelBandH = isCleanMode ? 8 : (cols >= 5 ? 36 : cols === 4 ? 44 : 52);
-  const strokeW = cols >= 5 ? 2.5 : cols === 4 ? 3.1 : 3.7;
+  const strokeW = cols >= 7 ? 2.1 : cols >= 5 ? 2.5 : cols === 4 ? 3.1 : 3.7;
 
   const hardestId = ds.hardestTrack?.id;
-  tracks.forEach((tr, idx) => {
+  displayTracks.forEach((tr, idx) => {
     const col = idx % cols;
     const row = Math.floor(idx / cols);
     const cx = stageX + col * (cellW + gap);
@@ -953,13 +945,13 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
     }
 
     // Track polyline box
-    const padX = cols >= 5 ? 10 : 18;
-    const padTop = isCleanMode ? (cols >= 5 ? 10 : 18) : (cols >= 5 ? 11 : 22);
+    const padX = cols >= 7 ? 7 : cols >= 5 ? 10 : 18;
+    const padTop = isCleanMode ? (cols >= 7 ? 7 : cols >= 5 ? 10 : 18) : (cols >= 5 ? 11 : 22);
     const polyBox = {
       x: cx + padX,
       y: cy + padTop,
-      w: Math.max(20, cellW - padX * 2),
-      h: Math.max(20, cellH - padTop - labelBandH - 4),
+      w: Math.max(12, cellW - padX * 2),
+      h: Math.max(12, cellH - padTop - labelBandH - 4),
     };
     drawNormalizedPolyline(ctx, tr.polyline, polyBox, {
       stroke: tier.stroke,
@@ -1000,6 +992,30 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
     }
     ctx.restore();
   });
+
+  if (overflowCount > 0) {
+    const idx = displayTracks.length;
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const cx = stageX + col * (cellW + gap);
+    const cy = startY + row * (cellH + gap);
+    ctx.save();
+    drawRoundedRect(ctx, cx, cy, cellW, cellH, cols >= 5 ? 12 : 16);
+    ctx.fillStyle = skin.cardBgStrong;
+    ctx.fill();
+    ctx.strokeStyle = skin.cardBorder;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${Math.min(26, Math.max(16, Math.round(cellH * 0.24)))}px ${FONT_MONO}`;
+    ctx.fillStyle = skin.accent;
+    ctx.fillText(`+${overflowCount}`, cx + cellW / 2, cy + cellH * 0.44);
+    ctx.font = `600 12px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.fillText(zh ? '更多轨迹' : 'MORE', cx + cellW / 2, cy + cellH * 0.68);
+    ctx.restore();
+  }
 
   // Editorial highlight ribbon: lists ONLY high-confidence recognized peaks cleanly below the grid
   if (hasRibbon) {
@@ -1073,12 +1089,18 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
       ctx.stroke();
     }
     ctx.textAlign = 'center';
-    ctx.font = `800 38px ${FONT_SANS}`;
+    const maxValW = mW - 24;
+    let valFontPx = 38;
+    ctx.font = `800 ${valFontPx}px ${FONT_SANS}`;
+    while (valFontPx > 24 && ctx.measureText(m.val).width > maxValW) {
+      valFontPx -= 2;
+      ctx.font = `800 ${valFontPx}px ${FONT_SANS}`;
+    }
     ctx.fillStyle = i >= 2 ? skin.accent : skin.ink;
-    ctx.fillText(m.val, mx, boxY + 82);
+    ctx.fillText(truncateText(ctx, m.val, maxValW), mx, boxY + 82);
     ctx.font = `600 19px ${FONT_SANS}`;
     ctx.fillStyle = skin.inkMute;
-    ctx.fillText(m.label, mx, boxY + 128);
+    ctx.fillText(truncateText(ctx, m.label, maxValW), mx, boxY + 128);
   });
   ctx.restore();
 }
@@ -1254,6 +1276,10 @@ function computeSmartWorldViewport(tracks) {
   let bMaxLon = Math.min(WORLD_MAP_BOUNDS.maxLon, maxLon + padLon);
   let bMinLat = Math.max(WORLD_MAP_BOUNDS.minLat, minLat - padLat);
   let bMaxLat = Math.min(WORLD_MAP_BOUNDS.maxLat, maxLat + padLat);
+
+  if (bMaxLon - bMinLon < 10 || bMaxLat - bMinLat < 10) {
+    return { bounds: WORLD_MAP_BOUNDS, isFocused: false };
+  }
 
   // Enforce a balanced aspect ratio for the 968x840 map card so regions fill the frame
   const midLat = (bMinLat + bMaxLat) / 2;
@@ -1441,8 +1467,8 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     const { minLon, maxLon, minLat, maxLat } = focusBounds;
     const midLat = (minLat + maxLat) / 2;
     const cosLat = Math.cos((midLat * Math.PI) / 180);
-    const spanX = (maxLon - minLon) * cosLat;
-    const spanY = maxLat - minLat;
+    const spanX = Math.max(1e-3, (maxLon - minLon) * cosLat);
+    const spanY = Math.max(1e-3, maxLat - minLat);
     const padX = isFocusedChina ? 44 : 48;
     const padY = isFocusedChina ? 64 : 60;
     const scale = Math.min((mapW - padX * 2) / spanX, (mapH - padY * 2) / spanY);
@@ -1542,8 +1568,8 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     const { minLon, maxLon, minLat, maxLat } = worldFocusBounds;
     const midLat = (minLat + maxLat) / 2;
     const cosLat = Math.max(0.45, Math.cos((midLat * Math.PI) / 180));
-    const spanX = (maxLon - minLon) * cosLat;
-    const spanY = maxLat - minLat;
+    const spanX = Math.max(1e-3, (maxLon - minLon) * cosLat);
+    const spanY = Math.max(1e-3, maxLat - minLat);
     const padX = isFocusedWorld ? 42 : 34;
     const padY = isFocusedWorld ? 62 : 56;
     const scale = Math.min((mapW - padX * 2) / spanX, (mapH - padY * 2) / spanY);
@@ -1910,21 +1936,34 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   ctx.lineTo(splitX, midY + midH - 26);
   ctx.stroke();
 
-  // Left column: Top 4 provinces by distance (or top regions for world tracks)
+  // Left column: Top 4 provinces/regions when showRegions is on, else Top 4 longest tracks (privacy-safe)
   const leftX = midX + 28;
   const leftW = splitX - midX - 54;
   ctx.fillStyle = skin.accent;
   ctx.fillRect(leftX, midY + 28, 11, 11);
   ctx.font = `700 20px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  const rankTitle = ds.isChinaOnly && provStatsMap.size > 0
-    ? (zh ? '省份里程 TOP 4' : 'TOP 4 PROVINCES')
-    : (zh ? '区域分布 TOP 4' : 'TOP 4 REGIONS');
+  const isProvRank = showRegions && ds.isChinaOnly && provStatsMap.size > 0;
+  const rankTitle = !showRegions
+    ? (zh ? '单趟里程 TOP 4' : 'TOP 4 LONGEST')
+    : (isProvRank
+      ? (zh ? '省份里程 TOP 4' : 'TOP 4 PROVINCES')
+      : (zh ? '区域分布 TOP 4' : 'TOP 4 REGIONS'));
   ctx.fillText(rankTitle, leftX + 20, midY + 41);
 
   /** @type {Array<{ label: string, val: number, valText: string }>} */
   let rankRows = [];
-  if (ds.isChinaOnly && provStatsMap.size > 0) {
+  if (!showRegions) {
+    rankRows = (ds.tracks || [])
+      .slice()
+      .sort((a, b) => (b.distanceMeters || 0) - (a.distanceMeters || 0))
+      .slice(0, 4)
+      .map((tr) => ({
+        label: trackTitle(tr, zh),
+        val: tr.distanceMeters || 0,
+        valText: fmtDist(tr.distanceMeters || 0),
+      }));
+  } else if (isProvRank) {
     rankRows = Array.from(provStatsMap.values())
       .sort((a, b) => (b.distMeters - a.distMeters) || (b.count - a.count))
       .slice(0, 4)
@@ -1946,10 +1985,9 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   const rowStep = 46;
   const barTrackBg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(34, 74, 110, 0.11)';
 
-  const isProvRank = ds.isChinaOnly && provStatsMap.size > 0;
   const labelMaxW = isProvRank ? 96 : 154;
   const barOffset = isProvRank ? 130 : 190;
-  const valColW = isProvRank ? 94 : 62;
+  const valColW = (isProvRank || !showRegions) ? 94 : 62;
 
   rankRows.forEach((row, idx) => {
     const ry = rowStartY + idx * rowStep;
@@ -2180,7 +2218,9 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
   const evRatio = ds.everestRatio.toFixed(2);
   const evHeight = isImperial() ? '29,031.7ft' : '8,848.86m';
   ctx.fillText(
-    zh ? `相当于攀登了 ${evRatio} 座珠穆朗玛峰（${evHeight}）` : `Equivalent to climbing ${evRatio}× Mt. Everest`,
+    zh
+      ? `相当于攀登了 ${evRatio} 座珠穆朗玛峰（${evHeight}）`
+      : `Equivalent to climbing ${evRatio}× Mt. Everest (${evHeight})`,
     56,
     302,
   );
@@ -2237,7 +2277,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
       : ['#5b7a96', '#0e7c66', '#0f5fa8', '#e84a27']);
   const bandInk = isNavy ? '#0A1529' : (isDark ? '#081018' : '#FFFFFF');
 
-  const eleTracks = (ds.tracks || []).filter((tr) => tr.maxEle !== null && tr.maxEle > 0);
+  const eleTracks = (ds.tracks || []).filter((tr) => Number.isFinite(tr.maxEle));
   const bandCounts = [0, 0, 0, 0];
   for (const tr of eleTracks) {
     const e = tr.maxEle || 0;
@@ -2248,9 +2288,13 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
   }
   const bandTotal = eleTracks.length;
   const bandPcts = bandCounts.map((c) => (bandTotal > 0 ? Math.round((c / bandTotal) * 100) : 0));
-  const bandLabels = zh
-    ? ['<1000m 郊野', '1000–2000m 中山', '2000–3000m 亚高山', '3000m+ 高原']
-    : ['<1000m Lowland', '1000–2000m Mid', '2000–3000m Subalpine', '3000m+ Alpine'];
+  const bandLabels = isImperial()
+    ? (zh
+      ? ['<3.3k ft 郊野', '3.3–6.6k ft 中山', '6.6–9.8k ft 亚高山', '9.8k+ ft 高原']
+      : ['<3.3k ft Lowland', '3.3–6.6k ft Mid', '6.6–9.8k ft Subalpine', '9.8k+ ft Alpine'])
+    : (zh
+      ? ['<1000m 郊野', '1000–2000m 中山', '2000–3000m 亚高山', '3000m+ 高原']
+      : ['<1000m Lowland', '1000–2000m Mid', '2000–3000m Subalpine', '3000m+ Alpine']);
 
   ctx.save();
   drawRoundedRect(ctx, stageX, zoneY, stageW, zoneH, 24);
@@ -2372,9 +2416,15 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
     stageY + 44,
   );
 
-  const highestEle = picked.length ? Math.max(...picked.map((p) => p.maxEle || 0)) : 2000;
-  const stepEle = highestEle > 2400 ? 1000 : 500;
-  const maxAxisEle = Math.max(1000, Math.ceil((highestEle * 1.08) / stepEle) * stepEle);
+  const highestEle = picked.length ? Math.max(0, ...picked.map((p) => p.maxEle || 0)) : 2000;
+  const eleDispFactor = isImperial() ? FEET_PER_METER : 1;
+  const highestDisp = highestEle * eleDispFactor;
+  const stepDisp = isImperial()
+    ? (highestDisp > 12000 ? 5000 : (highestDisp > 6000 ? 2000 : 1000))
+    : (highestDisp > 2400 ? 1000 : 500);
+  const maxAxisDispEle = Math.max(stepDisp * 2, Math.ceil((highestDisp * 1.08) / stepDisp) * stepDisp);
+  const stepEle = stepDisp / eleDispFactor;
+  const maxAxisEle = maxAxisDispEle / eleDispFactor;
 
   ctx.font = `600 14px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
@@ -2473,7 +2523,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
 
       ctx.font = `500 14px ${FONT_SANS}`;
       ctx.fillStyle = skin.inkMute;
-      const metaStr = `${fmtDateShort(tr.startTime, zh)} · ${fmtDist(tr.distanceMeters)}`;
+      const metaStr = [fmtDateShort(tr.startTime, zh), fmtDist(tr.distanceMeters)].filter(Boolean).join(' · ');
       ctx.fillText(truncateText(ctx, metaStr, 204), labelLeft + 30, cy + 18);
 
       // Middle dumbbell bar: true minEle -> maxEle
@@ -2580,6 +2630,14 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
       ctx.textBaseline = 'alphabetic';
       ctx.textAlign = 'left';
     });
+  } else {
+    ctx.save();
+    ctx.font = `600 22px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(zh ? '暂无高程数据' : 'NO ELEVATION DATA', stageX + stageW / 2, (axisTop + gridBot) / 2);
+    ctx.restore();
   }
 
   // Subtle footer note inside stage
@@ -2793,11 +2851,14 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     }
   }
 
-  const maxMonthKm = Math.max(10, ...ds.monthlyDistKm);
-  const kmStep = maxMonthKm > 160 ? 50 : (maxMonthKm > 90 ? 30 : (maxMonthKm > 45 ? 20 : 10));
-  const maxAxisKm = Math.max(kmStep * 2, Math.ceil((maxMonthKm * 1.06) / kmStep) * kmStep);
+  const kmToDisplay = (km) => (isImperial() ? (km * 1000) / METERS_PER_MILE : km);
+  const monthlyDistDisp = ds.monthlyDistKm.map((km) => kmToDisplay(km || 0));
+  const maxMonthDisp = Math.max(10, ...monthlyDistDisp);
+  const distStep = maxMonthDisp > 160 ? 50 : (maxMonthDisp > 90 ? 30 : (maxMonthDisp > 45 ? 20 : 10));
+  const maxAxisDisp = Math.max(distStep * 2, Math.ceil((maxMonthDisp * 1.06) / distStep) * distStep);
   const totalYearKm = ds.monthlyDistKm.reduce((s, v) => s + (v || 0), 0);
   const avgMonthlyKm = totalYearKm / 12;
+  const avgMonthlyDisp = kmToDisplay(avgMonthlyKm);
 
   let peakKmMonthIdx = -1;
   let peakKmVal = 0;
@@ -2838,9 +2899,9 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     ctx.fillText(b.label, bx1 + bw / 2, plotTop - 6);
   }
 
-  // Horizontal dashed gridlines (km)
-  for (let v = kmStep; v <= maxAxisKm; v += kmStep) {
-    const gy = baseY - (v / maxAxisKm) * maxBarH;
+  // Horizontal dashed gridlines (active display unit)
+  for (let v = distStep; v <= maxAxisDisp; v += distStep) {
+    const gy = baseY - (v / maxAxisDisp) * maxBarH;
     ctx.save();
     ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(25, 29, 36, 0.07)';
     ctx.lineWidth = 1;
@@ -2869,9 +2930,9 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.lineTo(plotRight, baseY);
   ctx.stroke();
 
-  // Monthly average KM dashed reference line
+  // Monthly average distance dashed reference line
   if (avgMonthlyKm > 2) {
-    const avgY = baseY - (avgMonthlyKm / maxAxisKm) * maxBarH;
+    const avgY = baseY - (avgMonthlyDisp / maxAxisDisp) * maxBarH;
     ctx.save();
     ctx.strokeStyle = skin.accent;
     ctx.globalAlpha = 0.55;
@@ -2907,13 +2968,14 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     const isPeakCount = m === ds.peakMonthIndex && cnt > 0;
     const isPeakKm = m === peakKmMonthIdx && mKm > 0;
 
+    const mDisp = monthlyDistDisp[m] || 0;
     let topY = baseY - 6;
-    if (mTracks.length > 0 && mKm > 0) {
-      const targetH = Math.max(16, (mKm / maxAxisKm) * maxBarH);
-      const segGap = mTracks.length > 10 ? 2 : 3;
-      const minSegH = mTracks.length > 12 ? 4 : 5;
+    if (mTracks.length > 0 && mTracks.length <= 30 && mKm > 0) {
+      const targetH = Math.min(maxBarH, Math.max(16, (mDisp / maxAxisDisp) * maxBarH));
+      const segGap = mTracks.length > 10 ? 1.5 : 3;
+      const minSegH = mTracks.length > 12 ? 3 : 5;
       const totalGap = segGap * (mTracks.length - 1);
-      const availH = Math.max(mTracks.length * minSegH, targetH - totalGap);
+      const availH = Math.max(Math.min(maxBarH - totalGap, mTracks.length * minSegH), targetH - totalGap);
       const kms = mTracks.map((tr) => Math.max(0.2, (tr.distanceMeters || 0) / 1000));
       const sumKm = kms.reduce((a, b) => a + b, 0) || 1;
 
@@ -2950,7 +3012,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
       }
       topY = curY;
     } else if (cnt > 0) {
-      const h = Math.max(14, (mKm / maxAxisKm) * maxBarH);
+      const h = Math.max(14, (mDisp / maxAxisDisp) * maxBarH);
       topY = baseY - h;
       drawRoundedRect(ctx, bx, topY, barW, h, 6);
       ctx.fillStyle = normalBarColor;
@@ -3344,7 +3406,7 @@ function resolveHardestStamp(tr, zh) {
   const asc = tr.ascent || 0;
   const km = (tr.distanceMeters || 0) / 1000;
   const itra = tr.itraKm || km + asc / 100;
-  const isMultiDay = Boolean(tr.isMultiDay || (tr.daySpan || 1) > 1 || (tr.elapsedSec || 0) >= 24 * 3600);
+  const isMultiDay = Boolean(tr.isMultiDay || (tr.daySpan || 1) > 1 || (tr.durationSeconds || 0) >= 24 * 3600);
   if (asc >= 2000) {
     if (isMultiDay) {
       const band = asc >= 4000 ? 4000 : (asc >= 3000 ? 3000 : 2000);
@@ -3522,11 +3584,40 @@ export async function ensureHardestTrackDem(ds, { signal } = {}) {
   return task;
 }
 
-function drawRealDemTerrain(ctx, dem, box, isNight, isNavy = false) {
+function drawRealDemTerrain(ctx, dem, box, isNight, isNavy = false, boundsKey = '') {
   if (!dem || !dem.values || dem.cols < 2 || dem.rows < 2) return;
   const { cols, rows, values, minEle, maxEle, bounds } = dem;
   const spanE = maxEle - minEle;
   if (!Number.isFinite(spanE) || spanE < 2) return;
+
+  const canCache = typeof document !== 'undefined' && Boolean(boundsKey);
+  const renderKey = canCache
+    ? `${boundsKey}|${Math.round(box.w)}x${Math.round(box.h)}|${isNavy ? 'navy' : (isNight ? 'night' : 'day')}|${isImperial() ? 'imp' : 'met'}`
+    : '';
+  if (canCache) {
+    const cached = HARDEST_DEM_RENDER_CACHE.get(renderKey);
+    if (cached) {
+      ctx.drawImage(cached, box.x, box.y);
+      return;
+    }
+  }
+
+  let offCanvas = null;
+  let targetCtx = ctx;
+  let drawBox = box;
+  if (canCache) {
+    offCanvas = document.createElement('canvas');
+    offCanvas.width = Math.max(1, Math.round(box.w));
+    offCanvas.height = Math.max(1, Math.round(box.h));
+    const octx = offCanvas.getContext('2d');
+    if (octx) {
+      targetCtx = octx;
+      drawBox = { x: 0, y: 0, w: box.w, h: box.h };
+    } else {
+      releaseCanvas(offCanvas);
+      offCanvas = null;
+    }
+  }
 
   const stride = cols + 1;
   const midLat = (bounds.minLat + bounds.maxLat) / 2;
@@ -3590,11 +3681,12 @@ function drawRealDemTerrain(ctx, dem, box, isNight, isNavy = false) {
         }
       }
       sCtx.putImageData(img, 0, 0);
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(shadeCanvas, box.x, box.y, box.w, box.h);
-      ctx.restore();
+      targetCtx.save();
+      targetCtx.imageSmoothingEnabled = true;
+      targetCtx.drawImage(shadeCanvas, drawBox.x, drawBox.y, drawBox.w, drawBox.h);
+      targetCtx.restore();
     }
+    releaseCanvas(shadeCanvas);
   }
 
   // 2. True Iso-Elevation Contour Lines (standard SwissTopo intervals + bold index contours)
@@ -3612,8 +3704,8 @@ function drawRealDemTerrain(ctx, dem, box, isNight, isNavy = false) {
   const indexStepM = intervalM * indexMultiple;
 
   const firstLv = Math.ceil(minEle / intervalM) * intervalM;
-  const cellW = box.w / cols;
-  const cellH = box.h / rows;
+  const cellW = drawBox.w / cols;
+  const cellH = drawBox.h / rows;
   const interp = (a, b, va, vb, lv) => {
     const d = vb - va;
     if (Math.abs(d) < 1e-6) return (a + b) * 0.5;
@@ -3623,25 +3715,25 @@ function drawRealDemTerrain(ctx, dem, box, isNight, isNavy = false) {
   /** @type {{ x: number, y: number, text: string }[]} */
   const indexLabels = [];
 
-  ctx.save();
+  targetCtx.save();
   for (let lv = firstLv; lv <= maxEle; lv += intervalM) {
     const isIndex = Math.abs(lv % indexStepM) < 1e-6;
-    ctx.strokeStyle = isNavy
+    targetCtx.strokeStyle = isNavy
       ? (isIndex ? 'rgba(91, 127, 179, 0.30)' : 'rgba(91, 127, 179, 0.14)')
       : isNight
         ? (isIndex ? 'rgba(148, 163, 184, 0.24)' : 'rgba(148, 163, 184, 0.10)')
         : (isIndex ? 'rgba(46, 86, 122, 0.30)' : 'rgba(59, 103, 140, 0.15)');
-    ctx.lineWidth = isIndex ? 1.2 : 0.72;
-    ctx.beginPath();
+    targetCtx.lineWidth = isIndex ? 1.2 : 0.72;
+    targetCtx.beginPath();
 
     let labelPlacedForLv = false;
     for (let r = 0; r < rows; r++) {
-      const y0 = box.y + r * cellH;
+      const y0 = drawBox.y + r * cellH;
       const y1 = y0 + cellH;
       const row0 = r * stride;
       const row1 = (r + 1) * stride;
       for (let c = 0; c < cols; c++) {
-        const x0 = box.x + c * cellW;
+        const x0 = drawBox.x + c * cellW;
         const x1 = x0 + cellW;
         const v00 = values[row0 + c];
         const v10 = values[row0 + c + 1];
@@ -3655,46 +3747,52 @@ function drawRealDemTerrain(ctx, dem, box, isNight, isNavy = false) {
         if ((v00 < lv) !== (v01 < lv)) pts.push([x0, interp(y0, y1, v00, v01, lv)]);
 
         if (pts.length === 2) {
-          ctx.moveTo(pts[0][0], pts[0][1]);
-          ctx.lineTo(pts[1][0], pts[1][1]);
+          targetCtx.moveTo(pts[0][0], pts[0][1]);
+          targetCtx.lineTo(pts[1][0], pts[1][1]);
           if (isIndex && !labelPlacedForLv && r >= 8 && r <= rows - 8 && c >= 10 && c <= cols - 10) {
             const lx = (pts[0][0] + pts[1][0]) * 0.5;
             const ly = (pts[0][1] + pts[1][1]) * 0.5;
             const farEnough = indexLabels.every((lb) => Math.hypot(lb.x - lx, lb.y - ly) > 95);
             if (farEnough && indexLabels.length < 4) {
-              indexLabels.push({ x: lx, y: ly, text: String(Math.round(lv)) });
+              const dispLv = Math.round(lv * (isImperial() ? FEET_PER_METER : 1));
+              indexLabels.push({ x: lx, y: ly, text: String(dispLv) });
               labelPlacedForLv = true;
             }
           }
         } else if (pts.length === 4) {
-          ctx.moveTo(pts[0][0], pts[0][1]);
-          ctx.lineTo(pts[3][0], pts[3][1]);
-          ctx.moveTo(pts[1][0], pts[1][1]);
-          ctx.lineTo(pts[2][0], pts[2][1]);
+          targetCtx.moveTo(pts[0][0], pts[0][1]);
+          targetCtx.lineTo(pts[3][0], pts[3][1]);
+          targetCtx.moveTo(pts[1][0], pts[1][1]);
+          targetCtx.lineTo(pts[2][0], pts[2][1]);
         }
       }
     }
-    ctx.stroke();
+    targetCtx.stroke();
   }
 
   // Subtle index contour elevation numerals
   if (indexLabels.length > 0) {
-    ctx.font = `600 12px ${FONT_MONO}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    targetCtx.font = `600 12px ${FONT_MONO}`;
+    targetCtx.textAlign = 'center';
+    targetCtx.textBaseline = 'middle';
     const labelHalo = isNavy ? '#0B1730' : (isNight ? '#0f172a' : '#edf3f8');
     const labelInk = isNavy ? 'rgba(148, 170, 203, 0.62)' : (isNight ? 'rgba(148, 163, 184, 0.52)' : 'rgba(46, 82, 114, 0.62)');
     for (const lb of indexLabels) {
-      ctx.strokeStyle = labelHalo;
-      ctx.lineWidth = 4;
-      ctx.strokeText(lb.text, lb.x, lb.y);
-      ctx.fillStyle = labelInk;
-      ctx.fillText(lb.text, lb.x, lb.y);
+      targetCtx.strokeStyle = labelHalo;
+      targetCtx.lineWidth = 4;
+      targetCtx.strokeText(lb.text, lb.x, lb.y);
+      targetCtx.fillStyle = labelInk;
+      targetCtx.fillText(lb.text, lb.x, lb.y);
     }
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
+    targetCtx.textAlign = 'left';
+    targetCtx.textBaseline = 'alphabetic';
   }
-  ctx.restore();
+  targetCtx.restore();
+
+  if (offCanvas) {
+    setBoundedMap(HARDEST_DEM_RENDER_CACHE, renderKey, offCanvas, MAX_HARDEST_DEM_RENDER_CACHE, releaseCanvas);
+    ctx.drawImage(offCanvas, box.x, box.y);
+  }
 }
 
 function drawSwissNorthArrow(ctx, x, y, inkCol, muteCol) {
@@ -3728,7 +3826,16 @@ function drawSwissNorthArrow(ctx, x, y, inkCol, muteCol) {
 function drawHardestCard(ctx, skin, ds, { zh }) {
   drawTopoBackground(ctx, skin, 5);
   const tr = ds.hardestTrack || ds.tracks[0];
-  if (!tr) return;
+  if (!tr) {
+    ctx.save();
+    ctx.font = `600 26px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(zh ? '暂无轨迹数据' : 'NO TRACK DATA', FULL_W / 2, FULL_H / 2);
+    ctx.restore();
+    return;
+  }
 
   const isNight = Boolean(skin.isDark);
   const isNavy = skin.id === 'navy';
@@ -3737,7 +3844,10 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   const title = trackTitle(tr, zh);
   const stamp = resolveHardestStamp(tr, zh);
   const totalKm = (tr.distanceMeters || 0) / 1000;
-  const milestoneStepKm = chooseMilestoneStepKm(totalKm);
+  const milestoneUnitMeters = isImperial() ? METERS_PER_MILE : 1000;
+  const totalDistUnit = (tr.distanceMeters || 0) / milestoneUnitMeters;
+  const milestoneStep = chooseMilestoneStepKm(totalDistUnit);
+  const milestoneSuffix = isImperial() ? 'mi' : 'k';
 
   // Stamp Pill + Smart Peak Hero Title
   ctx.save();
@@ -3812,7 +3922,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
 
     const realDem = hardestDemCache.get(boundsKey);
     if (realDem) {
-      drawRealDemTerrain(ctx, realDem, { x: mapX, y: mapY, w: mapW, h: mapH }, isNight, isNavy);
+      drawRealDemTerrain(ctx, realDem, { x: mapX, y: mapY, w: mapW, h: mapH }, isNight, isNavy, boundsKey);
     } else {
       // Clean restrained cartographic grid when offline / before DEM loads
       ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.08)' : 'rgba(30, 41, 59, 0.06)';
@@ -3920,8 +4030,8 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'center';
 
-      for (let mKm = milestoneStepKm; mKm < totalKm - milestoneStepKm * 0.42; mKm += milestoneStepKm) {
-        const targetDist = (mKm * 1000) / distScale;
+      for (let mUnit = milestoneStep; mUnit < totalDistUnit - milestoneStep * 0.42; mUnit += milestoneStep) {
+        const targetDist = (mUnit * milestoneUnitMeters) / distScale;
         let segIdx = -1;
         for (let i = 1; i < screenPts.length; i++) {
           if (screenPts[i].dist >= targetDist) {
@@ -3966,7 +4076,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
         }
         const lx = Math.max(mapX + 46, Math.min(mapX + mapW - 46, mx + nx * 19));
         const ly = Math.max(mapY + 58, Math.min(mapY + mapH - 42, my + ny * 19));
-        const tag = `${mKm}k`;
+        const tag = `${mUnit}${milestoneSuffix}`;
 
         // Soft paper halo behind text so contour lines never interfere
         ctx.strokeStyle = isNight ? 'rgba(15, 23, 42, 0.85)' : 'rgba(245, 250, 253, 0.94)';
@@ -4002,23 +4112,48 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
     drawSwissNorthArrow(ctx, mapX + 36, mapY + mapH - 30, skin.inkSoft, skin.inkMute);
 
     // Real cartographic distance scale bar (bottom-right)
-    const scaleCandidatesM = isImperial()
+    const scaleCandidates = isImperial()
       ? [
-        30.48 * 10, 30.48 * 20, 30.48 * 50,
-        METERS_PER_MILE * 0.5, METERS_PER_MILE, METERS_PER_MILE * 2,
-        METERS_PER_MILE * 5, METERS_PER_MILE * 10, METERS_PER_MILE * 25,
+        { m: 20 / FEET_PER_METER, label: '20 ft' },
+        { m: 50 / FEET_PER_METER, label: '50 ft' },
+        { m: 100 / FEET_PER_METER, label: '100 ft' },
+        { m: 200 / FEET_PER_METER, label: '200 ft' },
+        { m: 500 / FEET_PER_METER, label: '500 ft' },
+        { m: 1000 / FEET_PER_METER, label: '1,000 ft' },
+        { m: METERS_PER_MILE * 0.25, label: '0.25 mi' },
+        { m: METERS_PER_MILE * 0.5, label: '0.5 mi' },
+        { m: METERS_PER_MILE, label: '1 mi' },
+        { m: METERS_PER_MILE * 2, label: '2 mi' },
+        { m: METERS_PER_MILE * 5, label: '5 mi' },
+        { m: METERS_PER_MILE * 10, label: '10 mi' },
+        { m: METERS_PER_MILE * 25, label: '25 mi' },
+        { m: METERS_PER_MILE * 50, label: '50 mi' },
       ]
-      : [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
-    let chosenM = 1000;
-    for (const c of scaleCandidatesM) {
-      const wPx = c * pxPerMeter;
+      : [
+        { m: 5, label: '5 m' },
+        { m: 10, label: '10 m' },
+        { m: 20, label: '20 m' },
+        { m: 50, label: '50 m' },
+        { m: 100, label: '100 m' },
+        { m: 200, label: '200 m' },
+        { m: 500, label: '500 m' },
+        { m: 1000, label: '1 km' },
+        { m: 2000, label: '2 km' },
+        { m: 5000, label: '5 km' },
+        { m: 10000, label: '10 km' },
+        { m: 20000, label: '20 km' },
+        { m: 50000, label: '50 km' },
+      ];
+    let chosenScale = scaleCandidates[0];
+    for (const c of scaleCandidates) {
+      const wPx = c.m * pxPerMeter;
       if (wPx >= 72 && wPx <= 175) {
-        chosenM = c;
+        chosenScale = c;
         break;
       }
-      if (wPx < 72) chosenM = c;
+      if (wPx < 72) chosenScale = c;
     }
-    const barW = Math.max(48, Math.min(180, chosenM * pxPerMeter));
+    const barW = Math.max(24, Math.min(200, chosenScale.m * pxPerMeter));
     const barRightX = mapX + mapW - 28;
     const barLeftX = barRightX - barW;
     const barY = mapY + mapH - 22;
@@ -4032,7 +4167,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
     ctx.lineTo(barRightX, barY - 6);
     ctx.stroke();
 
-    const scaleText = formatDistance(chosenM);
+    const scaleText = chosenScale.label;
     ctx.font = `600 15px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
     ctx.textAlign = 'center';
@@ -4092,11 +4227,11 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   ctx.fillStyle = skin.inkMute;
   ctx.fillText(zh ? 'ELEVATION & GRADE PROFILE · 海拔与坡度剖面' : 'ELEVATION & GRADE PROFILE', profX + 26, profY + 36);
 
-  // Top-right slope color legend
+  // Top-right slope color legend (aligned with gradeRidgelineColor thresholds: 8% / 16% / 24%)
   const gradeStops = [
-    { col: gradeRidgelineColor(0.04, isNight, isNavy), label: zh ? '缓坡 <10%' : '<10%' },
-    { col: gradeRidgelineColor(0.15, isNight, isNavy), label: zh ? '中坡 10–20%' : '10-20%' },
-    { col: gradeRidgelineColor(0.26, isNight, isNavy), label: zh ? '陡坡 >20%' : '>20%' },
+    { col: gradeRidgelineColor(0.04, isNight, isNavy), label: zh ? '缓坡 <8%' : '<8%' },
+    { col: gradeRidgelineColor(0.16, isNight, isNavy), label: zh ? '中坡 8–24%' : '8–24%' },
+    { col: gradeRidgelineColor(0.28, isNight, isNavy), label: zh ? '陡坡 >24%' : '>24%' },
   ];
   ctx.font = `600 15px ${FONT_SANS}`;
   let glX = profX + profW - 26;
@@ -4142,23 +4277,33 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
     const minDisplaySpan = (mPerPxX / maxVE) * innerH;
     const desiredSpan = Math.max(rawSpanE * 1.28, minDisplaySpan);
 
-    const niceSteps = [50, 100, 200, 300, 400, 500, 600, 800, 1000, 1500, 2000];
-    const halfDesired = desiredSpan / 2;
-    let stepE = niceSteps[niceSteps.length - 1];
-    for (const st of niceSteps) {
-      if (st >= halfDesired * 0.88) {
-        stepE = st;
+    const eleFactor = isImperial() ? FEET_PER_METER : 1;
+    const niceStepsDisp = isImperial()
+      ? [100, 200, 500, 1000, 1500, 2000, 3000, 5000]
+      : [50, 100, 200, 300, 400, 500, 600, 800, 1000, 1500, 2000];
+    const halfDesiredDisp = (desiredSpan * eleFactor) / 2;
+    let stepDispE = niceStepsDisp[niceStepsDisp.length - 1];
+    for (const st of niceStepsDisp) {
+      if (st >= halfDesiredDisp * 0.88) {
+        stepDispE = st;
         break;
       }
     }
-    const baseSnap = stepE >= 500 ? 200 : stepE;
-    const axisMin = Math.max(0, Math.floor(minE / baseSnap) * baseSnap);
-    let axisMax = axisMin + stepE * 2;
-    if (axisMax < maxE + stepE * 0.14) {
-      const nextIdx = Math.min(niceSteps.length - 1, niceSteps.indexOf(stepE) + 1);
-      stepE = niceSteps[nextIdx];
-      axisMax = axisMin + stepE * 2;
+    const baseSnapDisp = stepDispE >= 500 ? (isImperial() ? 500 : 200) : stepDispE;
+    const minEDisp = minE * eleFactor;
+    const maxEDisp = maxE * eleFactor;
+    const axisMinDisp = minEDisp < 0
+      ? Math.floor(minEDisp / baseSnapDisp) * baseSnapDisp
+      : Math.max(0, Math.floor(minEDisp / baseSnapDisp) * baseSnapDisp);
+    let axisMaxDispE = axisMinDisp + stepDispE * 2;
+    if (axisMaxDispE < maxEDisp + stepDispE * 0.14) {
+      const nextIdx = Math.min(niceStepsDisp.length - 1, niceStepsDisp.indexOf(stepDispE) + 1);
+      stepDispE = niceStepsDisp[nextIdx];
+      axisMaxDispE = axisMinDisp + stepDispE * 2;
     }
+    const stepE = stepDispE / eleFactor;
+    const axisMin = axisMinDisp / eleFactor;
+    const axisMax = axisMaxDispE / eleFactor;
     const axisSpan = Math.max(10, axisMax - axisMin);
     const mPerPxY = axisSpan / innerH;
     const actualVE = mPerPxX / mPerPxY;
@@ -4260,34 +4405,44 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
     const labelX = alignRight ? summitPt.x - 14 : summitPt.x + 14;
     ctx.fillText(`▲ ${peakEleDisplay} ${eleUnit()}`, labelX, Math.max(profY + 74, summitPt.y - 12));
 
-    // Subtle vertical exaggeration badge (top-left sky area, clear of the elevation curve)
+    // Subtle vertical exaggeration badge (shift right if summit sits near left edge)
     ctx.font = `600 14px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
-    ctx.textAlign = 'left';
+    const veOnRight = summitPt.x < profX + pPadL + innerW * 0.24;
+    ctx.textAlign = veOnRight ? 'right' : 'left';
     const veStr = actualVE >= 10 ? actualVE.toFixed(0) : actualVE.toFixed(1);
-    ctx.fillText(zh ? `纵横 ${veStr}×` : `V:H ${veStr}×`, profX + pPadL, profY + pPadT - 12);
+    ctx.fillText(
+      zh ? `纵横 ${veStr}×` : `V:H ${veStr}×`,
+      veOnRight ? profX + profW - pPadR : profX + pPadL,
+      profY + pPadT - 12,
+    );
 
     // Synchronized bottom distance ticks matching Route Geometry milestones
-    const profTotalKm = totalDistM / 1000;
+    const profTotalUnit = totalDistM / milestoneUnitMeters;
     ctx.font = `600 15px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
     ctx.textAlign = 'left';
     ctx.fillText(`0 ${distUnit()}`, profX + pPadL, profY + profH - 16);
 
     ctx.textAlign = 'center';
-    for (let mKm = milestoneStepKm; mKm < profTotalKm - milestoneStepKm * 0.42; mKm += milestoneStepKm) {
-      const mx = profX + pPadL + (mKm / profTotalKm) * innerW;
+    for (let mUnit = milestoneStep; mUnit < profTotalUnit - milestoneStep * 0.42; mUnit += milestoneStep) {
+      const mx = profX + pPadL + (mUnit / profTotalUnit) * innerW;
       if (mx > profX + pPadL + 58 && mx < profX + pPadL + innerW - 72) {
-        const tickLbl = isImperial()
-          ? `${fmtDistVal(mKm * 1000, 0)}mi`
-          : `${mKm}k`;
-        ctx.fillText(tickLbl, mx, profY + profH - 16);
+        ctx.fillText(`${mUnit}${milestoneSuffix}`, mx, profY + profH - 16);
       }
     }
 
     ctx.textAlign = 'right';
     ctx.fillText(fmtDist(totalDistM), profX + pPadL + innerW, profY + profH - 16);
     ctx.textAlign = 'left';
+  } else {
+    ctx.save();
+    ctx.font = `600 20px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(zh ? '暂无海拔剖面数据' : 'NO ELEVATION PROFILE', profX + profW / 2, profY + profH / 2 + 12);
+    ctx.restore();
   }
   ctx.restore();
 
@@ -4537,15 +4692,21 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   );
 
   // Average start & end hours + latitude span for astronomical sunrise/sunset calculation
-  let startSum = 0;
-  let endSum = 0;
+  let startSin = 0;
+  let startCos = 0;
+  let endSin = 0;
+  let endCos = 0;
   let latMin = Infinity;
   let latMax = -Infinity;
   let latSum = 0;
   let latCnt = 0;
   for (const tr of timedTracks) {
-    startSum += tr.localStartHour;
-    endSum += tr.localEndHour;
+    const sAng = (tr.localStartHour / 24) * Math.PI * 2;
+    const eAng = (tr.localEndHour / 24) * Math.PI * 2;
+    startSin += Math.sin(sAng);
+    startCos += Math.cos(sAng);
+    endSin += Math.sin(eAng);
+    endCos += Math.cos(eAng);
     if (tr.centroid && Number.isFinite(tr.centroid.lat)) {
       latSum += tr.centroid.lat;
       latCnt += 1;
@@ -4553,8 +4714,13 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
       if (tr.centroid.lat > latMax) latMax = tr.centroid.lat;
     }
   }
-  const avgStartH = timedTracks.length ? startSum / timedTracks.length : null;
-  const avgEndH = timedTracks.length ? endSum / timedTracks.length : null;
+  const circularMeanHour = (sinSum, cosSum) => {
+    if (Math.hypot(sinSum, cosSum) < 1e-6) return null;
+    const deg = (Math.atan2(sinSum, cosSum) * 180) / Math.PI;
+    return (((deg + 360) % 360) / 360) * 24;
+  };
+  const avgStartH = timedTracks.length ? circularMeanHour(startSin, startCos) : null;
+  const avgEndH = timedTracks.length ? circularMeanHour(endSin, endCos) : null;
   const avgLat = latCnt > 0 ? latSum / latCnt : 31;
   const sunBounds = computeSeasonalSunBounds(avgLat);
 
@@ -4580,7 +4746,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
       daylightHist += hist[h] || 0;
     }
   }
-  const daylightPct = histTotal > 0 ? Math.round((daylightHist / histTotal) * 100) : 100;
+  const daylightPct = histTotal > 0 ? Math.round((daylightHist / histTotal) * 100) : null;
 
   // Dynamic, grounded Hero Title (zero cheesy clichés)
   ctx.save();
@@ -4708,18 +4874,23 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   ctx.fillStyle = skin.ink;
   ctx.fillText(zh ? 'SOLAR CHRONOGRAPH · 24H 轨迹星盘' : 'SOLAR CHRONOGRAPH · 24H POLAR DIAL', cardX + 30, cardY + 42);
 
+  const fmtLatDeg = (v) => `${Math.round(Math.abs(v))}°${v >= 0 ? 'N' : 'S'}`;
   const latTag = latCnt > 0
     ? (Math.abs(latMax - latMin) >= 1
-      ? `${latMin >= 0 ? 'N' : 'S'} ${Math.round(Math.abs(latMin))}°–${Math.round(Math.abs(latMax))}°`
+      ? (latMin >= 0 === latMax >= 0
+        ? `${latMin >= 0 ? 'N' : 'S'} ${Math.round(Math.abs(latMin))}°–${Math.round(Math.abs(latMax))}°`
+        : `${fmtLatDeg(latMin)}–${fmtLatDeg(latMax)}`)
       : `${avgLat >= 0 ? 'N' : 'S'} ${Math.round(Math.abs(avgLat))}°`)
     : '';
   ctx.font = `600 15px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
   const shownArcCount = placedArcs.length;
-  const totalTimedCount = timedTracks.length || ds.tripCount;
-  const arcCountLabel = shownArcCount > 0 && shownArcCount < totalTimedCount
-    ? (zh ? `精选 ${shownArcCount} / ${totalTimedCount} 条轨迹弧线` : `${shownArcCount} / ${totalTimedCount} TRACK ARCS`)
-    : (zh ? `${totalTimedCount} 条轨迹弧线` : `${totalTimedCount} TRACK ARCS`);
+  const totalTimedCount = timedTracks.length;
+  const arcCountLabel = totalTimedCount === 0
+    ? (zh ? '暂无时间戳数据' : 'NO TIMESTAMP DATA')
+    : (shownArcCount > 0 && shownArcCount < totalTimedCount
+      ? (zh ? `精选 ${shownArcCount} / ${totalTimedCount} 条轨迹弧线` : `${shownArcCount} / ${totalTimedCount} TRACK ARCS`)
+      : (zh ? `${totalTimedCount} 条轨迹弧线` : `${totalTimedCount} TRACK ARCS`));
   const subMeta = [arcCountLabel, latTag].filter(Boolean).join(' · ');
   ctx.fillText(subMeta, cardX + 30, cardY + 68);
 
@@ -4845,9 +5016,13 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
       else ctx.lineTo(p.x, p.y);
     });
     ctx.closePath();
-    ctx.fillStyle = isNight ? 'rgba(52, 211, 153, 0.08)' : 'rgba(14, 124, 102, 0.085)';
+    ctx.fillStyle = isNavy
+      ? 'rgba(123, 150, 191, 0.14)'
+      : (isNight ? 'rgba(52, 211, 153, 0.08)' : 'rgba(14, 124, 102, 0.085)');
     ctx.fill();
-    ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.26)' : 'rgba(14, 124, 102, 0.28)';
+    ctx.strokeStyle = isNavy
+      ? 'rgba(123, 150, 191, 0.36)'
+      : (isNight ? 'rgba(148, 163, 184, 0.26)' : 'rgba(14, 124, 102, 0.28)');
     ctx.lineWidth = 1.4;
     ctx.setLineDash([5, 5]);
     ctx.stroke();
@@ -4981,6 +5156,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   );
 
   // Direct callout pins for Earliest Start & Latest Finish — routed cleanly into open card corners so they never collide with perimeter numerals
+  const usedCalloutSlots = new Set();
   const drawDialCallout = (dot, timeStr, nameStr, isRightSide) => {
     if (!dot) return;
     ctx.save();
@@ -4994,8 +5170,13 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     ctx.fill();
     ctx.stroke();
 
-    // Place text neatly inside the open upper or lower outer corner (clear of 04/05/06/18/19/20 perimeter numerals)
-    const goUpper = dot.y <= cy + 60;
+    // Place text neatly inside the open upper or lower outer corner; avoid colliding with the sibling callout
+    let goUpper = dot.y <= cy + 60;
+    const slotKey = `${isRightSide ? 'R' : 'L'}:${goUpper ? 'U' : 'D'}`;
+    if (usedCalloutSlots.has(slotKey)) {
+      goUpper = !goUpper;
+    }
+    usedCalloutSlots.add(`${isRightSide ? 'R' : 'L'}:${goUpper ? 'U' : 'D'}`);
     const labelY = goUpper ? (cy - 228) : (cy + 236);
     const edgePad = 24;
     const anchorX = isRightSide ? (cardX + cardW - edgePad) : (cardX + edgePad);
@@ -5064,7 +5245,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
-  const totalHours = ((ds.totalMovingSeconds || ds.totalDurationSeconds || 0) / 3600);
+  const totalHours = ((ds.totalMovingSeconds || 0) / 3600);
   const centerVal = totalHours >= 1 ? `${totalHours.toFixed(1)}h` : `${ds.tripCount}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -5137,7 +5318,9 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     {
       label: zh ? '活跃高峰' : 'PEAK WINDOW',
       val: histTotal > 0 ? `${String(bestWinStart).padStart(2, '0')}–${String(peakEndH).padStart(2, '0')}h` : '--',
-      sub1: zh ? `日照占比 ${daylightPct}%` : `Daylight ${daylightPct}%`,
+      sub1: daylightPct !== null
+        ? (zh ? `日照占比 ${daylightPct}%` : `Daylight ${daylightPct}%`)
+        : (zh ? '日照占比 --' : 'Daylight --'),
       sub2: avgEndH !== null ? (zh ? `均 ${fmtClockHour(avgEndH)} 结束` : `Avg end ${fmtClockHour(avgEndH)}`) : '',
       color: solarDistTiers[1].color,
     },
@@ -5274,7 +5457,11 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
     ctx.font = `600 26px ${FONT_SANS}`;
     ctx.fillStyle = skin.inkSoft;
     ctx.fillText(
-      `${fmtDateShort(hr.maxHrTrack.startTime, zh)} · ${fmtDist(hr.maxHrTrack.distanceMeters)} · +${fmtEle(hr.maxHrTrack.ascent)}`,
+      [
+        fmtDateShort(hr.maxHrTrack.startTime, zh),
+        fmtDist(hr.maxHrTrack.distanceMeters),
+        `+${fmtEle(hr.maxHrTrack.ascent)}`,
+      ].filter(Boolean).join(' · '),
       104,
       1635,
     );
@@ -5416,8 +5603,13 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
     ctx.stroke();
   });
 
-  // Faint altitude guide rings using the exact same eleToPeakH scale as the mountains
-  const eleGuideStep = rawMaxEle > 3000 ? 1000 : (rawMaxEle > 1400 ? 500 : 250);
+  // Faint altitude guide rings using the exact same eleToPeakH scale as the mountains (round steps in active unit)
+  const guideFactor = isImperial() ? FEET_PER_METER : 1;
+  const rawMaxDisp = rawMaxEle * guideFactor;
+  const guideStepDisp = isImperial()
+    ? (rawMaxDisp > 10000 ? 5000 : (rawMaxDisp > 4500 ? 2000 : 1000))
+    : (rawMaxDisp > 3000 ? 1000 : (rawMaxDisp > 1400 ? 500 : 250));
+  const eleGuideStep = guideStepDisp / guideFactor;
   const eleGuideRings = [];
   for (let e = eleGuideStep; e <= rawMaxEle * 1.02; e += eleGuideStep) {
     const gr = rBase + eleToPeakH(e);
@@ -5484,7 +5676,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   const getTrackSeason = (tr) => {
     const m = Number.isFinite(tr.month)
       ? tr.month
-      : (tr.startDate ? new Date(tr.startDate).getMonth() : -1);
+      : (tr.startTime instanceof Date ? tr.startTime.getMonth() : -1);
     if (m >= 2 && m <= 4) return 0; // Spring
     if (m >= 5 && m <= 7) return 1; // Summer
     if (m >= 8 && m <= 10) return 2; // Autumn
@@ -5747,11 +5939,13 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   ctx.textBaseline = 'middle';
   for (const run of seasonRuns) {
     const span = run.a1 - run.a0;
+    if (span <= 0.005) continue;
+    const inset = Math.min(0.015, span * 0.25);
     ctx.strokeStyle = seasonColors[run.season];
     ctx.globalAlpha = isNight ? 0.64 : 0.60;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(cx, cy, rSeasonArc, run.a0 + 0.015, run.a1 - 0.015, false);
+    ctx.arc(cx, cy, rSeasonArc, run.a0 + inset, run.a1 - inset, false);
     ctx.stroke();
 
     if (span >= 0.16) {
@@ -5853,9 +6047,10 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   const usedCalloutYs = [];
 
   for (const item of heroCallouts) {
-    const { wedge, color, label } = item;
+    const { wedge, color } = item;
     ctx.save();
     ctx.font = `700 16px ${FONT_SANS}`;
+    const label = truncateText(ctx, item.label, 240);
     const tw = ctx.measureText(label).width;
 
     const rawAng = wedge.peakAngle;
@@ -6194,7 +6389,7 @@ export function buildRecapCards(ds, zh = true) {
 
 /**
  * Render a single 9:16 recap card to an offscreen HTMLCanvasElement.
- * @param {{ dataset: any, cardId: string, pageIndex: number, totalPages: number, skinId?: 'night' | 'swiss' | 'navy', zh?: boolean, showRegions?: boolean, coverLabelMode?: 'date' | 'clean' | 'name', preview?: boolean }} opts
+ * @param {{ dataset: any, cardId: string, pageIndex: number, totalPages: number, skinId?: 'night' | 'swiss' | 'navy', zh?: boolean, showRegions?: boolean, coverLabelMode?: 'date' | 'clean' | 'name', preview?: boolean, previewScale?: number }} opts
  */
 export function renderRecapCardCanvas({
   dataset,
@@ -6204,9 +6399,11 @@ export function renderRecapCardCanvas({
   showRegions = true,
   coverLabelMode = 'date',
   preview = false,
+  previewScale = 0.5,
 }) {
   const skin = SKINS[skinId] || SKINS.night;
-  const scale = preview ? 0.5 : 1;
+  const clampedPreviewScale = Number.isFinite(previewScale) ? Math.max(0.25, Math.min(1, previewScale)) : 0.5;
+  const scale = preview ? clampedPreviewScale : 1;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(FULL_W * scale);
   canvas.height = Math.round(FULL_H * scale);

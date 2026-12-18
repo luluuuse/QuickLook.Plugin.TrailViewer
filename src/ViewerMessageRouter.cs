@@ -28,6 +28,7 @@ internal sealed class ViewerMessageActions
     internal Action LoadRecapPeaks { get; set; } = () => { };
     internal Action<bool> MeasureState { get; set; } = _ => { };
     internal Action<bool> PlaybackState { get; set; } = _ => { };
+    internal Action<bool> RecapState { get; set; } = _ => { };
     internal Action<bool> EditorState { get; set; } = _ => { };
     internal Action<bool> EditorDirty { get; set; } = _ => { };
     internal Action<string> TitleMeta { get; set; } = _ => { };
@@ -102,6 +103,8 @@ internal sealed class ViewerMessageRouter
             _actions.MeasureState(message.EndsWith("\t1", StringComparison.Ordinal));
         else if (message == "playback-state\t1" || message == "playback-state\t0")
             _actions.PlaybackState(message.EndsWith("\t1", StringComparison.Ordinal));
+        else if (message == "recap-state\t1" || message == "recap-state\t0")
+            _actions.RecapState(message.EndsWith("\t1", StringComparison.Ordinal));
         else if (message == "editor-state\t1" || message == "editor-state\t0")
             _actions.EditorState(message.EndsWith("\t1", StringComparison.Ordinal));
         else if (message == "editor-dirty\t1" || message == "editor-dirty\t0")

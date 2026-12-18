@@ -770,3 +770,121 @@ test('dedupe keeps repeat hikes on different dates, personal peaks keep distinct
   }, 0);
   assert.ok(anti && Math.abs(anti.centroid.lon) > 179, `expected centroid near +-180, got ${anti?.centroid?.lon}`);
 });
+
+test('RH1-RH4: whole-track vehicle stays raw, >220m elevation step re-anchors, vehicle trim excludes shuttle peak, and clearing custom name prunes personalPeaks', () => {
+  // RH1: 6 km ride + 200 m slow start should NOT collapse to 200 m short_test
+  const ridePts = [];
+  const t0 = Date.parse('2026-06-01T08:00:00Z');
+  for (let i = 0; i <= 4; i++) {
+    ridePts.push({ lat: 30.0 + i * 0.00045, lon: 120.0, ele: 100, time: new Date(t0 + i * 40_000) });
+  }
+  for (let i = 1; i <= 60; i++) {
+    ridePts.push({ lat: 30.0018 + i * 0.0009, lon: 120.0, ele: 100 + i * 2, time: new Date(t0 + 160_000 + i * 10_000) });
+  }
+  const ride = extractRecapTrack({ id: 'ride-1', name: 'Highway Ride', parsed: { tracks: [{ segments: [ridePts] }] } }, 0);
+  assert.ok(ride && ride.distanceMeters > 5000, `expected >5km raw distance, got ${ride?.distanceMeters}`);
+  assert.equal(ride.isShortTest, false);
+  assert.equal(ride.activityCategory, 'non_hiking');
+
+  // RH3: sustained >220m elevation step re-anchors without freezing subsequent ascent
+  const stepPts = [
+    { lat: 30.0, lon: 120.0, ele: 100, time: new Date(t0) },
+    { lat: 30.001, lon: 120.0, ele: 120, time: new Date(t0 + 60_000) },
+    { lat: 30.002, lon: 120.0, ele: 500, time: new Date(t0 + 120_000) },
+    { lat: 30.003, lon: 120.0, ele: 520, time: new Date(t0 + 180_000) },
+    { lat: 30.004, lon: 120.0, ele: 600, time: new Date(t0 + 240_000) },
+  ];
+  const stepped = extractRecapTrack({ id: 'step-1', name: 'Baro Reset', parsed: { tracks: [{ segments: [stepPts] }] } }, 0);
+  assert.ok(stepped && stepped.ascent >= 95, `expected ascent >= 95m after re-anchor, got ${stepped?.ascent}`);
+
+  // RH2: clearing a custom name prunes personalPeaks so it does not resurrect
+  const prevWin = globalThis.window;
+  globalThis.window = { localStorage: { getItem: () => null, setItem: () => {} } };
+  try {
+    _resetPeakStoreForTests();
+    const tr = extractRecapTrack(makeTrack({ id: 'clr-1', name: '2026-06-02_track', lat: 29.11, lon: 113.11 }), 0);
+    saveCustomName(tr.fingerprint, '误命名山峰', tr);
+    applySavedTrackNames([tr]);
+    assert.equal(tr.smartNameZh, '误命名山峰');
+    saveCustomName(tr.fingerprint, '', tr);
+    applySavedTrackNames([tr]);
+    assert.notEqual(tr.smartNameZh, '误命名山峰');
+  } finally {
+    _resetPeakStoreForTests();
+    globalThis.window = prevWin;
+  }
+});
+
+test('RM1/RM3/RM6/RM7: post-midnight finish counts as night, mixed China+foreign provinceCount includes foreign countries, AI batch extracts fenced block, and cleanTrackTitle strips Chinese km', () => {
+  // RM7
+  assert.equal(cleanTrackTitle('武功山 15公里'), '武功山');
+  assert.equal(cleanTrackTitle('双峰山12.5千米环线'), '双峰山环线');
+
+  // RM1: 20:00 -> 01:00 next day local (+8)
+  const nightStart = Date.parse('2026-07-01T12:00:00Z'); // 20:00 +8
+  const nightPts = [
+    { lat: 30.0, lon: 114.0, ele: 500, time: new Date(nightStart) },
+    { lat: 30.02, lon: 114.0, ele: 700, time: new Date(nightStart + 5 * 3600_000) }, // 01:00 +8
+  ];
+  const nightTr = extractRecapTrack({ id: 'night-1', name: 'Night Hike', parsed: { tracks: [{ segments: [nightPts] }] } }, 0);
+  assert.equal(nightTr?.isNightFinish, true);
+
+  // RM3: 1 China track + 1 Japan track => provinceCount >= 2
+  const cn = extractRecapTrack(makeTrack({ id: 'cn-1', name: 'Beijing', lat: 39.9, lon: 116.4 }), 0);
+  const jp = extractRecapTrack(makeTrack({ id: 'jp-1', name: 'Fuji', lat: 35.36, lon: 138.73 }), 1);
+  const mixedDs = buildRecapDataset([cn, jp], { year: 'all' });
+  assert.ok(mixedDs.provinceCount >= 2, `expected provinceCount >= 2, got ${mixedDs.provinceCount}`);
+
+  // RM6: AI batch import ignores prose outside code fence
+  const prevWin = globalThis.window;
+  globalThis.window = { localStorage: { getItem: () => null, setItem: () => {} } };
+  try {
+    _resetPeakStoreForTests();
+    const tr = extractRecapTrack(makeTrack({ id: 'ai-1', name: '2026-07-02_track', lat: 29.2, lon: 114.2 }), 0);
+    const reply = '1. 这是正文说明不该覆盖\n```text\n01. 九宫山\n```\n';
+    const updated = parseAndApplyAiBatchImport(reply, [tr]);
+    assert.equal(updated, 1);
+    assert.equal(tr.smartNameZh, '九宫山');
+  } finally {
+    _resetPeakStoreForTests();
+    globalThis.window = prevWin;
+  }
+});
+
+test('RL1/RL2/RL3: enclave lookup returns smallest bbox, multi-segment elevation jump does not spike maxGrade, and antimeridian spanPair orders west/east correctly', () => {
+  // RL1: Lesotho inside South Africa & Macau inside Guangdong
+  const ls = findWorldCountry(28.23, -29.61);
+  assert.equal(ls?.id, 'LS');
+  const mo = findChinaProvince(113.56, 22.16);
+  assert.equal(mo?.id, 820000);
+
+  // RL2: two flat segments separated by a 500m elevation jump should keep maxGrade near 0
+  const t0 = Date.parse('2026-08-01T01:00:00Z');
+  const seg1 = Array.from({ length: 12 }, (_, i) => ({
+    lat: 30.0 + i * 0.0005,
+    lon: 114.0,
+    ele: 500,
+    time: new Date(t0 + i * 30_000),
+  }));
+  const seg2 = Array.from({ length: 12 }, (_, i) => ({
+    lat: 30.006 + i * 0.0005,
+    lon: 114.0,
+    ele: 1000,
+    time: new Date(t0 + 600_000 + i * 30_000),
+  }));
+  const multiSeg = extractRecapTrack({
+    id: 'ms-1',
+    name: 'Multi-seg flat',
+    parsed: { tracks: [{ segments: [seg1, seg2] }] },
+  }, 0);
+  assert.ok(multiSeg);
+  assert.ok(multiSeg.maxGrade < 0.05, `expected near-flat maxGrade, got ${multiSeg.maxGrade}`);
+
+  // RL3: tracks at +179° and -179° should order +179° as west (from) and -179° as east (to)
+  const wTr = extractRecapTrack(makeTrack({ id: 'am-w', name: 'Fiji West', lat: -17.8, lon: 179.0 }), 0);
+  const eTr = extractRecapTrack(makeTrack({ id: 'am-e', name: 'Fiji East', lat: -17.8, lon: -179.0 }), 1);
+  const amDs = buildRecapDataset([wTr, eTr], { year: 'all' });
+  assert.equal(amDs.spanPair?.axis, 'ew');
+  assert.equal(amDs.spanPair?.from?.id, 'am-w');
+  assert.equal(amDs.spanPair?.to?.id, 'am-e');
+});

@@ -678,10 +678,13 @@ function comparisonMetricsText(item) {
 }
 
 const RECAP_MIN_OVERLAY_TRACKS = 7;
+/** @type {{ isRecapStudioOpen: () => boolean, handleRecapEscape: () => boolean, refreshRecapStudio?: (opts?: { zh?: boolean }) => void } | null} */
+let recapModuleRef = null;
 
 async function openAnnualRecap() {
   try {
     const mod = await import('./recap-studio.js');
+    recapModuleRef = mod;
     const primaryGpx = currentEditedGpx || currentLiveState?.gpx;
     const allTracks = [];
     if (primaryGpx) {
@@ -708,9 +711,12 @@ async function openAnnualRecap() {
       t,
       post,
       showToast,
+      copyText: hostBridge.copyText,
+      awaitOverlayExport: hostBridge.awaitOverlayExport,
+      syncTextInput: hostBridge.syncTextInput,
     });
   } catch (err) {
-    showToast(t('recap.exportFailed', { detail: err?.message || String(err) }), 4000);
+    showToast(t('recap.openFailed', { detail: err?.message || String(err) }), 4000);
   }
 }
 
@@ -1391,6 +1397,10 @@ const keyboardController = createKeyboardController({
     stop: () => playbackController?.stop(),
   }),
   commandPalette: () => commandPalette,
+  recap: () => ({
+    isOpen: () => Boolean(recapModuleRef?.isRecapStudioOpen?.()),
+    handleEscape: () => Boolean(recapModuleRef?.handleRecapEscape?.()),
+  }),
   editor: () => ({
     isActive: () => Boolean(editorStore?.isActive()),
     undo: () => editorStore?.undo(),
@@ -1660,6 +1670,7 @@ async function main() {
       open.marker.openPopup();
     }
     overlayExport?.relabel();
+    recapModuleRef?.refreshRecapStudio?.({ zh: isChinese() });
     editorShell?.refresh?.();
     active3D()?.refreshScale?.();
     requestAnimationFrame(() => mapViewController.refreshControls());
@@ -2158,6 +2169,9 @@ async function main() {
     return true;
   };
   document.addEventListener('keydown', (event) => {
+    if (recapModuleRef?.isRecapStudioOpen?.()) {
+      return;
+    }
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     if (mod && !event.altKey && !event.shiftKey && key === 'k') {
@@ -2236,6 +2250,7 @@ async function main() {
     }
     photoViewer.relabel();
     overlayExport?.relabel();
+    recapModuleRef?.refreshRecapStudio?.({ zh: isChinese() });
     // The switch labels grew or shrank with the language, so whether the corner still holds them is a new
     // question -- and the card may not have changed width at all, leaving the observer silent.
     requestAnimationFrame(() => mapViewController.refreshControls());
