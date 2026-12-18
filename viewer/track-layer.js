@@ -1196,12 +1196,40 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           if (!Array.isArray(items) || items.length === 0) return;
           comparisonRenderer = L.canvas({ padding: canvasPadding });
           const fallbackPalette = ['#f59e0b', '#14b8a6', '#ec4899', '#a855f7', '#eab308', '#38bdf8'];
+          const crowded = items.length >= 10;
+          const maxPtsPerSeg = crowded
+            ? Math.max(120, Math.min(450, Math.floor(24000 / Math.max(1, items.length))))
+            : 1200;
+          const simplifySeg = (pts) => {
+            if (!pts || pts.length <= maxPtsPerSeg) return pts;
+            const step = (pts.length - 1) / (maxPtsPerSeg - 1);
+            const out = new Array(maxPtsPerSeg);
+            for (let i = 0; i < maxPtsPerSeg - 1; i += 1) {
+              out[i] = pts[Math.round(i * step)];
+            }
+            out[maxPtsPerSeg - 1] = pts[pts.length - 1];
+            return out;
+          };
           items.forEach((rawItem, idx) => {
             const parsedItem = rawItem?.parsed || rawItem;
             const cmpColor = rawItem?.color || fallbackPalette[idx % fallbackPalette.length];
             const drawLine = (pts) => {
               if (!pts || pts.length < 2) return;
-              const latlngs = pts.map((pt) => [pt.lat, pt.lon]);
+              const sampled = simplifySeg(pts);
+              const latlngs = sampled.map((pt) => [pt.lat, pt.lon]);
+              if (crowded) {
+                L.polyline(latlngs, {
+                  color: cmpColor,
+                  weight: 2.6,
+                  opacity: 0.78,
+                  lineCap: 'round',
+                  lineJoin: 'round',
+                  interactive: false,
+                  renderer: comparisonRenderer,
+                  className: 'gpx-track-comparison',
+                }).addTo(comparisonLayer);
+                return;
+              }
               // Subtle dark halo keeps dashed comparison tracks readable over both satellite and light topo maps.
               L.polyline(latlngs, {
                 color: '#0b1220',

@@ -3252,7 +3252,11 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   const sW = (FULL_W - 112 - sGap * 3) / 4;
   const sH = 244;
   const barTrackBg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(34, 74, 110, 0.11)';
-  const navySeasonAccents = ['#68B9A6', '#5D9CEC', '#F5A623', '#8FAFD9'];
+  const seasonAccents = isNavy
+    ? ['#68B9A6', '#5D9CEC', '#F5A623', '#8FAFD9']
+    : (isDark
+      ? ['#38d39f', '#38bdf8', '#fbbf24', '#94a3b8']
+      : ['#0e7c66', '#0f5fa8', '#e84a27', '#5b7a96']);
 
   seasons.forEach((s, i) => {
     const sx = 56 + i * (sW + sGap);
@@ -3267,15 +3271,13 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     ctx.lineWidth = isTopSeason ? 1.8 : 1.4;
     ctx.stroke();
 
-    if (isNavy) {
-      drawRoundedRect(ctx, sx + 22, sY + 12, 36, 3.5, 2);
-      ctx.fillStyle = navySeasonAccents[i];
-      ctx.fill();
-    }
+    drawRoundedRect(ctx, sx + 22, sY + 14, 36, 3.5, 2);
+    ctx.fillStyle = seasonAccents[i];
+    ctx.fill();
 
     ctx.font = `700 22px ${FONT_SANS}`;
     ctx.fillStyle = isTopSeason ? skin.accent : skin.inkSoft;
-    ctx.fillText(s.name, sx + 22, sY + 42);
+    ctx.fillText(s.name, sx + 22, sY + 46);
 
     ctx.font = `600 14px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
@@ -6397,7 +6399,7 @@ export function renderRecapCardCanvas({
   skinId = 'night',
   zh = true,
   showRegions = true,
-  coverLabelMode = 'date',
+  coverLabelMode = 'name',
   preview = false,
   previewScale = 0.5,
 }) {

@@ -640,13 +640,31 @@ function nextComparisonColor() {
 function comparisonRefEntries() {
   if (comparisonTracks.length === 0) return [];
   const entries = [];
+  const maxPts = comparisonTracks.length >= 8
+    ? Math.max(120, Math.min(400, Math.floor(18000 / comparisonTracks.length)))
+    : 1200;
+  const simplifySeg = (pts) => {
+    if (!Array.isArray(pts) || pts.length <= maxPts) return pts;
+    const step = (pts.length - 1) / (maxPts - 1);
+    const out = new Array(maxPts);
+    for (let i = 0; i < maxPts - 1; i += 1) {
+      out[i] = pts[Math.round(i * step)];
+    }
+    out[maxPts - 1] = pts[pts.length - 1];
+    return out;
+  };
   for (const item of comparisonTracks) {
     for (const trk of item.parsed?.tracks || []) {
-      if (trk?.segments?.length) entries.push({ track: trk, color: item.color });
+      if (trk?.segments?.length) {
+        entries.push({
+          track: { ...trk, segments: trk.segments.map(simplifySeg) },
+          color: item.color,
+        });
+      }
     }
     for (const route of item.parsed?.routes || []) {
       if (route?.points?.length >= 2) {
-        entries.push({ track: { name: route.name, segments: [route.points] }, color: item.color });
+        entries.push({ track: { name: route.name, segments: [simplifySeg(route.points)] }, color: item.color });
       }
     }
   }
@@ -934,10 +952,24 @@ function removeComparisonTrack(id) {
   });
 }
 
+function yieldToFrame() {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
+    else setTimeout(resolve, 0);
+  });
+}
+
 async function addComparisonItems(entries) {
   let added = 0;
   let lastName = '';
-  for (const entry of entries) {
+  const total = Array.isArray(entries) ? entries.length : 0;
+  const showProgress = total > 4;
+  for (let i = 0; i < total; i += 1) {
+    const entry = entries[i];
+    if (showProgress && (i === 0 || i % 3 === 0)) {
+      showToast(t('compare.importingProgress', { current: i + 1, total }), 6000);
+      await yieldToFrame();
+    }
     const parsed = await parseTrackBytes(entry.bytes);
     const model = createRouteModel(parsed);
     const refSummary = summarize(parsed, model);
@@ -965,7 +997,8 @@ async function addComparisonItems(entries) {
     lastName = displayName;
   }
   if (added === 0) return;
-  if (comparisonTracks.length > 1) compareBannerExpanded = true;
+  // Keep multi-track banner collapsed by default so overlaying dozens of tracks stays lightweight
+  if (comparisonTracks.length > 1) compareBannerExpanded = false;
   syncComparisonLayer();
   showToast(
     added > 1
@@ -1408,6 +1441,7 @@ const keyboardController = createKeyboardController({
     save: () => editorShell?.triggerSave(),
     selectToolByIndex: (index) => editorShell?.selectToolByIndex?.(index),
     toggleDrawer: () => editorShell?.toggleDrawer?.(),
+    requestExit: () => editorShell?.requestExit?.(),
   }),
   fit: () => {
     const ctrl3d = active3D();

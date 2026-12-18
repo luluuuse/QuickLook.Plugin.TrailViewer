@@ -228,3 +228,74 @@ test('f5-blocked notifies user even while editing and 3 toggles 3D only outside 
   editing.controller.pressKey('edit-guard-blocked');
   assert.deepEqual(editing.calls, ['reload-blocked', 'edit-guard-blocked']);
 });
+
+test('Esc cascades through overlays and tools in priority order, and Enter toggles active playback', () => {
+  const calls = [];
+  let photoOpen = true;
+  let recapOpen = true;
+  let paletteOpen = true;
+  let editorActive = true;
+  let measureActive = true;
+  let layersOpen = true;
+  let toolboxOpen = true;
+  let playbackActive = true;
+
+  const controller = createKeyboardController({
+    LAYERS: { road: {}, none: {} },
+    photoViewer: {
+      isOpen: () => photoOpen,
+      hide: () => { photoOpen = false; calls.push('photo-hide'); },
+    },
+    waypointController: { hasControl: () => false, toggle: () => {}, stepByKey: () => {} },
+    recap: () => ({
+      isOpen: () => recapOpen,
+      handleEscape: () => { recapOpen = false; calls.push('recap-esc'); return true; },
+    }),
+    commandPalette: () => ({
+      isOpen: () => paletteOpen,
+      close: () => { paletteOpen = false; calls.push('palette-close'); },
+    }),
+    editor: () => ({
+      isActive: () => editorActive,
+      requestExit: () => { editorActive = false; calls.push('editor-exit'); },
+    }),
+    measurement: () => ({
+      active: () => measureActive,
+      stop: () => { measureActive = false; calls.push('measure-stop'); },
+    }),
+    layerSwitch: () => ({
+      isOpen: () => layersOpen,
+      close: () => { layersOpen = false; calls.push('layers-close'); },
+    }),
+    toolbox: () => ({
+      isOpen: () => toolboxOpen,
+      close: () => { toolboxOpen = false; calls.push('toolbox-close'); },
+    }),
+    playback: () => ({
+      isActive: () => playbackActive,
+      toggle: () => { calls.push('playback-toggle'); },
+      stop: () => { playbackActive = false; calls.push('playback-stop'); },
+    }),
+  });
+
+  // 1. Photo -> 2. Recap -> 3. Palette -> 4. Layers (while editing) -> 5. Editor -> 6. Measure -> 7. Toolbox
+  for (let i = 0; i < 7; i += 1) controller.pressKey('escape');
+  // Enter toggles playback while active
+  controller.pressKey('enter');
+  // 8. Playback stop -> 9. Clean map no-op
+  controller.pressKey('escape');
+  controller.pressKey('escape');
+  controller.pressKey('enter');
+
+  assert.deepEqual(calls, [
+    'photo-hide',
+    'recap-esc',
+    'palette-close',
+    'layers-close',
+    'editor-exit',
+    'measure-stop',
+    'toolbox-close',
+    'playback-toggle',
+    'playback-stop',
+  ]);
+});

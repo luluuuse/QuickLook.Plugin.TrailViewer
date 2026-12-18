@@ -276,10 +276,17 @@ internal sealed partial class TrailViewerPanel
             }
         }
 
-        if (key.Key == Key.Escape && modifiers == ModifierKeys.None && _playbackActive && !IsTextInputActive)
+        if (key.Key == Key.Escape && modifiers == ModifierKeys.None && !IsTextInputActive)
         {
             key.Handled = true;
             SendKeyToViewer("escape");
+            return;
+        }
+
+        if (key.Key == Key.Enter && modifiers == ModifierKeys.None && !IsTextInputActive)
+        {
+            key.Handled = true;
+            SendKeyToViewer("enter");
             return;
         }
 

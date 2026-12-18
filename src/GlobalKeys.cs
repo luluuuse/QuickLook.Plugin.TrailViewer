@@ -87,6 +87,8 @@ internal sealed class GlobalKeys : IDisposable
     private SpaceSwallowState _spaceSwallow;
     private bool _swallowedReturn;
     private bool _swallowedComposingEscape;
+    private bool _swallowedModalEscape;
+    private bool _swallowedModalReturn;
     private bool _disposed;
 
     /// <param name="onScreen">Asked on the hook thread: is there a preview to act on right now?</param>
@@ -183,6 +185,10 @@ internal sealed class GlobalKeys : IDisposable
             }
             if (NativeModalActive())
             {
+                if (vk == VkEscape && TryForwardModalKey((int)wParam, info.scanCode, ref _swallowedModalEscape, PostEscapeKey, "modal-esc", out var modalEsc))
+                    return modalEsc;
+                if (vk == VkReturn && TryForwardModalKey((int)wParam, info.scanCode, ref _swallowedModalReturn, PostReturnKey, "modal-return", out var modalRet))
+                    return modalRet;
                 Reason = "native-modal";
                 return Next(code, wParam, lParam);
             }
@@ -309,6 +315,16 @@ internal sealed class GlobalKeys : IDisposable
         if (TryHandleEditGuardKey(VkReturn, message, dirtyOnly: false, notifyWhenClean: false, out var guardResult))
             return guardResult;
 
+        var control = Down(VkControl);
+        var shift = Down(VkShift);
+        if (!control && !shift && !alt && !win && IsOnScreen() && HostIsForeground())
+        {
+            if (_guardedHeld.Add(VkReturn))
+                _onKey("enter");
+            Reason = "return-intercepted";
+            return (IntPtr)1;
+        }
+
         return Next(code, wParam, lParam);
     }
 
@@ -350,14 +366,6 @@ internal sealed class GlobalKeys : IDisposable
 
         var dirtyEdit = _editorActive() && _editorDirty();
         var inText = TextInputActive() && OwnWindowIsForeground();
-        var inPlayback = _playbackActive();
-        var inRecap = _recapActive();
-        if (!dirtyEdit && !inText && !inPlayback && !inRecap)
-        {
-            result = IntPtr.Zero;
-            return false;
-        }
-
         if (!dirtyEdit && inText && TextComposing())
         {
             var isRepeat = _swallowedComposingEscape;
@@ -372,13 +380,14 @@ internal sealed class GlobalKeys : IDisposable
         {
             if (dirtyEdit)
                 _onKey("edit-guard-blocked");
-            else if (inText || inPlayback || inRecap)
+            else
                 _onKey("escape");
         }
         Reason = dirtyEdit ? "edit-guard-blocked"
             : inText ? "esc-text-input-blocked"
-            : inRecap ? "esc-recap-blocked"
-            : "esc-playback-blocked";
+            : _recapActive() ? "esc-recap-blocked"
+            : _playbackActive() ? "esc-playback-blocked"
+            : "esc-intercepted";
         result = (IntPtr)1;
         return true;
     }
@@ -421,6 +430,47 @@ internal sealed class GlobalKeys : IDisposable
         if (_guardedHeld.Add(vk) && (dirty || notifyWhenClean))
             _onKey("edit-guard-blocked");
         Reason = "edit-guard-blocked";
+        result = (IntPtr)1;
+        return true;
+    }
+
+    private bool TryForwardModalKey(
+        int message,
+        uint scanCode,
+        ref bool swallowedFlag,
+        Action<uint, uint, bool, bool> postKey,
+        string reasonTag,
+        out IntPtr result)
+    {
+        if (message == WmKeyUp || message == WmSysKeyUp)
+        {
+            if (!swallowedFlag)
+            {
+                result = IntPtr.Zero;
+                return false;
+            }
+            swallowedFlag = false;
+            postKey((uint)WmKeyUp, scanCode, true, false);
+            Reason = reasonTag + "-up";
+            result = (IntPtr)1;
+            return true;
+        }
+        if (message != WmKeyDown && message != WmSysKeyDown)
+        {
+            result = IntPtr.Zero;
+            return false;
+        }
+        var alt = Down(VkMenu);
+        var win = Down(VkLWin) || Down(VkRWin);
+        if (alt || win || !IsOnScreen() || !OwnWindowIsForeground())
+        {
+            result = IntPtr.Zero;
+            return false;
+        }
+        var isRepeat = swallowedFlag;
+        swallowedFlag = true;
+        postKey((uint)WmKeyDown, scanCode, false, isRepeat);
+        Reason = reasonTag;
         result = (IntPtr)1;
         return true;
     }

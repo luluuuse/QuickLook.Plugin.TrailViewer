@@ -204,7 +204,7 @@ attachmentlink  <batch> <index> <name> <encoded-url>
 的制表符消息，生产路径不再把参数值拼入 `ExecuteScriptAsync` 源码；布尔值由页面按显式 `'1'` 解析。
 
 `text-input` 上报页面内文本字段的焦点状态，`playback-state` 与 `recap-state` 分别上报回放和年度轨迹总结弹窗的激活状态。宿主的全局键盘钩子在操作系统层拦截 `W/Q/E/S/C/M/T/P/L/X/H/J/K/[/]`，
-比 WebView 更早拿到按键，因此输入框里打字会被当成快捷键；钩子读到 `text-input` 为 1 时直接放行，读到 `playback-state` 或 `recap-state` 为 1 时按 `Esc` 优先退出当前模式而非关闭窗口，
+比 WebView 更早拿到按键，因此输入框里打字会被当成快捷键；钩子读到 `text-input` 为 1 时放行字母输入，同时全局接管预览态的 `Esc`（按灯箱/弹窗/工具/回放逐层退出）与 `Enter`（透传输入框、触发聚焦控件或切换回放），模态文件弹窗打开时单独转发给弹窗自身，避免误关 QuickLook 窗口，
 页面关闭预览时宿主也会复位，避免状态残留。
 
 直连模式需要页面在请求瓦片时持有 `tk`，因此密钥会存在于当前 WebView 的内存和官方瓦片请求 URL 中。

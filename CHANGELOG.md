@@ -26,6 +26,10 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
   - 升级为**弹性跟随**：单击地图不再打断跟随，支持临时拖拽/旋转查看周边山势，松手停顿约 1.8 秒后自动平滑归位（等待期间按钮柔和呼吸提示）；滚轮缩放不打断跟随并记住用户倍率。
   - 采用复用回放主帧的轻量阻尼平滑追赶（零额外定时器），并融合“轨迹里程对数视野 + 窗口高度与纬度球面投影 + 底图清晰度上限”一次性锁定最优跟随放大倍数。
 - **Node 最低版本与构建/CI 同步**：将开发与测试依赖声明的 Node 最低版本升级至 `>=22`（与 CI 一致）；构建工作流补跑编辑器与瓦片缓存浏览器测试并让 GitCode 镜像同步等待构建通过；打包过期检查扩展至前端目录与元数据配置，发布工作流支持同版本重跑。
+- **多轨叠加流畅度、3D 曲线精度与年度总结画廊体验升级**：
+  - **多轨叠加与年度报告提速**：批量叠入参考轨迹改为分片异步让出渲染帧并展示进度，默认收起多轨参考条；2D/3D 叠加轨按数量自动抽稀并在高密度时切为轻量单层实线；年度报告首次分析展示进度卡片按帧分批提取（支持取消）并按轨迹缓存结果实现二次秒开，非当前页缩略图改在空闲帧低分渲染。
+  - **年度报告画廊级视觉精修**：顶栏与底栏双双收束为单行（移除顶部标题行，底部合并为「左页码 · 中缩略图 · 右 `38px` 一体化导出组合大胶囊」），海报高度上限全面释放；海报左右新增随主题联动的巨幅画廊排版（左叠排标题 + 右描边年份与统计）与柔和环境光晕；主题按钮升级双色圆点 + 真实主题色渐变选中态，封面标注默认选中 **山名**（顺序 `山名 / 日期 / 隐藏`）并带满高微底色标签头，封面标注与显示地区常驻不跳动且按页自动置灰；编辑山名与清洗列表改为定宽齐平 + 独立右侧双行里程/爬升栏，进入子模式时锁定无关海报控件并支持切年份实时刷新；三套主题统一四季顶部色条；移除海报角标放大提示，灯箱支持单击空白区退出并修复 100% 放大点图误关与浅色加载卡片样式、还原车程徽标文案同步。
+  - **3D 轨迹切片精度与全局键盘接管**：3D 主轨迹与高亮段矢量切片容差调细至 `0.05`（上限 `20` 级），近景山脊与发卡弯恢复圆滑；宿主全局钩子与 WPF 预处理层全面接管预览态下的 `Esc`（按浮层/灯箱/工具/回放逐层退出，不误关 QuickLook 窗口）与 `Enter`（输入框透传、按钮确认、回放启停，不误触发外部打开），叠加/选择轨迹弹窗同步支持 `Esc` 关闭与 `Enter` 确认。
 
 #### 修复
 
@@ -66,6 +70,10 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
   - Upgraded to **elastic follow**: clicking the map never drops follow; dragging or rotating lets you look around freely and smoothly glides back ~1.8s after release (with a gentle button pulse while holding); wheel zooming stays in follow and remembers your chosen zoom.
   - Reuses the main playback frame loop for zero-overhead exponential damping transitions and computes a one-shot optimal follow zoom from track distance, viewport height, latitude, and basemap maxzoom.
 - **Node minimum version & CI/build hygiene:** Raised declared Node requirement to `>=22` (matching CI); added the editor and tile-cache browser suites to the build workflow and gated GitCode mirror sync on passing build/browser jobs; extended pack staleness checks to cover `viewer/` and metadata files, and allowed release-notes extraction on same-version workflow re-runs.
+- **Multi-track overlay performance, 3D line smoothness & Annual Recap gallery polish:**
+  - **Chunked overlay import & instant recap reopening:** Yielded frames with progress feedback during multi-track comparison imports, collapsed multi-track banners by default, and added adaptive vertex simplification + lightweight single-stroke rendering for crowded 2D/3D overlays; added cancellable frame-chunked recap extraction with per-track `WeakMap` caching and idle low-res background thumbnail painting.
+  - **Gallery-grade Annual Recap studio redesign:** Consolidated both header and footer into single compact rows (removing the top title row, merging footer into page info + centered thumbnails + a `38px` split-pill export bar) to maximize poster height; added skin-synced giant editorial side typography and ambient stage glow; upgraded skin buttons with dual-tone swatches and authentic active gradients, made **Name** the default cover label (`Name / Date / Hide`) with a full-height tinted cap, kept page-scoped controls anchored in place (dimmed/disabled off-page), locked poster controls during naming/cleaning submodes with live year-switch syncing, aligned naming/cleaning rows with fixed columns and right-aligned dual-row distance/elevation metrics, unified 4-season top accent bars across all 3 skins, removed the floating zoom button, enabled blank-area click to close the lightbox (without false closes at 100% zoom), and fixed light-theme loading card contrast plus restored vehicle-trim badge labels.
+  - **3D GeoJSON precision & global `Esc`/`Enter` handling:** Tightened 3D main/highlight GeoJSON tile tolerance to `0.05` (`maxzoom: 20`) for crisp curved ridges; intercepted `Esc` and `Enter` globally while the preview is active so `Esc` cascades through overlays/tools/playback without closing QuickLook and `Enter` dispatches to inputs, focused controls, or playback toggle, with full `Esc`/`Enter` support forwarded into the track picker dialog.
 
 #### Fixed
 

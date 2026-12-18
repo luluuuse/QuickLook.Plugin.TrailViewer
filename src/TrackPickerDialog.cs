@@ -955,7 +955,13 @@ internal static class TrackPickerDialog
             BorderBrush = palette.Border,
             BorderThickness = new Thickness(1),
         };
-        AttachImeTracking(filterBox, onTextComposing);
+        var isComposing = false;
+        void SetComposing(bool composing)
+        {
+            isComposing = composing;
+            onTextComposing?.Invoke(composing);
+        }
+        AttachImeTracking(filterBox, SetComposing);
         var filterPlaceholder = new TextBlock
         {
             Text = english ? "Filter name…" : "筛选文件名…",
@@ -1252,10 +1258,32 @@ internal static class TrackPickerDialog
             CommitSelection();
         };
 
+        dialog.PreviewKeyDown += (_, e) =>
+        {
+            if (isComposing) return;
+            if (e.Key == Key.Escape)
+            {
+                if (rootCombo.IsDropDownOpen)
+                {
+                    e.Handled = true;
+                    rootCombo.IsDropDownOpen = false;
+                    return;
+                }
+                e.Handled = true;
+                dialog.DialogResult = false;
+            }
+            else if (e.Key == Key.Enter)
+            {
+                if (rootCombo.IsDropDownOpen) return;
+                e.Handled = true;
+                CommitSelection();
+            }
+        };
+
         cancelBtn.Click += (_, _) => dialog.DialogResult = false;
         confirmBtn.Click += (_, _) => CommitSelection();
 
-        dialog.Closed += (_, _) => onTextComposing?.Invoke(false);
+        dialog.Closed += (_, _) => SetComposing(false);
         LoadDirectory(startDir);
         return dialog.ShowDialog() == true ? selectedFilePaths : new List<string>();
     }

@@ -48,23 +48,74 @@ export function createKeyboardController({
       onEditGuardBlocked?.();
       return;
     }
+    if (name === 'escape') {
+      if (photoViewer.isOpen()) {
+        photoViewer.hide?.();
+        return;
+      }
+      const recap = getRecap?.();
+      if (recap?.isOpen?.()) {
+        recap.handleEscape?.();
+        return;
+      }
+      const palette = getCommandPalette?.();
+      if (palette?.isOpen?.()) {
+        palette.close();
+        return;
+      }
+      const editor = getEditor?.();
+      if (editor?.isActive?.()) {
+        const switcher = getLayerSwitch?.();
+        if (switcher?.isOpen?.()) switcher.close?.();
+        else editor.requestExit?.();
+        return;
+      }
+      const measurement = getMeasurement?.();
+      if (measurement?.active?.()) {
+        measurement.stop?.();
+        return;
+      }
+      const switcher = getLayerSwitch?.();
+      if (switcher?.isOpen?.()) {
+        switcher.close?.();
+        return;
+      }
+      const toolbox = getToolbox?.();
+      if (toolbox?.isOpen?.()) {
+        toolbox.close?.();
+        return;
+      }
+      if (getPlayback?.()?.isActive?.()) {
+        getPlayback?.()?.stop?.();
+      }
+      return;
+    }
+    if (name === 'enter') {
+      if (photoViewer.isOpen()) return;
+      if (getRecap?.()?.isOpen?.()) return;
+      if (getCommandPalette?.()?.isOpen?.()) return;
+      if (getEditor?.()?.isActive?.()) return;
+      if (typeof document !== 'undefined') {
+        const active = document.activeElement;
+        if (active && typeof active.matches === 'function'
+          && active.matches('button:not(:disabled), [role="button"]:not([aria-disabled="true"]), a[href], summary')) {
+          /** @type {HTMLElement} */ (active).click();
+          return;
+        }
+      }
+      if (getPlayback?.()?.isActive?.()) {
+        getPlayback?.()?.toggle?.();
+      }
+      return;
+    }
     if (photoViewer.isOpen()) return;
     const recap = getRecap?.();
     if (recap?.isOpen?.()) {
-      if (name === 'escape') recap.handleEscape?.();
       return;
     }
     const palette = getCommandPalette?.();
     if (name === 'ctrl+k') {
       palette?.toggle?.();
-      return;
-    }
-    if (name === 'escape') {
-      if (palette?.isOpen?.()) {
-        palette.close();
-      } else if (!getEditor?.()?.isActive?.() && getPlayback?.()?.isActive?.()) {
-        getPlayback?.()?.stop?.();
-      }
       return;
     }
     if (palette?.isOpen?.()) return;
@@ -204,11 +255,25 @@ export function createKeyboardController({
       pressKey(key);
       return;
     }
+    if (!event.shiftKey && key === 'escape') {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.repeat) return;
+      event.preventDefault();
+      pressKey('escape');
+      return;
+    }
+    if (!event.shiftKey && key === 'enter') {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (target?.closest?.('button, a[href], summary, [role="button"]')) return;
+      if (event.repeat) return;
+      event.preventDefault();
+      pressKey('enter');
+      return;
+    }
     const plainShortcut = !event.shiftKey
       && (key === 'w' || key === 's' || key === 'c' || key === 'm' || key === 't'
         || key === 'p' || key === 'l' || key === 'x' || key === '3' || LAYER_KEYS[key]
-        || (!editorActive && (key === 'h' || key === 'j' || key === 'k' || key === '[' || key === ']'
-          || (key === 'escape' && Boolean(getPlayback?.()?.isActive?.())))));
+        || (!editorActive && (key === 'h' || key === 'j' || key === 'k' || key === '[' || key === ']')));
     if (!photoOpen && plainShortcut) {
       if (event.repeat) return;
       event.preventDefault();
