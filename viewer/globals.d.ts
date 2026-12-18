@@ -16,6 +16,12 @@ interface Window {
       maxAgeDays?: number;
     };
   };
+  __TRAILVIEWER_RECAP_PEAKS__?: {
+    v?: number;
+    customNames?: Record<string, string>;
+    peakCache?: Record<string, { zh?: string; en?: string }>;
+    personalPeaks?: Array<{ zh: string; lat: number; lon: number }>;
+  } | null;
   trailViewer?: any;
   chrome?: {
     webview?: {

@@ -10,7 +10,6 @@ import {
   cleanTrackTitle,
   extractCoreMountainName,
   extractDescPeakHint,
-  extractWaypointPeakHint,
   isBannedAdminPlaceName,
   lookupOfflinePeak,
   lookupOfflineRegion,
@@ -19,14 +18,24 @@ import {
 import {
   _resetPeakStoreForTests,
   applySavedTrackNames,
+  flushPeakStore,
   formatAiExportList,
+  loadCustomNames,
+  loadHostPeakStore,
   parseAndApplyAiBatchImport,
+  resolveOnlinePeaksForTracks,
   saveCustomName,
 } from '../../viewer/recap-geocode.js';
+import { setUnitSystem } from '../../viewer/format.js';
+import { sampleElevationGrid } from '../../viewer/dem-elevation.js';
 import {
   CHINA_PROVINCES,
   findChinaProvince,
 } from '../../viewer/recap-china-map.js';
+import {
+  WORLD_COUNTRIES,
+  findWorldCountry,
+} from '../../viewer/recap-world-map.js';
 
 function makeTrack({
   id,
@@ -185,13 +194,6 @@ test('strips city prefixes, catches long autonomous prefectures, reads waypoints
   assert.equal(lookupOfflinePeak(30.822, 111.008)?.zh, '三峡龙脊');
   assert.equal(lookupOfflinePeak(31.345, 114.230)?.zh, '双峰山');
 
-  // Waypoint summit hint extraction
-  const wptHint = extractWaypointPeakHint([
-    { name: '起点', lat: 30.0, lon: 110.0 },
-    { name: '三峡之巅观景台', lat: 30.01, lon: 110.01 },
-  ], { lat: 30.01, lon: 110.01 });
-  assert.equal(wptHint, '三峡之巅');
-
   // Cross-track spatial cluster peer-learning: an unnamed track 2km from a named sibling inherits its core mountain name
   const namedSibling = extractRecapTrack(makeTrack({
     id: 'sib1',
@@ -330,6 +332,9 @@ test('expanded offline peak library, geoFingerprint rename resilience, personal 
     }), 0);
     assert.ok(tr1?.geoFingerprint);
     saveCustomName(tr1.fingerprint, '私藏小众山', tr1);
+    // Debounced host write should not fire synchronously until flushed
+    assert.equal(posted.length, 0);
+    flushPeakStore();
     assert.ok(posted.some((m) => m.startsWith('recap-peaks\t') && m.includes('私藏小众山')));
 
     // Simulate renaming the file (different fingerprint, same geoFingerprint)
@@ -630,4 +635,138 @@ test('disables noisy waypoint auto-naming, honors user filenames, and bridges mo
   assert.ok((bridged?.vehicleTrimmedMeters || 0) > 5400);
   assert.ok((bridged?.distanceMeters || 0) < 4600);
   assert.ok(Boolean(bridged?.vehicleTrimSummaryZh));
+});
+
+test('world map has unique ISO country IDs and online peak lookup honors AbortSignal', async () => {
+  const seenIds = new Set();
+  for (const country of WORLD_COUNTRIES) {
+    assert.equal(seenIds.has(country.id), false, `Duplicate country ID: ${country.id}`);
+    seenIds.add(country.id);
+  }
+  assert.equal(findWorldCountry(33.36, 35.17)?.id, 'CY');
+  assert.equal(findWorldCountry(45.32, 2.04)?.id, 'SO');
+
+  const controller = new AbortController();
+  controller.abort();
+  const tr = extractRecapTrack(makeTrack({
+    id: 'abort-1',
+    name: '2026-08-01_track',
+    lat: 30.12,
+    lon: 114.22,
+  }), 0);
+  const res = await resolveOnlinePeaksForTracks([tr], { signal: controller.signal });
+  assert.equal(res.aborted, true);
+  assert.equal(res.resolvedCount, 0);
+});
+
+test('loadHostPeakStore blocks host overwrite on timeout and merges late host payload', async () => {
+  const prevWindow = globalThis.window;
+  const posted = [];
+  const listeners = new Map();
+  const storage = new Map();
+  globalThis.window = {
+    chrome: { webview: { postMessage: (msg) => posted.push(msg) } },
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+    },
+    addEventListener: (type, fn, opts) => {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add({ fn, once: Boolean(opts?.once) });
+    },
+    removeEventListener: (type, fn) => {
+      const set = listeners.get(type);
+      if (!set) return;
+      for (const entry of set) {
+        if (entry.fn === fn) set.delete(entry);
+      }
+    },
+    dispatchEvent: (ev) => {
+      const set = listeners.get(ev.type);
+      if (!set) return true;
+      for (const entry of [...set]) {
+        if (entry.once) set.delete(entry);
+        entry.fn(ev);
+      }
+      return true;
+    },
+  };
+  try {
+    _resetPeakStoreForTests();
+    // Deduplicates concurrent calls before timeout
+    const p1 = loadHostPeakStore();
+    const p2 = loadHostPeakStore();
+    assert.equal(p1, p2);
+    await p1;
+    assert.deepEqual(posted, ['recap-peaks-load']);
+
+    // Saving while timed out writes localStorage only, never full-overwriting host
+    saveCustomName('fp-local', '武功山');
+    flushPeakStore();
+    assert.equal(posted.filter((m) => m.startsWith('recap-peaks\t')).length, 0);
+
+    // Late host reply merges cleanly and allows subsequent persistence
+    globalThis.window.dispatchEvent(new CustomEvent('trailviewer-recap-peaks', {
+      detail: { v: 1, customNames: { 'fp-host': '太白山' }, peakCache: {}, personalPeaks: [] },
+    }));
+    const names = loadCustomNames();
+    assert.equal(names['fp-local'], '武功山');
+    assert.equal(names['fp-host'], '太白山');
+    flushPeakStore();
+    assert.equal(posted.filter((m) => m.startsWith('recap-peaks\t')).length, 1);
+  } finally {
+    _resetPeakStoreForTests();
+    globalThis.window = prevWindow;
+  }
+});
+
+test('recap labels honor imperial unit system and DEM grid caps antimeridian tiles', async () => {
+  try {
+    setUnitSystem('imperial');
+    assert.ok(buildSituationalLabel('阿坝', { maxEle: 4000, ascent: 500 }, true).includes('ft'));
+  } finally {
+    setUnitSystem('metric');
+  }
+
+  let fetched = 0;
+  await sampleElevationGrid(
+    { minLat: 10, maxLat: 10.1, minLon: 179.9, maxLon: -179.9 },
+    2,
+    2,
+    { maxTiles: 4, fetchTile: async () => { fetched += 1; return null; } },
+  );
+  assert.ok(fetched <= 4, `expected <= 4 tiles across antimeridian, got ${fetched}`);
+});
+
+test('dedupe keeps repeat hikes on different dates, personal peaks keep distinct nearby names, and antimeridian centroid stays near 180', () => {
+  const t1 = extractRecapTrack(makeTrack({
+    id: 'rep-1',
+    name: 'Morning Loop',
+    lat: 30.0,
+    lon: 120.0,
+    startIso: '2026-03-01T08:00:00+08:00',
+  }), 0);
+  const t2 = extractRecapTrack(makeTrack({
+    id: 'rep-2',
+    name: 'Morning Loop',
+    lat: 30.0,
+    lon: 120.0,
+    startIso: '2026-05-01T08:00:00+08:00',
+  }), 1);
+  const ds = buildRecapDataset([t1, t2], { year: 'all' });
+  assert.equal(ds.trackCount, 2);
+
+  const anti = extractRecapTrack({
+    id: 'anti-1',
+    name: 'Fiji Ridge',
+    parsed: {
+      tracks: [{
+        segments: [[
+          { lat: -16.8, lon: 179.95, ele: 100, time: new Date('2026-04-01T08:00:00Z') },
+          { lat: -16.8, lon: -179.95, ele: 200, time: new Date('2026-04-01T10:00:00Z') },
+        ]],
+      }],
+    },
+  }, 0);
+  assert.ok(anti && Math.abs(anti.centroid.lon) > 179, `expected centroid near +-180, got ${anti?.centroid?.lon}`);
 });

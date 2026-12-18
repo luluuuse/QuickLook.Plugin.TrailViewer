@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { createChecker } = require('./support/assertions.cjs');
@@ -12,7 +13,12 @@ const run = (...args) => spawnSync(process.execPath, [path.join(root, 'scripts',
 const all = run('--list');
 const allNames = all.stdout.trim().split(/\r?\n/);
 check('listing succeeds without running a browser suite', all.status === 0, all.stderr);
-check('the complete list contains the browser suites', allNames.length >= 25, `${allNames.length}`);
+const diskSuites = fs.readdirSync(path.join(root, 'tests'))
+  .filter((name) => name.endsWith('-test.cjs'))
+  .sort();
+check('the complete list matches all browser suites on disk',
+  allNames.join('|') === diskSuites.join('|'),
+  `listed=${allNames.length} disk=${diskSuites.length}`);
 check('the complete list is sorted', allNames.join('|') === [...allNames].sort().join('|'));
 
 const selected = run('--list', 'photo', 'focus');

@@ -1180,6 +1180,10 @@ internal static class SelfTests
             UpdateChecker.IsAllowedReleaseAssetUrl("https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/download/v1.30.0/pkg.qlplugin")
             && UpdateChecker.IsAllowedReleaseAssetUrl("https://objects.githubusercontent.com/github-production-release-asset/123")
             && UpdateChecker.IsAllowedReleaseAssetUrl("https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases/download/v1.30.0/pkg.qlplugin")
+            && !UpdateChecker.IsAllowedReleaseAssetUrl("https://github.com/other/repo/releases/download/v1.0.0/pkg.qlplugin")
+            && !UpdateChecker.IsAllowedReleaseAssetUrl("https://raw.githubusercontent.com/other/repo/main/pkg.qlplugin")
+            && !UpdateChecker.IsAllowedReleaseAssetUrl("https://cdn.gitcode.com/foo/pkg.qlplugin")
+            && UpdateChecker.IsAllowedReleaseAssetUrl("https://cdn.gitcode.com/foo/pkg.qlplugin", allowMirrorCdn: true)
             && !UpdateChecker.IsAllowedReleaseAssetUrl("http://github.com/a.qlplugin")
             && !UpdateChecker.IsAllowedReleaseAssetUrl("https://evil.example.com/a.qlplugin")
             && UpdateChecker.IsAllowedReleasePageUrl("https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/tag/v1.30.0")
@@ -1236,6 +1240,8 @@ internal static class SelfTests
         Check("update checker accepts valid .qlplugin archive containing metadata config and matching SHA256", true);
         ExpectInvalidData("update checker rejects .qlplugin archive when SHA256 mismatches", () =>
             UpdateChecker.VerifyPluginPackage(validPkg, new string('0', 64)));
+        ExpectInvalidData("update checker rejects .qlplugin archive when SHA256 is missing", () =>
+            UpdateChecker.VerifyPluginPackage(validPkg));
 
         var gitcodeListJson =
             "[{"
@@ -1266,7 +1272,7 @@ internal static class SelfTests
         using (var archive = ZipFile.Open(invalidPkg, ZipArchiveMode.Create))
             WriteEntry(archive, "readme.txt", Encoding.UTF8.GetBytes("nope"));
         ExpectInvalidData("update checker rejects .qlplugin archive missing metadata config", () =>
-            UpdateChecker.VerifyPluginPackage(invalidPkg));
+            UpdateChecker.VerifyPluginPackage(invalidPkg, UpdateChecker.ComputeFileSha256(invalidPkg)));
 
         var htmlFallbackState = Path.Combine(temporary, "html-fallback-state.json");
         var htmlFallback = UpdateChecker.CheckLatestAsync(
@@ -1297,6 +1303,26 @@ internal static class SelfTests
         var releaseBody = $"Commit: {decoyHash}\n\nSHA256: `{realHash}`";
         Check("update checker extracts SHA256 near marker and ignores unrelated 64-hex strings",
             UpdateChecker.ExtractSha256(releaseBody) == realHash.ToUpperInvariant());
+
+        var largePayload = "{\"v\":1,\"customNames\":{\"k\":\"" + new string('山', 70000) + "\"}}";
+        var encodedMsg = ViewerMessages.RecapPeaksData(largePayload);
+        Check("recap peaks message encodes payloads larger than 65KB without UriFormatException",
+            encodedMsg.StartsWith("recapPeaksData\t", StringComparison.Ordinal) && encodedMsg.Length > 100000);
+
+        var cjkOverBytes = "{\"v\":1,\"customNames\":{\"" + new string('a', 10) + "\":\"" + new string('山', 180000) + "\"}}";
+        var cjkPeakPath = Path.Combine(temporary, "cjk-over-limit.json");
+        Check("recap peak store rejects CJK payload exceeding UTF-8 byte limit",
+            !RecapPeakStore.SaveJsonToFile(cjkOverBytes, cjkPeakPath) && !File.Exists(cjkPeakPath));
+
+        Check("file name sanitizer handles invalid net462 path characters without throwing",
+            OverlayTransfer.SanitiseFileName("dir/a|b\"c<d>\u0001.gpx") == "a_b_c_d__.gpx");
+
+        var tldMatcher = TileCache.BuildCustomHostMatchers(
+            "[{\"id\":\"bad\",\"url\":\"https://{s}.com/{z}/{x}/{y}.png\",\"subdomains\":[]},"
+            + "{\"id\":\"user\",\"url\":\"https://u:p@tile.example.com/{z}/{x}/{y}.png\",\"subdomains\":[]},"
+            + "{\"id\":\"ok\",\"url\":\"https://{s}.tile.example.com/{z}/{x}/{y}.png\",\"subdomains\":[\"a\"]}]");
+        Check("tile cache matcher rejects TLD-only wildcard and userinfo templates",
+            tldMatcher.Count == 1 && tldMatcher[0].CanonicalHost == ".tile.example.com");
         Check("update checker extracts SHA256 when separated by English words like checksum",
             UpdateChecker.ExtractSha256($"SHA-256 checksum: `{realHash}`") == realHash.ToUpperInvariant());
         Check("update checker ignores standalone 64-hex string without SHA256 or qlplugin context",

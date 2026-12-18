@@ -113,25 +113,45 @@ function buildZip(entries) {
   return Buffer.concat([...locals, directory, end]);
 }
 
+function collectFilesRecursive(dir, relPrefix, predicate, out) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'bin' || entry.name === 'obj' || entry.name === 'node_modules') continue;
+    const full = path.join(dir, entry.name);
+    const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      collectFilesRecursive(full, rel, predicate, out);
+    } else if (entry.isFile() && predicate(entry.name, rel)) {
+      out.push({ full, rel });
+    }
+  }
+}
+
 function assertFreshReleaseBuild(root, release) {
   const pluginDll = path.join(release, 'QuickLook.Plugin.TrailViewer.dll');
   if (!fs.existsSync(pluginDll)) {
     throw new Error(`missing ${pluginDll}; run a Release dotnet build before packing`);
   }
   const dllMtime = fs.statSync(pluginDll).mtimeMs;
-  const srcDir = path.join(root, 'src');
-  const stale = [];
-  for (const name of fs.readdirSync(srcDir)) {
-    if (!name.endsWith('.cs') && name !== 'QuickLook.Plugin.TrailViewer.csproj') continue;
-    const full = path.join(srcDir, name);
-    if (fs.statSync(full).mtimeMs > dllMtime + 1000) stale.push(`src/${name}`);
+  const inputs = [];
+  collectFilesRecursive(
+    path.join(root, 'src'),
+    'src',
+    (name) => name.endsWith('.cs') || name === 'QuickLook.Plugin.TrailViewer.csproj' || name === 'QuickLook.Plugin.Metadata.config',
+    inputs,
+  );
+  collectFilesRecursive(path.join(root, 'viewer'), 'viewer', () => true, inputs);
+  for (const rel of ['Directory.Build.props', 'QuickLook.Plugin.Metadata.config']) {
+    const full = path.join(root, rel);
+    if (fs.existsSync(full)) inputs.push({ full, rel });
   }
-  const propsPath = path.join(root, 'Directory.Build.props');
-  if (fs.existsSync(propsPath) && fs.statSync(propsPath).mtimeMs > dllMtime + 1000) {
-    stale.push('Directory.Build.props');
+  const stale = [];
+  for (const item of inputs) {
+    if (fs.statSync(item.full).mtimeMs > dllMtime + 1000) stale.push(item.rel);
   }
   if (stale.length > 0) {
-    throw new Error(`Release DLL is older than ${stale.join(', ')}; run Release dotnet build before packing`);
+    const preview = stale.length > 8 ? `${stale.slice(0, 8).join(', ')} (+${stale.length - 8} more)` : stale.join(', ');
+    throw new Error(`Release DLL is older than ${preview}; run Release dotnet build before packing`);
   }
 }
 

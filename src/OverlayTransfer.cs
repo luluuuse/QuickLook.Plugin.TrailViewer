@@ -139,11 +139,32 @@ internal sealed class OverlayTransfer : IDisposable
         _bytes = 0;
     }
 
+    internal static string SafeLeafName(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return string.Empty;
+        var sep = path!.LastIndexOfAny(new[] { '/', '\\' });
+        return sep >= 0 ? path.Substring(sep + 1) : path;
+    }
+
     internal static string SanitiseFileName(string name, string fallback = "overlay.png")
     {
-        var leaf = Path.GetFileName(name ?? "");
+        var leaf = SafeLeafName(name ?? "");
         foreach (var bad in Path.GetInvalidFileNameChars())
             leaf = leaf.Replace(bad, '_');
+        if (leaf.Length > 0)
+        {
+            var chars = leaf.ToCharArray();
+            var changed = false;
+            for (var i = 0; i < chars.Length; i++)
+            {
+                if (chars[i] < 0x20)
+                {
+                    chars[i] = '_';
+                    changed = true;
+                }
+            }
+            if (changed) leaf = new string(chars);
+        }
         leaf = leaf.Trim().TrimEnd('.', ' ');
         return string.IsNullOrWhiteSpace(leaf) || leaf == "." || leaf == ".."
             ? string.IsNullOrWhiteSpace(fallback) ? "overlay.png" : fallback

@@ -23,6 +23,9 @@ function extractReleaseNotes(markdown, version) {
 }
 
 function extractReleaseNotesSince(markdown, version, sinceVersion) {
+  if (version.replace(/^v/, '') === String(sinceVersion || '').replace(/^v/, '')) {
+    return extractReleaseNotes(markdown, version);
+  }
   const current = findVersionHeading(markdown, version);
   const previous = findVersionHeading(markdown, sinceVersion);
   if (current.index >= previous.index) {

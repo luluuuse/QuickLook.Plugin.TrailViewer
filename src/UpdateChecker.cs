@@ -81,18 +81,23 @@ internal static class UpdateChecker
         @"(?i)(?:sha-?256[^\r\n]{0,24}?|qlplugin(?:\r?\n|[^\r\n]){0,40}?)\b(?<hex>[0-9a-f]{64})\b",
         RegexOptions.CultureInvariant);
 
-    private static readonly object StateLock = new();
-    private static readonly HttpClient ApiClient = CreateHttpClient(TimeSpan.FromSeconds(8));
-    private static readonly HttpClient DownloadClient = CreateHttpClient(TimeSpan.FromSeconds(120));
+    private const int MaxRedirects = 5;
+    private static readonly Regex Sha256HexPattern = new(
+        @"^[0-9a-fA-F]{64}$",
+        RegexOptions.CultureInvariant);
 
-    private static HttpClient CreateHttpClient(TimeSpan timeout)
+    private static readonly object StateLock = new();
+    private static readonly HttpClient ApiClient = CreateHttpClient(TimeSpan.FromSeconds(8), allowAutoRedirect: true);
+    private static readonly HttpClient DownloadClient = CreateHttpClient(TimeSpan.FromSeconds(120), allowAutoRedirect: false);
+
+    private static HttpClient CreateHttpClient(TimeSpan timeout, bool allowAutoRedirect)
     {
         EnsureModernTls();
         var handler = new HttpClientHandler
         {
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-            AllowAutoRedirect = true,
-            MaxAutomaticRedirections = 5,
+            AllowAutoRedirect = allowAutoRedirect,
+            MaxAutomaticRedirections = MaxRedirects,
             UseProxy = true,
         };
         var client = new HttpClient(handler) { Timeout = timeout };
@@ -174,7 +179,10 @@ internal static class UpdateChecker
         return true;
     }
 
-    internal static bool IsAllowedReleaseAssetUrl(string? url)
+    internal static bool IsValidSha256(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && Sha256HexPattern.IsMatch(value!.Trim());
+
+    internal static bool IsAllowedReleaseAssetUrl(string? url, bool allowMirrorCdn = false)
     {
         if (string.IsNullOrWhiteSpace(url)
             || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
@@ -184,11 +192,26 @@ internal static class UpdateChecker
             return false;
         }
         var host = uri.Host;
-        return string.Equals(host, "github.com", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(host, "gitcode.com", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".gitcode.com", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".gitcode.net", StringComparison.OrdinalIgnoreCase);
+        if (string.Equals(host, "github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return uri.AbsolutePath.StartsWith(
+                $"/{RepoOwner}/{RepoName}/releases/download/",
+                StringComparison.OrdinalIgnoreCase);
+        }
+        if (string.Equals(host, "objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        if (string.Equals(host, "gitcode.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return uri.AbsolutePath.StartsWith(
+                $"/{MirrorOwner}/{MirrorRepoName}/releases/download/",
+                StringComparison.OrdinalIgnoreCase);
+        }
+        return allowMirrorCdn
+            && (host.EndsWith(".gitcode.com", StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith(".gitcode.net", StringComparison.OrdinalIgnoreCase));
     }
 
     internal static bool IsAllowedReleasePageUrl(string? url)
@@ -471,19 +494,35 @@ internal static class UpdateChecker
                     .ConfigureAwait(false);
             }
 
-            state.LastCheckedUtc = DateTimeOffset.UtcNow.ToString("o");
-            state.LatestVersion = info.LatestVersion;
-            state.PublishedAt = info.PublishedAt;
-            state.ReleaseUrl = info.ReleaseUrl;
-            state.AssetName = info.AssetName;
-            state.AssetUrl = info.AssetUrl;
-            state.FallbackAssetUrl = info.FallbackAssetUrl;
-            state.AssetSize = info.AssetSize;
-            state.ExpectedSha256 = info.ExpectedSha256;
-            state.Source = info.Source;
-            state.NotesZh = info.NotesZh;
-            state.NotesEn = info.NotesEn;
-            SaveState(state, statePath);
+            UpdateStateRecord merged;
+            lock (StateLock)
+            {
+                merged = LoadState(statePath);
+                merged.LastCheckedUtc = DateTimeOffset.UtcNow.ToString("o");
+                merged.LatestVersion = info.LatestVersion;
+                merged.PublishedAt = info.PublishedAt;
+                merged.ReleaseUrl = info.ReleaseUrl;
+                merged.AssetName = info.AssetName;
+                merged.AssetUrl = info.AssetUrl;
+                merged.FallbackAssetUrl = info.FallbackAssetUrl;
+                merged.AssetSize = info.AssetSize;
+                merged.ExpectedSha256 = info.ExpectedSha256;
+                merged.Source = info.Source;
+                merged.NotesZh = info.NotesZh;
+                merged.NotesEn = info.NotesEn;
+                SaveState(merged, statePath);
+            }
+            if (!string.Equals(merged.IgnoredVersion, info.IgnoredVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                var ignoredNow = !string.IsNullOrEmpty(merged.IgnoredVersion)
+                    && CompareVersions(info.LatestVersion, merged.IgnoredVersion) == 0;
+                info.IgnoredVersion = merged.IgnoredVersion ?? string.Empty;
+                if (ignoredNow && info.Status == "available")
+                {
+                    info.Status = "ignored";
+                    info.HasUpdate = false;
+                }
+            }
             return info;
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
@@ -649,6 +688,8 @@ internal static class UpdateChecker
     {
         if (!IsAllowedReleaseAssetUrl(assetUrl))
             throw new InvalidDataException("release asset URL is not allowed");
+        if (!IsValidSha256(expectedSha256))
+            throw new InvalidDataException("release package SHA256 is missing or invalid");
 
         var safeName = OverlayTransfer.SanitiseFileName(assetName);
         if (!safeName.EndsWith(".qlplugin", StringComparison.OrdinalIgnoreCase))
@@ -661,14 +702,9 @@ internal static class UpdateChecker
 
         try
         {
-            using var response = await DownloadClient
-                .GetAsync(assetUrl, HttpCompletionOption.ResponseHeadersRead, cancel)
-                .ConfigureAwait(false);
+            using var response = await SendDownloadRequestWithRedirectsAsync(assetUrl, cancel).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 throw new HttpRequestException($"HTTP {(int)response.StatusCode}");
-            var finalUri = response.RequestMessage?.RequestUri?.AbsoluteUri;
-            if (!string.IsNullOrEmpty(finalUri) && !IsAllowedReleaseAssetUrl(finalUri))
-                throw new InvalidDataException("release asset redirect URL is not allowed");
 
             var totalBytes = response.Content.Headers.ContentLength ?? -1L;
             if (totalBytes > MaxPackageBytes)
@@ -711,14 +747,45 @@ internal static class UpdateChecker
         }
     }
 
+    private static async Task<HttpResponseMessage> SendDownloadRequestWithRedirectsAsync(
+        string initialUrl,
+        CancellationToken cancel)
+    {
+        var currentUrl = initialUrl;
+        for (var hop = 0; hop <= MaxRedirects; hop++)
+        {
+            var response = await DownloadClient
+                .GetAsync(currentUrl, HttpCompletionOption.ResponseHeadersRead, cancel)
+                .ConfigureAwait(false);
+            var code = (int)response.StatusCode;
+            if (code is not (301 or 302 or 303 or 307 or 308))
+                return response;
+
+            var location = response.Headers.Location;
+            response.Dispose();
+            if (location == null)
+                throw new InvalidDataException("release asset redirect was missing Location header");
+            if (hop == MaxRedirects)
+                throw new HttpRequestException("too many redirects while downloading release asset");
+
+            var nextUri = location.IsAbsoluteUri
+                ? location
+                : new Uri(new Uri(currentUrl, UriKind.Absolute), location);
+            if (!IsAllowedReleaseAssetUrl(nextUri.AbsoluteUri, allowMirrorCdn: true))
+                throw new InvalidDataException("release asset redirect URL is not allowed");
+            currentUrl = nextUri.AbsoluteUri;
+        }
+        throw new HttpRequestException("too many redirects while downloading release asset");
+    }
+
     internal static void VerifyPluginPackage(string packagePath, string? expectedSha256 = null)
     {
-        if (!string.IsNullOrWhiteSpace(expectedSha256))
-        {
-            var actual = ComputeFileSha256(packagePath);
-            if (!string.Equals(actual, expectedSha256!.Trim(), StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("downloaded package SHA256 verification failed");
-        }
+        if (!IsValidSha256(expectedSha256))
+            throw new InvalidDataException("release package SHA256 is missing or invalid");
+
+        var actual = ComputeFileSha256(packagePath);
+        if (!string.Equals(actual, expectedSha256!.Trim(), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("downloaded package SHA256 verification failed");
 
         using var archive = ZipFile.OpenRead(packagePath);
         var hasMetadata = false;

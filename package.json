@@ -4,7 +4,7 @@
   "private": true,
   "description": "Browser tests for QuickLook.Plugin.TrailViewer",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "lint": "eslint viewer scripts tests",

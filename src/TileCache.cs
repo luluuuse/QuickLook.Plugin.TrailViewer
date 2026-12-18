@@ -110,7 +110,7 @@ internal sealed class TileCache
     private static readonly string DefaultDirectory = Path.Combine(
         SettingHelper.LocalDataPath, PluginIdentity.Name, "tile-cache");
 
-    private static readonly JavaScriptSerializer Serializer = new()
+    private static JavaScriptSerializer CreateSerializer() => new()
     {
         MaxJsonLength = 128 * 1024,
         RecursionLimit = 100,
@@ -188,7 +188,7 @@ internal sealed class TileCache
 
         try
         {
-            if (!(Serializer.DeserializeObject(customSourcesJson) is object[] items))
+            if (!(CreateSerializer().DeserializeObject(customSourcesJson) is object[] items))
                 return matchers;
 
             foreach (var item in items)
@@ -219,10 +219,12 @@ internal sealed class TileCache
                     || string.IsNullOrEmpty(parsed.Host))
                     continue;
 
-                var rawAuthorityEnd = rawUrl.IndexOf('/', "https://".Length);
+                var rawAuthorityEnd = rawUrl.IndexOfAny(new[] { '/', '?', '#' }, "https://".Length);
                 var rawAuthority = (rawAuthorityEnd > 0
                     ? rawUrl.Substring("https://".Length, rawAuthorityEnd - "https://".Length)
                     : rawUrl.Substring("https://".Length)).ToLowerInvariant();
+                if (rawAuthority.IndexOf('@') >= 0)
+                    continue;
 
                 var tokenIndex = rawAuthority.IndexOf("{s}", StringComparison.OrdinalIgnoreCase);
                 if (tokenIndex >= 0)
@@ -233,7 +235,8 @@ internal sealed class TileCache
                     if (colon >= 0)
                         suffix = suffix.Substring(0, colon);
                     var canonical = NormalizeCustomHost(prefix + suffix);
-                    if (string.IsNullOrEmpty(canonical) || canonical.IndexOf('.') < 0)
+                    var trimmedCanonical = canonical.TrimStart('.');
+                    if (string.IsNullOrEmpty(trimmedCanonical) || trimmedCanonical.IndexOf('.') < 0)
                         continue;
                     matchers.Add(new CustomHostMatcher(prefix, suffix, canonical, subdomains));
                 }
@@ -551,7 +554,10 @@ internal sealed class TileCache
                     if (currentCallbacks != null)
                     {
                         foreach (var cb in currentCallbacks)
-                            cb(stats);
+                        {
+                            try { cb(stats); }
+                            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[TrailViewer] tile cache callback failed: {ex.Message}"); }
+                        }
                     }
 
                     lock (_pruneLock)
@@ -570,14 +576,25 @@ internal sealed class TileCache
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                System.Diagnostics.Debug.WriteLine($"[TrailViewer] tile cache prune loop failed: {ex.Message}");
+                List<Action<TileCacheStats>>? dropped = null;
                 lock (_pruneLock)
                 {
+                    dropped = _pendingPruneCallbacks;
                     _pendingPruneOptions = null;
                     _pendingPruneRemoveExpired = false;
                     _pendingPruneCallbacks = null;
                     _pruning = false;
+                }
+                if (dropped != null)
+                {
+                    foreach (var cb in dropped)
+                    {
+                        try { cb(new TileCacheStats(0, 0)); }
+                        catch { }
+                    }
                 }
             }
         });

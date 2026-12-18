@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { isValidHeartRate } from './track-analysis.js';
 
 export class GeoJsonError extends Error {
@@ -19,17 +20,23 @@ function parseDate(value) {
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
+function parseFiniteCoord(value) {
+  if (value === null || value === undefined || typeof value === 'boolean') return NaN;
+  if (typeof value === 'string' && value.trim() === '') return NaN;
+  return Number(value);
+}
+
 function parseCoord(coord, extra = {}) {
   if (!Array.isArray(coord) || coord.length < 2) return null;
-  const lon = Number(coord[0]);
-  const lat = Number(coord[1]);
+  const lon = parseFiniteCoord(coord[0]);
+  const lat = parseFiniteCoord(coord[1]);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
     return null;
   }
   const rawEle = coord.length >= 3 && coord[2] !== null && coord[2] !== undefined
-    ? Number(coord[2])
-    : (extra.ele !== null && extra.ele !== undefined ? Number(extra.ele) : null);
-  const ele = rawEle !== null && Number.isFinite(rawEle) ? rawEle : undefined;
+    ? parseFiniteCoord(coord[2])
+    : (extra.ele !== null && extra.ele !== undefined ? parseFiniteCoord(extra.ele) : NaN);
+  const ele = Number.isFinite(rawEle) ? rawEle : undefined;
   const time = extra.time ? parseDate(extra.time) : null;
   const pt = { lat, lon, time };
   if (ele !== undefined) pt.ele = ele;
@@ -157,10 +164,10 @@ export function parseGeoJson(rawText) {
   try {
     root = JSON.parse(String(rawText || '').replace(/^\uFEFF/, ''));
   } catch (err) {
-    throw new GeoJsonError(`Invalid GeoJSON: ${err.message}`);
+    throw new GeoJsonError(t('error.invalidGeoJson', { detail: err.message }));
   }
   if (!root || typeof root !== 'object' || typeof root.type !== 'string') {
-    throw new GeoJsonError('Not a valid GeoJSON object.');
+    throw new GeoJsonError(t('error.notGeoJson'));
   }
 
   const out = {
@@ -193,7 +200,7 @@ export function parseGeoJson(rawText) {
   }
 
   if (out.tracks.length === 0 && out.waypoints.length === 0 && out.areas.length === 0) {
-    throw new GeoJsonError('This GeoJSON file contains no tracks, waypoints, or areas.');
+    throw new GeoJsonError(t('error.geoJsonEmpty'));
   }
 
   if (!out.name) {

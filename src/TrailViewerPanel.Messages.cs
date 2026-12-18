@@ -14,7 +14,9 @@ internal sealed partial class TrailViewerPanel
 {
     private void OnWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var origin) || origin.Host != AppHost)
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var origin)
+            || !string.Equals(origin.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || origin.Host != AppHost)
             return;
 
         string message;
@@ -127,7 +129,7 @@ internal sealed partial class TrailViewerPanel
         {
             result = await attachments.CopyLocalAsync(body);
         }
-        catch (OperationCanceledException) when (_finished)
+        catch (OperationCanceledException) when (_disposed || _lifecycle.IsCancellationRequested)
         {
             return;
         }
@@ -150,7 +152,7 @@ internal sealed partial class TrailViewerPanel
             var result = await attachments.ResumeAsync(body);
             _ = PostToViewerMessageAsync(ViewerMessages.AttachmentResume(result));
         }
-        catch (OperationCanceledException) when (_finished)
+        catch (OperationCanceledException) when (_disposed || _lifecycle.IsCancellationRequested)
         {
             return;
         }
@@ -179,7 +181,7 @@ internal sealed partial class TrailViewerPanel
         {
             result = await attachments.CompleteUploadAsync(body);
         }
-        catch (OperationCanceledException) when (_finished)
+        catch (OperationCanceledException) when (_disposed || _lifecycle.IsCancellationRequested)
         {
             return;
         }
@@ -282,9 +284,40 @@ internal sealed partial class TrailViewerPanel
             RegisterTileCacheFilters(core, matchers);
     }
 
+    private long _recapPeakSaveSeq;
+    private readonly object _recapPeakSaveGate = new();
+
     private void SaveRecapPeaks(string json)
     {
-        _ = RecapPeakStore.SaveJson(json);
+        var seq = System.Threading.Interlocked.Increment(ref _recapPeakSaveSeq);
+        _ = Task.Run(() =>
+        {
+            lock (_recapPeakSaveGate)
+            {
+                if (System.Threading.Volatile.Read(ref _recapPeakSaveSeq) != seq)
+                    return;
+                RecapPeakStore.SaveJson(json);
+            }
+        });
+    }
+
+    private void LoadRecapPeaks()
+    {
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (_disposed) return;
+                var json = RecapPeakStore.LoadJson() ?? "{}";
+                if (_disposed) return;
+                _ = PostToViewerMessageAsync(ViewerMessages.RecapPeaksData(json));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or ObjectDisposedException or InvalidOperationException)
+            {
+                // Best-effort lazy load; viewer falls back cleanly if host store cannot be read.
+            }
+        });
     }
 
     private void RegisterTileCacheFilters(
@@ -472,8 +505,14 @@ internal sealed partial class TrailViewerPanel
 
             if (response.StatusCode == HttpStatusCode.OK)
             {
+                using var bodyCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_lifecycle.Token);
+                bodyCts.CancelAfter(TimeSpan.FromSeconds(15));
+                using var bodyAbort = bodyCts.Token.Register(() =>
+                {
+                    try { response.Dispose(); } catch { }
+                });
                 using var stream = await response.Content.ReadAsStreamAsync();
-                var bytes = await Task.Run(() => ReadBoundedBytes(stream, TileCache.MaxTileBytes));
+                var bytes = await ReadBoundedBytesAsync(stream, TileCache.MaxTileBytes, bodyCts.Token);
                 if (_disposed) return;
                 var headerContentType = response.Content.Headers.ContentType?.MediaType;
                 if (bytes != null && TileCache.TryDetectImageContentType(
@@ -610,11 +649,12 @@ internal sealed partial class TrailViewerPanel
         {
             using var stream = await response.GetContentAsync();
             if (stream == null || _disposed) return;
+            // Read the WebView2 COM stream asynchronously on the UI/STA thread before offloading disk I/O.
+            var bytes = await ReadBoundedBytesAsync(stream, TileCache.MaxTileBytes, _lifecycle.Token);
+            if (bytes == null || _disposed) return;
             await Task.Run(() =>
             {
                 if (_disposed) return;
-                var bytes = ReadBoundedBytes(stream, TileCache.MaxTileBytes);
-                if (bytes == null || _disposed) return;
                 TileCache.Shared.Store(key, bytes, contentType, options, DateTime.UtcNow);
             });
         }
@@ -624,13 +664,14 @@ internal sealed partial class TrailViewerPanel
         }
     }
 
-    private static byte[]? ReadBoundedBytes(Stream stream, int maxBytes)
+    private static async Task<byte[]?> ReadBoundedBytesAsync(
+        Stream stream, int maxBytes, System.Threading.CancellationToken cancel)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[16 * 1024];
         var total = 0;
         int read;
-        while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+        while ((read = await stream.ReadAsync(chunk, 0, chunk.Length, cancel)) > 0)
         {
             total += read;
             if (total > maxBytes)
@@ -1018,9 +1059,12 @@ internal sealed partial class TrailViewerPanel
             var resolvedPath = targetPath!;
             var docDir = !string.IsNullOrEmpty(_path) ? Path.GetDirectoryName(_path) : null;
             var fileRoot = _fileRoot;
-            var bytesToWrite = string.Equals(format, "kmz", StringComparison.OrdinalIgnoreCase)
-                ? await System.Threading.Tasks.Task.Run(
-                    () => KmzArchive.BuildKmzBytesAsync(
+            if (string.Equals(format, "kmz", StringComparison.OrdinalIgnoreCase))
+            {
+                await System.Threading.Tasks.Task.Run(
+                    () => KmzArchive.WriteKmzToFileAsync(
+                        resolvedPath,
+                        createBackup,
                         payload.Bytes,
                         docDir,
                         fileRoot,
@@ -1034,17 +1078,20 @@ internal sealed partial class TrailViewerPanel
                             }
                         },
                         cancel: _lifecycle.Token),
-                    _lifecycle.Token)
-                : payload.Bytes;
-            await System.Threading.Tasks.Task.Run(
-                () => TrackSaveService.WriteWithBackup(resolvedPath, bytesToWrite, createBackup),
-                System.Threading.CancellationToken.None);
+                    _lifecycle.Token);
+            }
+            else
+            {
+                await System.Threading.Tasks.Task.Run(
+                    () => TrackSaveService.WriteWithBackup(resolvedPath, payload.Bytes, createBackup),
+                    System.Threading.CancellationToken.None);
+            }
             SetEditorDirty(false);
             var didOverwrite = isSameOverwritableFormat && (payload.Overwrite || createBackup);
             _ = PostToViewerMessageAsync(ViewerMessages.TrackSaveResult(
                 payload.Id, 0, resolvedPath, didOverwrite ? "overwrote" : ""));
         }
-        catch (OperationCanceledException) when (_finished)
+        catch (OperationCanceledException) when (_disposed || _lifecycle.IsCancellationRequested)
         {
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidDataException)
@@ -1434,19 +1481,18 @@ internal sealed partial class TrailViewerPanel
 
         try
         {
-            var parts = body.Split(new[] { '\t' }, 2);
-            if (parts.Length < 2)
-                throw new InvalidDataException("update download parameters were invalid");
-
-            var assetUrl = Uri.UnescapeDataString(parts[0]);
-            var assetName = Uri.UnescapeDataString(parts[1]);
+            _ = body;
             var cachedState = UpdateChecker.LoadState();
-            var fallbackUrl = string.Equals(cachedState.AssetUrl, assetUrl, StringComparison.OrdinalIgnoreCase)
-                ? cachedState.FallbackAssetUrl
-                : string.Empty;
-            var expectedSha = string.Equals(cachedState.AssetName, assetName, StringComparison.OrdinalIgnoreCase)
-                ? cachedState.ExpectedSha256
-                : string.Empty;
+            var assetUrl = cachedState.AssetUrl ?? string.Empty;
+            var assetName = cachedState.AssetName ?? string.Empty;
+            var fallbackUrl = cachedState.FallbackAssetUrl ?? string.Empty;
+            var expectedSha = cachedState.ExpectedSha256 ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(assetUrl)
+                || string.IsNullOrWhiteSpace(assetName)
+                || !UpdateChecker.IsValidSha256(expectedSha))
+            {
+                throw new InvalidDataException("no verified update package is available; please check for updates again");
+            }
             var downloadedPath = await UpdateChecker.DownloadPackageAsync(
                 assetUrl,
                 assetName,

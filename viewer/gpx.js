@@ -54,11 +54,17 @@ function extensionHeartRate(extensions) {
   return null;
 }
 
+function parseStrictNumber(raw) {
+  if (raw === null || raw === undefined) return NaN;
+  const trimmed = String(raw).trim();
+  return trimmed === '' ? NaN : Number(trimmed);
+}
+
 /** @returns {TrackPoint | null} */
 function readPoint(el) {
-  const lat = Number(el.getAttribute('lat'));
-  const lon = Number(el.getAttribute('lon'));
-  if (!el.hasAttribute('lat') || !el.hasAttribute('lon') || !Number.isFinite(lat) || !Number.isFinite(lon)
+  const lat = parseStrictNumber(el.getAttribute('lat'));
+  const lon = parseStrictNumber(el.getAttribute('lon'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)
       || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
     return null;
   }
@@ -147,7 +153,7 @@ export function parseXml(text) {
 }
 
 const FAST_GPX_MIN_BYTES = 180_000;
-const TRKSEG_RE = /<(?:[\w.-]+:)?trkseg\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?trkseg>/g;
+const TRKSEG_RE = /<(?:[\w.-]+:)?trkseg\b[^>]*?(?<!\/)>([\s\S]*?)<\/(?:[\w.-]+:)?trkseg>/g;
 const TRKPT_RE = /<(?:[\w.-]+:)?trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[\w.-]+:)?trkpt>)/g;
 const LAT_ATTR_RE = /\blat\s*=\s*(?:"([^"]+)"|'([^']+)')/;
 const LON_ATTR_RE = /\blon\s*=\s*(?:"([^"]+)"|'([^']+)')/;
@@ -192,15 +198,15 @@ export function tryFastParseGpx(text) {
       const latM = LAT_ATTR_RE.exec(attrs);
       const lonM = LON_ATTR_RE.exec(attrs);
       if (!latM || !lonM) continue;
-      const lat = Number(latM[1] ?? latM[2]);
-      const lon = Number(lonM[1] ?? lonM[2]);
+      const lat = parseStrictNumber(latM[1] ?? latM[2]);
+      const lon = parseStrictNumber(lonM[1] ?? lonM[2]);
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
       /** @type {TrackPoint} */
       const pt = { lat, lon };
       if (body.length > 0) {
         const eleM = ELE_TAG_RE.exec(body);
         if (eleM) {
-          const ele = Number(eleM[1]);
+          const ele = parseStrictNumber(eleM[1]);
           if (Number.isFinite(ele)) pt.ele = ele;
         }
         const timeM = TIME_TAG_RE.exec(body);

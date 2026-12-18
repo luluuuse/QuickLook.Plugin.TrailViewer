@@ -5,11 +5,9 @@ on:
     branches: [main]
     paths-ignore:
       - 'site/**'
-      - '.github/workflows/pages.yml'
   pull_request:
     paths-ignore:
       - 'site/**'
-      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -72,9 +70,9 @@ jobs:
           - group: core
             selectors: viewer route-info profile splits info-mode focus portrait ve navigation-order runner keys
           - group: map
-            selectors: terrain custom-source locate zoom icons floating-panels
+            selectors: terrain custom-source locate zoom icons floating-panels tile-cache
           - group: tools
-            selectors: tools measure pins nav scrub insights
+            selectors: tools measure pins nav scrub insights editor
           - group: media
             selectors: export photo lang artifacts
           - group: network
@@ -106,6 +104,7 @@ jobs:
           if-no-files-found: ignore
 
   sync-gitcode:
+    needs: [build, browser]
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

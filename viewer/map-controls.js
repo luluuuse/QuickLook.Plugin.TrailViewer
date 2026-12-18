@@ -514,7 +514,10 @@ export function createLayerSwitcher({
       layers[key] = createProviderLayer(
         L, map, resolveProvider(provider, nodePrefs), directKey(), onTiandituDirectError,
       );
-      if (wasActive) layers[key].addTo(map);
+      if (wasActive) {
+        layers[key].addTo(map);
+        attachTileHealth(layers[key], key);
+      }
     }
     renderNodes();
     onLayerChange?.();
@@ -840,7 +843,10 @@ export function createLayerSwitcher({
       const active = current === providerKey && previous && map.hasLayer(previous);
       if (active) map.removeLayer(previous);
       layers[providerKey] = createProviderLayer(L, map, entry.provider, key, onTiandituDirectError);
-      if (active) layers[providerKey].addTo(map);
+      if (active) {
+        layers[providerKey].addTo(map);
+        attachTileHealth(layers[providerKey], providerKey);
+      }
     }
   }
 
@@ -848,7 +854,7 @@ export function createLayerSwitcher({
     const transition = applyTiandituKey(keyState, rawKey);
     keyState = transition.state;
     rebuildKeyedProviders();
-    if (!isKeyReady() && current && PROVIDERS[current].provider.requiresKey) {
+    if (!isKeyReady() && current && PROVIDERS[current]?.provider?.requiresKey) {
       select(defaultProvider(currentCategory), true);
     } else if (isKeyReady() && current && PROVIDERS[current]?.provider?.requiresKey) {
       onLayerChange?.();
@@ -1063,7 +1069,7 @@ export function createLayerSwitcher({
     keyRejected() {
       keyState = rejectTiandituKey();
       rebuildKeyedProviders();
-      if (current && PROVIDERS[current].provider.requiresKey) {
+      if (current && PROVIDERS[current]?.provider?.requiresKey) {
         select(defaultProvider(currentCategory), true);
       }
       if (isLayerMenuOpen(menuState)) renderMenu();
@@ -1086,7 +1092,8 @@ export function createLayerSwitcher({
         overlays,
       };
     },
-    setTileCacheStats(totalBytes, tileCount) {
+    setTileCacheStats(totalBytes, tileCount, { cleared = false } = {}) {
+      if (tileCacheState.clearing && !cleared) return;
       const wasClearing = Boolean(tileCacheState.clearing);
       tileCacheState.clearing = false;
       tileCacheState.stats = {
@@ -1096,7 +1103,7 @@ export function createLayerSwitcher({
       tileCacheState.statsLoaded = true;
       tileCacheState.clearArmed = false;
       renderTileCache();
-      if (wasClearing) showToast?.(t('layer.cacheCleared'), 2200, 'success');
+      if (cleared || wasClearing) showToast?.(t('layer.cacheCleared'), 2400, 'success');
     },
     tileCacheSettings: () => ({
       enabled: tileCacheState.enabled,

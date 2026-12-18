@@ -245,6 +245,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             SaveSettings = SaveViewerSettings,
             SaveCustomSources = SaveCustomSources,
             SaveRecapPeaks = SaveRecapPeaks,
+            LoadRecapPeaks = LoadRecapPeaks,
             MeasureState = active => _measureActive = active,
             PlaybackState = active => _playbackActive = active,
             EditorState = SetEditorActive,
@@ -370,6 +371,8 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             // QuickLook shows its preview without activating it (ShowActivated="False") and reads Space, Esc and
             // the arrows through a global keyboard hook of its own, so a WPF handler only ever sees a key after
             // someone clicks into the preview. The viewer keys are caught below the application instead.
+            _keys?.Dispose();
+            InputManager.Current.PreProcessInput -= OnPreProcessInput;
             var hookClock = Stopwatch.StartNew();
             _keys = new GlobalKeys(
                 () => _onScreen, () => _measureActive, () => IsTextInputActive, OnGlobalKey,
@@ -724,6 +727,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
         _lifecycleState = PanelLifecycleState.Disposed;
         CancelHostReveal();
         _lifecycle.Cancel();
@@ -744,6 +748,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         if (_webView != null)
         {
             var webView = _webView;
+            var scriptId = _runtimeConfigScriptId;
             _webView = null;
             _runtimeConfigScriptId = null;
             Content = null;
@@ -751,7 +756,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             webView.NavigationCompleted -= OnNavigationCompleted;
             webView.Loaded -= OnWebViewLoaded;
             DetachCoreEvents(webView);
-            DeferDisposeWebView(webView);
+            DeferDisposeWebView(webView, scriptId);
         }
 
         DropUnpackedFolder();
@@ -780,7 +785,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     /// stalls for 4-6 s or fails with CO_E_SERVER_EXEC_FAILURE. Holding a detached blank shell for 15 s keeps
     /// the browser process warm across rapid close/reopen cycles without ever reparenting the old control.
     /// </summary>
-    private static void DeferDisposeWebView(WebView2 webView)
+    private static void DeferDisposeWebView(WebView2 webView, string? runtimeConfigScriptId)
     {
         try
         {
@@ -790,6 +795,13 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
                 webView.Dispose();
                 return;
             }
+            try
+            {
+                if (!string.IsNullOrEmpty(runtimeConfigScriptId))
+                    core.RemoveScriptToExecuteOnDocumentCreated(runtimeConfigScriptId);
+            }
+            catch { }
+            try { core.ClearVirtualHostNameToFolderMapping(FileHost); } catch { }
             core.Navigate("about:blank");
             var previous = _keepAliveWebView;
             _keepAliveWebView = webView;

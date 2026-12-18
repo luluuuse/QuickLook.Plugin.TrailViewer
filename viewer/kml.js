@@ -71,8 +71,11 @@ function parseCoordinates(raw) {
   for (const tuple of (raw || '').trim().split(/\s+/)) {
     if (!tuple) continue;
     const parts = tuple.split(',');
-    const lon = Number(parts[0]);
-    const lat = Number(parts[1]);
+    const rawLon = parts[0]?.trim() ?? '';
+    const rawLat = parts[1]?.trim() ?? '';
+    if (rawLon === '' || rawLat === '') continue;
+    const lon = Number(rawLon);
+    const lat = Number(rawLat);
     if (!isLatLon(lat, lon)) continue;
     const point = { lat, lon };
     const alt = Number(parts[2]);
@@ -85,8 +88,11 @@ function parseCoordinates(raw) {
 /** gx:coord holds "lon lat alt", space separated. */
 function parseGxCoord(raw, { skipElevation = false } = {}) {
   const parts = (raw || '').trim().split(/\s+/);
-  const lon = Number(parts[0]);
-  const lat = Number(parts[1]);
+  const rawLon = parts[0]?.trim() ?? '';
+  const rawLat = parts[1]?.trim() ?? '';
+  if (rawLon === '' || rawLat === '') return null;
+  const lon = Number(rawLon);
+  const lat = Number(rawLat);
   if (!isLatLon(lat, lon)) return null;
   const point = { lat, lon };
   const alt = Number(parts[2]);

@@ -22,7 +22,7 @@ internal static class CustomSourceStore
     private const int MaxNameLength = 60;
     private const int MaxAttributionLength = 200;
     private static readonly object Gate = new();
-    private static readonly JavaScriptSerializer Serializer = new()
+    private static JavaScriptSerializer CreateSerializer() => new()
     {
         MaxJsonLength = MaxJsonLength,
         RecursionLimit = 100,
@@ -62,7 +62,7 @@ internal static class CustomSourceStore
 
     internal static bool SaveJsonToFile(string json, string path)
     {
-        if (string.IsNullOrWhiteSpace(json) || json.Length > MaxJsonLength)
+        if (string.IsNullOrWhiteSpace(json) || Encoding.UTF8.GetByteCount(json) > MaxJsonLength)
             return false;
 
         string? normalized;
@@ -74,7 +74,7 @@ internal static class CustomSourceStore
         {
             return false;
         }
-        if (normalized == null)
+        if (normalized == null || Encoding.UTF8.GetByteCount(normalized) > MaxJsonLength)
             return false;
 
         lock (Gate)
@@ -97,7 +97,8 @@ internal static class CustomSourceStore
 
     private static string? Normalize(string json)
     {
-        if (!(Serializer.DeserializeObject(json) is object[] raw))
+        var serializer = CreateSerializer();
+        if (!(serializer.DeserializeObject(json) is object[] raw))
             return null;
 
         var entries = new List<Dictionary<string, object>>();
@@ -141,7 +142,7 @@ internal static class CustomSourceStore
                 ["tms"] = source.TryGetValue("tms", out var tms) && tms is bool enabled && enabled,
             });
         }
-        return Serializer.Serialize(entries);
+        return serializer.Serialize(entries);
     }
 
     private static bool IsValidTemplateUrl(string url)

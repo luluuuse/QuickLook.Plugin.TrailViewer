@@ -1,5 +1,6 @@
 import { distanceMeters } from './geo.js';
 import { parseXml } from './gpx.js';
+import { t } from './i18n.js';
 import { isValidHeartRate } from './track-analysis.js';
 
 export class TcxError extends Error {
@@ -93,7 +94,7 @@ function parseTrackElement(trackEl) {
 export function parseTcxDocument(doc) {
   const root = doc?.documentElement;
   if (!root || root.localName !== 'TrainingCenterDatabase') {
-    throw new TcxError('Not a TCX TrainingCenterDatabase document.');
+    throw new TcxError(t('error.notTcx'));
   }
 
   const tracks = [];
@@ -178,7 +179,7 @@ export function parseTcxDocument(doc) {
   }
 
   if (tracks.length === 0 && waypoints.length === 0) {
-    throw new TcxError('This TCX file contains no GPS trackpoints or course points.');
+    throw new TcxError(t('error.tcxNoGps'));
   }
 
   return {

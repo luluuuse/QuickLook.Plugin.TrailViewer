@@ -20,7 +20,6 @@ function maskToken(text) {
 async function apiRequest(method, url, body) {
   const headers = {
     Accept: 'application/json',
-    'PRIVATE-TOKEN': TOKEN,
     Authorization: `Bearer ${TOKEN}`,
   };
   let payload;

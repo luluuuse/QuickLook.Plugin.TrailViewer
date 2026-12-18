@@ -212,7 +212,7 @@ function hasAnyNonZeroElevation(parsed) {
       for (const pt of seg || []) {
         if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
         const value = pt.ele;
-        if (value !== null && value !== undefined && Number.isFinite(Number(value)) && Number(value) !== 0) {
+        if (value !== null && value !== undefined && value !== '' && typeof value !== 'boolean' && Number.isFinite(Number(value)) && Number(value) !== 0) {
           return true;
         }
       }
@@ -233,7 +233,7 @@ function hasAnyNonZeroElevation(parsed) {
 function isMissingElevation(point, treatZeroAsMissing = true) {
   if (!point) return true;
   const value = point.ele;
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return true;
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean' || !Number.isFinite(Number(value))) return true;
   return treatZeroAsMissing && Number(value) === 0;
 }
 
@@ -289,7 +289,7 @@ function selectZoomAndTiles(points, initialZoom, maxTiles) {
       const key = tileKey(pos.z, pos.x, pos.y);
       if (!tiles.has(key)) tiles.set(key, { z: pos.z, x: pos.x, y: pos.y });
     }
-    if (tiles.size <= maxTiles || zoom <= MIN_FALLBACK_ZOOM) {
+    if (tiles.size <= maxTiles || zoom <= 0) {
       return { zoom, tiles };
     }
     zoom -= 1;
@@ -418,20 +418,24 @@ export async function sampleElevationGrid(bounds, cols, rows, options = {}) {
   let zoom = startZoom;
   /** @type {{ z: number, x: number, y: number }[]} */
   let tileCoords = [];
-  for (let z = startZoom; z >= MIN_FALLBACK_ZOOM; z -= 1) {
+  for (let z = startZoom; z >= 0; z -= 1) {
+    const n = 2 ** z;
     const nw = latLonToTilePixel(bounds.maxLat, bounds.minLon, z);
     const se = latLonToTilePixel(bounds.minLat, bounds.maxLon, z);
-    const x0 = Math.min(nw.x, se.x);
-    const x1 = Math.max(nw.x, se.x);
+    const nwX = nw.x;
+    const seX = bounds.maxLon === 180 && bounds.minLon < bounds.maxLon && bounds.minLon >= -180
+      ? n - 1
+      : se.x;
+    const xSpan = Math.min(n, seX >= nwX ? seX - nwX + 1 : (n - nwX) + seX + 1);
     const y0 = Math.min(nw.y, se.y);
     const y1 = Math.max(nw.y, se.y);
-    const count = (x1 - x0 + 1) * (y1 - y0 + 1);
-    if (count <= maxTiles || z === MIN_FALLBACK_ZOOM) {
+    const count = xSpan * (y1 - y0 + 1);
+    if (count <= maxTiles || z === 0) {
       zoom = z;
       tileCoords = [];
       for (let ty = y0; ty <= y1; ty += 1) {
-        for (let tx = x0; tx <= x1; tx += 1) {
-          tileCoords.push({ z, x: tx, y: ty });
+        for (let dx = 0; dx < xSpan; dx += 1) {
+          tileCoords.push({ z, x: (nwX + dx) % n, y: ty });
         }
       }
       break;

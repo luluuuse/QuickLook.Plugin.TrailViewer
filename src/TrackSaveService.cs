@@ -134,7 +134,7 @@ internal sealed class TrackSaveService : IDisposable
             var rawName = Uri.UnescapeDataString(parts[3]);
             var sanitised = OverlayTransfer.SanitiseFileName(rawName);
             var degenerateFallback = string.Equals(sanitised, "overlay.png", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(Path.GetFileName(rawName.Trim()), "overlay.png", StringComparison.OrdinalIgnoreCase);
+                && !string.Equals(OverlayTransfer.SafeLeafName(rawName.Trim()), "overlay.png", StringComparison.OrdinalIgnoreCase);
             name = string.IsNullOrWhiteSpace(rawName) || string.IsNullOrWhiteSpace(rawName.Trim('.')) || degenerateFallback
                 ? "track" + GetDefaultExtension(format)
                 : sanitised;

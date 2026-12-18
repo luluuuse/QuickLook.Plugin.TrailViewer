@@ -643,8 +643,22 @@ internal sealed class GlobalKeys : IDisposable
         return IsHostProcess(pid);
     }
 
+    private int _pidCacheResetTick = Environment.TickCount;
+
+    private void MaybeExpirePidCaches()
+    {
+        var now = Environment.TickCount;
+        if (unchecked(now - _pidCacheResetTick) > 60_000)
+        {
+            _foregroundNames.Clear();
+            _hostPids.Clear();
+            _pidCacheResetTick = now;
+        }
+    }
+
     private string ForegroundName()
     {
+        MaybeExpirePidCaches();
         var hwnd = GetForegroundWindow();
         if (hwnd == IntPtr.Zero)
             return "none";
@@ -661,6 +675,8 @@ internal sealed class GlobalKeys : IDisposable
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
         {
+            if (_foregroundNames.Count > 32)
+                _foregroundNames.Clear();
             var fallback = "pid" + pid;
             _foregroundNames[pid] = fallback;
             return fallback;
@@ -669,6 +685,7 @@ internal sealed class GlobalKeys : IDisposable
 
     private bool IsHostProcess(uint pid)
     {
+        MaybeExpirePidCaches();
         if (_hostPids.TryGetValue(pid, out var known))
             return known;
 

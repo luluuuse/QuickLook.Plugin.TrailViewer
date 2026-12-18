@@ -14,6 +14,9 @@ const tracked = execFileSync('git', ['-c', `safe.directory=${safeRoot}`, 'ls-fil
 const patterns = [
   ['Tianditu token', /(?:^|[?&])tk=[0-9a-f]{32}(?:\b|$)/i],
   ['provider API key', /(?:^|[?&])apikey=[0-9a-z]{16,}(?:\b|$)/i],
+  ['GitHub classic token', /\bghp_[A-Za-z0-9]{36}\b/],
+  ['GitHub fine-grained token', /\bgithub_pat_[A-Za-z0-9_]{22,}\b/],
+  ['private token header', /['"]?PRIVATE-TOKEN['"]?\s*[:=]\s*['"][A-Za-z0-9_-]{16,}['"]/i],
 ];
 const failures = [];
 

@@ -1188,7 +1188,7 @@ export function createEditorDrawers(ctx) {
         }
       });
       sortBtn.disabled = wpts.length < 2;
-      const dedupeBtn = makeBtn('editor-btn editor-btn-outline', 'clear', t('editor.wpt.batchDedupe'), () => {
+      const dedupeBtn = makeBtn('editor-btn editor-btn-outline', 'clear', t('editor.wpt.batchDedupe', { dist: formatDistance(20) }), () => {
         const res = dedupeWaypoints(store.getCurrent(), { radiusMeters: 20 });
         if (res.removedCount > 0) {
           state.setSelectedWptIndex(-1);

@@ -2,6 +2,7 @@
 // + durable host-backed & localStorage persistence, personal peak library learning, and AI batch export/import helpers.
 // Lazy-loaded exclusively inside Annual Trail Recap studio (zero first-screen cost).
 
+import { formatDistance, formatElevation } from './format.js';
 import { distanceMeters } from './geo.js';
 import { isBannedAdminPlaceName } from './recap-regions.js';
 
@@ -30,6 +31,26 @@ const NON_OUTDOOR_POI_RE = /(?:站|大学|学院|中学|小学|幼儿园|医院|
 
 /** @type {RecapPeakStoreState | null} */
 let cachedState = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let hostPersistTimer = null;
+let hostPersistDirty = false;
+let hostHydrated = false;
+/** @type {Promise<void> | null} */
+let hostLoadPromise = null;
+/** @type {((ev: any) => void) | null} */
+let hostLateListener = null;
+/** @type {Set<string>} */
+const deletedCustomNames = new Set();
+const HOST_PERSIST_DEBOUNCE_MS = 350;
+
+function hasHostBridge(win) {
+  return Boolean(win?.chrome?.webview?.postMessage && typeof win.addEventListener === 'function');
+}
+
+function canPersistToHost() {
+  const win = getWindow();
+  return Boolean(win?.chrome?.webview?.postMessage) && hostHydrated;
+}
 
 function getWindow() {
   return typeof window !== 'undefined' ? window : null;
@@ -93,15 +114,44 @@ function normalizePersonalPeaks(list) {
   return out;
 }
 
+function mergeHostDataIntoState(state, hostData) {
+  if (!hostData || typeof hostData !== 'object') return;
+  if (hostData.customNames && typeof hostData.customNames === 'object') {
+    for (const [k, v] of Object.entries(hostData.customNames)) {
+      const val = String(v || '').trim();
+      if (k && val && !deletedCustomNames.has(k) && !state.customNames[k]) {
+        state.customNames[k] = val;
+      }
+    }
+  }
+  if (hostData.peakCache && typeof hostData.peakCache === 'object') {
+    for (const [k, v] of Object.entries(hostData.peakCache)) {
+      if (k && v && typeof v === 'object' && v.zh && !state.peakCache[k]) {
+        state.peakCache[k] = { zh: String(v.zh).trim(), en: String(v.en || v.zh).trim() };
+      }
+    }
+  }
+  if (Array.isArray(hostData.personalPeaks)) {
+    for (const entry of normalizePersonalPeaks(hostData.personalPeaks)) {
+      const exists = state.personalPeaks.some(
+        (e) => e.zh === entry.zh && distanceMeters(e, entry) < PERSONAL_PEAK_MERGE_METERS,
+      );
+      if (!exists && state.personalPeaks.length < MAX_PERSONAL_PEAKS) {
+        state.personalPeaks.push(entry);
+      }
+    }
+  }
+}
+
 /**
- * Hydrate unified store from host-injected durable config + localStorage (migrating localStorage to host on first read).
+ * Hydrate unified store from host-provided durable config + localStorage (migrating localStorage to host on first read).
  * @returns {RecapPeakStoreState}
  */
 function ensureState() {
   if (cachedState) return cachedState;
 
   const win = getWindow();
-  const hostData = win?.__TRAILVIEWER_RUNTIME_CONFIG__?.recapPeaks;
+  const hostData = win?.__TRAILVIEWER_RECAP_PEAKS__ || win?.__TRAILVIEWER_RUNTIME_CONFIG__?.recapPeaks;
 
   /** @type {Record<string, string>} */
   const customNames = {};
@@ -111,6 +161,7 @@ function ensureState() {
   const mergedPersonal = [];
 
   if (hostData && typeof hostData === 'object') {
+    hostHydrated = true;
     if (hostData.customNames && typeof hostData.customNames === 'object') {
       for (const [k, v] of Object.entries(hostData.customNames)) {
         const val = String(v || '').trim();
@@ -163,24 +214,148 @@ function ensureState() {
     personalPeaks: mergedPersonal,
   };
 
-  if (migratedFromLocal) {
-    postStateToHost(cachedState);
+  if (migratedFromLocal && canPersistToHost()) {
+    scheduleHostPersist(false);
   }
   return cachedState;
 }
 
-function persistState() {
+function applyIncomingHostData(win, data) {
+  if (!data || typeof data !== 'object') return false;
+  hostHydrated = true;
+  if (cachedState) {
+    mergeHostDataIntoState(cachedState, data);
+  } else {
+    win.__TRAILVIEWER_RECAP_PEAKS__ = data;
+    ensureState();
+  }
+  deletedCustomNames.clear();
+  if (hostPersistDirty && cachedState) {
+    scheduleHostPersist(false);
+  }
+  return true;
+}
+
+function detachLateHostListener(win) {
+  if (hostLateListener && win?.removeEventListener) {
+    win.removeEventListener('trailviewer-recap-peaks', hostLateListener);
+  }
+  hostLateListener = null;
+}
+
+/**
+ * On-demand host peak store loader called when opening the Annual Trail Recap studio.
+ * Keeps normal single-track startup completely free of recap disk I/O and inline payload injection.
+ * @returns {Promise<void>}
+ */
+export function loadHostPeakStore() {
+  if (hostHydrated) return Promise.resolve();
+  const win = getWindow();
+  if (!hasHostBridge(win)) {
+    hostHydrated = true;
+    return Promise.resolve();
+  }
+  if (win.__TRAILVIEWER_RECAP_PEAKS__ || win.__TRAILVIEWER_RUNTIME_CONFIG__?.recapPeaks) {
+    hostHydrated = true;
+    ensureState();
+    return Promise.resolve();
+  }
+  if (hostLoadPromise) return hostLoadPromise;
+
+  hostLoadPromise = new Promise((resolve) => {
+    let settled = false;
+    const onLateData = (ev) => {
+      if (applyIncomingHostData(win, ev?.detail ?? null)) {
+        detachLateHostListener(win);
+      }
+    };
+    const finish = (data, timedOut = false) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      win.removeEventListener('trailviewer-recap-peaks', onData);
+      hostLoadPromise = null;
+      if (applyIncomingHostData(win, data)) {
+        detachLateHostListener(win);
+      } else {
+        ensureState();
+        if (timedOut && !hostLateListener) {
+          hostLateListener = onLateData;
+          win.addEventListener('trailviewer-recap-peaks', onLateData);
+        }
+      }
+      resolve();
+    };
+    const onData = (ev) => finish(ev?.detail ?? null, false);
+    const timer = setTimeout(() => finish(null, true), 600);
+    detachLateHostListener(win);
+    win.addEventListener('trailviewer-recap-peaks', onData, { once: true });
+    try {
+      win.chrome.webview.postMessage('recap-peaks-load');
+    } catch {
+      finish(null, false);
+    }
+  });
+  return hostLoadPromise;
+}
+
+function scheduleHostPersist(immediate = false) {
+  hostPersistDirty = true;
+  if (!canPersistToHost()) return;
+  if (immediate) {
+    if (hostPersistTimer) {
+      clearTimeout(hostPersistTimer);
+      hostPersistTimer = null;
+    }
+    hostPersistDirty = false;
+    if (cachedState) postStateToHost(cachedState);
+    return;
+  }
+  if (hostPersistTimer) clearTimeout(hostPersistTimer);
+  hostPersistTimer = setTimeout(() => {
+    hostPersistTimer = null;
+    if (hostPersistDirty && cachedState && canPersistToHost()) {
+      hostPersistDirty = false;
+      postStateToHost(cachedState);
+    }
+  }, HOST_PERSIST_DEBOUNCE_MS);
+}
+
+/**
+ * Immediately flush any pending debounced peak-store persistence to the host.
+ */
+export function flushPeakStore() {
+  if (hostPersistTimer) {
+    clearTimeout(hostPersistTimer);
+    hostPersistTimer = null;
+  }
+  if (hostPersistDirty && cachedState && canPersistToHost()) {
+    hostPersistDirty = false;
+    postStateToHost(cachedState);
+  }
+}
+
+function persistState(immediate = false) {
   const state = ensureState();
   writeJsonStorage(CUSTOM_NAMES_KEY, state.customNames);
   writeJsonStorage(PEAK_CACHE_KEY, state.peakCache);
   writeJsonStorage(PERSONAL_PEAKS_KEY, state.personalPeaks);
-  postStateToHost(state);
+  scheduleHostPersist(immediate);
 }
 
 /**
  * Reset in-memory cache (for unit tests).
  */
 export function _resetPeakStoreForTests() {
+  if (hostPersistTimer) {
+    clearTimeout(hostPersistTimer);
+    hostPersistTimer = null;
+  }
+  hostPersistDirty = false;
+  hostHydrated = false;
+  hostLoadPromise = null;
+  detachLateHostListener(getWindow());
+  deletedCustomNames.clear();
   cachedState = null;
 }
 
@@ -195,7 +370,9 @@ function learnPersonalPeak(name, pt) {
   if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return;
   const state = ensureState();
   const rounded = { zh, lat: Number(pt.lat.toFixed(4)), lon: Number(pt.lon.toFixed(4)) };
-  const idx = state.personalPeaks.findIndex((e) => distanceMeters(e, rounded) < PERSONAL_PEAK_MERGE_METERS);
+  const idx = state.personalPeaks.findIndex(
+    (e) => e.zh === zh && distanceMeters(e, rounded) < PERSONAL_PEAK_MERGE_METERS,
+  );
   if (idx >= 0) {
     state.personalPeaks[idx] = rounded;
   } else {
@@ -240,9 +417,9 @@ export function loadPeakCache() {
 export function savePeakCache(cache) {
   const state = ensureState();
   if (cache && typeof cache === 'object') {
-    state.peakCache = cache;
+    Object.assign(state.peakCache, cache);
   }
-  persistState();
+  persistState(true);
 }
 
 export function loadCustomNames() {
@@ -261,13 +438,25 @@ export function saveCustomName(fingerprint, customName, trackMeta) {
   const state = ensureState();
   const trimmed = String(customName || '').trim();
   if (trimmed) {
-    if (fingerprint) state.customNames[fingerprint] = trimmed;
-    if (trackMeta?.geoFingerprint) state.customNames[trackMeta.geoFingerprint] = trimmed;
+    if (fingerprint) {
+      state.customNames[fingerprint] = trimmed;
+      deletedCustomNames.delete(fingerprint);
+    }
+    if (trackMeta?.geoFingerprint) {
+      state.customNames[trackMeta.geoFingerprint] = trimmed;
+      deletedCustomNames.delete(trackMeta.geoFingerprint);
+    }
     const pt = trackMeta?.peakPoint || trackMeta?.centroid;
     if (pt) learnPersonalPeak(trimmed, pt);
   } else {
-    if (fingerprint) delete state.customNames[fingerprint];
-    if (trackMeta?.geoFingerprint) delete state.customNames[trackMeta.geoFingerprint];
+    if (fingerprint) {
+      delete state.customNames[fingerprint];
+      if (!hostHydrated) deletedCustomNames.add(fingerprint);
+    }
+    if (trackMeta?.geoFingerprint) {
+      delete state.customNames[trackMeta.geoFingerprint];
+      if (!hostHydrated) deletedCustomNames.add(trackMeta.geoFingerprint);
+    }
   }
   persistState();
 }
@@ -326,16 +515,37 @@ function cleanScenicName(name) {
     .trim();
 }
 
+function createLinkedAbort(externalSignal, timeoutMs) {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return {
+    signal: controller.signal,
+    cleanup() {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
 /**
  * Query Tianditu v2 nearby POI search when user has configured a Tianditu key.
  * Provides fast, high-coverage Chinese mountain/scenic peak names inside China.
  * @param {{ lat: number, lon: number }} pt
  * @param {string} tk
+ * @param {AbortSignal} [externalSignal]
+ * @param {() => void} [onError]
  */
-async function queryTiandituPeakPoi(pt, tk) {
-  if (!tk) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6500);
+async function queryTiandituPeakPoi(pt, tk, externalSignal, onError) {
+  if (!tk || externalSignal?.aborted) return null;
+  const linked = createLinkedAbort(externalSignal, 6500);
   try {
     const postStr = JSON.stringify({
       keyWord: '山',
@@ -347,9 +557,11 @@ async function queryTiandituPeakPoi(pt, tk) {
       count: 10,
     });
     const url = `https://api.tianditu.gov.cn/v2/search?postStr=${encodeURIComponent(postStr)}&type=query&tk=${encodeURIComponent(tk)}`;
-    const resp = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!resp.ok) return null;
+    const resp = await fetch(url, { signal: linked.signal });
+    if (!resp.ok) {
+      onError?.();
+      return null;
+    }
     const data = await resp.json();
     const pois = Array.isArray(data?.pois) ? data.pois : [];
     if (pois.length === 0) return null;
@@ -383,8 +595,10 @@ async function queryTiandituPeakPoi(pt, tk) {
     }
     return best;
   } catch {
-    clearTimeout(timer);
+    if (!externalSignal?.aborted) onError?.();
     return null;
+  } finally {
+    linked.cleanup();
   }
 }
 
@@ -392,15 +606,19 @@ async function queryTiandituPeakPoi(pt, tk) {
  * Query Chinese Wikipedia Geosearch API (free, CORS-enabled, no key) for real mountains/scenic spots.
  * Strictly filters out administrative townships, streets, stations, and non-outdoor articles.
  * @param {{ lat: number, lon: number }} pt
+ * @param {AbortSignal} [externalSignal]
+ * @param {() => void} [onError]
  */
-async function queryZhWikiGeo(pt) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
+async function queryZhWikiGeo(pt, externalSignal, onError) {
+  if (externalSignal?.aborted) return null;
+  const linked = createLinkedAbort(externalSignal, 7000);
   try {
     const url = `https://zh.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${pt.lat.toFixed(5)}|${pt.lon.toFixed(5)}&gsradius=6000&gslimit=10&format=json&origin=*`;
-    const resp = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!resp.ok) return null;
+    const resp = await fetch(url, { signal: linked.signal });
+    if (!resp.ok) {
+      onError?.();
+      return null;
+    }
     const data = await resp.json();
     const list = data?.query?.geosearch;
     if (!Array.isArray(list) || list.length === 0) return null;
@@ -415,7 +633,8 @@ async function queryZhWikiGeo(pt) {
       if (!SCENIC_CUE_RE.test(cleaned)) continue;
       if (NON_OUTDOOR_POI_RE.test(rawTitle)) continue;
 
-      const dist = Number(item.dist) || 6000;
+      const rawDist = Number(item.dist);
+      const dist = Number.isFinite(rawDist) ? rawDist : 6000;
       const score = Math.max(0, 6000 - dist) / 400 + (/[山峰岭顶尖巅脊峡谷]/.test(cleaned) ? 8 : 4);
       if (score > bestScore) {
         bestScore = score;
@@ -424,8 +643,10 @@ async function queryZhWikiGeo(pt) {
     }
     return best;
   } catch {
-    clearTimeout(timer);
+    if (!externalSignal?.aborted) onError?.();
     return null;
+  } finally {
+    linked.cleanup();
   }
 }
 
@@ -459,8 +680,8 @@ function scoreOsmElement(el, targetPt) {
   };
 }
 
-async function queryOverpassBatch(targets) {
-  if (!targets.length) return [];
+async function queryOverpassBatch(targets, externalSignal, onError) {
+  if (!targets.length || externalSignal?.aborted) return [];
   const clauses = targets.map(({ pt }) => {
     const lat = pt.lat.toFixed(5);
     const lon = pt.lon.toFixed(5);
@@ -475,40 +696,44 @@ async function queryOverpassBatch(targets) {
   const query = `[out:json][timeout:16];\n(\n${clauses}\n);\nout center tags;`;
 
   for (const endpoint of OVERPASS_ENDPOINTS) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 14000);
+    if (externalSignal?.aborted) return [];
+    const linked = createLinkedAbort(externalSignal, 14000);
     try {
       const resp = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body: `data=${encodeURIComponent(query)}`,
-        signal: controller.signal,
+        signal: linked.signal,
       });
-      clearTimeout(timer);
       if (!resp.ok) continue;
       const json = await resp.json();
       if (Array.isArray(json?.elements)) return json.elements;
     } catch {
-      clearTimeout(timer);
+      if (externalSignal?.aborted) return [];
+    } finally {
+      linked.cleanup();
     }
   }
+  if (!externalSignal?.aborted) onError?.();
   return [];
 }
 
 /**
- * Run an async mapper over items with bounded concurrency.
+ * Run an async mapper over items with bounded concurrency and optional AbortSignal.
  * @template T, R
  * @param {readonly T[]} items
  * @param {number} limit
  * @param {(item: T) => Promise<R>} fn
+ * @param {AbortSignal} [signal]
  * @returns {Promise<R[]>}
  */
-async function mapWithConcurrency(items, limit, fn) {
+async function mapWithConcurrency(items, limit, fn, signal) {
   /** @type {R[]} */
   const results = new Array(items.length);
   let cursor = 0;
   async function worker() {
     while (cursor < items.length) {
+      if (signal?.aborted) return;
       const idx = cursor++;
       results[idx] = await fn(items[idx]);
     }
@@ -523,9 +748,14 @@ async function mapWithConcurrency(items, limit, fn) {
  * Priority: Tianditu POI (when configured) -> Chinese Wikipedia Geosearch -> chunked OSM Overpass.
  * Never returns administrative townships/streets, and persists all hits to durable host storage.
  * @param {any[]} tracks
- * @returns {Promise<{ resolvedCount: number, attemptedCount: number }>}
+ * @param {{ signal?: AbortSignal }} [options]
+ * @returns {Promise<{ resolvedCount: number, attemptedCount: number, aborted?: boolean, errorCount?: number }>}
  */
-export async function resolveOnlinePeaksForTracks(tracks) {
+export async function resolveOnlinePeaksForTracks(tracks, options = {}) {
+  const signal = options?.signal;
+  if (signal?.aborted) {
+    return { resolvedCount: 0, attemptedCount: 0, aborted: true };
+  }
   const peakCache = loadPeakCache();
   /** @type {Array<{ key: string, pt: { lat: number, lon: number } }>} */
   const candidates = [];
@@ -554,15 +784,18 @@ export async function resolveOnlinePeaksForTracks(tracks) {
   }
 
   let resolvedCount = 0;
+  let errorCount = 0;
+  const noteError = () => { errorCount += 1; };
   let remaining = candidates;
   const tiandituKey = getWindow()?.__TRAILVIEWER_RUNTIME_CONFIG__?.tiandituKey || '';
 
   // 1. Tianditu POI priority channel (fast & comprehensive for domestic China peaks when key is configured)
-  if (tiandituKey && remaining.length > 0) {
+  if (tiandituKey && remaining.length > 0 && !signal?.aborted) {
     const tdtResults = await mapWithConcurrency(
       remaining,
       ONLINE_CONCURRENCY,
-      (item) => queryTiandituPeakPoi(item.pt, tiandituKey),
+      (item) => queryTiandituPeakPoi(item.pt, tiandituKey, signal, noteError),
+      signal,
     );
     const nextRemaining = [];
     remaining.forEach((item, idx) => {
@@ -578,11 +811,12 @@ export async function resolveOnlinePeaksForTracks(tracks) {
   }
 
   // 2. Parallel Chinese Wikipedia Geosearch (fast, clean Chinese mountain/scenic names)
-  if (remaining.length > 0) {
+  if (remaining.length > 0 && !signal?.aborted) {
     const wikiResults = await mapWithConcurrency(
       remaining,
       ONLINE_CONCURRENCY,
-      (item) => queryZhWikiGeo(item.pt),
+      (item) => queryZhWikiGeo(item.pt, signal, noteError),
+      signal,
     );
     const nextRemaining = [];
     remaining.forEach((item, idx) => {
@@ -599,8 +833,10 @@ export async function resolveOnlinePeaksForTracks(tracks) {
 
   // 3. Chunked OSM Overpass for all remaining unresolved tracks (no 12-track ceiling)
   for (let i = 0; i < remaining.length; i += OVERPASS_BATCH_SIZE) {
+    if (signal?.aborted) break;
     const chunk = remaining.slice(i, i + OVERPASS_BATCH_SIZE);
-    const elements = await queryOverpassBatch(chunk);
+    const elements = await queryOverpassBatch(chunk, signal, noteError);
+    if (signal?.aborted) break;
     for (const item of chunk) {
       let best = null;
       for (const el of elements) {
@@ -616,12 +852,16 @@ export async function resolveOnlinePeaksForTracks(tracks) {
     }
   }
 
+  if (signal?.aborted) {
+    return { resolvedCount: 0, attemptedCount: candidates.length, aborted: true, errorCount };
+  }
+
   if (resolvedCount > 0) {
     savePeakCache(peakCache);
     applySavedTrackNames(tracks);
   }
 
-  return { resolvedCount, attemptedCount: candidates.length };
+  return { resolvedCount, attemptedCount: candidates.length, errorCount };
 }
 
 /**
@@ -677,9 +917,9 @@ export function formatAiExportList(tracks, zh = true, options = {}) {
     const startCoord = fmtPt(tr.startPoint || tr.centroid);
     const peakCoord = fmtPt(tr.peakPoint || tr.centroid);
     const endCoord = fmtPt(tr.endPoint || tr.centroid);
-    const km = `${(tr.distanceMeters / 1000).toFixed(1)}km`;
-    const asc = tr.ascent > 0 ? ` +${Math.round(tr.ascent)}m` : '';
-    const ele = tr.maxEle ? `(${tr.maxEle}m)` : '';
+    const km = formatDistance(tr.distanceMeters);
+    const asc = tr.ascent > 0 ? ` +${formatElevation(tr.ascent)}` : '';
+    const ele = Number.isFinite(tr.maxEle) ? `(${formatElevation(tr.maxEle)})` : '';
     const shape = tr.isMultiDay
       ? (zh ? `${tr.daySpan}天穿越` : `${tr.daySpan}d trek`)
       : (tr.isLoop ? (zh ? '环线' : 'Loop') : (zh ? '穿越' : 'Trail'));
@@ -727,7 +967,7 @@ export function parseAndApplyAiBatchImport(rawText, tracks) {
     updated += 1;
   }
   if (updated > 0) {
-    persistState();
+    persistState(true);
   }
   return updated;
 }

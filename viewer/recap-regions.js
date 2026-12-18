@@ -1,6 +1,8 @@
 // Pure-offline geographic region, mountain peak, smart naming, and compact map outlines
 // for Annual Trail Recap (zero network requests, lazy-loaded with recap studio).
 
+import { formatElevation, isImperial } from './format.js';
+
 /** @typedef {{ zh: string, en: string, provinceZh: string, provinceEn: string, lat: number, lon: number, radiusKm?: number }} RegionEntry */
 /** @typedef {{ zh: string, en: string, provinceZh: string, provinceEn: string, lat: number, lon: number, radiusKm?: number }} PeakEntry */
 
@@ -682,8 +684,8 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   const toRad = Math.PI / 180;
   const dLat = (lat2 - lat1) * toRad;
   const dLon = (lon2 - lon1) * toRad;
-  const a = Math.sin(dLat / 2) ** 2
-    + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
+  const a = Math.min(1, Math.sin(dLat / 2) ** 2
+    + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2);
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
@@ -697,9 +699,12 @@ export function lookupOfflinePeak(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
   let best = null;
   let bestDist = Infinity;
+  const cosLat = Math.max(0.05, Math.cos((lat * Math.PI) / 180));
   for (const entry of PEAKS) {
     const maxR = Math.min(entry.radiusKm || 10, 12);
-    if (Math.abs(lat - entry.lat) > maxR / 100 || Math.abs(lon - entry.lon) > maxR / 65) continue;
+    let dLon = Math.abs(lon - entry.lon);
+    if (dLon > 180) dLon = 360 - dLon;
+    if (Math.abs(lat - entry.lat) > maxR / 100 || dLon * cosLat > maxR / 100) continue;
     const d = haversineKm(lat, lon, entry.lat, entry.lon);
     if (d <= maxR && d < bestDist) {
       bestDist = d;
@@ -775,7 +780,6 @@ const GENERIC_ADMIN_ONLY_RE = /^[\u4e00-\u9fa5]{2,16}(?:省|市|区|县|州|自�
 const BANNED_ADMIN_PLACE_RE = /(?:街道|社区|居委会|村委会|办事处|乡镇|镇|乡|苏木|开发区|工业园|高新区|管理区|农场|林场)(?:\s*[（(].*[)）])?$/;
 const LEADING_ADMIN_PREFIX_RE = /^[\u4e00-\u9fa5]{2,12}(?:省|市|自治州|地区|盟)(?=[\u4e00-\u9fa5]{2,})/;
 const GENERIC_DEVICE_RE = /^(?:track|activity|workout|hiking|running|cycling|walk|hike|run|ride|route|gpx|fit|kml|户外|徒步|登山|运动|轨迹|记录|未命名|两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米)[\s_-]*\d*$/i;
-const GENERIC_WAYPOINT_RE = /^(?:起点|终点|开始|结束|出发|停车|停车场|补水|水源|厕所|洗手间|卫生间|岔路|路口|打卡|休息|营地|下撤|上山|进山|出口|入口|start|end|finish|parking|water|wc|camp|p\d+|wpt\d+|\d+)$/i;
 
 /**
  * Returns true when a place name is an administrative street/township/village name
@@ -821,10 +825,11 @@ export function buildSituationalLabel(baseRegion, stats, zh = true) {
   const isLoop = Boolean(stats?.isLoop);
 
   if (Number.isFinite(maxEle) && maxEle >= 3500) {
-    return `${base} · ${Math.round(maxEle)}m`;
+    return `${base} · ${formatElevation(maxEle).replace(/[\s,]+/g, '')}`;
   }
   if (ascent >= 1000) {
-    return zh ? `${base} · 千爬` : `${base} · 1k+ Climb`;
+    if (zh) return `${base} · 千爬`;
+    return isImperial() ? `${base} · ${formatElevation(ascent).replace(/\s+/g, '')} Climb` : `${base} · 1k+ Climb`;
   }
   if (isLoop) {
     return zh ? `${base} · 环线` : `${base} · Loop`;
@@ -875,43 +880,8 @@ export function extractCoreMountainName(title) {
 }
 
 /**
- * Inspect parsed waypoints inside a track to extract a high-confidence summit or scenic spot name.
- * @param {readonly any[]} waypoints
- * @param {{ lat: number, lon: number } | null} peakPoint
- */
-export function extractWaypointPeakHint(waypoints, peakPoint) {
-  if (!Array.isArray(waypoints) || waypoints.length === 0) return null;
-  let bestName = null;
-  let bestScore = -1;
-  for (const wpt of waypoints) {
-    const raw = String(wpt?.name || '').trim();
-    if (!raw || raw.length < 2 || raw.length > 24) continue;
-    const cleaned = cleanTrackTitle(raw)
-      .replace(/(?:观景台|打卡点|标志碑|纪念碑|主峰|峰顶|山顶|顶峰|景区入口|大门|游客中心)$/u, '')
-      .trim();
-    const candidate = cleaned.length >= 2 ? cleaned : raw;
-    if (GENERIC_WAYPOINT_RE.test(candidate) || GENERIC_ADMIN_ONLY_RE.test(candidate) || /^[\d\s._-]+$/.test(candidate)) {
-      continue;
-    }
-    let score = 0;
-    if (MOUNTAIN_KEYWORD_RE.test(candidate)) score += 4;
-    if (/(?:顶|峰|巅|脊|垭|观景台|主峰)/.test(raw)) score += 3;
-    if (peakPoint && Number.isFinite(wpt.lat) && Number.isFinite(wpt.lon)) {
-      const distKm = haversineKm(peakPoint.lat, peakPoint.lon, wpt.lat, wpt.lon);
-      if (distKm < 0.8) score += 5;
-      else if (distKm < 2.5) score += 3;
-    }
-    if (score > bestScore && score >= 4) {
-      bestScore = score;
-      bestName = candidate;
-    }
-  }
-  return bestName;
-}
-
-/**
  * Multi-tier smart track naming returning both display name and confidence source:
- * 'title' | 'waypoint' | 'peak' | 'fallback'
+ * 'title' | 'peak' | 'fallback'
  * @param {string} rawName
  * @param {{ zh: string, en: string } | null} peak
  * @param {{ zh: string, en: string } | null} region
@@ -919,7 +889,7 @@ export function extractWaypointPeakHint(waypoints, peakPoint) {
  * @param {boolean} zh
  * @param {string | null} [_waypointHint]
  * @param {{ isLoop?: boolean, ascent?: number, distanceMeters?: number, descHint?: string | null }} [extra]
- * @returns {{ name: string, source: 'title' | 'waypoint' | 'peak' | 'fallback' }}
+ * @returns {{ name: string, source: 'title' | 'peak' | 'fallback' }}
  */
 export function resolveSmartTrackMeta(rawName, peak, region, maxEle, zh = true, _waypointHint = null, extra = {}) {
   const cleaned = cleanTrackTitle(rawName);
@@ -972,62 +942,3 @@ export function resolveSmartTrackMeta(rawName, peak, region, maxEle, zh = true, 
 export function resolveSmartTrackName(rawName, peak, region, maxEle, zh = true) {
   return resolveSmartTrackMeta(rawName, peak, region, maxEle, zh).name;
 }
-
-// Compact offline China map vector outlines [lon, lat] for the National Footprint poster.
-export const CHINA_MAP_OUTLINE = {
-  bounds: { minLon: 73.2, maxLon: 135.5, minLat: 17.8, maxLat: 54.0 },
-  mainland: [
-    [121.5, 53.3], [123.5, 53.5], [125.8, 52.8], [127.0, 50.8], [129.5, 49.4],
-    [131.0, 47.8], [134.8, 48.4], [134.2, 46.5], [133.1, 45.1], [131.2, 44.0],
-    [130.6, 42.4], [129.0, 42.9], [128.1, 41.9], [126.9, 41.3], [125.6, 40.8],
-    [124.2, 39.8], [122.4, 39.2], [121.2, 38.8], [121.9, 39.8], [122.0, 40.8],
-    [120.7, 40.5], [119.5, 39.9], [118.4, 39.0], [117.7, 39.0], [117.8, 38.2],
-    [118.9, 37.8], [119.6, 37.2], [120.8, 37.8], [122.6, 37.4], [122.2, 36.8],
-    [120.4, 36.0], [119.3, 35.1], [119.6, 34.4], [120.5, 33.4], [121.8, 31.8],
-    [121.9, 30.8], [120.9, 30.2], [122.1, 29.8], [121.8, 28.7], [121.0, 27.9],
-    [120.3, 27.1], [119.8, 26.2], [119.6, 25.4], [118.6, 24.6], [117.5, 23.6],
-    [116.6, 23.2], [115.2, 22.7], [114.2, 22.3], [113.5, 22.1], [112.1, 21.6],
-    [110.9, 21.3], [110.4, 20.3], [109.9, 20.3], [109.7, 21.5], [108.3, 21.5],
-    [106.7, 21.9], [106.5, 22.9], [105.3, 23.2], [104.0, 22.8], [102.6, 22.5],
-    [101.8, 21.2], [100.3, 21.4], [99.1, 22.6], [98.7, 23.8], [97.6, 24.2],
-    [98.7, 25.8], [98.6, 27.5], [97.5, 28.2], [96.2, 28.0], [94.8, 27.6],
-    [92.8, 27.0], [91.6, 27.8], [89.0, 27.4], [88.1, 27.9], [86.9, 27.9],
-    [85.2, 28.4], [83.2, 29.3], [81.0, 30.2], [79.0, 31.5], [78.3, 33.4],
-    [77.8, 35.4], [75.8, 36.2], [74.5, 37.2], [73.6, 38.8], [73.9, 39.7],
-    [75.5, 40.3], [77.0, 41.0], [79.5, 42.1], [80.3, 44.1], [82.5, 45.2],
-    [83.0, 47.0], [85.6, 47.4], [87.3, 49.1], [88.9, 48.2], [90.8, 46.8],
-    [92.4, 45.1], [95.0, 44.0], [96.5, 42.7], [99.8, 42.6], [103.5, 41.8],
-    [106.2, 42.2], [109.8, 42.6], [111.8, 43.8], [114.2, 45.1], [117.5, 46.6],
-    [119.5, 47.0], [115.6, 48.0], [116.7, 49.8], [119.2, 50.1], [120.7, 52.0],
-    [121.5, 53.3],
-  ],
-  hainan: [
-    [109.4, 19.9], [110.4, 20.0], [111.0, 19.5], [110.5, 18.7],
-    [109.5, 18.2], [108.7, 18.6], [108.7, 19.4], [109.4, 19.9],
-  ],
-  taiwan: [
-    [121.5, 25.3], [122.0, 25.0], [121.7, 24.0], [121.1, 22.8],
-    [120.8, 21.9], [120.3, 22.6], [120.1, 23.6], [120.7, 24.6], [121.5, 25.3],
-  ],
-  interiorLines: [
-    [[98.5, 33.5], [104.5, 33.8], [109.0, 33.9], [113.5, 33.2], [118.5, 32.1], [121.5, 31.4]],
-    [[126.5, 49.8], [120.5, 44.0], [114.5, 39.2], [112.8, 34.5], [110.5, 30.2], [106.2, 26.8], [99.0, 24.5]],
-    [[78.5, 36.2], [86.0, 36.5], [93.5, 36.8], [101.5, 36.0], [103.5, 32.0], [101.8, 28.0]],
-    [[119.5, 40.3], [123.5, 42.2], [126.8, 45.2], [130.5, 47.2]],
-  ],
-  nineDash: [
-    [[120.5, 21.3], [119.5, 20.2]],
-    [[118.8, 19.2], [118.2, 18.0]],
-    [[117.5, 17.0], [116.8, 15.8]],
-  ],
-};
-
-// Minimal offline world continents silhouette [lon, lat] for international recaps
-export const WORLD_MAP_POLYGONS = [
-  [[-9, 37], [-5, 43], [3, 49], [12, 55], [22, 60], [32, 68], [55, 70], [85, 73], [115, 72], [145, 68], [170, 65], [160, 56], [140, 52], [135, 43], [128, 35], [121, 31], [114, 22], [105, 10], [100, 15], [90, 22], [78, 8], [68, 24], [55, 25], [44, 13], [35, 31], [27, 37], [15, 41], [5, 43], [-9, 37]],
-  [[-17, 15], [-6, 36], [10, 37], [32, 31], [43, 12], [51, 11], [40, -10], [33, -26], [20, -35], [12, -18], [9, 4], [-5, 5], [-17, 15]],
-  [[-166, 65], [-140, 70], [-100, 70], [-65, 60], [-55, 47], [-70, 42], [-80, 25], [-97, 26], [-84, 10], [-105, 20], [-118, 33], [-125, 48], [-150, 60], [-166, 65]],
-  [[-80, 9], [-62, 10], [-35, -6], [-40, -22], [-58, -38], [-68, -54], [-75, -45], [-71, -18], [-81, -5], [-80, 9]],
-  [[114, -22], [130, -12], [142, -11], [153, -26], [148, -38], [136, -35], [115, -34], [114, -22]],
-  [[130, 31], [136, 34], [141, 36], [145, 44], [140, 41], [135, 36], [130, 31]],
-];

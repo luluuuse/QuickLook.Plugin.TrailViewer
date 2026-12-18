@@ -51,7 +51,8 @@ internal static class DocumentDetector
             return reader.MoveToContent() == XmlNodeType.Element
                 && Array.IndexOf(Roots, reader.LocalName) >= 0;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException
+            or ArgumentException or NotSupportedException)
         {
             return false;
         }

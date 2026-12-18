@@ -77,9 +77,6 @@ internal sealed partial class TrailViewerPanel
             RegisterTileCacheFilters(core, _customHostMatchers);
             if (customSources != null)
                 runtimeConfig.Add("customSources: " + customSources);
-            var recapPeaks = RecapPeakStore.LoadJson();
-            if (recapPeaks != null)
-                runtimeConfig.Add("recapPeaks: " + recapPeaks);
             runtimeConfig.Add(string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 "tileCache: {{ enabled: {0}, maxMb: {1}, maxAgeDays: {2} }}",
@@ -161,7 +158,9 @@ internal sealed partial class TrailViewerPanel
     {
         // The page never navigates away: https links (map attribution) open in the default browser,
         // anything else (e.g. a file dropped on the view) is blocked.
-        if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) && uri.Host == AppHost)
+        if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri)
+            && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            && uri.Host == AppHost)
             return;
         args.Cancel = true;
         OpenInBrowser(args.Uri);

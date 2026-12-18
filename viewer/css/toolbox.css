@@ -2527,7 +2527,7 @@
   border-radius: 8px;
 }
 
-:root[data-theme="ios"] .toolbox-export-settings :is(.pick .option, .chip, .compose) {
+:root[data-theme="ios"] .toolbox-export-settings :is(.pick .option, .chip, .compose):not(:disabled) {
   background: var(--surface-control);
 }
 
@@ -2551,7 +2551,7 @@
 :root[data-theme="ios"] :is(
   .toolbox-help.active, .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
   .toolbox-export-settings .pick .option.on, .toolbox-export-settings .chip.on
-) {
+):not(:disabled) {
   border-color: var(--glass-selected-border);
   background: var(--glass-selected-bg);
   color: var(--glass-selected-fg);
@@ -2578,7 +2578,7 @@
 :root[data-theme="ios"] :is(
   .toolbox-export-settings .go, .toolbox-attachment-export.all,
   .toolbox-measure-actions .primary, .toolbox-update-btn
-) {
+):not(:disabled) {
   border: 1px solid var(--btn-primary-border);
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);

@@ -85,11 +85,8 @@ export function createTestApi({
     tileCache: {
       settings: () => switcher.tileCacheSettings(),
     },
-    tileCacheStats: (totalBytes, tileCount) => switcher.setTileCacheStats(totalBytes, tileCount),
-    tileCacheCleared: (totalBytes, tileCount) => {
-      switcher.setTileCacheStats(totalBytes, tileCount);
-      showToast(t('layer.cacheCleared'), 2400, 'success');
-    },
+    tileCacheStats: (totalBytes, tileCount) => switcher.setTileCacheStats(totalBytes, tileCount, { cleared: false }),
+    tileCacheCleared: (totalBytes, tileCount) => switcher.setTileCacheStats(totalBytes, tileCount, { cleared: true }),
     updateStatus: (info) => toolboxController?.applyUpdateStatus?.(info),
     updateProgress: (downloaded, total) => toolboxController?.applyUpdateProgress?.(downloaded, total),
     updateDownloadResult: (ok, detail) => toolboxController?.applyUpdateDownloadResult?.(ok, detail),

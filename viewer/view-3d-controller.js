@@ -341,12 +341,12 @@ export function create3DViewController(deps) {
       let reveal3dFallback = 0;
       const reveal3D = () => {
         if (revealed3d) return;
+        if (!is3DSessionActive(getViewMode(), session)) return;
         revealed3d = true;
         if (reveal3dFallback) {
           clearTimeout(reveal3dFallback);
           reveal3dFallback = 0;
         }
-        if (!is3DSessionActive(getViewMode(), session)) return;
         hudLeft.node.hidden = false;
         attrib3d.node.hidden = false;
         attrib3d.reveal();
@@ -402,9 +402,15 @@ export function create3DViewController(deps) {
         onCompassChange: (state) => compassCtrl.update(state),
         onFirstFrame: reveal3D,
       });
-      const committed = !getEditorStore?.()?.isActive?.()
-        ? commitEnter3D(getViewMode(), session, controller)
-        : { ok: false, state: getViewMode() };
+      const editorActive = Boolean(getEditorStore?.()?.isActive?.());
+      let committed;
+      if (editorActive) {
+        const failed = failEnter3D(getViewMode(), session);
+        setViewMode(failed.state);
+        committed = { ok: false, state: failed.state };
+      } else {
+        committed = commitEnter3D(getViewMode(), session, controller);
+      }
       if (!committed.ok) {
         controller.destroy();
         pendingController = null;

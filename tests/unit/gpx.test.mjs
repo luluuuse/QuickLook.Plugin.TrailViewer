@@ -335,3 +335,25 @@ test('tryFastParseGpx handles tag attributes and hyphen/dot namespace prefixes o
   assert.equal(seg[1199].ele, 599);
   assert.equal(seg[1199].heartRate, 159);
 });
+
+test('GPX parser skips self-closing <trkseg/> and rejects blank coords/elevation', async () => {
+  const { tryFastParseGpx } = await import('../../viewer/gpx.js');
+  const dom = parseGpx(`<gpx version="1.1">
+    <trk><trkseg>
+      <trkpt lat="" lon="120"/>
+      <trkpt lat="30" lon="   "/>
+      <trkpt lat="30" lon="120"><ele>   </ele></trkpt>
+    </trkseg></trk>
+  </gpx>`);
+  assert.equal(dom.tracks[0].segments[0].length, 1);
+  assert.equal(dom.tracks[0].segments[0][0].ele, undefined);
+
+  const filler = '<trkpt lat="30.001" lon="120.001"><ele>100</ele></trkpt>'.repeat(3500);
+  const fastXml = `<gpx version="1.1"><trk><trkseg/>`
+    + `<trkseg>${filler}<trkpt lat="30.002" lon="120.002"><ele>   </ele></trkpt></trkseg>`
+    + `<trkseg><trkpt lat="30.003" lon="120.003"/></trkseg></trk></gpx>`;
+  const fast = tryFastParseGpx(fastXml);
+  assert.ok(fast);
+  assert.equal(fast.tracks[0].segments.length, 2);
+  assert.equal(fast.tracks[0].segments[0][3500].ele, undefined);
+});

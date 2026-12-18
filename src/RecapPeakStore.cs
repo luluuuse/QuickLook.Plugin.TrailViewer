@@ -22,7 +22,8 @@ internal static class RecapPeakStore
     private const int MaxKeyLength = 240;
     private const int MaxNameLength = 80;
     private static readonly object Gate = new();
-    private static readonly JavaScriptSerializer Serializer = new()
+
+    private static JavaScriptSerializer CreateSerializer() => new()
     {
         MaxJsonLength = MaxJsonLength,
         RecursionLimit = 64,
@@ -62,7 +63,7 @@ internal static class RecapPeakStore
 
     internal static bool SaveJsonToFile(string json, string path)
     {
-        if (string.IsNullOrWhiteSpace(json) || json.Length > MaxJsonLength)
+        if (string.IsNullOrWhiteSpace(json) || Encoding.UTF8.GetByteCount(json) > MaxJsonLength)
             return false;
 
         string? normalized;
@@ -74,7 +75,7 @@ internal static class RecapPeakStore
         {
             return false;
         }
-        if (normalized == null || normalized.Length > MaxJsonLength)
+        if (normalized == null || Encoding.UTF8.GetByteCount(normalized) > MaxJsonLength)
             return false;
 
         lock (Gate)
@@ -97,7 +98,8 @@ internal static class RecapPeakStore
 
     private static string? Normalize(string json)
     {
-        if (Serializer.DeserializeObject(json) is not IDictionary<string, object> root)
+        var serializer = CreateSerializer();
+        if (serializer.DeserializeObject(json) is not IDictionary<string, object> root)
             return null;
 
         var customNames = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -168,7 +170,7 @@ internal static class RecapPeakStore
             ["personalPeaks"] = personalPeaks,
         };
 
-        return Serializer.Serialize(output)
+        return serializer.Serialize(output)
             .Replace("\u2028", "\\u2028")
             .Replace("\u2029", "\\u2029");
     }

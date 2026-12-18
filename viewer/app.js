@@ -294,7 +294,7 @@ function syncHostTitleMeta(summary, elevations) {
     parts.push(formatDistance(summary.distanceMeters));
   }
   if (elevations && summary?.elevation && Number.isFinite(elevations.ascent) && elevations.ascent > 0) {
-    parts.push(`\u25b2 ${Math.round(elevations.ascent).toLocaleString('en-US')} m`);
+    parts.push(`\u25b2 ${formatElevation(elevations.ascent)}`);
   }
   post(`title-meta\t${parts.length > 0 ? encodeURIComponent(parts.join(' \u00b7 ')) : ''}`);
 }
@@ -1653,7 +1653,7 @@ async function main() {
     renderCompareBanner();
     activeProfile?.refreshUnits?.();
     activeTrackLayer?.refreshDistanceMarks();
-    if (activeScrub?.point()) activeScrub.refresh();
+    if (activeScrub?.point() || activeScrub?.brushRange?.()) activeScrub.refresh();
     const open = waypointController.openStop();
     if (open) {
       open.marker.closePopup();
@@ -1672,6 +1672,7 @@ async function main() {
   tracks.bounds.extend(waypointBounds);
   const bounds = tracks.bounds;
   mapViewController.setRoute(bounds);
+  if (bounds?.isValid?.()) mapViewController.fit();
   tracks.setAnnotationMarkersVisible(waypointController.visible());
   let overlayInstance = null;
   let overlayPromise = null;
@@ -2225,7 +2226,7 @@ async function main() {
     renderCompareBanner();
     activeProfile?.refreshSplitFocus();
     activeTrackLayer?.refreshDistanceMarks();
-    if (activeScrub?.point()) activeScrub.refresh();
+    if (activeScrub?.point() || activeScrub?.brushRange?.()) activeScrub.refresh();
     // Popup content is built on open, so the open one is closed and opened again to be typed in the new
     // language; the pin stays selected and the card lands where it already was.
     const open = waypointController.openStop();

@@ -688,8 +688,9 @@ function registerPlaybackShadowIcon(mapInstance) {
   }
 }
 
-function registerPlaybackStyleSprites(mapInstance, styleId, bakedSet, onReady) {
+function registerPlaybackStyleSprites(mapInstance, styleId, bakedSet, onReady, isAlive) {
   if (!mapInstance || typeof mapInstance.addImage !== 'function') return;
+  const alive = typeof isAlive === 'function' ? isAlive : () => Boolean(mapInstance && !mapInstance._removed);
   const meta = getPlaybackMarkerMeta(styleId);
   if (bakedSet.has(meta.id)) return;
   bakedSet.add(meta.id);
@@ -698,39 +699,36 @@ function registerPlaybackStyleSprites(mapInstance, styleId, bakedSet, onReady) {
   const dy = PLAYBACK_SPRITE_FOOT_SHIFT[meta.id] || 0;
   const needsFlip = !meta.rotatesWhole && !meta.aerial;
   const tasks = [];
+  const putImage = (id, data) => {
+    if (!data || !alive() || !mapInstance.addImage) return false;
+    if (mapInstance.hasImage?.(id)) mapInstance.removeImage(id);
+    mapInstance.addImage(id, data, { pixelRatio: 2 });
+    return true;
+  };
 
   for (let f = 0; f < PLAYBACK_SPRITE_FRAME_COUNT; f++) {
     const svg = playbackMarkerSvgMarkup(meta.id, PLAYBACK_SPRITE_SIZE, f);
     if (!svg) continue;
     if (needsFlip) {
       tasks.push(
-        rasterizePlaybackSvg(svg, { dy, flipX: false }).then((data) => {
-          if (!data || !mapInstance.addImage) return;
-          const id = `tv-pb-${meta.id}-r-${f}`;
-          if (mapInstance.hasImage?.(id)) mapInstance.removeImage(id);
-          mapInstance.addImage(id, data, { pixelRatio: 2 });
-        }),
-        rasterizePlaybackSvg(svg, { dy, flipX: true }).then((data) => {
-          if (!data || !mapInstance.addImage) return;
-          const id = `tv-pb-${meta.id}-l-${f}`;
-          if (mapInstance.hasImage?.(id)) mapInstance.removeImage(id);
-          mapInstance.addImage(id, data, { pixelRatio: 2 });
-        }),
+        rasterizePlaybackSvg(svg, { dy, flipX: false }).then((data) => putImage(`tv-pb-${meta.id}-r-${f}`, data)),
+        rasterizePlaybackSvg(svg, { dy, flipX: true }).then((data) => putImage(`tv-pb-${meta.id}-l-${f}`, data)),
       );
     } else {
       tasks.push(
-        rasterizePlaybackSvg(svg, { dy, flipX: false }).then((data) => {
-          if (!data || !mapInstance.addImage) return;
-          const id = `tv-pb-${meta.id}-${f}`;
-          if (mapInstance.hasImage?.(id)) mapInstance.removeImage(id);
-          mapInstance.addImage(id, data, { pixelRatio: 2 });
-        }),
+        rasterizePlaybackSvg(svg, { dy, flipX: false }).then((data) => putImage(`tv-pb-${meta.id}-${f}`, data)),
       );
     }
   }
   Promise.all(tasks).then(() => {
+    if (!alive()) {
+      bakedSet.delete(meta.id);
+      return;
+    }
     onReady?.();
-  }).catch(() => {});
+  }).catch(() => {
+    bakedSet.delete(meta.id);
+  });
 }
 
 /** Build sky & atmospheric fog colors adapted to basemap brightness and no-map themes. */
@@ -1164,8 +1162,10 @@ export function createMap3D() {
     currentBaseMaxZoom = extractBaseMaxZoom(style.sources);
     followHoldNotify = typeof onFollowHoldChange === 'function' ? onFollowHoldChange : null;
 
-    const lng = Number(center?.lng ?? center?.[1] ?? 0);
-    const lat = Number(center?.lat ?? center?.[0] ?? 20);
+    const rawLng = Number(center?.lng ?? center?.[1] ?? 0);
+    const rawLat = Number(center?.lat ?? center?.[0] ?? 20);
+    const lng = Number.isFinite(rawLng) ? rawLng : 0;
+    const lat = Number.isFinite(rawLat) ? rawLat : 20;
     const mlZoom = leafletZoomToMapLibre(zoom);
 
     styleReady = false;
@@ -1286,14 +1286,20 @@ export function createMap3D() {
     }
 
     map.on('click', (event) => {
+      if (!styleReady || !map) return;
+      const queryExisting = (geom, ids) => {
+        const layers = ids.filter((id) => map?.getLayer?.(id));
+        if (layers.length === 0) return [];
+        return map?.queryRenderedFeatures?.(geom, { layers }) || [];
+      };
       const hitBox = [
         [event.point.x - 8, event.point.y - 8],
         [event.point.x + 8, event.point.y + 8],
       ];
-      const photoHits = map?.queryRenderedFeatures?.(hitBox, { layers: ['tv-waypoints-photo'] }) || [];
+      const photoHits = queryExisting(hitBox, ['tv-waypoints-photo']);
       const wptHits = photoHits.length > 0
         ? photoHits
-        : (map?.queryRenderedFeatures?.(hitBox, { layers: ['tv-waypoints-plain'] }) || []);
+        : queryExisting(hitBox, ['tv-waypoints-plain']);
       if (wptHits.length > 0) {
         const feature = wptHits[0];
         const index = Number(feature.properties?.index);
@@ -1306,7 +1312,7 @@ export function createMap3D() {
         });
         return;
       }
-      const epHits = map?.queryRenderedFeatures?.(event.point, { layers: ['tv-endpoints-start', 'tv-endpoints-end'] }) || [];
+      const epHits = queryExisting(event.point, ['tv-endpoints-start', 'tv-endpoints-end']);
       if (epHits.length > 0) {
         const feature = epHits[0];
         const coords = feature.geometry?.type === 'Point' ? feature.geometry.coordinates : null;
@@ -1698,7 +1704,7 @@ export function createMap3D() {
 
     if (followEngaging) {
       const alpha = 1 - Math.exp(-dtSec * 6.8);
-      const nextLng = curCenter.lng + (targetLon - curCenter.lng) * alpha;
+      const nextLng = curCenter.lng + shortestAngleDiff(curCenter.lng, targetLon) * alpha;
       const nextLat = curCenter.lat + (targetLat - curCenter.lat) * alpha;
       const bearingDiff = shortestAngleDiff(curBearing, targetBearing);
       const nextBearing = curBearing + bearingDiff * alpha;

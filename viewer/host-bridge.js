@@ -295,11 +295,16 @@ export function createHostBridge() {
     return bytes;
   }
 
+  const MAX_IMPORT_CHUNKS = 4096;
+
   function trackImportChunk(id, index, total, chunk = '') {
     const pending = pendingTrackImports.get(id);
     if (!pending) return;
-    if (!pending.chunks) pending.chunks = new Array(Math.max(1, total));
-    if (index >= 0 && index < pending.chunks.length) {
+    if (!pending.chunks) {
+      if (!Number.isInteger(total) || total < 1 || total > MAX_IMPORT_CHUNKS) return;
+      pending.chunks = new Array(total);
+    }
+    if (Number.isInteger(index) && index >= 0 && index < pending.chunks.length) {
       pending.chunks[index] = chunk;
     }
   }
@@ -462,6 +467,17 @@ export function createHostBridge() {
         api.updateProgress?.(Number(parts[1]), Number(parts[2]));
       } else if (parts[0] === 'updateDownloadResult') {
         api.updateDownloadResult?.(parts[1] === '1', decodeMessage(parts[2]));
+      } else if (parts[0] === 'recapPeaksData') {
+        let parsed = null;
+        try {
+          const bytes = decodeBase64Bytes(parts[1] || '');
+          const text = bytes.length > 0 ? new TextDecoder('utf-8').decode(bytes) : '';
+          parsed = text ? JSON.parse(text) : null;
+        } catch {
+          parsed = null;
+        }
+        window.__TRAILVIEWER_RECAP_PEAKS__ = parsed;
+        window.dispatchEvent(new CustomEvent('trailviewer-recap-peaks', { detail: parsed }));
       } else {
         recordDiagnostic('protocol', 'unknown-host-message', {
           prefix: parts[0] || '',

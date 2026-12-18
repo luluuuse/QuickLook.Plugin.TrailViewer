@@ -6,6 +6,25 @@
 import { CHINA_MAP_BOUNDS, CHINA_NINE_DASH, CHINA_PROVINCES, findChinaProvince } from './recap-china-map.js';
 import { WORLD_COUNTRIES, WORLD_MAP_BOUNDS, findWorldCountry } from './recap-world-map.js';
 import { sampleElevationGrid } from './dem-elevation.js';
+import { FEET_PER_METER, METERS_PER_MILE, formatDistance, formatSpeed, isImperial } from './format.js';
+
+const distUnit = () => (isImperial() ? 'mi' : 'km');
+const eleUnit = () => (isImperial() ? 'ft' : 'm');
+const fmtDistVal = (meters, digits = 1) => ((meters || 0) / (isImperial() ? METERS_PER_MILE : 1000)).toFixed(digits);
+const fmtDist = (meters, digits = 1, tight = false) => `${fmtDistVal(meters, digits)}${tight ? '' : ' '}${distUnit()}`;
+const fmtDistRound = (meters) => `${Math.round((meters || 0) / (isImperial() ? METERS_PER_MILE : 1000)).toLocaleString()} ${distUnit()}`;
+const fmtKm = (km, digits = 1, tight = false) => fmtDist((km || 0) * 1000, digits, tight);
+const fmtKmRound = (km) => fmtDistRound((km || 0) * 1000);
+const fmtEleVal = (meters) => Math.round((meters || 0) * (isImperial() ? FEET_PER_METER : 1)).toLocaleString();
+const fmtEle = (meters, tight = false) => `${fmtEleVal(meters)}${tight ? '' : ' '}${eleUnit()}`;
+const fmtEleShort = (meters) => {
+  const v = Math.round((meters || 0) * (isImperial() ? FEET_PER_METER : 1));
+  return v >= 1000 ? `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k` : `${v}${eleUnit()}`;
+};
+const fmtClimbRate = (mPerKm) => (isImperial()
+  ? `${Math.round((mPerKm || 0) * FEET_PER_METER * (METERS_PER_MILE / 1000))} ft/mi`
+  : `${Math.round(mPerKm || 0)} m/km`);
+const tierLabels = () => (isImperial() ? ['<6', '6–11', '11–16', '16+ mi'] : ['<10', '10–18', '18–26', '26+ km']);
 
 export const RECAP_FULL_W = 1080;
 export const RECAP_FULL_H = 1920;
@@ -159,6 +178,35 @@ function truncateText(ctx, text, maxWidth) {
 }
 
 const NAVY_TOPO_CACHE = new Map();
+const MAX_NAVY_TOPO_CACHE = 8;
+const MAX_HARDEST_DEM_CACHE = 8;
+
+function releaseCanvas(canvas) {
+  if (canvas && typeof canvas === 'object' && 'width' in canvas && 'height' in canvas) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+function setBoundedMap(map, key, value, maxSize, onEvict) {
+  if (map.has(key)) map.delete(key);
+  while (map.size >= maxSize) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldestVal = map.get(oldestKey);
+    map.delete(oldestKey);
+    onEvict?.(oldestVal);
+  }
+  map.set(key, value);
+}
+
+/** Release offscreen topographic & DEM caches when the recap modal closes. */
+export function clearRecapRenderCaches() {
+  for (const canvas of NAVY_TOPO_CACHE.values()) releaseCanvas(canvas);
+  NAVY_TOPO_CACHE.clear();
+  hardestDemCache.clear();
+  hardestDemInflight.clear();
+}
 const NAVY_PERLIN_GRADS = Array.from({ length: 16 }, (_, k) => {
   const a = (k * Math.PI * 2) / 16;
   return [Math.cos(a), Math.sin(a)];
@@ -473,7 +521,7 @@ function drawNavyTopographicContours(ctx, seed = 1, variant = 'navy') {
       octx.globalCompositeOperation = 'source-over';
     }
 
-    NAVY_TOPO_CACHE.set(cacheKey, off);
+    setBoundedMap(NAVY_TOPO_CACHE, cacheKey, off, MAX_NAVY_TOPO_CACHE, releaseCanvas);
     cached = off;
   }
 
@@ -527,19 +575,107 @@ function drawTopoBackground(ctx, skin, seed = 1) {
   ctx.restore();
 }
 
-function drawHeaderFooter(ctx, skin, { tag, pageIndex, totalPages, yearLabel, zh }) {
-  // Top tag & page counter
+function drawTopSpectrumRuler(ctx, skin, tracks) {
+  const isNavy = skin.id === 'navy';
+  const isDark = skin.isDark;
+  const bandPalette = isNavy
+    ? ['#7B96BF', '#DFA06E', '#F5A623', '#FB5B7A']
+    : (isDark
+      ? ['#6495c2', '#38d39f', '#fbbf24', '#fb7185']
+      : ['#5b7a96', '#0e7c66', '#0f5fa8', '#e84a27']);
+
+  const ribbonH = 10;
+  const ordered = Array.isArray(tracks) && tracks.length > 0
+    ? tracks
+      .map((tr, idx) => ({
+        tr,
+        idx,
+        ts: tr?.startTime instanceof Date && !Number.isNaN(tr.startTime.getTime()) ? tr.startTime.getTime() : Infinity,
+      }))
+      .sort((a, b) => (a.ts !== b.ts ? a.ts - b.ts : a.idx - b.idx))
+      .map((item) => item.tr)
+    : null;
+
+  ctx.save();
+  ctx.globalAlpha = isDark ? 0.88 : 0.9;
+  if (ordered) {
+    const weights = ordered.map((tr) => Math.max((Number(tr?.distanceMeters) || 0) / 1000, 1.5));
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0) || 1;
+    let cursor = 0;
+    const sepColor = isDark ? 'rgba(8, 13, 21, 0.34)' : 'rgba(255, 255, 255, 0.28)';
+    for (let i = 0; i < ordered.length; i++) {
+      const tr = ordered[i];
+      const segW = (weights[i] / totalWeight) * FULL_W;
+      const x0 = Math.round(cursor);
+      const x1 = i === ordered.length - 1 ? FULL_W : Math.round(cursor + segW);
+      cursor += segW;
+      if (x1 <= x0) continue;
+
+      const maxEle = Number(tr?.maxEle) || 0;
+      const bandIdx = maxEle >= 3000 ? 3 : (maxEle >= 2000 ? 2 : (maxEle >= 1000 ? 1 : 0));
+      ctx.fillStyle = bandPalette[bandIdx];
+      ctx.fillRect(x0, 0, x1 - x0, ribbonH);
+
+      if (i > 0) {
+        ctx.fillStyle = sepColor;
+        ctx.fillRect(x0, 0, 1, ribbonH);
+      }
+    }
+  } else {
+    const segW = FULL_W / bandPalette.length;
+    for (let i = 0; i < bandPalette.length; i++) {
+      ctx.fillStyle = bandPalette[i];
+      ctx.fillRect(Math.round(i * segW), 0, Math.ceil(segW), ribbonH);
+    }
+  }
+  ctx.restore();
+
+  // Subtle horizontal anchor line under the spectrum ribbon
+  ctx.save();
+  ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(34, 74, 110, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, ribbonH + 0.5);
+  ctx.lineTo(FULL_W, ribbonH + 0.5);
+  ctx.stroke();
+
+  // Cartographic millimeter ruler ticks along top edge
+  const majorColor = isNavy
+    ? 'rgba(148, 170, 203, 0.34)'
+    : (isDark ? 'rgba(180, 198, 220, 0.28)' : 'rgba(34, 74, 110, 0.32)');
+  const midColor = isNavy
+    ? 'rgba(148, 170, 203, 0.22)'
+    : (isDark ? 'rgba(180, 198, 220, 0.18)' : 'rgba(34, 74, 110, 0.22)');
+  const minorColor = isNavy
+    ? 'rgba(148, 170, 203, 0.13)'
+    : (isDark ? 'rgba(180, 198, 220, 0.11)' : 'rgba(34, 74, 110, 0.14)');
+
+  const step = 10;
+  for (let i = 0, x = 0; x <= FULL_W; i++, x += step) {
+    const isMajor = i % 10 === 0;
+    const isMid = !isMajor && i % 5 === 0;
+    const tickH = isMajor ? 16 : (isMid ? 11 : 7);
+    ctx.strokeStyle = isMajor ? majorColor : (isMid ? midColor : minorColor);
+    ctx.lineWidth = isMajor ? 1.4 : (isMid ? 1.1 : 1);
+    const px = Math.min(FULL_W - 0.5, x + 0.5);
+    ctx.beginPath();
+    ctx.moveTo(px, ribbonH + 1);
+    ctx.lineTo(px, ribbonH + 1 + tickH);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawHeaderFooter(ctx, skin, { tag, yearLabel, zh, tracks }) {
+  // Swiss cartographic top spectrum ribbon & millimeter ruler
+  drawTopSpectrumRuler(ctx, skin, tracks);
+
+  // Top section tag (no top-right page counter)
   ctx.save();
   ctx.font = `700 22px ${FONT_MONO}`;
   ctx.fillStyle = skin.accent;
   ctx.textBaseline = 'middle';
   ctx.fillText(tag, 72, 82);
-
-  ctx.font = `600 21px ${FONT_MONO}`;
-  ctx.fillStyle = skin.inkMute;
-  ctx.textAlign = 'right';
-  const pageText = `${String(pageIndex + 1).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}`;
-  ctx.fillText(pageText, FULL_W - 72, 82);
   ctx.restore();
 
   // Subtle top divider
@@ -573,13 +709,35 @@ function drawHeaderFooter(ctx, skin, { tag, pageIndex, totalPages, yearLabel, zh
   ctx.restore();
 }
 
+function unwrapLonPolyline(points) {
+  if (!Array.isArray(points) || points.length === 0) return [];
+  const out = [{ ...points[0] }];
+  let offset = 0;
+  for (let i = 1; i < points.length; i++) {
+    const diff = points[i].lon - points[i - 1].lon;
+    if (diff > 180) offset -= 360;
+    else if (diff < -180) offset += 360;
+    out.push({ ...points[i], lon: points[i].lon + offset });
+  }
+  return out;
+}
+
+function unwrapLonNear(lon, refLon) {
+  if (!Number.isFinite(lon) || !Number.isFinite(refLon)) return lon;
+  let shifted = lon;
+  while (shifted - refLon > 180) shifted -= 360;
+  while (shifted - refLon < -180) shifted += 360;
+  return shifted;
+}
+
 function drawNormalizedPolyline(ctx, polyline, box, { stroke, glow, lineWidth = 4, showEnds = false }) {
   if (!Array.isArray(polyline) || polyline.length < 2) return null;
+  const unwrapped = unwrapLonPolyline(polyline);
   let minLat = Infinity;
   let maxLat = -Infinity;
   let minLon = Infinity;
   let maxLon = -Infinity;
-  for (const p of polyline) {
+  for (const p of unwrapped) {
     if (p.lat < minLat) minLat = p.lat;
     if (p.lat > maxLat) maxLat = p.lat;
     if (p.lon < minLon) minLon = p.lon;
@@ -605,7 +763,7 @@ function drawNormalizedPolyline(ctx, polyline, box, { stroke, glow, lineWidth = 
     ctx.strokeStyle = glow;
     ctx.lineWidth = lineWidth * 2.8;
     ctx.beginPath();
-    polyline.forEach((p, idx) => {
+    unwrapped.forEach((p, idx) => {
       const pt = project(p);
       if (idx === 0) ctx.moveTo(pt.x, pt.y);
       else ctx.lineTo(pt.x, pt.y);
@@ -615,7 +773,7 @@ function drawNormalizedPolyline(ctx, polyline, box, { stroke, glow, lineWidth = 
   ctx.strokeStyle = stroke;
   ctx.lineWidth = lineWidth;
   ctx.beginPath();
-  polyline.forEach((p, idx) => {
+  unwrapped.forEach((p, idx) => {
     const pt = project(p);
     if (idx === 0) ctx.moveTo(pt.x, pt.y);
     else ctx.lineTo(pt.x, pt.y);
@@ -623,8 +781,8 @@ function drawNormalizedPolyline(ctx, polyline, box, { stroke, glow, lineWidth = 
   ctx.stroke();
 
   if (showEnds) {
-    const sPt = project(polyline[0]);
-    const ePt = project(polyline[polyline.length - 1]);
+    const sPt = project(unwrapped[0]);
+    const ePt = project(unwrapped[unwrapped.length - 1]);
     ctx.fillStyle = '#22c55e';
     ctx.beginPath();
     ctx.arc(sPt.x, sPt.y, Math.max(4, lineWidth * 1.15), 0, Math.PI * 2);
@@ -681,25 +839,26 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
 
   const isDark = Boolean(skin.isDark);
   const isNavy = skin.id === 'navy';
+  const [tL0, tL1, tL2, tL3] = tierLabels();
   const distanceTiers = isNavy
     ? [
-      { label: '<10', stroke: '#7B96BF', glow: 'rgba(123, 150, 191, 0.24)', border: null, bg: null, widthMul: 0.94 },
-      { label: '10–18', stroke: '#DFA06E', glow: 'rgba(223, 160, 110, 0.30)', border: null, bg: null, widthMul: 1.0 },
-      { label: '18–26', stroke: '#F5A623', glow: 'rgba(245, 166, 35, 0.36)', border: 'rgba(245, 166, 35, 0.34)', bg: null, widthMul: 1.08 },
-      { label: '26+ km', stroke: '#FB5B7A', glow: 'rgba(251, 91, 122, 0.44)', border: 'rgba(251, 91, 122, 0.65)', bg: 'rgba(251, 91, 122, 0.10)', widthMul: 1.16 },
+      { label: tL0, stroke: '#7B96BF', glow: 'rgba(123, 150, 191, 0.24)', border: null, bg: null, widthMul: 0.94 },
+      { label: tL1, stroke: '#DFA06E', glow: 'rgba(223, 160, 110, 0.30)', border: null, bg: null, widthMul: 1.0 },
+      { label: tL2, stroke: '#F5A623', glow: 'rgba(245, 166, 35, 0.36)', border: 'rgba(245, 166, 35, 0.34)', bg: null, widthMul: 1.08 },
+      { label: tL3, stroke: '#FB5B7A', glow: 'rgba(251, 91, 122, 0.44)', border: 'rgba(251, 91, 122, 0.65)', bg: 'rgba(251, 91, 122, 0.10)', widthMul: 1.16 },
     ]
     : isDark
       ? [
-        { label: '<10', stroke: '#6495c2', glow: 'rgba(100, 149, 194, 0.22)', border: null, bg: null, widthMul: 0.94 },
-        { label: '10–18', stroke: '#38d39f', glow: 'rgba(56, 211, 159, 0.30)', border: null, bg: null, widthMul: 1.0 },
-        { label: '18–26', stroke: '#fbbf24', glow: 'rgba(251, 191, 36, 0.34)', border: 'rgba(251, 191, 36, 0.30)', bg: null, widthMul: 1.08 },
-        { label: '26+ km', stroke: '#fb7185', glow: 'rgba(251, 113, 133, 0.42)', border: 'rgba(251, 113, 133, 0.72)', bg: 'rgba(251, 113, 133, 0.085)', widthMul: 1.16 },
+        { label: tL0, stroke: '#6495c2', glow: 'rgba(100, 149, 194, 0.22)', border: null, bg: null, widthMul: 0.94 },
+        { label: tL1, stroke: '#38d39f', glow: 'rgba(56, 211, 159, 0.30)', border: null, bg: null, widthMul: 1.0 },
+        { label: tL2, stroke: '#fbbf24', glow: 'rgba(251, 191, 36, 0.34)', border: 'rgba(251, 191, 36, 0.30)', bg: null, widthMul: 1.08 },
+        { label: tL3, stroke: '#fb7185', glow: 'rgba(251, 113, 133, 0.42)', border: 'rgba(251, 113, 133, 0.72)', bg: 'rgba(251, 113, 133, 0.085)', widthMul: 1.16 },
       ]
       : [
-      { label: '<10', stroke: '#5b7a96', glow: 'rgba(91, 122, 150, 0.14)', border: null, bg: null, widthMul: 0.94 },
-      { label: '10–18', stroke: '#0e7c66', glow: 'rgba(14, 124, 102, 0.16)', border: null, bg: null, widthMul: 1.0 },
-      { label: '18–26', stroke: '#0f5fa8', glow: 'rgba(15, 95, 168, 0.18)', border: 'rgba(15, 95, 168, 0.28)', bg: null, widthMul: 1.08 },
-      { label: '26+ km', stroke: '#e84a27', glow: 'rgba(232, 74, 39, 0.24)', border: 'rgba(232, 74, 39, 0.68)', bg: 'rgba(232, 74, 39, 0.075)', widthMul: 1.16 },
+      { label: tL0, stroke: '#5b7a96', glow: 'rgba(91, 122, 150, 0.14)', border: null, bg: null, widthMul: 0.94 },
+      { label: tL1, stroke: '#0e7c66', glow: 'rgba(14, 124, 102, 0.16)', border: null, bg: null, widthMul: 1.0 },
+      { label: tL2, stroke: '#0f5fa8', glow: 'rgba(15, 95, 168, 0.18)', border: 'rgba(15, 95, 168, 0.28)', bg: null, widthMul: 1.08 },
+      { label: tL3, stroke: '#e84a27', glow: 'rgba(232, 74, 39, 0.24)', border: 'rgba(232, 74, 39, 0.68)', bg: 'rgba(232, 74, 39, 0.075)', widthMul: 1.16 },
     ];
   const resolveDistanceTier = (km) => {
     if (km >= 26) return distanceTiers[3];
@@ -810,7 +969,7 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
     });
 
     if (!isCleanMode) {
-      const kmStr = `${(tr.distanceMeters / 1000).toFixed(1)}km`;
+      const kmStr = fmtDist(tr.distanceMeters, 1, true);
       ctx.textAlign = 'center';
       if (isNameMode) {
         const title = trackTitle(tr, zh);
@@ -820,7 +979,7 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
 
         ctx.font = `600 ${subFontSize}px ${FONT_MONO}`;
         ctx.fillStyle = isDark ? 'rgba(203, 213, 225, 0.78)' : skin.inkMute;
-        const metaStr = tr.maxEle ? `${kmStr} · ${tr.maxEle}m` : kmStr;
+        const metaStr = tr.maxEle ? `${kmStr} · ${fmtEle(tr.maxEle, true)}` : kmStr;
         ctx.fillText(truncateText(ctx, metaStr, cellW - 12), cx + cellW / 2, cy + cellH - (cols >= 5 ? 6 : 10));
       } else {
         // Default uniform specimen label: MM.DD · XX.Xkm + ascent/maxEle
@@ -832,8 +991,8 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
         ctx.font = `600 ${subFontSize}px ${FONT_MONO}`;
         ctx.fillStyle = isDark ? 'rgba(203, 213, 225, 0.78)' : skin.inkMute;
         const secondary = tr.ascent > 0
-          ? `+${Math.round(tr.ascent)}m`
-          : (tr.maxEle ? `${tr.maxEle}m` : (tr.isLoop ? (zh ? '环线' : 'Loop') : ''));
+          ? `+${fmtEle(tr.ascent, true)}`
+          : (tr.maxEle ? fmtEle(tr.maxEle, true) : (tr.isLoop ? (zh ? '环线' : 'Loop') : ''));
         if (secondary) {
           ctx.fillText(truncateText(ctx, secondary, cellW - 12), cx + cellW / 2, cy + cellH - (cols >= 5 ? 6 : 10));
         }
@@ -899,8 +1058,8 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
   const metrics = [
     { val: String(ds.trackCount), label: zh ? '总轨迹' : 'TRACKS' },
     { val: String(ds.tripCount), label: zh ? '进山次数' : 'TRIPS' },
-    { val: `${(ds.totalDistanceMeters / 1000).toFixed(1)} km`, label: zh ? '累计里程' : 'DISTANCE' },
-    { val: `+${ds.totalAscent.toLocaleString()} m`, label: zh ? '累计爬升' : 'ASCENT' },
+    { val: fmtDist(ds.totalDistanceMeters), label: zh ? '累计里程' : 'DISTANCE' },
+    { val: `+${fmtEle(ds.totalAscent)}`, label: zh ? '累计爬升' : 'ASCENT' },
   ];
   const mW = (FULL_W - 144) / metrics.length;
   metrics.forEach((m, i) => {
@@ -1124,33 +1283,9 @@ function computeSmartWorldViewport(tracks) {
 function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   drawTopoBackground(ctx, skin, 2);
 
-  const km = ds.totalDistanceMeters / 1000;
-  ctx.save();
-  ctx.font = `800 112px ${FONT_SANS}`;
-  ctx.fillStyle = skin.ink;
-  ctx.fillText(km.toFixed(1), 56, 248);
-  const numW = ctx.measureText(km.toFixed(1)).width;
-  ctx.font = `700 40px ${FONT_SANS}`;
-  ctx.fillStyle = skin.accent;
-  ctx.fillText('km', 56 + numW + 14, 248);
-
-  ctx.font = `600 27px ${FONT_SANS}`;
-  ctx.fillStyle = skin.inkSoft;
-  const subtitle = showRegions && ds.provinceCount > 0
-    ? (zh ? `走过 ${ds.provinceCount} 个省市 · 覆盖 ${ds.regions.length} 个常去区域` : `Across ${ds.provinceCount} provinces · ${ds.regions.length} trail hubs`)
-    : (zh ? `全年累计轨迹里程 · 最大地理跨度 ${ds.spanKm} 公里` : `Total trail distance · ${ds.spanKm} km geographic span`);
-  ctx.fillText(subtitle, 56, 314);
-  ctx.restore();
-
-  // National / Focused Footprint Map Stage (Swiss cartographic proportions)
-  const mapX = 56;
-  const mapY = 360;
-  const mapW = FULL_W - 112;
-  const mapH = 840;
-
   const ordered = ds.chronologicalTracks?.length ? ds.chronologicalTracks : ds.tracks;
 
-  // Count tracks & total distance per Chinese province (or World country) for choropleth + TOP 4 panel
+  // Count tracks & total distance per Chinese province (or World country) for subtitle + choropleth + TOP 4 panel
   /** @type {Map<number, { id: number, zh: string, en: string, count: number, distMeters: number }>} */
   const provStatsMap = new Map();
   const visitedSet = new Set(Array.isArray(ds.visitedProvinceIds) ? ds.visitedProvinceIds : []);
@@ -1191,6 +1326,42 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   for (const s of countryStatsMap.values()) {
     if (s.count > maxCountryCount) maxCountryCount = s.count;
   }
+
+  const heroDist = fmtDistVal(ds.totalDistanceMeters);
+  ctx.save();
+  ctx.font = `800 112px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  ctx.fillText(heroDist, 56, 248);
+  const numW = ctx.measureText(heroDist).width;
+  ctx.font = `700 40px ${FONT_SANS}`;
+  ctx.fillStyle = skin.accent;
+  ctx.fillText(distUnit(), 56 + numW + 14, 248);
+
+  ctx.font = `600 27px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkSoft;
+  let subtitle;
+  if (showRegions && ds.isChinaOnly && ds.provinceCount > 0) {
+    subtitle = zh
+      ? `走过 ${ds.provinceCount} 个省市 · 覆盖 ${ds.regions.length} 个常去区域`
+      : `Across ${ds.provinceCount} provinces · ${ds.regions.length} trail hubs`;
+  } else if (showRegions && !ds.isChinaOnly && visitedCountrySet.size > 0) {
+    const cnt = visitedCountrySet.size;
+    subtitle = zh
+      ? `走过 ${cnt} 个国家/地区 · 覆盖 ${ds.regions.length} 个常去区域`
+      : `Across ${cnt} ${cnt === 1 ? 'country/region' : 'countries/regions'} · ${ds.regions.length} trail hubs`;
+  } else {
+    subtitle = zh
+      ? `全年累计轨迹里程 · 最大地理跨度 ${fmtKmRound(ds.spanKm)}`
+      : `Total trail distance · ${fmtKmRound(ds.spanKm)} geographic span`;
+  }
+  ctx.fillText(subtitle, 56, 314);
+  ctx.restore();
+
+  // National / Focused Footprint Map Stage (Swiss cartographic proportions)
+  const mapX = 56;
+  const mapY = 360;
+  const mapW = FULL_W - 112;
+  const mapH = 840;
 
   const isDark = Boolean(skin.isDark);
   const isNavy = skin.id === 'navy';
@@ -1760,7 +1931,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
       .map((p) => ({
         label: zh ? p.zh : p.en,
         val: p.distMeters,
-        valText: `${(p.distMeters / 1000).toFixed(1)} km`,
+        valText: fmtDist(p.distMeters),
       }));
   } else {
     rankRows = ds.regions.slice(0, 4).map((r) => ({
@@ -1868,11 +2039,11 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     });
   } else {
     ctx.fillText(zh ? '里程结构' : 'DISTANCE PROFILE', rightX + 20, midY + 41);
-    const avgKm = ds.trackCount > 0 ? (ds.totalDistanceMeters / 1000 / ds.trackCount).toFixed(1) : '--';
+    const avgDistStr = ds.trackCount > 0 ? fmtDist(ds.totalDistanceMeters / ds.trackCount) : '--';
     const avgAsc = ds.trackCount > 0 ? Math.round(ds.totalAscent / ds.trackCount) : 0;
     const miniStats = [
-      { label: zh ? '场均里程' : 'AVG DIST', val: `${avgKm} km` },
-      { label: zh ? '场均爬升' : 'AVG ASCENT', val: `+${avgAsc} m` },
+      { label: zh ? '场均里程' : 'AVG DIST', val: avgDistStr },
+      { label: zh ? '场均爬升' : 'AVG ASCENT', val: `+${fmtEle(avgAsc)}` },
       { label: zh ? '累计行程' : 'TRIPS', val: zh ? `${ds.tripCount} 次` : String(ds.tripCount) },
       { label: zh ? '轨迹总数' : 'TRACKS', val: zh ? `${ds.trackCount} 条` : String(ds.trackCount) },
     ];
@@ -1928,10 +2099,10 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     : (zh ? '最长单日穿越' : 'LONGEST DAY HIKE');
   ctx.fillText(tripHeading, 84, bY + 46);
 
-  const tripKm = trip ? (trip.totalDistanceMeters / 1000).toFixed(1) : (ds.longestTrack ? (ds.longestTrack.distanceMeters / 1000).toFixed(1) : null);
+  const tripDistM = trip ? trip.totalDistanceMeters : (ds.longestTrack ? ds.longestTrack.distanceMeters : null);
   ctx.font = `800 54px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(tripKm ? `${tripKm} km` : '--', 84, bY + 120);
+  ctx.fillText(tripDistM !== null ? fmtDist(tripDistM) : '--', 84, bY + 120);
 
   const rawTripTitle = trackTitle(trip?.primaryTrack || ds.longestTrack, zh);
   const tripTitle = isMultiTrip
@@ -1948,8 +2119,8 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     const dayTagMatch = sdName.match(/(D\d+(?:[-–]\d+)?)$/i);
     const dayTagSuffix = dayTagMatch ? ` (${dayTagMatch[1].toUpperCase()})` : '';
     const sdText = zh
-      ? `单日极限 ${(singleDay.distanceMeters / 1000).toFixed(1)} km${dayTagSuffix}`
-      : `Best single day ${(singleDay.distanceMeters / 1000).toFixed(1)} km${dayTagSuffix}`;
+      ? `单日极限 ${fmtDist(singleDay.distanceMeters)}${dayTagSuffix}`
+      : `Best single day ${fmtDist(singleDay.distanceMeters)}${dayTagSuffix}`;
     ctx.fillText(truncateText(ctx, sdText, bW - 56), 84, bY + 212);
   }
   ctx.restore();
@@ -1969,15 +2140,21 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   ctx.fillText(zh ? '最远跨度' : 'GEOGRAPHIC SPAN', rx + 28, bY + 46);
   ctx.font = `800 54px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(`${ds.spanKm.toLocaleString()} km`, rx + 28, bY + 120);
+  ctx.fillText(fmtKmRound(ds.spanKm), rx + 28, bY + 120);
 
-  const nName = ds.extremes.northTrack ? trackTitle(ds.extremes.northTrack, zh) : '--';
-  const sName = ds.extremes.southTrack ? trackTitle(ds.extremes.southTrack, zh) : '--';
+  const spanPair = ds.spanPair;
+  const isEW = spanPair?.axis === 'ew';
+  const fromTrack = spanPair?.from || ds.extremes.northTrack;
+  const toTrack = spanPair?.to || ds.extremes.southTrack;
+  const fromName = fromTrack ? trackTitle(fromTrack, zh) : '--';
+  const toName = toTrack ? trackTitle(toTrack, zh) : '--';
+  const fromPrefix = isEW ? (zh ? '最西 · ' : 'West · ') : (zh ? '最北 · ' : 'North · ');
+  const toPrefix = isEW ? (zh ? '最东 · ' : 'East · ') : (zh ? '最南 · ' : 'South · ');
   ctx.font = `600 20px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(truncateText(ctx, zh ? `最北 · ${nName}` : `North · ${nName}`, bW - 56), rx + 28, bY + 174);
+  ctx.fillText(truncateText(ctx, `${fromPrefix}${fromName}`, bW - 56), rx + 28, bY + 174);
   ctx.fillStyle = skin.inkMute;
-  ctx.fillText(truncateText(ctx, zh ? `最南 · ${sName}` : `South · ${sName}`, bW - 56), rx + 28, bY + 210);
+  ctx.fillText(truncateText(ctx, `${toPrefix}${toName}`, bW - 56), rx + 28, bY + 210);
   ctx.restore();
 }
 
@@ -1991,18 +2168,19 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
   ctx.save();
   ctx.font = `800 108px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  const ascStr = `+${ds.totalAscent.toLocaleString()}`;
+  const ascStr = `+${fmtEleVal(ds.totalAscent)}`;
   ctx.fillText(ascStr, 56, 242);
   const wNum = ctx.measureText(ascStr).width;
   ctx.font = `700 38px ${FONT_SANS}`;
   ctx.fillStyle = skin.accent;
-  ctx.fillText('m', 56 + wNum + 14, 242);
+  ctx.fillText(eleUnit(), 56 + wNum + 14, 242);
 
   ctx.font = `600 27px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
   const evRatio = ds.everestRatio.toFixed(2);
+  const evHeight = isImperial() ? '29,031.7ft' : '8,848.86m';
   ctx.fillText(
-    zh ? `相当于攀登了 ${evRatio} 座珠穆朗玛峰（8,848.86m）` : `Equivalent to climbing ${evRatio}× Mt. Everest`,
+    zh ? `相当于攀登了 ${evRatio} 座珠穆朗玛峰（${evHeight}）` : `Equivalent to climbing ${evRatio}× Mt. Everest`,
     56,
     302,
   );
@@ -2201,7 +2379,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
   ctx.font = `600 14px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
   ctx.textAlign = 'right';
-  ctx.fillText(`0 – ${maxAxisEle.toLocaleString()}m`, stageX + stageW - 30, stageY + 43);
+  ctx.fillText(`0 – ${fmtEle(maxAxisEle, true)}`, stageX + stageW - 30, stageY + 43);
   ctx.textAlign = 'left';
 
   // Horizontal scale column layout
@@ -2255,8 +2433,8 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
 
     ctx.font = `600 14px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
-    ctx.textAlign = e === 0 ? 'left' : (e >= maxAxisEle ? 'right' : 'center');
-    ctx.fillText(`${e}m`, gx, axisTop - 13);
+    ctx.textAlign = e === 0 ? 'left' : 'center';
+    ctx.fillText(fmtEle(e, true), gx, axisTop - 13);
   }
   ctx.textAlign = 'left';
 
@@ -2295,7 +2473,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
 
       ctx.font = `500 14px ${FONT_SANS}`;
       ctx.fillStyle = skin.inkMute;
-      const metaStr = `${fmtDateShort(tr.startTime, zh)} · ${(tr.distanceMeters / 1000).toFixed(1)} km`;
+      const metaStr = `${fmtDateShort(tr.startTime, zh)} · ${fmtDist(tr.distanceMeters)}`;
       ctx.fillText(truncateText(ctx, metaStr, 204), labelLeft + 30, cy + 18);
 
       // Middle dumbbell bar: true minEle -> maxEle
@@ -2354,8 +2532,8 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
       // Min & Max elevation labels cleanly positioned without overlap
       ctx.font = `600 14px ${FONT_MONO}`;
       ctx.fillStyle = skin.inkSoft;
-      const minTxt = `${minE.toLocaleString()}m`;
-      const maxTxt = `${maxE.toLocaleString()}m`;
+      const minTxt = fmtEle(minE, true);
+      const maxTxt = fmtEle(maxE, true);
       const minW = ctx.measureText(minTxt).width;
       const maxW = ctx.measureText(maxTxt).width;
 
@@ -2398,7 +2576,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `700 15px ${FONT_MONO}`;
-      ctx.fillText(`+${(tr.ascent || 0).toLocaleString()}m`, pillX + pillW / 2, cy + 1);
+      ctx.fillText(`+${fmtEle(tr.ascent || 0, true)}`, pillX + pillW / 2, cy + 1);
       ctx.textBaseline = 'alphabetic';
       ctx.textAlign = 'left';
     });
@@ -2431,25 +2609,25 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
     {
       label: zh ? '最高海拔' : 'MAX ALTITUDE',
       color: skin.gold,
-      value: highTr?.maxEle ? `${highTr.maxEle.toLocaleString()} m` : '--',
+      value: highTr?.maxEle ? fmtEle(highTr.maxEle) : '--',
       sub: highTr ? trackTitle(highTr, zh) : '--',
     },
     {
       label: zh ? '单日最大爬升' : 'BIGGEST CLIMB',
       color: isNavy ? skin.danger : skin.accent,
-      value: bigTr2 ? `+${Math.round(bigAscentVal).toLocaleString()} m` : '--',
+      value: bigTr2 ? `+${fmtEle(bigAscentVal)}` : '--',
       sub: bigTr2 ? trackTitle(bigTr2, zh) : '--',
     },
     {
       label: zh ? '场均爬升' : 'AVG ASCENT',
       color: isNavy ? '#DFA06E' : skin.accentAlt,
-      value: `+${avgAscent.toLocaleString()} m`,
+      value: `+${fmtEle(avgAscent)}`,
       sub: zh ? `${ds.trackCount || 0} 条轨迹` : `${ds.trackCount || 0} tracks`,
     },
     {
       label: zh ? '平均爬升率' : 'CLIMB RATE',
       color: isNavy ? '#7B96BF' : skin.inkSoft,
-      value: `${avgClimbRate} m/km`,
+      value: fmtClimbRate(avgClimbRate),
       sub: zh ? '全量统计' : 'All tracks',
     },
   ];
@@ -2525,11 +2703,11 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   const sub = ds.peakMonthIndex >= 0
     ? (hasDistinctDistPeak
       ? (zh
-        ? `当月 ${ds.peakMonthCount} 次出行（占全年 ${peakShare}%）· ${monthNamesZh[peakDistMonthIdx]} 里程峰值 ${Math.round(peakDistMonthVal)} km`
-        : `${ds.peakMonthCount} trips (${peakShare}%) · ${monthNamesEn[peakDistMonthIdx]} distance peak ${Math.round(peakDistMonthVal)} km`)
+        ? `当月 ${ds.peakMonthCount} 次出行（占全年 ${peakShare}%）· ${monthNamesZh[peakDistMonthIdx]} 里程峰值 ${fmtKmRound(peakDistMonthVal)}`
+        : `${ds.peakMonthCount} trips (${peakShare}%) · ${monthNamesEn[peakDistMonthIdx]} distance peak ${fmtKmRound(peakDistMonthVal)}`)
       : (zh
-        ? `当月 ${ds.peakMonthCount} 次出行 · 累计 ${ds.monthlyDistKm[ds.peakMonthIndex].toFixed(1)} km · 占全年 ${peakShare}%`
-        : `${ds.peakMonthCount} trips · ${ds.monthlyDistKm[ds.peakMonthIndex].toFixed(1)} km · ${peakShare}% of annual total`))
+        ? `当月 ${ds.peakMonthCount} 次出行 · 累计 ${fmtKm(ds.monthlyDistKm[ds.peakMonthIndex])} · 占全年 ${peakShare}%`
+        : `${ds.peakMonthCount} trips · ${fmtKm(ds.monthlyDistKm[ds.peakMonthIndex])} · ${peakShare}% of annual total`))
     : (zh ? `全年累计移动时长 ${fmtHours(ds.totalMovingSeconds, true)}` : `${fmtHours(ds.totalMovingSeconds, false)} total moving time`);
   ctx.fillText(sub, 56, 304);
   ctx.restore();
@@ -2543,25 +2721,26 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   const isNavy = skin.id === 'navy';
 
   // Exact same 4-tier distance palette & thresholds as Cover Card
+  const [mL0, mL1, mL2, mL3] = tierLabels();
   const distTiers = isNavy
     ? [
-      { label: '<10', color: '#7B96BF' },
-      { label: '10–18', color: '#DFA06E' },
-      { label: '18–26', color: '#F5A623' },
-      { label: '26+ km', color: '#FB5B7A' },
+      { label: mL0, color: '#7B96BF' },
+      { label: mL1, color: '#DFA06E' },
+      { label: mL2, color: '#F5A623' },
+      { label: mL3, color: '#FB5B7A' },
     ]
     : isDark
       ? [
-        { label: '<10', color: '#6495c2' },
-        { label: '10–18', color: '#38d39f' },
-        { label: '18–26', color: '#fbbf24' },
-        { label: '26+ km', color: '#fb7185' },
+        { label: mL0, color: '#6495c2' },
+        { label: mL1, color: '#38d39f' },
+        { label: mL2, color: '#fbbf24' },
+        { label: mL3, color: '#fb7185' },
       ]
       : [
-        { label: '<10', color: '#5b7a96' },
-        { label: '10–18', color: '#0e7c66' },
-        { label: '18–26', color: '#0f5fa8' },
-        { label: '26+ km', color: '#e84a27' },
+        { label: mL0, color: '#5b7a96' },
+        { label: mL1, color: '#0e7c66' },
+        { label: mL2, color: '#0f5fa8' },
+        { label: mL3, color: '#e84a27' },
       ];
   const colorForDistKm = (km) => {
     if (km >= 26) return distTiers[3].color;
@@ -2707,7 +2886,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     ctx.font = `600 12px ${FONT_MONO}`;
     ctx.fillStyle = skin.accent;
     ctx.textAlign = 'right';
-    ctx.fillText(zh ? `月均 ${Math.round(avgMonthlyKm)} km` : `AVG ${Math.round(avgMonthlyKm)} km`, plotRight - 4, avgY - 7);
+    ctx.fillText(zh ? `月均 ${fmtKmRound(avgMonthlyKm)}` : `AVG ${fmtKmRound(avgMonthlyKm)}`, plotRight - 4, avgY - 7);
   }
 
   // Left row captions below baseline
@@ -2786,7 +2965,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     if (mKm > 0) {
       ctx.font = `700 ${isPeakKm ? 16 : 14}px ${FONT_MONO}`;
       ctx.fillStyle = isPeakKm ? skin.accent : skin.ink;
-      ctx.fillText(`${Math.round(mKm)} km`, cx, topY - 10);
+      ctx.fillText(fmtKmRound(mKm), cx, topY - 10);
     }
 
     ctx.font = `600 15px ${FONT_MONO}`;
@@ -3048,7 +3227,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
 
     ctx.font = `600 16px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
-    ctx.fillText(`${s.km.toFixed(1)} km · ${s.sub}`, sx + 22, sY + 168);
+    ctx.fillText(`${fmtKm(s.km)} · ${s.sub}`, sx + 22, sY + 168);
 
     // Slim seasonal proportion bar
     const pbX = sx + 22;
@@ -3107,7 +3286,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.stroke();
 
   // Column 2: Avg per track
-  const avgKm = ds.trackCount > 0 ? (ds.totalDistanceMeters / 1000 / ds.trackCount).toFixed(1) : '0';
+  const avgDistPerTrack = ds.trackCount > 0 ? fmtDist(ds.totalDistanceMeters / ds.trackCount) : `0 ${distUnit()}`;
   const avgHrs = ds.trackCount > 0 ? ((ds.totalMovingSeconds || 0) / 3600 / ds.trackCount).toFixed(1) : '0';
   ctx.font = `700 18px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
@@ -3115,7 +3294,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
 
   ctx.font = `800 36px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(`${avgKm} km`, col2X + 28, fY + 108);
+  ctx.fillText(avgDistPerTrack, col2X + 28, fY + 108);
 
   ctx.font = `500 17px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkMute;
@@ -3150,7 +3329,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.fillStyle = skin.inkMute;
   ctx.fillText(
     hasMulti
-      ? (zh ? `占全年 ${multiShare}%` : `${multiShare}% of trips`)
+      ? (zh ? `占 ${ds.tripCount} 次行程 ${multiShare}%` : `${multiShare}% of ${ds.tripCount} trips`)
       : (zh ? `${ds.trackCount} 条轨迹` : `${ds.trackCount} tracks`),
     col3X + 28,
     fY + 144,
@@ -3165,9 +3344,17 @@ function resolveHardestStamp(tr, zh) {
   const asc = tr.ascent || 0;
   const km = (tr.distanceMeters || 0) / 1000;
   const itra = tr.itraKm || km + asc / 100;
-  if (asc >= 2000) return zh ? 'S+ 级 · 单日 2000m+ 爬升' : 'S+ TIER · 2000M+ CLIMB';
+  const isMultiDay = Boolean(tr.isMultiDay || (tr.daySpan || 1) > 1 || (tr.elapsedSec || 0) >= 24 * 3600);
+  if (asc >= 2000) {
+    if (isMultiDay) {
+      const band = asc >= 4000 ? 4000 : (asc >= 3000 ? 3000 : 2000);
+      const bandStr = fmtEle(band, true);
+      return zh ? `S+ 级 · 多日 ${bandStr}+ 爬升` : `S+ TIER · MULTI-DAY ${bandStr.toUpperCase()}+`;
+    }
+    return zh ? `S+ 级 · 单日 ${fmtEle(2000, true)}+ 爬升` : `S+ TIER · ${fmtEle(2000, true).toUpperCase()}+ CLIMB`;
+  }
   if (itra >= 40) return zh ? 'S 级 · ITRA 40+ 高强度行程' : 'S TIER · ITRA 40+ EFFORT';
-  if ((tr.maxEle || 0) >= 4000) return zh ? 'S 级 · 4000m+ 高海拔突破' : 'S TIER · 4000M+ ALPINE';
+  if ((tr.maxEle || 0) >= 4000) return zh ? `S 级 · ${fmtEle(4000, true)}+ 高海拔突破` : `S TIER · ${fmtEle(4000, true).toUpperCase()}+ ALPINE`;
   if (asc >= 1200 || km >= 22) return zh ? 'A+ 级 · 高强度拉练' : 'A+ TIER · HIGH OUTPUT';
   return zh ? '年度巅峰一役' : 'HARDEST DAY OF THE YEAR';
 }
@@ -3230,21 +3417,24 @@ const hardestDemInflight = new Map();
 function computeHardestRouteViewport(tr, mapX, mapY, mapW, mapH) {
   const poly = tr?.polyline || [];
   if (poly.length < 2) return null;
+  const unwrapped = unwrapLonPolyline(poly);
   let minLat = Infinity;
   let maxLat = -Infinity;
   let minLon = Infinity;
   let maxLon = -Infinity;
-  for (const p of poly) {
+  for (const p of unwrapped) {
     if (p.lat < minLat) minLat = p.lat;
     if (p.lat > maxLat) maxLat = p.lat;
     if (p.lon < minLon) minLon = p.lon;
     if (p.lon > maxLon) maxLon = p.lon;
   }
+  const refLon = (minLon + maxLon) / 2;
   if (tr.peakPoint && Number.isFinite(tr.peakPoint.lat) && Number.isFinite(tr.peakPoint.lon)) {
+    const pLon = unwrapLonNear(tr.peakPoint.lon, refLon);
     if (tr.peakPoint.lat < minLat) minLat = tr.peakPoint.lat;
     if (tr.peakPoint.lat > maxLat) maxLat = tr.peakPoint.lat;
-    if (tr.peakPoint.lon < minLon) minLon = tr.peakPoint.lon;
-    if (tr.peakPoint.lon > maxLon) maxLon = tr.peakPoint.lon;
+    if (pLon < minLon) minLon = pLon;
+    if (pLon > maxLon) maxLon = pLon;
   }
   if (!Number.isFinite(minLat) || !Number.isFinite(minLon)) return null;
 
@@ -3265,7 +3455,7 @@ function computeHardestRouteViewport(tr, mapX, mapY, mapW, mapH) {
   const offY = boxY + (boxH - drawH) / 2;
 
   const toXY = (pt) => ({
-    x: offX + ((pt.lon - minLon) * cosLat * 111320) * pxPerMeter,
+    x: offX + ((unwrapLonNear(pt.lon, midLon) - minLon) * cosLat * 111320) * pxPerMeter,
     y: offY + drawH - ((pt.lat - minLat) * 111320) * pxPerMeter,
   });
 
@@ -3305,20 +3495,21 @@ function computeHardestRouteViewport(tr, mapX, mapY, mapW, mapH) {
  * for Card 5's hardest track so Route Geometry renders authentic topographic contours + hillshade.
  * Resolves to true when new DEM data was loaded (caller should refresh Card 5), false otherwise.
  * @param {any} ds
+ * @param {{ signal?: AbortSignal }} [options]
  */
-export async function ensureHardestTrackDem(ds) {
+export async function ensureHardestTrackDem(ds, { signal } = {}) {
   const tr = ds?.hardestTrack || ds?.tracks?.[0];
-  if (!tr) return false;
+  if (!tr || signal?.aborted) return false;
   const vp = computeHardestRouteViewport(tr, HARDEST_MAP_X, HARDEST_MAP_Y, HARDEST_MAP_W, HARDEST_MAP_H);
   if (!vp) return false;
   if (hardestDemCache.has(vp.boundsKey)) return false;
   if (hardestDemInflight.has(vp.boundsKey)) {
     return hardestDemInflight.get(vp.boundsKey);
   }
-  const task = sampleElevationGrid(vp.cardBounds, 128, 64, { maxTiles: 12, maxZoom: 12 })
+  const task = sampleElevationGrid(vp.cardBounds, 128, 64, { maxTiles: 12, maxZoom: 12, signal })
     .then((grid) => {
-      if (grid) {
-        hardestDemCache.set(vp.boundsKey, grid);
+      if (grid && !signal?.aborted) {
+        setBoundedMap(hardestDemCache, vp.boundsKey, grid, MAX_HARDEST_DEM_CACHE);
         return true;
       }
       return false;
@@ -3570,7 +3761,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   const metaParts = [];
   if (tr.startTime) metaParts.push(fmtDateShort(tr.startTime, zh));
   if (tr.region) metaParts.push(zh ? tr.region.zh : tr.region.en);
-  if (tr.maxEle) metaParts.push(zh ? `最高海拔 ${tr.maxEle.toLocaleString()} m` : `Peak ${tr.maxEle.toLocaleString()} m`);
+  if (tr.maxEle) metaParts.push(zh ? `最高海拔 ${fmtEle(tr.maxEle)}` : `Peak ${fmtEle(tr.maxEle)}`);
   ctx.font = `600 24px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
   ctx.fillText(metaParts.join(' · '), padX, 314);
@@ -3811,7 +4002,13 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
     drawSwissNorthArrow(ctx, mapX + 36, mapY + mapH - 30, skin.inkSoft, skin.inkMute);
 
     // Real cartographic distance scale bar (bottom-right)
-    const scaleCandidatesM = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
+    const scaleCandidatesM = isImperial()
+      ? [
+        30.48 * 10, 30.48 * 20, 30.48 * 50,
+        METERS_PER_MILE * 0.5, METERS_PER_MILE, METERS_PER_MILE * 2,
+        METERS_PER_MILE * 5, METERS_PER_MILE * 10, METERS_PER_MILE * 25,
+      ]
+      : [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
     let chosenM = 1000;
     for (const c of scaleCandidatesM) {
       const wPx = c * pxPerMeter;
@@ -3835,7 +4032,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
     ctx.lineTo(barRightX, barY - 6);
     ctx.stroke();
 
-    const scaleText = chosenM >= 1000 ? `${chosenM / 1000} km` : `${chosenM} m`;
+    const scaleText = formatDistance(chosenM);
     ctx.font = `600 15px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
     ctx.textAlign = 'center';
@@ -3982,7 +4179,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
       ctx.stroke();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`${Math.round(altVal)}m`, profX + profW - pPadR + 12, ty);
+      ctx.fillText(fmtEle(altVal, true), profX + profW - pPadR + 12, ty);
     });
     ctx.setLineDash([]);
     ctx.restore();
@@ -4055,38 +4252,41 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
 
     // Summit diamond + exact original peak elevation callout
     drawDiamondMarker(ctx, summitPt.x, summitPt.y, 7.5, skin.gold, ringCol, 2.2);
-    const peakEleDisplay = tr.maxEle ? tr.maxEle.toLocaleString() : Math.round(maxE).toLocaleString();
+    const peakEleDisplay = fmtEleVal(tr.maxEle ? tr.maxEle : Math.round(maxE));
     ctx.font = `800 21px ${FONT_MONO}`;
     ctx.fillStyle = skin.gold;
     const alignRight = summitPt.x > profX + pPadL + innerW * 0.68;
     ctx.textAlign = alignRight ? 'right' : 'left';
     const labelX = alignRight ? summitPt.x - 14 : summitPt.x + 14;
-    ctx.fillText(`▲ ${peakEleDisplay} m`, labelX, Math.max(profY + 74, summitPt.y - 12));
+    ctx.fillText(`▲ ${peakEleDisplay} ${eleUnit()}`, labelX, Math.max(profY + 74, summitPt.y - 12));
 
-    // Subtle vertical exaggeration badge (bottom-left above baseline)
+    // Subtle vertical exaggeration badge (top-left sky area, clear of the elevation curve)
     ctx.font = `600 14px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
     ctx.textAlign = 'left';
     const veStr = actualVE >= 10 ? actualVE.toFixed(0) : actualVE.toFixed(1);
-    ctx.fillText(zh ? `纵横 ${veStr}×` : `V:H ${veStr}×`, profX + pPadL + 4, baseY - 10);
+    ctx.fillText(zh ? `纵横 ${veStr}×` : `V:H ${veStr}×`, profX + pPadL, profY + pPadT - 12);
 
     // Synchronized bottom distance ticks matching Route Geometry milestones
     const profTotalKm = totalDistM / 1000;
     ctx.font = `600 15px ${FONT_MONO}`;
     ctx.fillStyle = skin.inkMute;
     ctx.textAlign = 'left';
-    ctx.fillText('0 km', profX + pPadL, profY + profH - 16);
+    ctx.fillText(`0 ${distUnit()}`, profX + pPadL, profY + profH - 16);
 
     ctx.textAlign = 'center';
     for (let mKm = milestoneStepKm; mKm < profTotalKm - milestoneStepKm * 0.42; mKm += milestoneStepKm) {
       const mx = profX + pPadL + (mKm / profTotalKm) * innerW;
       if (mx > profX + pPadL + 58 && mx < profX + pPadL + innerW - 72) {
-        ctx.fillText(`${mKm}k`, mx, profY + profH - 16);
+        const tickLbl = isImperial()
+          ? `${fmtDistVal(mKm * 1000, 0)}mi`
+          : `${mKm}k`;
+        ctx.fillText(tickLbl, mx, profY + profH - 16);
       }
     }
 
     ctx.textAlign = 'right';
-    ctx.fillText(`${profTotalKm.toFixed(1)} km`, profX + pPadL + innerW, profY + profH - 16);
+    ctx.fillText(fmtDist(totalDistM), profX + pPadL + innerW, profY + profH - 16);
     ctx.textAlign = 'left';
   }
   ctx.restore();
@@ -4100,23 +4300,23 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   const cells = [
     {
       label: zh ? '总里程' : 'DISTANCE',
-      val: `${(tr.distanceMeters / 1000).toFixed(1)}`,
-      unit: 'km',
-      sub: tr.avgSpeedKmh ? `${zh ? '均速' : 'Avg'} ${tr.avgSpeedKmh.toFixed(1)} km/h` : '',
+      val: fmtDistVal(tr.distanceMeters),
+      unit: distUnit(),
+      sub: tr.avgSpeedKmh ? `${zh ? '均速' : 'Avg'} ${formatSpeed(tr.avgSpeedKmh / 3.6)}` : '',
       color: skin.accent,
     },
     {
       label: zh ? '累计爬升' : 'ASCENT',
-      val: `+${tr.ascent.toLocaleString()}`,
-      unit: 'm',
-      sub: `${zh ? '下降' : 'Drop'} -${tr.descent.toLocaleString()} m`,
+      val: `+${fmtEleVal(tr.ascent)}`,
+      unit: eleUnit(),
+      sub: `${zh ? '下降' : 'Drop'} -${fmtEle(tr.descent)}`,
       color: skin.gold,
     },
     {
       label: zh ? '最高海拔' : 'MAX ALT',
-      val: tr.maxEle ? tr.maxEle.toLocaleString() : '--',
-      unit: 'm',
-      sub: tr.minEle !== null ? `${zh ? '最低' : 'Min'} ${tr.minEle.toLocaleString()} m` : '',
+      val: tr.maxEle ? fmtEleVal(tr.maxEle) : '--',
+      unit: eleUnit(),
+      sub: tr.minEle !== null ? `${zh ? '最低' : 'Min'} ${fmtEle(tr.minEle)}` : '',
       color: skin.accentAlt,
     },
     {
@@ -4130,7 +4330,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
       label: zh ? '最大坡度 · 含爬量' : 'MAX GRADE',
       val: maxGradePct > 0 ? `${maxGradePct}%` : '--',
       unit: '',
-      sub: `${tr.ascentPerKm || 0} m/km`,
+      sub: fmtClimbRate(tr.ascentPerKm || 0),
       color: skin.danger,
     },
     {
@@ -4666,25 +4866,26 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   /** @type {{ x: number, y: number, r: number, ang: number, color: string } | null} */
   let lateDot = null;
 
+  const [sL0, sL1, sL2, sL3] = tierLabels();
   const solarDistTiers = isNavy
     ? [
-      { label: '<10', color: '#7B96BF' },
-      { label: '10–18', color: '#DFA06E' },
-      { label: '18–26', color: '#F5A623' },
-      { label: '26+ km', color: '#FB5B7A' },
+      { label: sL0, color: '#7B96BF' },
+      { label: sL1, color: '#DFA06E' },
+      { label: sL2, color: '#F5A623' },
+      { label: sL3, color: '#FB5B7A' },
     ]
     : isNight
       ? [
-        { label: '<10', color: '#6495c2' },
-        { label: '10–18', color: '#38d39f' },
-        { label: '18–26', color: '#fbbf24' },
-        { label: '26+ km', color: '#fb7185' },
+        { label: sL0, color: '#6495c2' },
+        { label: sL1, color: '#38d39f' },
+        { label: sL2, color: '#fbbf24' },
+        { label: sL3, color: '#fb7185' },
       ]
       : [
-        { label: '<10', color: '#5b7a96' },
-        { label: '10–18', color: '#0e7c66' },
-        { label: '18–26', color: '#0f5fa8' },
-        { label: '26+ km', color: '#e84a27' },
+        { label: sL0, color: '#5b7a96' },
+        { label: sL1, color: '#0e7c66' },
+        { label: sL2, color: '#0f5fa8' },
+        { label: sL3, color: '#e84a27' },
       ];
   const resolveSolarTier = (tr) => {
     const km = (tr.distanceMeters || 0) / 1000;
@@ -4724,32 +4925,60 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     }
   });
 
-  // Sunrise & Sunset wedge inline labels
+  // Sunrise & Sunset wedge inline labels with subtle frosted pill backdrop so arcs never obscure text
   const midRiseA = hourAngle((sunBounds.minSunrise + sunBounds.maxSunrise) * 0.5);
   const midSetA = hourAngle((sunBounds.minSunset + sunBounds.maxSunset) * 0.5);
   const wedgeLabelR = innerR + (outerR - innerR) * 0.62;
 
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  const drawSolarWedgePill = (px, py, title, rangeText, titleColor) => {
+    ctx.save();
+    ctx.font = `700 15px ${FONT_SANS}`;
+    const titleW = ctx.measureText(title).width;
+    ctx.font = `600 13px ${FONT_MONO}`;
+    const rangeW = ctx.measureText(rangeText).width;
+    const pillW = Math.max(titleW, rangeW) + 24;
+    const pillH = 46;
+    drawRoundedRect(ctx, px - pillW / 2, py - pillH / 2, pillW, pillH, 11);
+    ctx.fillStyle = isNavy
+      ? 'rgba(13, 28, 56, 0.88)'
+      : (isNight ? 'rgba(11, 18, 34, 0.86)' : 'rgba(246, 250, 253, 0.90)');
+    ctx.fill();
+    ctx.strokeStyle = isNavy
+      ? 'rgba(123, 150, 191, 0.28)'
+      : (isNight ? 'rgba(148, 163, 184, 0.24)' : 'rgba(148, 163, 184, 0.34)');
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 15px ${FONT_SANS}`;
+    ctx.fillStyle = titleColor;
+    ctx.fillText(title, px, py - 9);
+    ctx.font = `600 13px ${FONT_MONO}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.fillText(rangeText, px, py + 10);
+    ctx.restore();
+  };
+
   const rx = cx + Math.cos(midRiseA) * wedgeLabelR;
   const ry = cy + Math.sin(midRiseA) * wedgeLabelR;
-  ctx.font = `700 15px ${FONT_SANS}`;
-  ctx.fillStyle = isNight ? '#fbbf24' : '#92400e';
-  ctx.fillText(zh ? '日出 / 晨光' : 'SUNRISE', rx, ry - 9);
-  ctx.font = `600 13px ${FONT_MONO}`;
-  ctx.fillStyle = skin.inkMute;
-  ctx.fillText(`${fmtClockHour(sunBounds.minSunrise)}–${fmtClockHour(sunBounds.maxSunrise)}`, rx, ry + 11);
+  drawSolarWedgePill(
+    rx,
+    ry,
+    zh ? '日出 / 晨光' : 'SUNRISE',
+    `${fmtClockHour(sunBounds.minSunrise)}–${fmtClockHour(sunBounds.maxSunrise)}`,
+    isNight ? '#fbbf24' : '#92400e',
+  );
 
   const sx = cx + Math.cos(midSetA) * wedgeLabelR;
   const sy = cy + Math.sin(midSetA) * wedgeLabelR;
-  ctx.font = `700 15px ${FONT_SANS}`;
-  ctx.fillStyle = isNight ? '#a5b4fc' : '#475569';
-  ctx.fillText(zh ? '日落 / 暮光' : 'SUNSET', sx, sy - 9);
-  ctx.font = `600 13px ${FONT_MONO}`;
-  ctx.fillStyle = skin.inkMute;
-  ctx.fillText(`${fmtClockHour(sunBounds.minSunset)}–${fmtClockHour(sunBounds.maxSunset)}`, sx, sy + 11);
-  ctx.restore();
+  drawSolarWedgePill(
+    sx,
+    sy,
+    zh ? '日落 / 暮光' : 'SUNSET',
+    `${fmtClockHour(sunBounds.minSunset)}–${fmtClockHour(sunBounds.maxSunset)}`,
+    isNight ? '#a5b4fc' : '#475569',
+  );
 
   // Direct callout pins for Earliest Start & Latest Finish — routed cleanly into open card corners so they never collide with perimeter numerals
   const drawDialCallout = (dot, timeStr, nameStr, isRightSide) => {
@@ -5045,7 +5274,7 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
     ctx.font = `600 26px ${FONT_SANS}`;
     ctx.fillStyle = skin.inkSoft;
     ctx.fillText(
-      `${fmtDateShort(hr.maxHrTrack.startTime, zh)} · ${(hr.maxHrTrack.distanceMeters / 1000).toFixed(1)} km · +${hr.maxHrTrack.ascent} m`,
+      `${fmtDateShort(hr.maxHrTrack.startTime, zh)} · ${fmtDist(hr.maxHrTrack.distanceMeters)} · +${fmtEle(hr.maxHrTrack.ascent)}`,
       104,
       1635,
     );
@@ -5081,8 +5310,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   ctx.clip();
 
   const ordered = (ds.chronologicalTracks?.length ? ds.chronologicalTracks : ds.tracks || []).filter(Boolean);
-  const totalKmAll = (ds.totalDistanceMeters || 0) / 1000;
-  const totalKmStr = totalKmAll.toFixed(1);
+  const totalDistStr = fmtDist(ds.totalDistanceMeters || 0);
   const heroHardColor = isNavy ? '#FB5B7A' : (isNight ? '#fb7185' : '#e84a27');
   const heroHighColor = isNavy ? '#F5A623' : (isNight ? '#fbbf24' : '#d97706');
 
@@ -5549,7 +5777,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const gr of eleGuideRings) {
-    const lbl = gr.ele >= 1000 ? `${(gr.ele / 1000).toFixed(gr.ele % 1000 === 0 ? 0 : 1)}k` : `${gr.ele}m`;
+    const lbl = fmtEleShort(gr.ele);
     const ly = cy - gr.r;
     ctx.strokeStyle = solidBg;
     ctx.lineWidth = 4;
@@ -5586,12 +5814,13 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   ctx.textBaseline = 'middle';
   ctx.font = `800 46px ${FONT_MONO}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(`${totalKmStr} km`, cx, cy - 10);
+  ctx.fillText(totalDistStr, cx, cy - 10);
 
   ctx.font = `600 14px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
+  const totalAscStr = fmtEle(ds.totalAscent || 0, true);
   ctx.fillText(
-    zh ? `${ordered.length} 条轨迹 · +${(ds.totalAscent || 0).toLocaleString()}m` : `${ordered.length} TRACKS · +${(ds.totalAscent || 0).toLocaleString()}M`,
+    zh ? `${ordered.length} 条轨迹 · +${totalAscStr}` : `${ordered.length} TRACKS · +${totalAscStr.toUpperCase()}`,
     cx,
     cy + 28,
   );
@@ -5605,14 +5834,14 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
     heroCallouts.push({
       wedge: highWedge,
       color: heroHighColor,
-      label: `${cleanHeroName(highWedge.tr)} · ${highWedge.tr.maxEle.toLocaleString()}m`,
+      label: `${cleanHeroName(highWedge.tr)} · ${fmtEle(highWedge.tr.maxEle, true)}`,
     });
   }
   if (hardWedge && (hardWedge.tr.ascent || 0) > 0 && hardWedge !== highWedge) {
     heroCallouts.push({
       wedge: hardWedge,
       color: heroHardColor,
-      label: `${cleanHeroName(hardWedge.tr)} · +${hardWedge.tr.ascent.toLocaleString()}m`,
+      label: `${cleanHeroName(hardWedge.tr)} · +${fmtEle(hardWedge.tr.ascent, true)}`,
     });
   }
 
@@ -5899,9 +6128,9 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   const totalHours = (ds.totalMovingSeconds || 0) / 3600;
   const ledgerCols = [
     { label: zh ? '总徒步' : 'TRIPS', val: zh ? `${ds.tripCount} 次` : `${ds.tripCount}` },
-    { label: zh ? '总里程' : 'DISTANCE', val: `${(ds.totalDistanceMeters / 1000).toFixed(1)} km` },
-    { label: zh ? '累计爬升' : 'ASCENT', val: `+${ds.totalAscent.toLocaleString()} m` },
-    { label: zh ? '最高海拔' : 'MAX ALT', val: ds.highestPeakTrack?.maxEle ? `${ds.highestPeakTrack.maxEle.toLocaleString()} m` : '--' },
+    { label: zh ? '总里程' : 'DISTANCE', val: fmtDist(ds.totalDistanceMeters) },
+    { label: zh ? '累计爬升' : 'ASCENT', val: `+${fmtEle(ds.totalAscent)}` },
+    { label: zh ? '最高海拔' : 'MAX ALT', val: ds.highestPeakTrack?.maxEle ? fmtEle(ds.highestPeakTrack.maxEle) : '--' },
     { label: zh ? '总耗时' : 'MOVING', val: totalHours >= 1 ? `${totalHours.toFixed(1)} h` : '--' },
   ];
 
@@ -5970,8 +6199,6 @@ export function buildRecapCards(ds, zh = true) {
 export function renderRecapCardCanvas({
   dataset,
   cardId,
-  pageIndex,
-  totalPages,
   skinId = 'night',
   zh = true,
   showRegions = true,
@@ -6026,10 +6253,9 @@ export function renderRecapCardCanvas({
 
   drawHeaderFooter(ctx, skin, {
     tag: cardMeta.tag,
-    pageIndex,
-    totalPages,
     yearLabel,
     zh,
+    tracks: dataset.tracks,
   });
 
   ctx.restore();

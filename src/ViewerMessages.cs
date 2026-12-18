@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 
 namespace QuickLook.Plugin.TrailViewer;
 
@@ -64,5 +65,11 @@ internal static class ViewerMessages
     internal static string UpdateDownloadResult(bool ok, string detail) =>
         $"updateDownloadResult\t{(ok ? 1 : 0)}\t{Encode(detail)}";
 
+    internal static string RecapPeaksData(string json) =>
+        $"recapPeaksData\t{EncodeBase64Utf8(json)}";
+
     private static string Encode(string value) => Uri.EscapeDataString(value ?? "");
+
+    private static string EncodeBase64Utf8(string value) =>
+        Convert.ToBase64String(Encoding.UTF8.GetBytes(value ?? ""));
 }

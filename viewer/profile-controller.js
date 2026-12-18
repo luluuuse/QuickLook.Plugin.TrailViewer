@@ -206,7 +206,7 @@ function attachScrub({
   function place(distance, { reveal = true, highlight = true, deferMeasure = false } = {}) {
     const point = pointNear(points, Math.max(0, Math.min(total, distance)));
     current = point;
-    const x = (point.along / total) * chartRect.width;
+    const x = total > 0 ? (point.along / total) * chartRect.width : 0;
     guide.style.transform = `translate3d(${x}px, 0, 0)`;
     guide.hidden = false;
     let y = chartRect.height - 6;
@@ -366,7 +366,7 @@ function attachScrub({
     const stats = summariseRange(points, samples, climb.fromMeters, climb.toMeters, {
       segments: state.segments,
     });
-    activeRange = { fromMeters: climb.fromMeters, toMeters: climb.toMeters, source: 'climb', index: climb.index };
+    activeRange = { fromMeters: climb.fromMeters, toMeters: climb.toMeters, source: 'climb', index: climb.index, climb };
     state.setClimbFocus?.(climb, formatRangeStats(stats), clearRange);
     onRangeSelect?.({ ...climb, source: 'climb', focusMap: true });
   });
@@ -708,6 +708,18 @@ function attachScrub({
     refresh: () => {
       measureChart();
       if (current) place(current.along);
+      if (activeRange && (activeRange.source === 'brush' || activeRange.source === 'climb')) {
+        const stats = summariseRange(points, samples, activeRange.fromMeters, activeRange.toMeters, {
+          segments: state.segments,
+        });
+        if (stats) {
+          if (activeRange.source === 'brush') {
+            state.setBrushFocus?.(stats, formatRangeStats(stats), clearRange);
+          } else if (activeRange.climb) {
+            state.setClimbFocus?.(activeRange.climb, formatRangeStats(stats), clearRange);
+          }
+        }
+      }
     },
     refreshTheme: () => {
       marker.setStyle(scrubMarkerStyle());

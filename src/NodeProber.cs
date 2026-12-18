@@ -109,6 +109,10 @@ internal static class NodeProber
                 return new NodeProbeResult(false, elapsed, "http-" + (int)response.StatusCode);
             }
 
+            using var bodyAbort = linkedCts.Token.Register(() =>
+            {
+                try { response.Dispose(); } catch { }
+            });
             using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
             var bytes = await ReadBoundedBytesAsync(stream, TileCache.MaxTileBytes, linkedCts.Token).ConfigureAwait(false);
             var headerContentType = response.Content.Headers.ContentType?.MediaType;

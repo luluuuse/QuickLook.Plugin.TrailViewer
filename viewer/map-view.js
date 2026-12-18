@@ -451,7 +451,7 @@ export function createMapView({ map, isChromeHidden }) {
 
   function currentSignature() {
     return [innerWidth, innerHeight, layoutState, safeRect.left, safeRect.top, safeRect.right, safeRect.bottom]
-      .map((value) => Math.round(value)).join(':');
+      .map((value) => (typeof value === 'number' ? Math.round(value) : value)).join(':');
   }
 
   /**
@@ -590,8 +590,10 @@ export function createMapView({ map, isChromeHidden }) {
 
   function fitRoute({ animate = false, maxZoom = 16, duration = 0.35 } = {}) {
     if (!bounds?.isValid()) return;
+    initialRoutePending = false;
     syncSafeRect();
     clearPendingFitEnd();
+    map.stop();
     const width = container.clientWidth;
     const height = container.clientHeight;
     const useAnimate = Boolean(animate) && !prefersReducedMotion();
@@ -906,7 +908,7 @@ export function createMapView({ map, isChromeHidden }) {
   });
   map.on('moveend', () => {
     document.body.classList.remove('is-map-dragging');
-    if (isCameraFitting(cameraState)) return;
+    if (isCameraFitting(cameraState) || initialRoutePending) return;
     const sizeChanged = container.clientWidth !== lastContainerWidth
       || container.clientHeight !== lastContainerHeight;
     if (sizeChanged) {

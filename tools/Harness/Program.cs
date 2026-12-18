@@ -65,7 +65,7 @@ internal static class Program
             app.Shutdown();
         };
 
-        panel.Finished += async error =>
+        panel.Finished += SafeFinished(app, async error =>
         {
             timeout.Stop();
             if (error != null)
@@ -102,7 +102,7 @@ internal static class Program
                 + $" reason={reason} offscreenSwallowed={offScreen} before={before} after={after}");
             exitCode = 0;
             app.Shutdown();
-        };
+        });
 
         window.Loaded += (_, _) =>
         {
@@ -145,7 +145,7 @@ internal static class Program
             app.Shutdown();
         };
 
-        panel.Finished += async error =>
+        panel.Finished += SafeFinished(app, async error =>
         {
             timeout.Stop();
             if (error != null)
@@ -189,7 +189,7 @@ internal static class Program
                 + $" before={before} after={after}");
             exitCode = 0;
             app.Shutdown();
-        };
+        });
 
         window.Loaded += (_, _) =>
         {
@@ -229,7 +229,7 @@ internal static class Program
             app.Shutdown();
         };
 
-        panel.Finished += async error =>
+        panel.Finished += SafeFinished(app, async error =>
         {
             timeout.Stop();
             if (error != null)
@@ -250,7 +250,7 @@ internal static class Program
                 + $" delivered={after > before}");
             exitCode = after > before ? 0 : 1;
             app.Shutdown();
-        };
+        });
 
         window.Loaded += (_, _) =>
         {
@@ -288,7 +288,7 @@ internal static class Program
             app.Shutdown();
         };
 
-        panel.Finished += async error =>
+        panel.Finished += SafeFinished(app, async error =>
         {
             timeout.Stop();
             if (error != null)
@@ -312,7 +312,7 @@ internal static class Program
             Console.WriteLine($"CONTEXTMENU realRightClickReachedPage={reached} points={points}");
             exitCode = reached ? 0 : 1;
             app.Shutdown();
-        };
+        });
 
         window.Loaded += (_, _) =>
         {
@@ -353,7 +353,7 @@ internal static class Program
             app.Shutdown();
         };
 
-        panel.Finished += async error =>
+        panel.Finished += SafeFinished(app, async error =>
         {
             timeout.Stop();
             if (error != null)
@@ -378,8 +378,8 @@ internal static class Program
                 var code = "Key" + vk;
                 var modifiers = shift ? 8 : 0;
                 var payload = "{\"type\":\"keyDown\",\"modifiers\":" + modifiers + ",\"windowsVirtualKeyCode\":" + (int)vk
-                    + ",\"nativeVirtualKeyCode\":" + (int)vk + ",\"code\":\"" + code + "\",\"key\":\"" + key
-                    + "\",\"text\":\"" + key + "\",\"unmodifiedText\":\"" + key + "\"}";
+                    + ",\"nativeVirtualKeyCode\":" + (int)vk + ",\"code\":" + JsonString(code) + ",\"key\":" + JsonString(key)
+                    + ",\"text\":" + JsonString(key) + ",\"unmodifiedText\":" + JsonString(key) + "}";
                 await panel.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", payload);
                 await panel.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
                     payload.Replace("\"keyDown\"", "\"keyUp\""));
@@ -399,7 +399,7 @@ internal static class Program
                 + " active: document.activeElement && document.activeElement.tagName})"));
             exitCode = 0;
             app.Shutdown();
-        };
+        });
 
         window.Loaded += (_, _) =>
         {
@@ -444,7 +444,7 @@ internal static class Program
             app.Shutdown();
         };
 
-        panel.Finished += async error =>
+        panel.Finished += SafeFinished(app, async error =>
         {
             timeout.Stop();
             if (error != null)
@@ -457,7 +457,7 @@ internal static class Program
             if (layer != null)
             {
                 // Same path a click takes, so the capture shows what the button would have produced.
-                var result = await panel.RunScriptAsync($"window.trailViewer.selectLayer('{layer}')");
+                var result = await panel.RunScriptAsync($"window.trailViewer.selectLayer({JsonString(layer)})");
                 TrailViewerPanel.Trace($"layer {layer} -> {result}");
             }
 
@@ -475,7 +475,7 @@ internal static class Program
                 await panel.Core.CallDevToolsProtocolMethodAsync("Network.enable", "{}");
                 await panel.RunScriptAsync("window.trailViewer.selectLayer('none')");
                 await Task.Delay(800);
-                await panel.RunScriptAsync($"window.trailViewer.selectLayer('{layer ?? "map"}')");
+                await panel.RunScriptAsync($"window.trailViewer.selectLayer({JsonString(layer ?? "map")})");
                 await Task.Delay(8000);
             }
 
@@ -496,7 +496,7 @@ internal static class Program
             var key = Env("TRAILVIEWER_KEY", "GPXVIEWER_KEY");
             if (!string.IsNullOrEmpty(key))
             {
-                await panel.RunScriptAsync($"window.trailViewer && window.trailViewer.pressKey('{key}')");
+                await panel.RunScriptAsync($"window.trailViewer && window.trailViewer.pressKey({JsonString(key)})");
                 await Task.Delay(2400);
             }
 
@@ -522,7 +522,7 @@ internal static class Program
             Console.WriteLine("OK " + png);
             exitCode = 0;
             app.Shutdown();
-        };
+        });
 
         window.Loaded += (_, _) =>
         {
@@ -556,4 +556,48 @@ internal static class Program
 
     private static string Env(string current, string legacy)
         => Environment.GetEnvironmentVariable(current) ?? Environment.GetEnvironmentVariable(legacy);
+
+    private static string JsonString(string value)
+    {
+        var text = value ?? string.Empty;
+        var sb = new System.Text.StringBuilder(text.Length + 2);
+        sb.Append('"');
+        foreach (var ch in text)
+        {
+            switch (ch)
+            {
+                case '"': sb.Append("\\\""); break;
+                case '\\': sb.Append("\\\\"); break;
+                case '\b': sb.Append("\\b"); break;
+                case '\f': sb.Append("\\f"); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                default:
+                    if (ch < 0x20 || ch == '\u2028' || ch == '\u2029')
+                        sb.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, "\\u{0:x4}", (int)ch);
+                    else
+                        sb.Append(ch);
+                    break;
+            }
+        }
+        sb.Append('"');
+        return sb.ToString();
+    }
+
+    private static Action<string> SafeFinished(Application app, Func<string, Task> body)
+    {
+        return async error =>
+        {
+            try
+            {
+                await body(error);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("UNHANDLED " + ex);
+                app.Shutdown();
+            }
+        };
+    }
 }

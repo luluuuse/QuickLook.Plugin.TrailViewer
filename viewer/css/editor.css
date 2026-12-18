@@ -774,6 +774,11 @@ body.is-editing #map.editor-cursor-grabbing {
   transition: background var(--motion-panel), border-color var(--motion-panel), color var(--motion-panel);
 }
 
+.editor-drawer-head-actions > .editor-btn:disabled {
+  color: var(--icon-disabled);
+  cursor: default;
+}
+
 .editor-drawer-head-actions > .editor-btn:hover:not(:disabled),
 .editor-drawer-help:hover,
 .editor-drawer-help:focus-visible {

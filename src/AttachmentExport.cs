@@ -409,7 +409,8 @@ internal sealed class AttachmentExport : IDisposable
             return manifest;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-            or InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException)
+            or InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException
+            or OverflowException or InvalidCastException)
         {
             return null;
         }
@@ -505,6 +506,12 @@ internal sealed class AttachmentExport : IDisposable
             if (response.Content.Headers.ContentLength > MaxImageBytes)
                 throw new InvalidDataException("the image is larger than 30 MB");
 
+            using var bodyCts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            bodyCts.CancelAfter(TimeSpan.FromSeconds(30));
+            using var bodyAbort = bodyCts.Token.Register(() =>
+            {
+                try { response.Dispose(); } catch { }
+            });
             using var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
             var output = new MemoryStream();
             try
@@ -512,7 +519,7 @@ internal sealed class AttachmentExport : IDisposable
                 var buffer = new byte[81920];
                 long total = 0;
                 int read;
-                while ((read = await input.ReadAsync(buffer, 0, buffer.Length, cancel).ConfigureAwait(false)) > 0)
+                while ((read = await input.ReadAsync(buffer, 0, buffer.Length, bodyCts.Token).ConfigureAwait(false)) > 0)
                 {
                     total += read;
                     if (total > MaxImageBytes)
@@ -646,14 +653,8 @@ internal sealed class AttachmentExport : IDisposable
         return (string.IsNullOrWhiteSpace(stem) ? "photo" : stem) + extension;
     }
 
-    private static string SanitiseFileName(string name)
-    {
-        var leaf = Path.GetFileName(name ?? "");
-        foreach (var bad in Path.GetInvalidFileNameChars())
-            leaf = leaf.Replace(bad, '_');
-        leaf = leaf.Trim().TrimEnd('.', ' ');
-        return string.IsNullOrWhiteSpace(leaf) || leaf == "." || leaf == ".." ? "photo.jpg" : leaf;
-    }
+    private static string SanitiseFileName(string name) =>
+        OverlayTransfer.SanitiseFileName(name, "photo.jpg");
 
     private static HttpClient CreateHttpClient()
     {

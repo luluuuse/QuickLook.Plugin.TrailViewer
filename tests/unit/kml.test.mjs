@@ -465,3 +465,13 @@ test('parseKml rejects protocol-relative // image URLs while preserving safe rel
     'data:image/png;base64,AA==',
   ]);
 });
+
+test('parseKml rejects blank coordinate fields instead of coercing them to zero', () => {
+  const kml = parseKml(`<kml xmlns="http://www.opengis.net/kml/2.2">
+    <Document><Placemark><LineString>
+      <coordinates>,30 114, 114.3,30.5,100</coordinates>
+    </LineString></Placemark></Document>
+  </kml>`);
+  assert.equal(kml.tracks[0].segments[0].length, 1);
+  assert.equal(kml.tracks[0].segments[0][0].lon, 114.3);
+});

@@ -25,6 +25,7 @@ internal sealed class ViewerMessageActions
     internal Action<string> SaveSettings { get; set; } = _ => { };
     internal Action<string> SaveCustomSources { get; set; } = _ => { };
     internal Action<string> SaveRecapPeaks { get; set; } = _ => { };
+    internal Action LoadRecapPeaks { get; set; } = () => { };
     internal Action<bool> MeasureState { get; set; } = _ => { };
     internal Action<bool> PlaybackState { get; set; } = _ => { };
     internal Action<bool> EditorState { get; set; } = _ => { };
@@ -95,6 +96,8 @@ internal sealed class ViewerMessageRouter
             _actions.SaveCustomSources(message.Substring("custom-sources\t".Length));
         else if (message.StartsWith("recap-peaks\t", StringComparison.Ordinal))
             _actions.SaveRecapPeaks(message.Substring("recap-peaks\t".Length));
+        else if (message == "recap-peaks-load")
+            _actions.LoadRecapPeaks();
         else if (message == "measure-state\t1" || message == "measure-state\t0")
             _actions.MeasureState(message.EndsWith("\t1", StringComparison.Ordinal));
         else if (message == "playback-state\t1" || message == "playback-state\t0")

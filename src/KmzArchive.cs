@@ -316,6 +316,65 @@ internal static class KmzArchive
         Action<int, int, int>? onProgress = null,
         CancellationToken cancel = default)
     {
+        using var output = new MemoryStream();
+        await WriteKmzToStreamAsync(
+            output, kmlBytes, documentDirectory, fileRoot, packRemoteImages, remoteFetcher, onProgress, cancel)
+            .ConfigureAwait(false);
+        return output.ToArray();
+    }
+
+    internal static async Task WriteKmzToFileAsync(
+        string targetPath,
+        bool createBackup,
+        byte[] kmlBytes,
+        string? documentDirectory,
+        string? fileRoot,
+        bool packRemoteImages = false,
+        Func<string, CancellationToken, Task<KmzRemoteImage?>>? remoteFetcher = null,
+        Action<int, int, int>? onProgress = null,
+        CancellationToken cancel = default)
+    {
+        var dir = Path.GetDirectoryName(targetPath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+        var tempPath = targetPath + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: false))
+            {
+                await WriteKmzToStreamAsync(
+                    fs, kmlBytes, documentDirectory, fileRoot, packRemoteImages, remoteFetcher, onProgress, cancel)
+                    .ConfigureAwait(false);
+                fs.Flush(true);
+            }
+            if (createBackup && File.Exists(targetPath))
+            {
+                var backupPath = targetPath + ".bak";
+                if (!File.Exists(backupPath))
+                    File.Copy(targetPath, backupPath, overwrite: false);
+            }
+            if (File.Exists(targetPath))
+                File.Replace(tempPath, targetPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+            else
+                File.Move(tempPath, targetPath);
+        }
+        catch
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            throw;
+        }
+    }
+
+    private static async Task WriteKmzToStreamAsync(
+        Stream destination,
+        byte[] kmlBytes,
+        string? documentDirectory,
+        string? fileRoot,
+        bool packRemoteImages,
+        Func<string, CancellationToken, Task<KmzRemoteImage?>>? remoteFetcher,
+        Action<int, int, int>? onProgress,
+        CancellationToken cancel)
+    {
         if (kmlBytes == null || kmlBytes.Length == 0)
             throw new InvalidDataException("the KML payload was empty");
         if (kmlBytes.Length > MaxDocumentBytes)
@@ -539,21 +598,17 @@ internal static class KmzArchive
             kmlText = ApplyKmlReplacements(kmlText, replacements);
 
         var finalKmlBytes = new UTF8Encoding(false).GetBytes(kmlText);
-        using var output = new MemoryStream();
-        using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            var docEntry = archive.CreateEntry(PreferredEntryName, CompressionLevel.Optimal);
-            using (var docStream = docEntry.Open())
-                docStream.Write(finalKmlBytes, 0, finalKmlBytes.Length);
+        using var archive = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
+        var docEntry = archive.CreateEntry(PreferredEntryName, CompressionLevel.Optimal);
+        using (var docStream = docEntry.Open())
+            docStream.Write(finalKmlBytes, 0, finalKmlBytes.Length);
 
-            foreach (var item in resources)
-            {
-                var resEntry = archive.CreateEntry(item.Key, CompressionLevel.NoCompression);
-                using var resStream = resEntry.Open();
-                resStream.Write(item.Value, 0, item.Value.Length);
-            }
+        foreach (var item in resources)
+        {
+            var resEntry = archive.CreateEntry(item.Key, CompressionLevel.NoCompression);
+            using var resStream = resEntry.Open();
+            resStream.Write(item.Value, 0, item.Value.Length);
         }
-        return output.ToArray();
     }
 
     private static bool TryReadBoundedLocalImage(string diskPath, long totalBytes, int count, out byte[]? imgBytes)
@@ -668,9 +723,45 @@ internal static class KmzArchive
 
         var keys = new List<string>(lookup.Keys);
         keys.Sort((a, b) => b.Length.CompareTo(a.Length));
-        var pattern = @"(?<=^|[\s""'<>])(?:" + string.Join("|", keys.ConvertAll(Regex.Escape)) + @")(?=$|[\s""'<>])";
-        return Regex.Replace(kmlText, pattern, match =>
-            lookup.TryGetValue(match.Value, out var value) ? value : match.Value);
+        var current = kmlText;
+        foreach (var key in keys)
+        {
+            if (string.IsNullOrEmpty(key) || !lookup.TryGetValue(key, out var replacement))
+                continue;
+            current = ReplaceBoundedOrdinal(current, key, replacement);
+        }
+        return current;
+    }
+
+    private static bool IsKmlRefDelimiter(char c) =>
+        char.IsWhiteSpace(c) || c == '"' || c == '\'' || c == '<' || c == '>';
+
+    private static string ReplaceBoundedOrdinal(string text, string key, string replacement)
+    {
+        var index = text.IndexOf(key, 0, StringComparison.Ordinal);
+        if (index < 0) return text;
+        var sb = new StringBuilder(text.Length);
+        var cursor = 0;
+        while (index >= 0)
+        {
+            var after = index + key.Length;
+            var leftOk = index == 0 || IsKmlRefDelimiter(text[index - 1]);
+            var rightOk = after == text.Length || IsKmlRefDelimiter(text[after]);
+            if (leftOk && rightOk)
+            {
+                sb.Append(text, cursor, index - cursor);
+                sb.Append(replacement);
+                cursor = after;
+                index = text.IndexOf(key, after, StringComparison.Ordinal);
+            }
+            else
+            {
+                index = text.IndexOf(key, index + 1, StringComparison.Ordinal);
+            }
+        }
+        if (cursor == 0) return text;
+        sb.Append(text, cursor, text.Length - cursor);
+        return sb.ToString();
     }
 
     private static string NormalizeDirectoryPath(string path)
@@ -752,7 +843,8 @@ internal static class KmzArchive
         }
 
         if (unescaped.IndexOf(':') >= 0
-            || unescaped.IndexOfAny(new[] { '"', '<', '>', '|', '*', '?' }) >= 0)
+            || unescaped.IndexOfAny(new[] { '"', '<', '>', '|', '*', '?' }) >= 0
+            || ContainsControlChar(unescaped))
             return false;
 
         if (!ImageExtensions.Contains(Path.GetExtension(unescaped)))
@@ -940,7 +1032,7 @@ internal static class KmzArchive
                 || !entry.FullName.EndsWith(".kml", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            if (string.Equals(Path.GetFileName(entry.FullName), PreferredEntryName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(OverlayTransfer.SafeLeafName(entry.FullName), PreferredEntryName, StringComparison.OrdinalIgnoreCase))
                 return entry;
 
             first ??= entry;
@@ -981,6 +1073,15 @@ internal static class KmzArchive
         }
     }
 
+    private static bool ContainsControlChar(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (value[i] < 0x20) return true;
+        }
+        return false;
+    }
+
     private static bool IsArchiveError(Exception ex) =>
-        ex is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException;
+        ex is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException;
 }
