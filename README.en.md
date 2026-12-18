@@ -103,11 +103,12 @@ Detailed behaviour, advanced controls and export examples are in [docs/USAGE.md]
 
 ## Privacy
 
-The plugin sends no track data to a server. Opening a file reads that file locally. Online basemaps contact
-their tile providers when selected, and custom sources contact the addresses you configure. **No-map mode**
-renders the route on a local grid. Weather & sun sends only the selected point coordinate (and optional elevation for PeakFinder) to the chosen site (Windy, Ventusky, Zoom Earth, PeakFinder, or ShadeMap). Update checks contact
-GitHub / GitCode to fetch release metadata and verify `.qlplugin` SHA256 checksums without uploading any track
-data. Preferences are stored in the user's local application data and are not tied to the versioned WebView cache.
+The plugin never uploads your raw track files (GPX / KML / KMZ / FIT / TCX / GeoJSON), timestamps, heart-rate logs, waypoints, or filenames; files are always parsed locally.
+
+- **Basemaps & external links:** Online basemaps contact their tile providers when selected, and custom sources contact the addresses you configure. **No-map mode** renders the route on a local grid. Weather & sun sends only the selected point coordinate (and optional elevation for PeakFinder) to the chosen site (Windy, Ventusky, Zoom Earth, PeakFinder, or ShadeMap).
+- **Community route recognition & opt-in sharing:** Single-track preview and Annual Recap query outes.wtod.tech using only an **anonymized 200m-quantized 16–32 point route silhouette plus distance/ascent buckets** to resolve known route names (cached locally with silent offline fallback to the built-in peak library). **Community Route Sharing is off by default**; only when you explicitly enable it in Tools or Annual Recap does the plugin submit that 200m-blurred silhouette, cleaned route name, and a local random anonymous voter ID (no account or hardware identifier; disable anytime).
+- **On-demand peak lookup & updates:** Online peak lookup (Tianditu when configured, Wikipedia, OSM Overpass) runs only when you click Smart Peak Lookup in Annual Recap. Update checks contact GitHub / GitCode to fetch release metadata and verify .qlplugin SHA256 checksums.
+- **Local storage:** Preferences, custom peak names, and personal route fingerprints are stored in local application data and are not tied to the versioned WebView cache.
 
 ## Troubleshooting
 
