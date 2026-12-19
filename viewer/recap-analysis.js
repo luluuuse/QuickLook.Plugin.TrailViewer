@@ -1945,16 +1945,18 @@ export function buildRecapDataset(allExtracted, {
     const regionEntry = tr.region || (() => {
       if (!tr.centroid) return null;
       const prov = findChinaProvince(tr.centroid.lon, tr.centroid.lat);
-      if (!prov) return null;
+      if (!prov || (!prov.zh && !prov.en)) return null;
+      const zhName = prov.zh || prov.en;
+      const enName = prov.en || prov.zh;
       return {
         key: `prov:${prov.id}`,
-        zh: prov.name,
-        en: prov.en || prov.name,
-        provinceZh: prov.name,
-        provinceEn: prov.en || prov.name,
+        zh: zhName,
+        en: enName,
+        provinceZh: zhName,
+        provinceEn: enName,
       };
     })();
-    if (regionEntry) {
+    if (regionEntry && (regionEntry.zh || regionEntry.en)) {
       const prev = regionMap.get(regionEntry.key);
       if (prev) {
         prev.count += 1;

@@ -1407,3 +1407,21 @@ test('Garmin FIT underscore metric filenames strip cleanly and yield to offline 
   });
   assert.equal(m3.source, 'fallback');
 });
+
+test('Region province fallback populates non-empty zh/en names when track is outside offline hubs', () => {
+  // Remote point in northern Henan/Anhui border or western Hunan outside offline REGIONS radii
+  const remoteTrack = extractRecapTrack(makeTrack({
+    id: 'remote-prov',
+    name: '远郊徒步',
+    lat: 33.6,
+    lon: 115.6, // Zhoukou / Bozhou area in Henan/Anhui, outside all offline REGIONS hubs
+    startIso: '2026-04-12T08:00:00+08:00',
+    durationMinutes: 180,
+  }), 0);
+  const ds = buildRecapDataset([remoteTrack], { year: 2026 });
+  assert.ok(ds.regions.length >= 1);
+  for (const r of ds.regions) {
+    assert.ok(typeof r.zh === 'string' && r.zh.trim().length > 0, `expected non-empty zh for ${r.key}`);
+    assert.ok(typeof r.en === 'string' && r.en.trim().length > 0, `expected non-empty en for ${r.key}`);
+  }
+});
