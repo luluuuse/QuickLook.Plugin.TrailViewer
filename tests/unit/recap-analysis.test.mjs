@@ -1352,4 +1352,58 @@ test('Standard track filename builder & rename need detection', () => {
   assert.equal(needsStandardRename('20260310_0800.fit', '双峰山美人谷'), true);
   assert.equal(needsStandardRename('2026-03-10_武汉市_7.92km.fit', '双峰山美人谷'), true);
   assert.equal(needsStandardRename('2026-03-10_双峰山美人谷_7.92km.fit', '双峰山美人谷'), false);
+
+  // Supports multi-template standard filenames (full with ascent, dist-only, simple)
+  const stdFull = buildStandardTrackFileName('2026-03-14_九江市徒步_24.7km_1421m.fit', '庐山', {
+    dayKey: '2026-03-14',
+    distanceMeters: 24680,
+    ascentMeters: 1422,
+    template: 'date_route_dist_ascent',
+  });
+  assert.equal(stdFull.fileName, '2026-03-14_庐山_24.68km_1422m.fit');
+
+  const stdSimple = buildStandardTrackFileName('2026-03-14_九江市徒步_24.7km_1421m.fit', '庐山', {
+    dayKey: '2026-03-14',
+    distanceMeters: 24680,
+    ascentMeters: 1422,
+    template: 'date_route',
+  });
+  assert.equal(stdSimple.fileName, '2026-03-14_庐山.fit');
+
+  // Exact target comparison detects template mismatch even if route name is already present
+  assert.equal(
+    needsStandardRename('2026-03-14_庐山_24.68km.fit', '庐山', '2026-03-14_庐山_24.68km_1422m.fit'),
+    true,
+  );
+  assert.equal(
+    needsStandardRename('2026-03-14_庐山_24.68km_1422m.fit', '庐山', '2026-03-14_庐山_24.68km_1422m.fit'),
+    false,
+  );
+});
+
+test('Garmin FIT underscore metric filenames strip cleanly and yield to offline peaks / fallback', () => {
+  assert.equal(cleanTrackTitle('2026-02-01_黄冈市徒步_21.3km_1817m.fit'), '徒步');
+  assert.equal(cleanTrackTitle('2026-03-14_九江市徒步_24.7km_1421m.fit'), '徒步');
+  assert.equal(cleanTrackTitle('2026-06-13_渭南市徒步_17.5km_1728m.fit'), '徒步');
+  assert.equal(cleanTrackTitle('2026-09-25_吉安市徒步_26.8km_2133m.fit'), '徒步');
+  assert.equal(cleanTrackTitle('2026-11-15_孝感市徒步_22.8km_1722m.fit'), '徒步');
+
+  const lushan = { zh: '庐山', en: 'Mount Lu' };
+  const huashan = { zh: '华山', en: 'Mount Hua' };
+  const regionHuanggang = { zh: '黄冈', en: 'Huanggang' };
+
+  const m1 = resolveSmartTrackMeta('2026-03-14_九江市徒步_24.7km_1421m.fit', lushan, null, 1474, true);
+  assert.equal(m1.source, 'peak');
+  assert.equal(m1.name, '庐山');
+
+  const m2 = resolveSmartTrackMeta('2026-06-13_渭南市徒步_17.5km_1728m.fit', huashan, null, 2154, true);
+  assert.equal(m2.source, 'peak');
+  assert.equal(m2.name, '华山');
+
+  const m3 = resolveSmartTrackMeta('2026-02-01_黄冈市徒步_21.3km_1817m.fit', null, regionHuanggang, 1200, true, null, {
+    ascent: 1789,
+    distanceMeters: 21600,
+    isLoop: true,
+  });
+  assert.equal(m3.source, 'fallback');
 });

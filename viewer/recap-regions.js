@@ -600,11 +600,14 @@ const REGIONS = [
   { zh: '苏州', en: 'Suzhou', provinceZh: '江苏', provinceEn: 'Jiangsu', lat: 31.299, lon: 120.585, radiusKm: 60 },
   { zh: '无锡', en: 'Wuxi', provinceZh: '江苏', provinceEn: 'Jiangsu', lat: 31.491, lon: 120.312, radiusKm: 55 },
   { zh: '武汉', en: 'Wuhan', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.593, lon: 114.305, radiusKm: 85 },
+  { zh: '黄冈 · 大别山', en: 'Huanggang · Dabie', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.120, lon: 115.650, radiusKm: 80 },
+  { zh: '咸宁', en: 'Xianning', provinceZh: '湖北', provinceEn: 'Hubei', lat: 29.750, lon: 114.450, radiusKm: 65 },
   { zh: '宜昌', en: 'Yichang', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.692, lon: 111.287, radiusKm: 85 },
   { zh: '恩施', en: 'Enshi', provinceZh: '湖北', provinceEn: 'Hubei', lat: 30.272, lon: 109.488, radiusKm: 95 },
   { zh: '神农架', en: 'Shennongjia', provinceZh: '湖北', provinceEn: 'Hubei', lat: 31.744, lon: 110.676, radiusKm: 70 },
   { zh: '十堰 · 武当山', en: 'Shiyan · Wudang', provinceZh: '湖北', provinceEn: 'Hubei', lat: 32.400, lon: 111.005, radiusKm: 80 },
   { zh: '黄山', en: 'Huangshan', provinceZh: '安徽', provinceEn: 'Anhui', lat: 30.132, lon: 118.170, radiusKm: 80 },
+  { zh: '安庆 · 大别山', en: 'Anqing · Dabie', provinceZh: '安徽', provinceEn: 'Anhui', lat: 30.820, lon: 116.250, radiusKm: 80 },
   { zh: '合肥', en: 'Hefei', provinceZh: '安徽', provinceEn: 'Anhui', lat: 31.821, lon: 117.227, radiusKm: 80 },
   { zh: '萍乡 · 武功山', en: 'Pingxiang · Wugongshan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 27.460, lon: 114.170, radiusKm: 75 },
   { zh: '九江 · 庐山', en: 'Jiujiang · Lushan', provinceZh: '江西', provinceEn: 'Jiangxi', lat: 29.566, lon: 115.980, radiusKm: 75 },
@@ -805,11 +808,23 @@ const LEADING_PLATFORM_BRACKET_RE = /^[[【（(]\s*(?:两步路|六只脚|行者
 const LEADING_PLATFORM_PREFIX_RE = /^(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|户外助手|运动健康|Garmin|Coros|Strava|Suunto|Polar|HUAWEI|COROS|Watch|Apple[\s_-]*Watch)[\s_-]+/iu;
 const TRAILING_PLATFORM_NOISE_RE = /[\s_-]*(?:(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|户外助手|运动健康)(?:轨迹|记录|户外)?|(?:的)?(?:户外|徒步|登山|爬山)?(?:轨迹|记录))$/u;
 
+const METRIC_TOKEN_STRIP_RE = /[\s_+-]*\d+(?:\.\d+)?\s*(?:(?:km|mi|ft|m)(?![A-Za-z])|公里|千米|米)/gi;
+const DURATION_TOKEN_STRIP_RE = /[\s_-]*\d+\s*(?:(?:h|hr|hrs)(?=\s*\d|\b|[^A-Za-z])|小时)\s*(?:\d+\s*(?:(?:min|mins|m)(?![A-Za-z])|分钟|分)?)?/gi;
+
 function isGenericTrackTitle(cleaned) {
-  if (!cleaned || /^[\d\s.:_-]+$/.test(cleaned)) return true;
+  if (!cleaned || /^[\d\s.:_+-]+$/.test(cleaned)) return true;
   if (GENERIC_DEVICE_RE.test(cleaned)) return true;
-  const withoutAdmin = cleaned.replace(ADMIN_WITH_SPORT_PREFIX_RE, '').trim();
-  if (withoutAdmin && withoutAdmin !== cleaned && GENERIC_DEVICE_RE.test(withoutAdmin)) return true;
+  const normalized = cleaned
+    .replace(DURATION_TOKEN_STRIP_RE, ' ')
+    .replace(METRIC_TOKEN_STRIP_RE, ' ')
+    .replace(/[\s_+-]*\d+(?:\.\d+)?(?![A-Za-z\u4e00-\u9fa5])/g, ' ')
+    .replace(/[()（）【】[\]·_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return true;
+  if (GENERIC_DEVICE_RE.test(normalized)) return true;
+  const withoutAdmin = normalized.replace(ADMIN_WITH_SPORT_PREFIX_RE, '').trim();
+  if (withoutAdmin && withoutAdmin !== normalized && GENERIC_DEVICE_RE.test(withoutAdmin)) return true;
   return false;
 }
 
@@ -886,13 +901,14 @@ export function cleanTrackTitle(raw) {
   s = s.replace(/^\d{8}(?:[-_T\s]\d{4,6})?[\s_-]*/u, '');
   s = s.replace(/^\d{1,2}月\d{1,2}日[\s_-]*/u, '');
   s = s.replace(/^\d{4}年[\s_-]*/u, '');
-  s = s.replace(/[\s_-]*\d+(?:\.\d+)?\s*(?:(?:km|mi|m)\b|公里|千米)/gi, '');
+  s = s.replace(DURATION_TOKEN_STRIP_RE, '');
+  s = s.replace(METRIC_TOKEN_STRIP_RE, '');
   s = s.replace(/[\s_-]*\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[\s_T-]\d{1,2}[:_-]\d{2}(?:[:_-]\d{2})?)?$/u, '');
   s = s.replace(/[\s_-]*\d{8}(?:[-_T]\d{4,6})?$/u, '');
   s = s.replace(/[\s_-]*\d{10,}$/u, '');
   s = s.replace(/^(?:竖向|横向|环)[_\-\s]+/u, '');
   s = s.replace(TRAILING_PLATFORM_NOISE_RE, '');
-  s = s.replace(/^[_-\s]+|[_-\s]+$/g, '');
+  s = s.replace(/^[_+\-\s]+|[_+\-\s]+$/g, '');
   // Strip redundant leading city/province prefix like "孝感市双峰山小环线" -> "双峰山小环线"
   if (!GENERIC_ADMIN_ONLY_RE.test(s)) {
     const stripped = s.replace(LEADING_ADMIN_PREFIX_RE, '').trim();
@@ -1006,11 +1022,14 @@ const INVALID_FILENAME_CHARS_RE = /[<>:"/\\|?*]/g;
 const TRACK_EXT_RE = /\.(gpx|kml|kmz|fit|tcx|geojson)$/i;
 
 /**
- * Build a standardized track filename: "YYYY-MM-DD_RouteName_12.34km.ext"
+ * Build a standardized track filename according to template:
+ * - 'date_route_dist_ascent': "YYYY-MM-DD_RouteName_12.34km_1234m.ext"
+ * - 'date_route_dist' (default): "YYYY-MM-DD_RouteName_12.34km.ext"
+ * - 'date_route': "YYYY-MM-DD_RouteName.ext"
  * Preserves the original extension and strips invalid Windows filename characters.
  * @param {string} rawFileName
  * @param {string} routeName
- * @param {{ dayKey?: string | null, distanceMeters?: number | null }} [meta]
+ * @param {{ dayKey?: string | null, distanceMeters?: number | null, ascentMeters?: number | null, template?: 'date_route_dist_ascent' | 'date_route_dist' | 'date_route' }} [meta]
  * @returns {{ baseName: string, fileName: string, ext: string }}
  */
 export function buildStandardTrackFileName(rawFileName, routeName, meta = {}) {
@@ -1024,13 +1043,22 @@ export function buildStandardTrackFileName(rawFileName, routeName, meta = {}) {
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/\.+$/, '');
+  const template = meta?.template || 'date_route_dist';
   const parts = [];
   const dayKey = typeof meta.dayKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(meta.dayKey) ? meta.dayKey : '';
   if (dayKey) parts.push(dayKey);
   if (safeRoute) parts.push(safeRoute);
-  const distM = Number(meta.distanceMeters);
-  if (Number.isFinite(distM) && distM >= 50) {
-    parts.push(`${(distM / 1000).toFixed(2)}km`);
+  if (template === 'date_route_dist' || template === 'date_route_dist_ascent') {
+    const distM = Number(meta.distanceMeters);
+    if (Number.isFinite(distM) && distM >= 50) {
+      parts.push(`${(distM / 1000).toFixed(2)}km`);
+    }
+  }
+  if (template === 'date_route_dist_ascent') {
+    const ascM = Number(meta.ascentMeters);
+    if (Number.isFinite(ascM) && ascM >= 10) {
+      parts.push(`${Math.round(ascM)}m`);
+    }
   }
   const baseName = parts.join('_').slice(0, 120).replace(/[. ]+$/, '');
   return {
@@ -1041,14 +1069,19 @@ export function buildStandardTrackFileName(rawFileName, routeName, meta = {}) {
 }
 
 /**
- * Returns true when a raw track filename does not already carry the recognized route name
- * (used to decide whether to offer the one-click rename suggestion pill).
+ * Returns true when a raw track filename should be renamed.
+ * When targetFileName is supplied, compares against the exact target filename (case-insensitive);
+ * otherwise checks whether rawFileName already carries the recognized route name.
  * @param {string} rawFileName
  * @param {string} routeName
+ * @param {string | null} [targetFileName]
  */
-export function needsStandardRename(rawFileName, routeName) {
+export function needsStandardRename(rawFileName, routeName, targetFileName = null) {
   const route = String(routeName || '').trim();
   if (route.length < 2) return false;
+  if (typeof targetFileName === 'string' && targetFileName.trim().length > 0) {
+    return String(rawFileName || '').trim().toLowerCase() !== targetFileName.trim().toLowerCase();
+  }
   const cleaned = cleanTrackTitle(rawFileName);
   if (!cleaned) return true;
   if (isBannedAdminPlaceName(cleaned) || isGenericTrackTitle(cleaned)) return true;

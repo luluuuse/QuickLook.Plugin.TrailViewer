@@ -27,7 +27,9 @@ import {
   distanceStepMeters,
   formatCoord,
   formatDistance,
+  formatDuration,
   formatElevation,
+  formatRange,
   formatSpeed,
   formatTimer,
   formatters,
@@ -51,6 +53,7 @@ import {
 import { create3DViewController } from './view-3d-controller.js';
 import { getDiagnostics, recordDiagnostic } from './diagnostics.js';
 import { createSummaryView, trackSummaryText } from './summary-view.js';
+import { matchActivityPreset } from './track-ops.js';
 import { analyseSplits, splitCount } from './split-analysis.js';
 import { createSplitsView } from './split-view.js';
 import { createTrackLayer } from './track-layer.js';
@@ -153,13 +156,73 @@ function el(tag, className, text) {
   return node;
 }
 
-function showError(text) {
+function formatErrorTemperature(minC, avgC, maxC) {
+  const toDisplay = (c) => (isImperial() ? Math.round((c * 9) / 5 + 32) : Math.round(c));
+  const unit = isImperial() ? '°F' : '°C';
+  if (Number.isFinite(minC) && Number.isFinite(maxC)) {
+    const lo = toDisplay(minC);
+    const hi = toDisplay(maxC);
+    return lo === hi ? `${lo} ${unit}` : `${lo}–${hi} ${unit}`;
+  }
+  if (Number.isFinite(avgC)) return `${toDisplay(avgC)} ${unit}`;
+  return null;
+}
+
+function buildNoGpsSummaryRows(details) {
+  if (!details) return [];
+  /** @type {Array<[string, string]>} */
+  const rows = [];
+  if (details.activityType) {
+    const preset = matchActivityPreset(details.activityType);
+    rows.push([t('info.activityType'), preset ? t(`activity.${preset}`) : String(details.activityType)]);
+  }
+  const range = formatRange(details.start, details.end);
+  if (range) rows.push([t('info.date'), range]);
+  if (Number.isFinite(details.distanceMeters) && details.distanceMeters > 0) {
+    rows.push([t('info.distance'), formatDistance(details.distanceMeters)]);
+  }
+  if (Number.isFinite(details.elapsedSeconds) && details.elapsedSeconds > 0) {
+    rows.push([t('info.totalTime'), formatDuration(details.elapsedSeconds)]);
+  }
+  if (Number.isFinite(details.timerSeconds) && details.timerSeconds > 0
+    && details.timerSeconds !== details.elapsedSeconds) {
+    rows.push([t('info.movingTime'), formatDuration(details.timerSeconds)]);
+  }
+  if (Number.isFinite(details.ascentMeters) && details.ascentMeters > 0) {
+    rows.push([t('info.ascent'), formatElevation(details.ascentMeters)]);
+  }
+  if (Number.isFinite(details.descentMeters) && details.descentMeters > 0) {
+    rows.push([t('info.descent'), formatElevation(details.descentMeters)]);
+  }
+  if (Number.isFinite(details.avgHeartRate) || Number.isFinite(details.maxHeartRate)) {
+    const hr = Number.isFinite(details.avgHeartRate) && Number.isFinite(details.maxHeartRate)
+      ? `${details.avgHeartRate} / ${details.maxHeartRate} bpm`
+      : `${details.avgHeartRate ?? details.maxHeartRate} bpm`;
+    rows.push([t('info.heartRate'), hr]);
+  }
+  if (Number.isFinite(details.calories) && details.calories > 0) {
+    rows.push([t('info.calories'), `${details.calories} kcal`]);
+  }
+  const temp = formatErrorTemperature(details.minTempC, details.avgTempC, details.maxTempC);
+  if (temp) rows.push([t('info.temperature'), temp]);
+  return rows;
+}
+
+function showError(text, activityDetails = null) {
   document.body.classList.add('failed');
   const box = document.getElementById('message');
+  const summaryRows = buildNoGpsSummaryRows(activityDetails);
+  const hasActivitySummary = summaryRows.length > 0;
+  box.classList.toggle('has-activity-summary', hasActivitySummary);
   const copyBtn = /** @type {HTMLButtonElement} */ (el('button', 'error-copy-btn', t('error.copyDetail')));
   copyBtn.type = 'button';
   copyBtn.addEventListener('click', async () => {
-    const payload = `File: ${fileName}\nError: ${text}`;
+    const summaryLines = summaryRows.map(([label, value]) => `${label}: ${value}`);
+    const payload = [
+      `File: ${fileName}`,
+      `Error: ${text}`,
+      ...summaryLines,
+    ].join('\n');
     try {
       await copyText(payload);
       copyBtn.textContent = t('error.copied');
@@ -172,13 +235,24 @@ function showError(text) {
   });
   const actions = el('div', 'error-actions');
   actions.append(copyBtn);
-  box.replaceChildren(
-    el('h1', null, t('error.title')),
+  const nodes = [
+    el('h1', null, hasActivitySummary ? t('error.fitIndoorNoGpsTitle') : t('error.title')),
     el('p', 'file', fileName),
     el('p', 'detail', text),
-    el('p', 'error-hint', t('error.supportedHint')),
-    actions,
-  );
+  ];
+  if (hasActivitySummary) {
+    const grid = el('dl', 'error-summary-grid');
+    for (const [label, value] of summaryRows) {
+      const item = el('div', 'error-summary-item');
+      item.append(el('dt', null, label), el('dd', null, value));
+      grid.append(item);
+    }
+    nodes.push(grid);
+  } else {
+    nodes.push(el('p', 'error-hint', t('error.supportedHint')));
+  }
+  nodes.push(actions);
+  box.replaceChildren(...nodes);
   box.hidden = false;
   post(`error:${text}`);
 }
@@ -1063,8 +1137,31 @@ function yieldToFrame() {
   });
 }
 
+function formatTrackParseError(err) {
+  if (err instanceof FitError) {
+    if (err.code === 'noGps' && err.details) {
+      return t('error.fitIndoorNoGps');
+    }
+    const key = {
+      notFit: 'error.notFit',
+      truncated: 'error.fitTruncated',
+      crc: 'error.fitCrc',
+      corrupt: 'error.fitCorrupt',
+      noGps: 'error.fitNoGps',
+      workoutNoGps: 'error.fitWorkoutNoGps',
+      unsupported: 'error.fitUnsupported',
+    }[err.code] || 'error.fitCorrupt';
+    return t(key);
+  }
+  const known = err instanceof GpxError || err instanceof KmlError
+    || err?.name === 'TcxError' || err?.name === 'GeoJsonError';
+  return known ? err.message : t('error.unexpected', { detail: err?.message || String(err) });
+}
+
 async function addComparisonItems(entries) {
   let added = 0;
+  let skipped = 0;
+  let firstErrorDetail = '';
   let lastName = '';
   const total = Array.isArray(entries) ? entries.length : 0;
   const showProgress = total > 4;
@@ -1074,7 +1171,14 @@ async function addComparisonItems(entries) {
       showToast(t('compare.importingProgress', { current: i + 1, total }), 6000);
       await yieldToFrame();
     }
-    const parsed = await parseTrackBytes(entry.bytes);
+    let parsed;
+    try {
+      parsed = await parseTrackBytes(entry.bytes);
+    } catch (err) {
+      skipped += 1;
+      if (!firstErrorDetail) firstErrorDetail = formatTrackParseError(err);
+      continue;
+    }
     const model = createRouteModel(parsed);
     const refSummary = summarize(parsed, model);
     const refAscent = refSummary.elevation ? (profileController.read(parsed, model)?.ascent ?? null) : null;
@@ -1104,16 +1208,37 @@ async function addComparisonItems(entries) {
     added += 1;
     lastName = displayName;
   }
-  if (added === 0) return;
+  if (added === 0) {
+    if (skipped > 0) {
+      const detail = firstErrorDetail || 'unknown error';
+      showToast(
+        skipped > 1
+          ? t('compare.failedAll', { skipped, detail })
+          : t('compare.failed', { detail }),
+        4500,
+      );
+    }
+    return;
+  }
   // Keep multi-track banner collapsed by default so overlaying dozens of tracks stays lightweight
   if (comparisonTracks.length > 1) compareBannerExpanded = false;
   syncComparisonLayer();
-  showToast(
-    added > 1
-      ? t('compare.loadedMulti', { count: added })
-      : t('compare.loaded', { name: lastName }),
-    3000,
-  );
+  if (skipped > 0) {
+    const detail = firstErrorDetail.replace(/[。.]$/, '');
+    showToast(
+      added > 1
+        ? t('compare.loadedPartial', { count: added, skipped, detail })
+        : t('compare.loadedPartialSingle', { name: lastName, skipped, detail }),
+      4500,
+    );
+  } else {
+    showToast(
+      added > 1
+        ? t('compare.loadedMulti', { count: added })
+        : t('compare.loaded', { name: lastName }),
+      3000,
+    );
+  }
 }
 
 async function pickComparisonTrack() {
@@ -1168,12 +1293,14 @@ async function pickComparisonTrack() {
         })));
         await addComparisonItems(entries);
       } catch (err) {
-        showToast(t('compare.failed', { detail: err?.message || String(err) }), 4000);
+        const detail = err instanceof FitError ? formatTrackParseError(err) : (err?.message || String(err));
+        showToast(t('compare.failed', { detail }), 4000);
       }
     });
     input.click();
   } catch (err) {
-    showToast(t('compare.failed', { detail: err?.message || String(err) }), 4000);
+    const detail = err instanceof FitError ? formatTrackParseError(err) : (err?.message || String(err));
+    showToast(t('compare.failed', { detail }), 4000);
   }
 }
 let viewMode = createViewModeState();
@@ -1708,22 +1835,8 @@ async function main() {
     }
     timing.parseMs = performance.now() - started;
   } catch (e) {
-    if (e instanceof FitError) {
-      const key = {
-        notFit: 'error.notFit',
-        truncated: 'error.fitTruncated',
-        crc: 'error.fitCrc',
-        corrupt: 'error.fitCorrupt',
-        noGps: 'error.fitNoGps',
-        workoutNoGps: 'error.fitWorkoutNoGps',
-        unsupported: 'error.fitUnsupported',
-      }[e.code] || 'error.fitCorrupt';
-      showError(t(key));
-      return;
-    }
-    const known = e instanceof GpxError || e instanceof KmlError
-      || e?.name === 'TcxError' || e?.name === 'GeoJsonError';
-    showError(known ? e.message : t('error.unexpected', { detail: e.message }));
+    const fitDetails = e instanceof FitError && e.code === 'noGps' ? e.details : null;
+    showError(formatTrackParseError(e), fitDetails);
     return;
   }
   const initialTargets = coordinateTargets(gpx);

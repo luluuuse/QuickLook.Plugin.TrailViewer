@@ -910,10 +910,15 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
   const strokeW = cols >= 7 ? 2.1 : cols >= 5 ? 2.5 : cols === 4 ? 3.1 : 3.7;
 
   const hardestId = ds.hardestTrack?.id;
+  const lastRowCount = cellCount % cols || cols;
+  const lastRowOffsetX = lastRowCount < cols
+    ? ((cols - lastRowCount) * (cellW + gap)) / 2
+    : 0;
   displayTracks.forEach((tr, idx) => {
     const col = idx % cols;
     const row = Math.floor(idx / cols);
-    const cx = stageX + col * (cellW + gap);
+    const rowOffsetX = row === rows - 1 ? lastRowOffsetX : 0;
+    const cx = stageX + rowOffsetX + col * (cellW + gap);
     const cy = startY + row * (cellH + gap);
     const isStar = tr.id === hardestId;
     const distKm = (tr.distanceMeters || 0) / 1000;
@@ -971,7 +976,10 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
 
         ctx.font = `600 ${subFontSize}px ${FONT_MONO}`;
         ctx.fillStyle = isDark ? 'rgba(203, 213, 225, 0.78)' : skin.inkMute;
-        const metaStr = tr.maxEle ? `${kmStr} · ${fmtEle(tr.maxEle, true)}` : kmStr;
+        const elePart = tr.ascent > 0
+          ? `+${fmtEle(tr.ascent, true)}`
+          : (tr.maxEle ? `▲${fmtEle(tr.maxEle, true)}` : '');
+        const metaStr = elePart ? `${kmStr} · ${elePart}` : kmStr;
         ctx.fillText(truncateText(ctx, metaStr, cellW - 12), cx + cellW / 2, cy + cellH - (cols >= 5 ? 6 : 10));
       } else {
         // Default uniform specimen label: MM.DD · XX.Xkm + ascent/maxEle
@@ -1071,9 +1079,12 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
+  const sameTrackAndTrip = ds.trackCount === ds.tripCount && (ds.totalMovingSeconds || 0) > 0;
   const metrics = [
     { val: String(ds.trackCount), label: zh ? '总轨迹' : 'TRACKS' },
-    { val: String(ds.tripCount), label: zh ? '进山次数' : 'TRIPS' },
+    sameTrackAndTrip
+      ? { val: fmtHours(ds.totalMovingSeconds, zh), label: zh ? '累计耗时' : 'MOVING TIME' }
+      : { val: String(ds.tripCount), label: zh ? '进山次数' : 'TRIPS' },
     { val: fmtDist(ds.totalDistanceMeters), label: zh ? '累计里程' : 'DISTANCE' },
     { val: `+${fmtEle(ds.totalAscent)}`, label: zh ? '累计爬升' : 'ASCENT' },
   ];
@@ -1365,16 +1376,17 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
 
   ctx.font = `600 27px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
+  const hasRepeatedRegion = (ds.regions || []).some((r) => (r.count || 0) > 1);
   let subtitle;
   if (showRegions && ds.isChinaOnly && ds.provinceCount > 0) {
     subtitle = zh
-      ? `走过 ${ds.provinceCount} 个省市 · 覆盖 ${ds.regions.length} 个常去区域`
-      : `Across ${ds.provinceCount} provinces · ${ds.regions.length} trail hubs`;
+      ? `走过 ${ds.provinceCount} 个省市 · 覆盖 ${ds.regions.length} 个${hasRepeatedRegion ? '常去' : '足迹'}区域`
+      : `Across ${ds.provinceCount} provinces · ${ds.regions.length} ${hasRepeatedRegion ? 'trail hubs' : 'trail areas'}`;
   } else if (showRegions && !ds.isChinaOnly && visitedCountrySet.size > 0) {
     const cnt = visitedCountrySet.size;
     subtitle = zh
-      ? `走过 ${cnt} 个国家/地区 · 覆盖 ${ds.regions.length} 个常去区域`
-      : `Across ${cnt} ${cnt === 1 ? 'country/region' : 'countries/regions'} · ${ds.regions.length} trail hubs`;
+      ? `走过 ${cnt} 个国家/地区 · 覆盖 ${ds.regions.length} 个${hasRepeatedRegion ? '常去' : '足迹'}区域`
+      : `Across ${cnt} ${cnt === 1 ? 'country/region' : 'countries/regions'} · ${ds.regions.length} ${hasRepeatedRegion ? 'trail hubs' : 'trail areas'}`;
   } else {
     subtitle = zh
       ? `全年累计轨迹里程 · 最大地理跨度 ${fmtKmRound(ds.spanKm)}`
@@ -1886,18 +1898,19 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   let curX = legX + 16;
   const legTextY = legBoxY + 20;
   drawDiamondPin(ctx, curX, legTextY - 5, 5.0, isNavy ? skin.danger : skin.accent, pinOutline, false);
-  ctx.fillStyle = skin.inkSoft;
+  ctx.fillStyle = skin.ink;
   ctx.fillText(trackLbl, curX + 12, legTextY);
   curX += 12 + ctx.measureText(trackLbl).width + 20;
 
   drawDiamondPin(ctx, curX, legTextY - 5, 5.2, skin.gold, pinOutline, false);
+  ctx.fillStyle = skin.ink;
   ctx.fillText(hardLbl, curX + 12, legTextY);
   curX += 12 + ctx.measureText(hardLbl).width + 20;
 
   if (showHeatLegend) {
     const heatSteps = [0.22, 0.56, 1.0];
     const navyHeatSwatches = ['#4E75AD', '#DFA06E', '#F5A623'];
-    const glacierHeatSwatches = ['rgba(15, 95, 168, 0.42)', 'rgba(232, 74, 39, 0.50)', 'rgba(232, 74, 39, 0.78)'];
+    const glacierHeatSwatches = ['rgba(15, 95, 168, 0.24)', 'rgba(15, 95, 168, 0.50)', 'rgba(15, 95, 168, 0.78)'];
     heatSteps.forEach((ratio, idx) => {
       const sx = curX + idx * 14;
       ctx.fillStyle = isNavy
@@ -1907,7 +1920,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
           : glacierHeatSwatches[idx]);
       ctx.fillRect(sx, legTextY - 11, 11, 11);
     });
-    ctx.fillStyle = skin.inkSoft;
+    ctx.fillStyle = skin.ink;
     ctx.fillText(freqLbl, curX + 46, legTextY);
   }
   ctx.restore();
@@ -2030,7 +2043,11 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   ctx.fillStyle = skin.ink;
 
   if (showRegions && ds.regions.length > 0) {
-    ctx.fillText(zh ? '常去区域' : 'FREQUENT HUBS', rightX + 20, midY + 41);
+    ctx.fillText(
+      hasRepeatedRegion ? (zh ? '常去区域' : 'FREQUENT HUBS') : (zh ? '足迹区域' : 'TRAIL AREAS'),
+      rightX + 20,
+      midY + 41,
+    );
     const hubs = ds.regions.slice(0, 6);
     const cols = 2;
     const gapX = 12;
@@ -2044,7 +2061,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
       const row = Math.floor(idx / cols);
       const px = rightX + col * (pillW + gapX);
       const py = gridY + row * (pillH + gapY);
-      const isTop = idx === 0;
+      const isTop = idx === 0 && hasRepeatedRegion;
 
       drawRoundedRect(ctx, px, py, pillW, pillH, 24);
       if (isTop) {
@@ -2243,7 +2260,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
   ctx.fillStyle = barGrad;
   ctx.fill();
 
-  // Subtle Everest milestone markers on the gauge
+  // Subtle Everest milestone markers on the gauge (including end cap scale)
   ctx.font = `600 13px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
   for (let m = 1; m < maxEverest && m <= 5; m++) {
@@ -2257,6 +2274,8 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
     ctx.textAlign = 'center';
     ctx.fillText(`${m}×`, mx, barY + 30);
   }
+  ctx.textAlign = 'right';
+  ctx.fillText(`${maxEverest}×`, barX + barW, barY + 30);
   ctx.textAlign = 'left';
   ctx.restore();
 
@@ -2640,14 +2659,37 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
     ctx.restore();
   }
 
-  // Subtle footer note inside stage
+  // Subtle footer note + highlight badge legend inside stage
   ctx.font = `500 14px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkMute;
   ctx.fillText(
-    zh ? '条段起止对应每条轨迹真实最低至最高海拔区间，右侧胶囊为单趟累计爬升' : 'Bars show true min–max altitude span; right pills show cumulative ascent',
+    zh ? '条段对应真实最低至最高海拔，右侧为累计爬升' : 'Bars show true min–max altitude; right pills show ascent',
     labelLeft,
     stageY + stageH - 18,
   );
+  const legRight = stageX + stageW - 28;
+  const legY = stageY + stageH - 18;
+  const ascLegTxt = zh ? '最大爬升' : 'Max Ascent';
+  const highLegTxt = zh ? '最高海拔' : 'Highest Peak';
+  ctx.font = `600 13px ${FONT_SANS}`;
+  let elx = legRight;
+  const ascW = ctx.measureText(ascLegTxt).width;
+  elx -= ascW;
+  ctx.fillStyle = skin.inkMute;
+  ctx.fillText(ascLegTxt, elx, legY);
+  elx -= 15;
+  drawRoundedRect(ctx, elx, legY - 10, 10, 10, 3);
+  ctx.fillStyle = skin.accent;
+  ctx.fill();
+  elx -= 16;
+  const highW = ctx.measureText(highLegTxt).width;
+  elx -= highW;
+  ctx.fillStyle = skin.inkMute;
+  ctx.fillText(highLegTxt, elx, legY);
+  elx -= 15;
+  drawRoundedRect(ctx, elx, legY - 10, 10, 10, 3);
+  ctx.fillStyle = skin.gold;
+  ctx.fill();
   ctx.restore();
 
   // -------------------------------------------------------------------------
@@ -2743,15 +2785,19 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
       peakDistMonthIdx = m;
     }
   }
-  const hasDistinctDistPeak = ds.peakMonthIndex >= 0 && peakDistMonthIdx >= 0 && peakDistMonthIdx !== ds.peakMonthIndex;
+  const isMonthFreqTie = (ds.peakMonthTieCount || 0) > 1 || (ds.peakMonthCount || 0) <= 1;
+  const hasDistinctDistPeak = !isMonthFreqTie && ds.peakMonthIndex >= 0 && peakDistMonthIdx >= 0 && peakDistMonthIdx !== ds.peakMonthIndex;
+  const activeMonthsCount = (ds.monthlyCounts || []).filter((c) => c > 0).length;
 
   ctx.save();
   ctx.font = `800 84px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
   const heroTitle = ds.peakMonthIndex >= 0
-    ? (hasDistinctDistPeak
-      ? (zh ? `${monthNamesZh[ds.peakMonthIndex]} · 出行最频繁` : `${monthNamesEn[ds.peakMonthIndex]} · MOST ACTIVE`)
-      : (zh ? `${monthNamesZh[ds.peakMonthIndex]} · 出行峰值` : `${monthNamesEn[ds.peakMonthIndex]} · PEAK MONTH`))
+    ? (isMonthFreqTie
+      ? (zh ? `${monthNamesZh[peakDistMonthIdx >= 0 ? peakDistMonthIdx : ds.peakMonthIndex]} · 里程巅峰` : `${monthNamesEn[peakDistMonthIdx >= 0 ? peakDistMonthIdx : ds.peakMonthIndex]} · DISTANCE PEAK`)
+      : (hasDistinctDistPeak
+        ? (zh ? `${monthNamesZh[ds.peakMonthIndex]} · 出行最频繁` : `${monthNamesEn[ds.peakMonthIndex]} · MOST ACTIVE`)
+        : (zh ? `${monthNamesZh[ds.peakMonthIndex]} · 出行峰值` : `${monthNamesEn[ds.peakMonthIndex]} · PEAK MONTH`)))
     : (zh ? '四季出行节律' : 'SEASONAL RHYTHM');
   ctx.fillText(heroTitle, 56, 240);
 
@@ -2759,13 +2805,17 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.fillStyle = skin.inkSoft;
   const peakShare = ds.trackCount > 0 ? Math.round((ds.peakMonthCount / ds.trackCount) * 100) : 0;
   const sub = ds.peakMonthIndex >= 0
-    ? (hasDistinctDistPeak
+    ? (isMonthFreqTie
       ? (zh
-        ? `当月 ${ds.peakMonthCount} 次出行（占全年 ${peakShare}%）· ${monthNamesZh[peakDistMonthIdx]} 里程峰值 ${fmtKmRound(peakDistMonthVal)}`
-        : `${ds.peakMonthCount} trips (${peakShare}%) · ${monthNamesEn[peakDistMonthIdx]} distance peak ${fmtKmRound(peakDistMonthVal)}`)
-      : (zh
-        ? `当月 ${ds.peakMonthCount} 次出行 · 累计 ${fmtKm(ds.monthlyDistKm[ds.peakMonthIndex])} · 占全年 ${peakShare}%`
-        : `${ds.peakMonthCount} trips · ${fmtKm(ds.monthlyDistKm[ds.peakMonthIndex])} · ${peakShare}% of annual total`))
+        ? `当月累计 ${fmtKm(peakDistMonthVal)} · 全年 ${activeMonthsCount} 个活跃月各出行 ${ds.peakMonthCount} 次`
+        : `${fmtKm(peakDistMonthVal)} this month · ${activeMonthsCount} active months (${ds.peakMonthCount} trip each)`)
+      : (hasDistinctDistPeak
+        ? (zh
+          ? `当月 ${ds.peakMonthCount} 次出行（占全年 ${peakShare}%）· ${monthNamesZh[peakDistMonthIdx]} 里程峰值 ${fmtKmRound(peakDistMonthVal)}`
+          : `${ds.peakMonthCount} trips (${peakShare}%) · ${monthNamesEn[peakDistMonthIdx]} distance peak ${fmtKmRound(peakDistMonthVal)}`)
+        : (zh
+          ? `当月 ${ds.peakMonthCount} 次出行 · 累计 ${fmtKm(ds.monthlyDistKm[ds.peakMonthIndex])} · 占全年 ${peakShare}%`
+          : `${ds.peakMonthCount} trips · ${fmtKm(ds.monthlyDistKm[ds.peakMonthIndex])} · ${peakShare}% of annual total`)))
     : (zh ? `全年累计移动时长 ${fmtHours(ds.totalMovingSeconds, true)}` : `${fmtHours(ds.totalMovingSeconds, false)} total moving time`);
   ctx.fillText(sub, 56, 304);
   ctx.restore();
@@ -3071,9 +3121,10 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   const singleColor = isNavy ? '#7B96BF' : (isDark ? '#34d399' : '#0e7c66');
   const multiColor = isNavy ? '#FB5B7A' : (isDark ? '#f59e0b' : skin.accent);
   const restColor = isNavy ? 'rgba(16, 32, 63, 0.92)' : (isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(34, 74, 110, 0.095)');
+  const hasMultiDays = ds.multiDayCount > 0;
   const legItems = [
     { color: singleColor, label: zh ? '单日徒步' : 'Day hike' },
-    { color: multiColor, label: zh ? '多日行程' : 'Multi-day' },
+    ...(hasMultiDays ? [{ color: multiColor, label: zh ? '多日行程' : 'Multi-day' }] : []),
     { color: restColor, label: zh ? '无出行' : 'Rest' },
   ];
   ctx.font = `600 13px ${FONT_SANS}`;
@@ -3216,6 +3267,11 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     drawRoundedRect(ctx, gridLeft + wk * step, gridTop + dow * step, cellSize, cellSize, 3);
     ctx.fillStyle = st === 'multi' ? multiColor : (st === 'single' ? singleColor : restColor);
     ctx.fill();
+    if (st && dayStatus.size <= 15) {
+      ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.55)' : 'rgba(10, 32, 48, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
   }
 
   // Subtle summary footer inside heatmap card
@@ -3225,7 +3281,11 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   const singleLegendWord = isNavy ? '冰川蓝' : '绿色';
   const multiLegendWord = isNavy ? '珊瑚红' : (isDark ? '琥珀色' : '焰橙色');
   ctx.fillText(
-    zh ? `共点亮 ${activeDaysCount} 个户外日 · ${singleLegendWord}为单日徒步，${multiLegendWord}为多日连穿` : `${activeDaysCount} active trail days highlighted across the calendar`,
+    zh
+      ? (hasMultiDays
+        ? `共点亮 ${activeDaysCount} 个户外日 · ${singleLegendWord}为单日徒步，${multiLegendWord}为多日连穿`
+        : `共点亮 ${activeDaysCount} 个户外日 · ${singleLegendWord}为单日徒步`)
+      : `${activeDaysCount} active trail days highlighted across the calendar`,
     hX + 28,
     hY + hH - 22,
   );
@@ -3258,9 +3318,12 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
       ? ['#38d39f', '#38bdf8', '#fbbf24', '#94a3b8']
       : ['#0e7c66', '#0f5fa8', '#e84a27', '#5b7a96']);
 
+  const topSeasonIdx = ds.peakSeasonIndex >= 0 ? ds.peakSeasonIndex : seasons.findIndex((s) => s.count === maxSeasonCount && s.count > 0);
+  const seasonTieCount = seasons.filter((s) => s.count === maxSeasonCount && s.count > 0).length;
+  const maxSeasonKm = Math.max(1, ...seasons.map((s) => s.km));
   seasons.forEach((s, i) => {
     const sx = 56 + i * (sW + sGap);
-    const isTopSeason = s.count === maxSeasonCount && s.count > 0;
+    const isTopSeason = i === topSeasonIdx && s.count > 0;
     const sharePct = Math.round((s.count / totalSeasonCount) * 100);
 
     ctx.save();
@@ -3302,7 +3365,8 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     ctx.fillStyle = barTrackBg;
     ctx.fill();
     if (s.count > 0) {
-      drawRoundedRect(ctx, pbX, pbY, Math.max(12, pbW * (s.count / maxSeasonCount)), pbH, 5);
+      const ratio = seasonTieCount > 1 ? (s.km / maxSeasonKm) : (s.count / maxSeasonCount);
+      drawRoundedRect(ctx, pbX, pbY, Math.max(12, pbW * ratio), pbH, 5);
       ctx.fillStyle = isTopSeason ? skin.accent : normalBarColor;
       ctx.fill();
     }
@@ -4430,7 +4494,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
     for (let mUnit = milestoneStep; mUnit < profTotalUnit - milestoneStep * 0.42; mUnit += milestoneStep) {
       const mx = profX + pPadL + (mUnit / profTotalUnit) * innerW;
       if (mx > profX + pPadL + 58 && mx < profX + pPadL + innerW - 72) {
-        ctx.fillText(`${mUnit}${milestoneSuffix}`, mx, profY + profH - 16);
+        ctx.fillText(`${mUnit} ${distUnit()}`, mx, profY + profH - 16);
       }
     }
 
@@ -4459,7 +4523,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
       label: zh ? '总里程' : 'DISTANCE',
       val: fmtDistVal(tr.distanceMeters),
       unit: distUnit(),
-      sub: tr.avgSpeedKmh ? `${zh ? '均速' : 'Avg'} ${formatSpeed(tr.avgSpeedKmh / 3.6)}` : '',
+      sub: tr.avgSpeedKmh ? `${zh ? '运动均速' : 'Moving'} ${formatSpeed(tr.avgSpeedKmh / 3.6)}` : '',
       color: skin.accent,
     },
     {
@@ -4687,6 +4751,8 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   const solar = ds.solarStats;
   const early = solar.earliestStart;
   const late = solar.latestFinish;
+  const overnight = solar.overnightTrack || null;
+  const overnightCount = solar.overnightCount || 0;
 
   // Gather all tracks with valid local start/end timestamps
   const timedTracks = (ds.tracks || []).filter(
@@ -4724,7 +4790,16 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   const avgStartH = timedTracks.length ? circularMeanHour(startSin, startCos) : null;
   const avgEndH = timedTracks.length ? circularMeanHour(endSin, endCos) : null;
   const avgLat = latCnt > 0 ? latSum / latCnt : 31;
-  const sunBounds = computeSeasonalSunBounds(avgLat);
+  // Prefer actual per-track sunrise/sunset bounds (real date + lon/lat + local timezone); fallback to latitude estimate
+  const realSunrises = timedTracks.map((tr) => tr.localSunriseHour).filter((h) => Number.isFinite(h));
+  const realSunsets = timedTracks.map((tr) => tr.localSunsetHour).filter((h) => Number.isFinite(h));
+  const fallbackSunBounds = computeSeasonalSunBounds(avgLat);
+  const sunBounds = {
+    minSunrise: realSunrises.length > 0 ? Math.min(...realSunrises) : fallbackSunBounds.minSunrise,
+    maxSunrise: realSunrises.length > 0 ? Math.max(...realSunrises) : fallbackSunBounds.maxSunrise,
+    minSunset: realSunsets.length > 0 ? Math.min(...realSunsets) : fallbackSunBounds.minSunset,
+    maxSunset: realSunsets.length > 0 ? Math.max(...realSunsets) : fallbackSunBounds.maxSunset,
+  };
 
   // Peak 5-hour contiguous active window & daylight ratio from real histogram
   const hist = solar.hourHistogram || new Array(24).fill(0);
@@ -4896,6 +4971,105 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   const subMeta = [arcCountLabel, latTag].filter(Boolean).join(' · ');
   ctx.fillText(subMeta, cardX + 30, cardY + 68);
 
+  // Crisp Canvas2D astronomical & endpoint vector glyphs (zero text clutter on dial)
+  const drawSolarGlyph = (kind, gx, gy, size, color) => {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (kind === 'sunrise') {
+      // Half-sun above a crisp horizon line + 3 rays
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(gx - size * 1.15, gy + size * 0.35);
+      ctx.lineTo(gx + size * 1.15, gy + size * 0.35);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(gx, gy + size * 0.35, size * 0.62, Math.PI, 0);
+      ctx.fill();
+      [-Math.PI * 0.78, -Math.PI * 0.5, -Math.PI * 0.22].forEach((a) => {
+        ctx.beginPath();
+        ctx.moveTo(gx + Math.cos(a) * (size * 0.85), gy + size * 0.35 + Math.sin(a) * (size * 0.85));
+        ctx.lineTo(gx + Math.cos(a) * (size * 1.25), gy + size * 0.35 + Math.sin(a) * (size * 1.25));
+        ctx.stroke();
+      });
+    } else if (kind === 'sunset' || kind === 'overnight') {
+      // Crisp crescent moon
+      const r = size * 0.92;
+      ctx.beginPath();
+      ctx.arc(gx, gy, r, 0.32 * Math.PI, 1.68 * Math.PI, false);
+      ctx.arc(gx + r * 0.44, gy - r * 0.14, r * 0.78, 1.56 * Math.PI, 0.44 * Math.PI, true);
+      ctx.closePath();
+      ctx.fill();
+    } else if (kind === 'summer') {
+      // Miniature 8-ray sun
+      ctx.beginPath();
+      ctx.arc(gx, gy, size * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(gx + Math.cos(a) * (size * 0.72), gy + Math.sin(a) * (size * 0.72));
+        ctx.lineTo(gx + Math.cos(a) * (size * 1.12), gy + Math.sin(a) * (size * 1.12));
+        ctx.stroke();
+      }
+    } else if (kind === 'winter') {
+      // Miniature 6-arm snowflake
+      ctx.lineWidth = 1.25;
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(gx - Math.cos(a) * size, gy - Math.sin(a) * size);
+        ctx.lineTo(gx + Math.cos(a) * size, gy + Math.sin(a) * size);
+        ctx.stroke();
+      }
+    } else if (kind === 'early') {
+      // Double-ring start marker
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(gx, gy, size, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(gx, gy, size * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'late') {
+      // Diamond finish marker
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - size);
+      ctx.lineTo(gx + size, gy);
+      ctx.lineTo(gx, gy + size);
+      ctx.lineTo(gx - size, gy);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  // Top-right astronomical Sunrise / Sunset vector icon legend (keeps dial interior 100% unobstructed)
+  ctx.save();
+  const fmtSunSpan = (lo, hi) => (hi - lo < 0.25
+    ? `~${fmtClockHour((lo + hi) * 0.5)}`
+    : `${fmtClockHour(lo)}–${fmtClockHour(hi)}`);
+  const riseRange = fmtSunSpan(sunBounds.minSunrise, sunBounds.maxSunrise);
+  const setRange = fmtSunSpan(sunBounds.minSunset, sunBounds.maxSunset);
+  const riseColor = isNight ? '#fbbf24' : '#b45309';
+  const setColor = isNight ? '#a5b4fc' : '#475569';
+  const hdrRightX = cardX + cardW - 30;
+  ctx.font = `600 14px ${FONT_MONO}`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'alphabetic';
+  const drawHeaderSunItem = (glyphKind, text, color, yPos) => {
+    const tw = ctx.measureText(text).width;
+    drawSolarGlyph(glyphKind, hdrRightX - tw - 15, yPos - 5, 5.2, color);
+    ctx.fillStyle = skin.inkSoft;
+    ctx.fillText(text, hdrRightX, yPos);
+  };
+  drawHeaderSunItem('sunrise', riseRange, riseColor, cardY + 42);
+  drawHeaderSunItem('sunset', setRange, setColor, cardY + 68);
+  ctx.restore();
+
   // Polar Chronometer Geometry (00:00 at top, 06:00 right, 12:00 bottom, 18:00 left)
   const cx = FULL_W / 2;
   const cy = cardY + 556;
@@ -4919,15 +5093,39 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   ctx.arc(cx, cy, outerR + 30, 0, Math.PI * 2);
   ctx.fill();
 
-  // Astronomical Sunrise & Sunset Shaded Wedges
-  const drawSunWedge = (hStart, hEnd, fillCol, lineCol) => {
+  // Astronomical Sunrise & Sunset Smooth Conic-Gradient Wedges + Summer/Winter boundary icons
+  const drawSunWedge = (hStart, hEnd, rgb, alphaStart, alphaEnd, lineCol, edgeLabels = null) => {
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, outerR, hourAngle(hStart), hourAngle(hEnd));
-    ctx.arc(cx, cy, innerR, hourAngle(hEnd), hourAngle(hStart), true);
-    ctx.closePath();
-    ctx.fillStyle = fillCol;
-    ctx.fill();
+    const aStart = hourAngle(hStart);
+    const aEnd = hourAngle(hEnd);
+    const spanFrac = Math.max(0.002, Math.min(1, (hEnd - hStart) / 24));
+    if (typeof ctx.createConicGradient === 'function') {
+      const grad = ctx.createConicGradient(aStart, cx, cy);
+      grad.addColorStop(0, `rgba(${rgb}, ${alphaStart.toFixed(3)})`);
+      grad.addColorStop(spanFrac, `rgba(${rgb}, ${alphaEnd.toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${rgb}, ${alphaEnd.toFixed(3)})`);
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, aStart, aEnd);
+      ctx.arc(cx, cy, innerR, aEnd, aStart, true);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+    } else {
+      const slices = 24;
+      const stepH = (hEnd - hStart) / slices;
+      for (let i = 0; i < slices; i++) {
+        const t = (i + 0.5) / slices;
+        const alpha = alphaStart + (alphaEnd - alphaStart) * t;
+        const a0 = hourAngle(hStart + i * stepH);
+        const a1 = hourAngle(hStart + (i + 1) * stepH + 0.008);
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR, a0, a1);
+        ctx.arc(cx, cy, innerR, a1, a0, true);
+        ctx.closePath();
+        ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+        ctx.fill();
+      }
+    }
 
     ctx.strokeStyle = lineCol;
     ctx.lineWidth = 1.3;
@@ -4940,20 +5138,66 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
       ctx.stroke();
     });
     ctx.setLineDash([]);
+
+    if (edgeLabels && hEnd - hStart >= 0.75) {
+      const [startGlyph, endGlyph] = edgeLabels;
+      // Place tiny summer/winter vector icons in the empty 28px band between outerR (342) and hour numerals (370),
+      // nudged cleanly away from integer hour numerals so they never crowd "07" / "19" etc.
+      const iconR = outerR + 11;
+      const hourStep = (Math.PI * 2) / 24;
+      const nudgeAwayFromHour = (rawA, inwardDir) => {
+        const hPos = (rawA + Math.PI / 2) / hourStep;
+        const distToInt = Math.abs(hPos - Math.round(hPos));
+        return distToInt < 0.24 ? rawA + inwardDir * 0.065 : rawA + inwardDir * 0.032;
+      };
+      const aS = nudgeAwayFromHour(hourAngle(hStart), 1);
+      const aE = nudgeAwayFromHour(hourAngle(hEnd), -1);
+      const glyphColor = (g) => {
+        if (g === 'winter') return isNight ? 'rgba(147, 197, 253, 0.72)' : 'rgba(37, 99, 235, 0.58)';
+        return isNight ? 'rgba(251, 191, 36, 0.72)' : 'rgba(180, 83, 9, 0.60)';
+      };
+      if (startGlyph) {
+        drawSolarGlyph(startGlyph, cx + Math.cos(aS) * iconR, cy + Math.sin(aS) * iconR, 4.4, glyphColor(startGlyph));
+      }
+      if (endGlyph) {
+        drawSolarGlyph(endGlyph, cx + Math.cos(aE) * iconR, cy + Math.sin(aE) * iconR, 4.4, glyphColor(endGlyph));
+      }
+    }
     ctx.restore();
   };
 
+  const ensureWedgeSpan = (lo, hi, minSpanH = 1 / 3) => {
+    if (hi - lo >= minSpanH) return [lo, hi];
+    const mid = (lo + hi) * 0.5;
+    return [mid - minSpanH * 0.5, mid + minSpanH * 0.5];
+  };
+  const [riseWedgeLo, riseWedgeHi] = ensureWedgeSpan(sunBounds.minSunrise, sunBounds.maxSunrise);
+  const [setWedgeLo, setWedgeHi] = ensureWedgeSpan(sunBounds.minSunset, sunBounds.maxSunset);
+  const northHemi = avgLat >= 0;
+  const riseEdgeLabels = sunBounds.maxSunrise - sunBounds.minSunrise >= 0.75
+    ? (northHemi ? ['summer', 'winter'] : ['winter', 'summer'])
+    : null;
+  const setEdgeLabels = sunBounds.maxSunset - sunBounds.minSunset >= 0.75
+    ? (northHemi ? ['winter', 'summer'] : ['summer', 'winter'])
+    : null;
+
   drawSunWedge(
-    sunBounds.minSunrise,
-    sunBounds.maxSunrise,
-    isNight ? 'rgba(251, 191, 36, 0.12)' : 'rgba(217, 119, 6, 0.11)',
-    isNight ? 'rgba(251, 191, 36, 0.36)' : 'rgba(180, 83, 9, 0.34)',
+    riseWedgeLo,
+    riseWedgeHi,
+    isNight ? '251, 191, 36' : '217, 119, 6',
+    isNight ? 0.22 : 0.20,
+    isNight ? 0.06 : 0.05,
+    isNight ? 'rgba(251, 191, 36, 0.48)' : 'rgba(180, 83, 9, 0.44)',
+    riseEdgeLabels,
   );
   drawSunWedge(
-    sunBounds.minSunset,
-    sunBounds.maxSunset,
-    isNight ? 'rgba(129, 140, 248, 0.13)' : 'rgba(100, 116, 139, 0.11)',
-    isNight ? 'rgba(129, 140, 248, 0.36)' : 'rgba(71, 85, 105, 0.30)',
+    setWedgeLo,
+    setWedgeHi,
+    isNight ? '129, 140, 248' : '71, 85, 105',
+    isNight ? 0.06 : 0.05,
+    isNight ? 0.22 : 0.19,
+    isNight ? 'rgba(129, 140, 248, 0.48)' : 'rgba(71, 85, 105, 0.42)',
+    setEdgeLabels,
   );
 
   // Concentric Polar Grid Rings & 24 Radial Hour Spokes
@@ -5042,6 +5286,8 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   let earlyDot = null;
   /** @type {{ x: number, y: number, r: number, ang: number, color: string } | null} */
   let lateDot = null;
+  /** @type {{ x: number, y: number, r: number, ang: number, color: string } | null} */
+  let overnightDot = null;
 
   const [sL0, sL1, sL2, sL3] = tierLabels();
   const solarDistTiers = isNavy
@@ -5078,6 +5324,62 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     const arcColor = tier.color;
     const isEpic = ((tr.distanceMeters || 0) / 1000) >= 26 || tr === ds.hardestTrack;
 
+    // Per-track real sunrise & sunset micro-dots on this track's own orbit ring (boundary extremes accented)
+    const denseArcs = placedArcs.length >= 16;
+    const starR = denseArcs ? 1.8 : 2.3;
+    if (Number.isFinite(tr.localSunriseHour)) {
+      const aRise = hourAngle(tr.localSunriseHour);
+      const rx = cx + Math.cos(aRise) * r;
+      const ry = cy + Math.sin(aRise) * r;
+      const isExtreme = Math.abs(tr.localSunriseHour - sunBounds.minSunrise) < 0.006
+        || Math.abs(tr.localSunriseHour - sunBounds.maxSunrise) < 0.006;
+      ctx.save();
+      if (isExtreme) {
+        ctx.fillStyle = isNight ? 'rgba(251, 191, 36, 0.28)' : 'rgba(180, 83, 9, 0.22)';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isNight ? 'rgba(251, 191, 36, 0.96)' : 'rgba(180, 83, 9, 0.92)';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 3.0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = isNight
+          ? `rgba(251, 191, 36, ${denseArcs ? '0.56' : '0.72'})`
+          : `rgba(180, 83, 9, ${denseArcs ? '0.46' : '0.62'})`;
+        ctx.beginPath();
+        ctx.arc(rx, ry, starR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (Number.isFinite(tr.localSunsetHour)) {
+      const aSet = hourAngle(tr.localSunsetHour);
+      const sx = cx + Math.cos(aSet) * r;
+      const sy = cy + Math.sin(aSet) * r;
+      const isExtreme = Math.abs(tr.localSunsetHour - sunBounds.minSunset) < 0.006
+        || Math.abs(tr.localSunsetHour - sunBounds.maxSunset) < 0.006;
+      ctx.save();
+      if (isExtreme) {
+        ctx.fillStyle = isNight ? 'rgba(165, 180, 252, 0.30)' : 'rgba(71, 85, 105, 0.22)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isNight ? 'rgba(199, 210, 254, 0.96)' : 'rgba(51, 65, 85, 0.92)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = isNight
+          ? `rgba(165, 180, 252, ${denseArcs ? '0.56' : '0.72'})`
+          : `rgba(71, 85, 105, ${denseArcs ? '0.44' : '0.58'})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, starR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     const aStart = hourAngle(sH);
     const aEnd = hourAngle(eH);
 
@@ -5100,141 +5402,85 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     if (tr === late) {
       lateDot = { x: cx + Math.cos(aEnd) * r, y: cy + Math.sin(aEnd) * r, r, ang: aEnd, color: arcColor };
     }
+    if (tr === overnight) {
+      overnightDot = { x: cx + Math.cos(aStart) * r, y: cy + Math.sin(aStart) * r, r, ang: aStart, color: arcColor };
+    }
   });
 
-  // Sunrise & Sunset wedge inline labels with subtle frosted pill backdrop so arcs never obscure text
-  const midRiseA = hourAngle((sunBounds.minSunrise + sunBounds.maxSunrise) * 0.5);
-  const midSetA = hourAngle((sunBounds.minSunset + sunBounds.maxSunset) * 0.5);
-  const wedgeLabelR = innerR + (outerR - innerR) * 0.62;
-
-  const drawSolarWedgePill = (px, py, title, rangeText, titleColor) => {
+  // Unified circular chronometer badge for dial endpoints & bottom card icons (consistent across Night / Navy / Glacier)
+  const drawEndpointBadge = (kind, gx, gy, r, color, { withAura = false } = {}) => {
     ctx.save();
-    ctx.font = `700 15px ${FONT_SANS}`;
-    const titleW = ctx.measureText(title).width;
-    ctx.font = `600 13px ${FONT_MONO}`;
-    const rangeW = ctx.measureText(rangeText).width;
-    const pillW = Math.max(titleW, rangeW) + 24;
-    const pillH = 46;
-    drawRoundedRect(ctx, px - pillW / 2, py - pillH / 2, pillW, pillH, 11);
-    ctx.fillStyle = isNavy
-      ? 'rgba(13, 28, 56, 0.88)'
-      : (isNight ? 'rgba(11, 18, 34, 0.86)' : 'rgba(246, 250, 253, 0.90)');
-    ctx.fill();
-    ctx.strokeStyle = isNavy
-      ? 'rgba(123, 150, 191, 0.28)'
-      : (isNight ? 'rgba(148, 163, 184, 0.24)' : 'rgba(148, 163, 184, 0.34)');
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 15px ${FONT_SANS}`;
-    ctx.fillStyle = titleColor;
-    ctx.fillText(title, px, py - 9);
-    ctx.font = `600 13px ${FONT_MONO}`;
-    ctx.fillStyle = skin.inkMute;
-    ctx.fillText(rangeText, px, py + 10);
-    ctx.restore();
-  };
-
-  const rx = cx + Math.cos(midRiseA) * wedgeLabelR;
-  const ry = cy + Math.sin(midRiseA) * wedgeLabelR;
-  drawSolarWedgePill(
-    rx,
-    ry,
-    zh ? '日出 / 晨光' : 'SUNRISE',
-    `${fmtClockHour(sunBounds.minSunrise)}–${fmtClockHour(sunBounds.maxSunrise)}`,
-    isNight ? '#fbbf24' : '#92400e',
-  );
-
-  const sx = cx + Math.cos(midSetA) * wedgeLabelR;
-  const sy = cy + Math.sin(midSetA) * wedgeLabelR;
-  drawSolarWedgePill(
-    sx,
-    sy,
-    zh ? '日落 / 暮光' : 'SUNSET',
-    `${fmtClockHour(sunBounds.minSunset)}–${fmtClockHour(sunBounds.maxSunset)}`,
-    isNight ? '#a5b4fc' : '#475569',
-  );
-
-  // Direct callout pins for Earliest Start & Latest Finish — routed cleanly into open card corners so they never collide with perimeter numerals
-  const usedCalloutSlots = new Set();
-  const drawDialCallout = (dot, timeStr, nameStr, isRightSide) => {
-    if (!dot) return;
-    ctx.save();
-    const ringBg = isNavy ? '#0F1F3E' : (isNight ? '#0b1222' : '#f4f8fb');
-    const pinColor = dot.color || solarDistTiers[3].color;
-    ctx.fillStyle = pinColor;
-    ctx.strokeStyle = ringBg;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(dot.x, dot.y, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Place text neatly inside the open upper or lower outer corner; avoid colliding with the sibling callout
-    let goUpper = dot.y <= cy + 60;
-    const slotKey = `${isRightSide ? 'R' : 'L'}:${goUpper ? 'U' : 'D'}`;
-    if (usedCalloutSlots.has(slotKey)) {
-      goUpper = !goUpper;
+    const badgeFill = isNavy ? '#0E1E3C' : (isNight ? '#0A1222' : '#FFFFFF');
+    if (withAura) {
+      if (isNight) {
+        const aura = ctx.createRadialGradient(gx, gy, r * 0.5, gx, gy, r * 1.9);
+        aura.addColorStop(0, `${color}44`);
+        aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(gx, gy, r * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(15, 35, 58, 0.13)';
+        ctx.beginPath();
+        ctx.arc(gx, gy + 0.8, r + 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    usedCalloutSlots.add(`${isRightSide ? 'R' : 'L'}:${goUpper ? 'U' : 'D'}`);
-    const labelY = goUpper ? (cy - 228) : (cy + 236);
-    const edgePad = 24;
-    const anchorX = isRightSide ? (cardX + cardW - edgePad) : (cardX + edgePad);
-    ctx.textAlign = isRightSide ? 'right' : 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.font = `800 18px ${FONT_MONO}`;
-    const timeW = ctx.measureText(timeStr).width;
-    ctx.font = `600 15px ${FONT_SANS}`;
-    const fittedName = truncateText(ctx, nameStr, 178);
-    const nameW = ctx.measureText(fittedName).width;
-    const shelfSpan = Math.min(116, Math.max(72, Math.max(timeW, nameW) - 18));
 
-    // Route leader outside the numeral ring (r = outerR + 54 = 396) along outer margin before reaching a crisp underline under the label
-    const clearAng = dot.ang + (isRightSide ? (goUpper ? -0.14 : 0.14) : (goUpper ? 0.14 : -0.14));
-    const elbowR = outerR + 54;
-    const elbowX = Math.max(cardX + 20, Math.min(cardX + cardW - 20, cx + Math.cos(clearAng) * elbowR));
-    const elbowY = cy + Math.sin(clearAng) * elbowR;
-    const railX = isRightSide ? Math.max(elbowX, cardX + cardW - 44) : Math.min(elbowX, cardX + 44);
-    const shelfY = labelY + 26;
-    const shelfEndX = isRightSide ? (anchorX - shelfSpan) : (anchorX + shelfSpan);
-
-    ctx.strokeStyle = isNight ? 'rgba(226, 232, 240, 0.42)' : 'rgba(51, 65, 85, 0.36)';
-    ctx.lineWidth = 1.3;
-    ctx.setLineDash([3, 3]);
+    // Crisp circular jewel base + semantic border
     ctx.beginPath();
-    ctx.moveTo(dot.x, dot.y);
-    ctx.lineTo(elbowX, elbowY);
-    ctx.lineTo(railX, shelfY);
-    ctx.lineTo(shelfEndX, shelfY);
+    ctx.arc(gx, gy, r, 0, Math.PI * 2);
+    ctx.fillStyle = badgeFill;
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = r >= 7 ? 1.8 : 1.4;
     ctx.stroke();
-    ctx.setLineDash([]);
 
-    ctx.font = `800 18px ${FONT_MONO}`;
-    ctx.fillStyle = pinColor;
-    ctx.fillText(timeStr, anchorX, labelY - 2);
-    ctx.font = `600 15px ${FONT_SANS}`;
-    ctx.fillStyle = skin.inkSoft;
-    ctx.fillText(fittedName, anchorX, labelY + 18);
+    // Centered internal micro-glyph (completely enclosed inside the circle so arcs never pierce it)
+    ctx.fillStyle = color;
+    if (kind === 'early') {
+      ctx.beginPath();
+      ctx.arc(gx, gy, r * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+      if (r >= 7 && isNight) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.beginPath();
+        ctx.arc(gx, gy, r * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (kind === 'late') {
+      const s = r * 0.52;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - s);
+      ctx.lineTo(gx + s, gy);
+      ctx.lineTo(gx, gy + s);
+      ctx.lineTo(gx - s, gy);
+      ctx.closePath();
+      ctx.fill();
+    } else if (kind === 'overnight') {
+      const mr = r * 0.56;
+      const mx = gx - r * 0.04;
+      ctx.beginPath();
+      ctx.arc(mx, gy, mr, 0.32 * Math.PI, 1.68 * Math.PI, false);
+      ctx.arc(mx + mr * 0.46, gy - mr * 0.12, mr * 0.78, 1.56 * Math.PI, 0.44 * Math.PI, true);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   };
 
+  const earlyIconColor = isNavy ? '#F5A623' : (isNight ? '#fbbf24' : '#d97706');
+  const lateIconColor = isNavy ? '#7CB8FF' : (isNight ? '#93c5fd' : '#0f5fa8');
+  const overnightIconColor = isNavy ? '#68D3B8' : (isNight ? '#38d39f' : '#0e7c66');
   if (early && earlyDot) {
-    drawDialCallout(
-      earlyDot,
-      fmtClockHour(early.localStartHour),
-      zh ? `${trackTitle(early, zh)} (最早)` : `${trackTitle(early, zh)} (Earliest)`,
-      Math.cos(earlyDot.ang) >= 0,
-    );
+    drawEndpointBadge('early', earlyDot.x, earlyDot.y, 7.6, earlyIconColor, { withAura: true });
   }
   if (late && lateDot) {
-    drawDialCallout(
-      lateDot,
-      fmtClockHour(late.localEndHour),
-      zh ? `${trackTitle(late, zh)} (最晚)` : `${trackTitle(late, zh)} (Latest)`,
-      Math.cos(lateDot.ang) >= 0,
-    );
+    drawEndpointBadge('late', lateDot.x, lateDot.y, 7.6, lateIconColor, { withAura: true });
+  }
+  if (overnight && overnightDot && overnight !== early && overnight !== late) {
+    drawEndpointBadge('overnight', overnightDot.x, overnightDot.y, 7.6, overnightIconColor, { withAura: true });
   }
 
   // Center Precision Medallion
@@ -5301,6 +5547,8 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   const bottomCells = [
     {
       label: zh ? '最早出发' : 'EARLIEST START',
+      icon: 'early',
+      iconColor: earlyIconColor,
       val: early ? fmtClockHour(early.localStartHour) : '--:--',
       sub1: early ? trackTitle(early, zh) : (zh ? '暂无记录' : 'No data'),
       sub2: early?.preDawnMinutes > 0
@@ -5310,20 +5558,28 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     },
     {
       label: zh ? '最晚结束' : 'LATEST FINISH',
+      icon: 'late',
+      iconColor: lateIconColor,
       val: late ? fmtClockHour(late.localEndHour) : '--:--',
       sub1: late ? trackTitle(late, zh) : (zh ? '暂无记录' : 'No data'),
       sub2: late?.afterDuskMinutes > 0
         ? (zh ? `日落后 ${fmtMinSpan(late.afterDuskMinutes, true)}` : `${fmtMinSpan(late.afterDuskMinutes, false)} after-dusk`)
         : (late ? fmtDateShort(late.endTime, zh) : ''),
-      color: isNight ? '#93c5fd' : '#475569',
+      color: lateIconColor,
     },
     {
       label: zh ? '活跃高峰' : 'PEAK WINDOW',
+      icon: overnightCount > 0 ? 'overnight' : null,
+      iconColor: overnightIconColor,
       val: histTotal > 0 ? `${String(bestWinStart).padStart(2, '0')}–${String(peakEndH).padStart(2, '0')}h` : '--',
       sub1: daylightPct !== null
         ? (zh ? `日照占比 ${daylightPct}%` : `Daylight ${daylightPct}%`)
         : (zh ? '日照占比 --' : 'Daylight --'),
-      sub2: avgEndH !== null ? (zh ? `均 ${fmtClockHour(avgEndH)} 结束` : `Avg end ${fmtClockHour(avgEndH)}`) : '',
+      sub2: overnightCount > 0 && overnight
+        ? (overnightCount === 1
+          ? (zh ? `跨夜 · ${trackTitle(overnight, zh)}` : `Overnight · ${trackTitle(overnight, zh)}`)
+          : (zh ? `${overnightCount} 次跨夜 · ${trackTitle(overnight, zh)}` : `${overnightCount} overnight · ${trackTitle(overnight, zh)}`))
+        : (avgEndH !== null ? (zh ? `均 ${fmtClockHour(avgEndH)} 结束` : `Avg end ${fmtClockHour(avgEndH)}`) : ''),
       color: solarDistTiers[1].color,
     },
   ];
@@ -5345,7 +5601,12 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
 
     ctx.font = `700 18px ${FONT_SANS}`;
     ctx.fillStyle = skin.inkMute;
-    ctx.fillText(cell.label, bx + 32, bY + 46);
+    if (cell.icon && idx < 2) {
+      drawEndpointBadge(cell.icon, bx + 39, bY + 40, 6.2, cell.iconColor || cell.color);
+      ctx.fillText(cell.label, bx + 53, bY + 46);
+    } else {
+      ctx.fillText(cell.label, bx + 32, bY + 46);
+    }
 
     ctx.font = `800 44px ${FONT_MONO}`;
     ctx.fillStyle = skin.ink;
@@ -5358,7 +5619,12 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     if (cell.sub2) {
       ctx.font = `600 17px ${FONT_MONO}`;
       ctx.fillStyle = skin.inkMute;
-      ctx.fillText(truncateText(ctx, cell.sub2, bW - 50), bx + 32, bY + 198);
+      if (cell.icon === 'overnight') {
+        drawEndpointBadge('overnight', bx + 39, bY + 192, 6.0, cell.iconColor || cell.color);
+        ctx.fillText(truncateText(ctx, cell.sub2, bW - 70), bx + 52, bY + 198);
+      } else {
+        ctx.fillText(truncateText(ctx, cell.sub2, bW - 50), bx + 32, bY + 198);
+      }
     }
     ctx.restore();
   });
@@ -5643,23 +5909,13 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
     ctx.stroke();
 
     if (isMajor) {
-      // Subtle radial spoke from inner ring to outer tick
+      // Subtle radial spoke from inner ring to outer tick (no noisy degree numbers)
       ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.11)' : 'rgba(19, 32, 44, 0.13)';
       ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(rad) * (rBase * 0.46), cy + Math.sin(rad) * (rBase * 0.46));
       ctx.lineTo(cx + Math.cos(rad) * rTickIn, cy + Math.sin(rad) * rTickIn);
       ctx.stroke();
-
-      // Degree label (0°, 30°, ..., 330°)
-      const dlx = cx + Math.cos(rad) * rDegLabel;
-      const dly = cy + Math.sin(rad) * rDegLabel;
-      degreeLabelPts.push({ x: dlx, y: dly });
-      ctx.font = `600 11px ${FONT_MONO}`;
-      ctx.fillStyle = isNight ? 'rgba(203, 213, 225, 0.62)' : 'rgba(19, 32, 44, 0.70)';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${deg}°`, dlx, dly);
     }
   }
   ctx.restore();
@@ -5983,23 +6239,29 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   }
   ctx.restore();
 
-  // Subtle track index numerals around the outer peak ring (non-overlapping)
+  // Track labels around the outer peak ring (concise names when <= 12 tracks, index numerals otherwise)
   ctx.save();
-  ctx.font = `600 11px ${FONT_MONO}`;
-  ctx.textAlign = 'center';
+  const showShortRidgeNames = wedges.length <= 12;
+  ctx.font = showShortRidgeNames ? `600 13px ${FONT_SANS}` : `600 11px ${FONT_MONO}`;
   ctx.textBaseline = 'middle';
   let lastLabelAng = -1e9;
-  const minAngStep = 0.22;
+  const minAngStep = showShortRidgeNames ? 0.32 : 0.22;
   wedges.forEach((w) => {
     if (w.isHighest || w.isHardest) return;
     if (w.aMid - lastLabelAng < minAngStep) return;
-    const lr = Math.min(rOuterRing - 6, w.peakR + 14);
-    ctx.fillStyle = isNight ? 'rgba(148, 163, 184, 0.72)' : skin.inkMute;
-    ctx.fillText(
-      String(w.idx + 1).padStart(2, '0'),
-      cx + Math.cos(w.aMid) * lr,
-      cy + Math.sin(w.aMid) * lr,
-    );
+    const cosA = Math.cos(w.aMid);
+    const lr = showShortRidgeNames ? Math.min(rDegLabel + 2, w.peakR + 22) : Math.min(rOuterRing - 6, w.peakR + 14);
+    const lx = cx + cosA * lr;
+    const ly = cy + Math.sin(w.aMid) * lr;
+    ctx.textAlign = showShortRidgeNames
+      ? (Math.abs(cosA) < 0.2 ? 'center' : (cosA > 0 ? 'left' : 'right'))
+      : 'center';
+    ctx.fillStyle = isNight ? 'rgba(203, 213, 225, 0.78)' : skin.inkSoft;
+    const idxStr = String(w.idx + 1).padStart(2, '0');
+    const txt = showShortRidgeNames
+      ? truncateText(ctx, `${idxStr} ${cleanHeroName(w.tr)}`, 112)
+      : idxStr;
+    ctx.fillText(txt, lx, ly);
     lastLabelAng = w.aMid;
   });
   ctx.restore();
@@ -6273,10 +6535,11 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
     ctx.fillText(String(Math.round(ax.score || 0)), lx, ly + 10);
   }
 
-  // Filled 5D Data Polygon
+  // Filled 5D Data Polygon (slight perceptual curve so mid-range scores read clearly)
   const polyPts = radarAxes.map((ax, i) => {
     const a = axisAngle(i);
-    const ratio = Math.max(0.08, Math.min(1, (ax.score || 0) / 100));
+    const rawRatio = Math.max(0.06, Math.min(1, (ax.score || 0) / 100));
+    const ratio = Math.pow(rawRatio, 0.78);
     return {
       x: rCx + Math.cos(a) * rMax * ratio,
       y: rCy + Math.sin(a) * rMax * ratio,

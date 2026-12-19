@@ -3,13 +3,19 @@
 // as the GPX and KML readers. Workout steps, laps, cadence, power and developer metrics are
 // intentionally left out of this first version.
 
+import { distanceMeters } from './geo.js';
+
 const FIT_EPOCH_MS = Date.UTC(1989, 11, 31);
 const FILE_ID_MESSAGE = 0;
+const SPORT_MESSAGE = 12;
 const SESSION_MESSAGE = 18;
 const RECORD_MESSAGE = 20;
+const EVENT_MESSAGE = 21;
 const COURSE_MESSAGE = 31;
 const COURSE_POINT_MESSAGE = 32;
 const WORKOUT_FILE_TYPE = 5;
+const TIMER_EVENT = 0;
+const PAUSE_SPLIT_METERS = 30;
 
 const BASE = {
   enum: 0x00,
@@ -45,26 +51,49 @@ const CRC_TABLE = (() => {
 
 const textDecoder = new TextDecoder('utf-8');
 
+/**
+ * @typedef {{
+ *   activityType?: string | null,
+ *   start?: Date | null,
+ *   end?: Date | null,
+ *   elapsedSeconds?: number | null,
+ *   timerSeconds?: number | null,
+ *   distanceMeters?: number | null,
+ *   ascentMeters?: number | null,
+ *   descentMeters?: number | null,
+ *   avgHeartRate?: number | null,
+ *   maxHeartRate?: number | null,
+ *   calories?: number | null,
+ *   minTempC?: number | null,
+ *   avgTempC?: number | null,
+ *   maxTempC?: number | null,
+ *   recordCount?: number,
+ * }} FitNoGpsSummary
+ */
+
 export class FitError extends Error {
   /**
    * @param {'notFit' | 'truncated' | 'crc' | 'corrupt' | 'noGps' | 'workoutNoGps' | 'unsupported'} code
    * @param {number | null} offset
+   * @param {FitNoGpsSummary | null} [details]
    */
-  constructor(code, offset = null) {
+  constructor(code, offset = null, details = null) {
     super(code);
     this.name = 'FitError';
     this.code = code;
     this.offset = offset;
+    this.details = details;
   }
 }
 
 /**
  * @param {'notFit' | 'truncated' | 'crc' | 'corrupt' | 'noGps' | 'workoutNoGps' | 'unsupported'} code
  * @param {number | null} [offset]
+ * @param {FitNoGpsSummary | null} [details]
  * @returns {never}
  */
-function fail(code, offset = null) {
-  throw new FitError(code, offset);
+function fail(code, offset = null, details = null) {
+  throw new FitError(code, offset, details);
 }
 
 /** @param {ArrayBuffer | ArrayBufferView} source */
@@ -285,6 +314,19 @@ function compressedTimestamp(previous, offset) {
   return previous - previousOffset + offset + rollover;
 }
 
+function mapFitSport(sport, subSport, sportName) {
+  if (sport === 17) return 'hiking';
+  if (sport === 37 || sport === 31) return 'mountaineering';
+  if (sport === 1) return subSport === 3 ? 'trail_running' : 'running';
+  if (sport === 2) return 'cycling';
+  if (sport === 11) return 'walking';
+  if (sport === 5) return 'swimming';
+  if (sport === 15) return 'alpine_skiing';
+  if (sport === 16) return 'snowboarding';
+  if (typeof sportName === 'string' && sportName.trim()) return sportName.trim();
+  return null;
+}
+
 /**
  * Parses an activity or course FIT file. It is strict about framing and CRC, but optional data fields may
  * be absent or invalid without rejecting the whole recording.
@@ -296,13 +338,44 @@ export function parseFit(source) {
   const { dataStart, dataEnd } = parseHeader(bytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const definitions = Array(16);
-  const points = [];
+  /** @type {import('./types.js').TrackPoint[][]} */
+  const segments = [];
+  /** @type {import('./types.js').TrackPoint[]} */
+  let currentSegment = [];
+  let pointCount = 0;
+  let pausedSinceLastGps = false;
   const waypoints = [];
   let courseName = null;
   let fileType = null;
   let lastTimestamp = null;
   let elapsedSeconds = null;
   let timerSeconds = null;
+  let sportCode = null;
+  let subSportCode = null;
+  let sportName = null;
+  let sessionSportCode = null;
+  let sessionSubSportCode = null;
+  let sessionStart = null;
+  let sessionEnd = null;
+  let sessionDistanceMeters = null;
+  let sessionAscentMeters = null;
+  let sessionDescentMeters = null;
+  let sessionCalories = null;
+  let sessionAvgHrSum = 0;
+  let sessionAvgHrCount = 0;
+  let sessionMaxHr = null;
+  let sessionMinTemp = null;
+  let sessionAvgTempSum = 0;
+  let sessionAvgTempCount = 0;
+  let sessionMaxTemp = null;
+  let recordCount = 0;
+  let firstRecordTime = null;
+  let lastRecordTime = null;
+  let recHrSum = 0;
+  let recHrCount = 0;
+  let recMaxHr = null;
+  let recMinTemp = null;
+  let recMaxTemp = null;
 
   let offset = dataStart;
   while (offset < dataEnd) {
@@ -356,9 +429,33 @@ export function parseFit(source) {
 
     if (definition.globalMessage === FILE_ID_MESSAGE) {
       if (Number.isFinite(values[0])) fileType = values[0];
+    } else if (definition.globalMessage === SPORT_MESSAGE) {
+      if (Number.isFinite(values[0])) sportCode = values[0];
+      if (Number.isFinite(values[1])) subSportCode = values[1];
+      if (typeof values[3] === 'string') sportName = values[3];
     } else if (definition.globalMessage === COURSE_MESSAGE) {
       if (typeof values[5] === 'string') courseName = values[5];
+    } else if (definition.globalMessage === EVENT_MESSAGE) {
+      if (values[0] === TIMER_EVENT && (values[1] === 1 || values[1] === 4)) {
+        pausedSinceLastGps = true;
+      }
     } else if (definition.globalMessage === RECORD_MESSAGE) {
+      recordCount += 1;
+      const time = fitDate(values[253]);
+      if (time) {
+        if (!firstRecordTime) firstRecordTime = time;
+        lastRecordTime = time;
+      }
+      if (Number.isFinite(values[3]) && values[3] > 0 && values[3] < 255) {
+        recHrSum += values[3];
+        recHrCount += 1;
+        recMaxHr = recMaxHr === null ? values[3] : Math.max(recMaxHr, values[3]);
+      }
+      if (Number.isFinite(values[13])) {
+        recMinTemp = recMinTemp === null ? values[13] : Math.min(recMinTemp, values[13]);
+        recMaxTemp = recMaxTemp === null ? values[13] : Math.max(recMaxTemp, values[13]);
+      }
+
       const lat = semicircles(values[0]);
       const lon = semicircles(values[1]);
       if (lat === null || lon === null || !validPosition(lat, lon)) continue;
@@ -369,9 +466,19 @@ export function parseFit(source) {
       if (Number.isFinite(values[3]) && values[3] > 0 && values[3] <= 255) {
         point.heartRate = values[3];
       }
-      const time = fitDate(values[253]);
       if (time) point.time = time;
-      points.push(point);
+      if (pausedSinceLastGps && currentSegment.length > 0) {
+        const previousPoint = currentSegment[currentSegment.length - 1];
+        if (distanceMeters(previousPoint, point) >= PAUSE_SPLIT_METERS) {
+          segments.push(currentSegment);
+          currentSegment = [];
+        }
+        pausedSinceLastGps = false;
+      } else if (pausedSinceLastGps) {
+        pausedSinceLastGps = false;
+      }
+      currentSegment.push(point);
+      pointCount += 1;
     } else if (definition.globalMessage === COURSE_POINT_MESSAGE) {
       const lat = semicircles(values[2]);
       const lon = semicircles(values[3]);
@@ -383,21 +490,88 @@ export function parseFit(source) {
       if (time) point.time = time;
       waypoints.push(point);
     } else if (definition.globalMessage === SESSION_MESSAGE) {
+      if (Number.isFinite(values[5]) && sessionSportCode === null) sessionSportCode = values[5];
+      if (Number.isFinite(values[6]) && sessionSubSportCode === null) sessionSubSportCode = values[6];
+      const startTime = fitDate(values[2]);
+      if (startTime && (!sessionStart || startTime < sessionStart)) sessionStart = startTime;
+      const endTime = fitDate(values[253]);
+      if (endTime && (!sessionEnd || endTime > sessionEnd)) sessionEnd = endTime;
       if (Number.isFinite(values[7])) elapsedSeconds = (elapsedSeconds || 0) + values[7] / 1000;
       if (Number.isFinite(values[8])) timerSeconds = (timerSeconds || 0) + values[8] / 1000;
+      if (Number.isFinite(values[9])) sessionDistanceMeters = (sessionDistanceMeters || 0) + values[9] / 100;
+      if (Number.isFinite(values[11])) sessionCalories = (sessionCalories || 0) + values[11];
+      if (Number.isFinite(values[16]) && values[16] > 0 && values[16] < 255) {
+        sessionAvgHrSum += values[16];
+        sessionAvgHrCount += 1;
+      }
+      if (Number.isFinite(values[17]) && values[17] > 0 && values[17] < 255) {
+        sessionMaxHr = sessionMaxHr === null ? values[17] : Math.max(sessionMaxHr, values[17]);
+      }
+      if (Number.isFinite(values[22])) sessionAscentMeters = (sessionAscentMeters || 0) + values[22];
+      if (Number.isFinite(values[23])) sessionDescentMeters = (sessionDescentMeters || 0) + values[23];
+      if (Number.isFinite(values[57])) {
+        sessionAvgTempSum += values[57];
+        sessionAvgTempCount += 1;
+      }
+      if (Number.isFinite(values[58])) {
+        sessionMaxTemp = sessionMaxTemp === null ? values[58] : Math.max(sessionMaxTemp, values[58]);
+      }
+      if (Number.isFinite(values[150])) {
+        sessionMinTemp = sessionMinTemp === null ? values[150] : Math.min(sessionMinTemp, values[150]);
+      }
     }
   }
 
-  if (offset !== dataEnd) fail('corrupt', offset);
-  if (points.length === 0 && waypoints.length === 0) {
-    fail(fileType === WORKOUT_FILE_TYPE ? 'workoutNoGps' : 'noGps');
-  }
-  if (points.length === 0 && fileType !== null && fileType !== 6) fail('unsupported');
+  if (currentSegment.length > 0) segments.push(currentSegment);
 
-  const track = points.length > 0 ? [{ name: courseName, segments: [points] }] : [];
+  const activityType = mapFitSport(
+    sessionSportCode ?? sportCode,
+    sessionSubSportCode ?? subSportCode,
+    sportName,
+  );
+
+  if (offset !== dataEnd) fail('corrupt', offset);
+  if (pointCount === 0 && waypoints.length === 0) {
+    if (fileType === WORKOUT_FILE_TYPE) fail('workoutNoGps');
+    const hasActivityData = recordCount > 0
+      || (sessionDistanceMeters !== null && sessionDistanceMeters > 0)
+      || (elapsedSeconds !== null && elapsedSeconds > 0)
+      || (sessionAscentMeters !== null && sessionAscentMeters > 0);
+    if (hasActivityData) {
+      const start = sessionStart || firstRecordTime;
+      const end = sessionEnd || lastRecordTime
+        || (start && elapsedSeconds !== null ? new Date(start.getTime() + elapsedSeconds * 1000) : null);
+      /** @type {FitNoGpsSummary} */
+      const details = {
+        activityType,
+        start,
+        end,
+        elapsedSeconds: elapsedSeconds !== null ? Math.round(elapsedSeconds) : null,
+        timerSeconds: timerSeconds !== null ? Math.round(timerSeconds) : null,
+        distanceMeters: sessionDistanceMeters !== null ? Math.round(sessionDistanceMeters) : null,
+        ascentMeters: sessionAscentMeters !== null ? Math.round(sessionAscentMeters) : null,
+        descentMeters: sessionDescentMeters !== null ? Math.round(sessionDescentMeters) : null,
+        avgHeartRate: sessionAvgHrCount > 0
+          ? Math.round(sessionAvgHrSum / sessionAvgHrCount)
+          : (recHrCount > 0 ? Math.round(recHrSum / recHrCount) : null),
+        maxHeartRate: sessionMaxHr ?? recMaxHr,
+        calories: sessionCalories !== null ? Math.round(sessionCalories) : null,
+        minTempC: sessionMinTemp ?? recMinTemp,
+        avgTempC: sessionAvgTempCount > 0 ? Math.round(sessionAvgTempSum / sessionAvgTempCount) : null,
+        maxTempC: sessionMaxTemp ?? recMaxTemp,
+        recordCount,
+      };
+      fail('noGps', null, details);
+    }
+    fail('noGps');
+  }
+  if (pointCount === 0 && fileType !== null && fileType !== 6) fail('unsupported');
+
+  const track = segments.length > 0 ? [{ name: courseName, segments }] : [];
   const result = {
     version: 'FIT',
     name: courseName,
+    activityType,
     tracks: track,
     routes: [],
     waypoints,

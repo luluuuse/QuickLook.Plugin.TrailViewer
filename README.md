@@ -31,7 +31,7 @@
 ## 快速开始
 
 1. 先安装宿主软件 **QuickLook**（如已安装可跳过）：可通过 [Microsoft Store](https://apps.microsoft.com/detail/9nv4bs3l1h4s)、[QuickLook GitHub Releases](https://github.com/QL-Win/QuickLook/releases) 下载安装，或在终端执行 `winget install QL-Win.QuickLook`。
-2. 从 [GitHub Releases](https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest) 下载最新 `.qlplugin`（支持 Windows x64 / x86）。
+2. 从 [GitHub Releases](https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest) 或 [GitCode 国内镜像](https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases) 下载最新 `.qlplugin`（支持 Windows x64 / x86）。
 3. 选中 `.qlplugin` 安装包按 <kbd>Space</kbd>（或双击打开）完成安装，随后直接点击面板中的 **Restart now...** 重启 QuickLook。
 4. 在资源管理器中选中 `.gpx`、`.kml`、`.kmz`、`.fit`、`.tcx` 或 `.geojson` 文件，按 <kbd>Space</kbd> 即可预览。
 

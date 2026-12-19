@@ -1059,26 +1059,32 @@ async function mapWithConcurrency(items, limit, fn, signal) {
 }
 
 /**
- * Resolve real mountain/trail names online for all unresolved ('fallback' / 'cluster') tracks.
+ * Resolve real mountain/trail names online for unresolved ('fallback' / 'cluster') tracks,
+ * or for any explicitly targeted tracks when `options.force` is true.
  * Priority: Tianditu POI (when configured) -> Chinese Wikipedia Geosearch -> chunked OSM Overpass.
  * Never returns administrative townships/streets, and persists all hits to durable host storage.
  * @param {any[]} tracks
- * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<{ resolvedCount: number, attemptedCount: number, aborted?: boolean, errorCount?: number }>}
+ * @param {{ signal?: AbortSignal, force?: boolean }} [options]
+ * @returns {Promise<{ resolvedCount: number, attemptedCount: number, aborted?: boolean, errorCount?: number, hits?: Map<string, { zh: string, en: string }> }>}
  */
 export async function resolveOnlinePeaksForTracks(tracks, options = {}) {
   const signal = options?.signal;
+  const force = Boolean(options?.force);
   if (signal?.aborted) {
     return { resolvedCount: 0, attemptedCount: 0, aborted: true };
   }
   const peakCache = loadPeakCache();
-  /** @type {Array<{ key: string, pt: { lat: number, lon: number } }>} */
+  /** @type {Array<{ key: string, pt: { lat: number, lon: number }, tracks: any[] }>} */
   const candidates = [];
-  const seenKeys = new Set();
+  /** @type {Map<string, { key: string, pt: { lat: number, lon: number }, tracks: any[] }>} */
+  const byKey = new Map();
+  /** @type {Map<string, { zh: string, en: string }>} */
+  const hits = new Map();
+  let cacheResolved = 0;
 
   for (const tr of tracks) {
     if (!tr) continue;
-    if (tr.nameSource !== 'fallback' && tr.nameSource !== 'cluster') continue;
+    if (!force && tr.nameSource !== 'fallback' && tr.nameSource !== 'cluster') continue;
     const pt = tr.peakPoint || tr.centroid;
     const key = coordCacheKey(pt);
     if (!key) continue;
@@ -1087,16 +1093,22 @@ export async function resolveOnlinePeaksForTracks(tracks, options = {}) {
       tr.smartNameZh = cached.zh;
       tr.smartNameEn = cached.en || cached.zh;
       tr.nameSource = 'online';
+      if (tr.fingerprint) hits.set(tr.fingerprint, { zh: cached.zh, en: cached.en || cached.zh });
+      cacheResolved += 1;
       continue;
     }
-    if (!seenKeys.has(key)) {
-      seenKeys.add(key);
-      candidates.push({ key, pt });
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.tracks.push(tr);
+    } else {
+      const entry = { key, pt, tracks: [tr] };
+      byKey.set(key, entry);
+      candidates.push(entry);
     }
   }
 
   if (candidates.length === 0) {
-    return { resolvedCount: 0, attemptedCount: 0 };
+    return { resolvedCount: cacheResolved, attemptedCount: cacheResolved, hits };
   }
 
   let resolvedCount = 0;
@@ -1169,15 +1181,33 @@ export async function resolveOnlinePeaksForTracks(tracks, options = {}) {
   }
 
   if (signal?.aborted) {
-    return { resolvedCount: 0, attemptedCount: candidates.length, aborted: true, errorCount };
+    return { resolvedCount: 0, attemptedCount: candidates.length, aborted: true, errorCount, hits };
   }
 
   if (resolvedCount > 0) {
     savePeakCache(peakCache);
-    applySavedTrackNames(tracks);
+    if (force) {
+      for (const item of candidates) {
+        const hit = peakCache[item.key];
+        if (!hit || !hit.zh || isBannedAdminPlaceName(hit.zh)) continue;
+        for (const tr of item.tracks) {
+          tr.smartNameZh = hit.zh;
+          tr.smartNameEn = hit.en || hit.zh;
+          tr.nameSource = 'online';
+          if (tr.fingerprint) hits.set(tr.fingerprint, { zh: hit.zh, en: hit.en || hit.zh });
+        }
+      }
+    } else {
+      applySavedTrackNames(tracks);
+    }
   }
 
-  return { resolvedCount, attemptedCount: candidates.length, errorCount };
+  return {
+    resolvedCount: resolvedCount + cacheResolved,
+    attemptedCount: candidates.length + cacheResolved,
+    errorCount,
+    hits,
+  };
 }
 
 /**

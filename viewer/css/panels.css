@@ -1794,6 +1794,42 @@ body.chrome-hidden #toast {
   color: var(--danger-text);
 }
 
+#message.has-activity-summary h1 {
+  color: var(--text-bright);
+}
+
+#message .error-summary-grid {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-control);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+#message .error-summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#message .error-summary-item dt {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+#message .error-summary-item dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-bright);
+  overflow-wrap: anywhere;
+}
+
 #message .file {
   margin: 0 0 8px;
   font-weight: 600;

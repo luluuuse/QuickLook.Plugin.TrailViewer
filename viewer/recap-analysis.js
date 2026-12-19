@@ -672,15 +672,21 @@ export function extractRecapTrack(item, index = 0) {
   let afterDuskMinutes = 0;
   let isDawnHike = false;
   let isNightFinish = false;
+  let localSunriseHour = null;
+  let localSunsetHour = null;
 
   if (summaryStart && startParts) {
     const sun = computeSunTimes(centroid.lat, centroid.lon, summaryStart);
     if (sun.sunrise instanceof Date) {
+      localSunriseHour = toLocalParts(sun.sunrise, tzHours)?.hour ?? null;
       const diffMin = Math.round((sun.sunrise.getTime() - summaryStart.getTime()) / 60000);
       if (diffMin >= 15 && diffMin <= 360) {
         preDawnMinutes = diffMin;
         isDawnHike = true;
       }
+    }
+    if (sun.sunset instanceof Date) {
+      localSunsetHour = toLocalParts(sun.sunset, tzHours)?.hour ?? null;
     }
   }
   if (summaryEnd && endParts) {
@@ -689,6 +695,9 @@ export function extractRecapTrack(item, index = 0) {
       : summaryEnd;
     const sunEnd = computeSunTimes(centroid.lat, centroid.lon, sunRefDate);
     if (sunEnd.sunset instanceof Date) {
+      if (localSunsetHour === null) {
+        localSunsetHour = toLocalParts(sunEnd.sunset, tzHours)?.hour ?? null;
+      }
       const diffMin = Math.round((summaryEnd.getTime() - sunEnd.sunset.getTime()) / 60000);
       if (diffMin >= 15 && diffMin <= 540) {
         afterDuskMinutes = diffMin;
@@ -984,6 +993,8 @@ export function extractRecapTrack(item, index = 0) {
     dayKey: startParts ? startParts.dayKey : null,
     localStartHour: startParts ? startParts.hour : null,
     localEndHour: endParts ? endParts.hour : null,
+    localSunriseHour,
+    localSunsetHour,
     daySpan,
     isMultiDay,
     activeDays,
@@ -1173,28 +1184,36 @@ function resolvePersona(stats) {
   const fmtDistKm = (km) => formatDistance(km * 1000);
   const subPartsZh = [];
   const subPartsEn = [];
+  const usedSubTopics = new Set();
   if (medianAscentPerKm >= 40) {
     subPartsZh.push(`中位含爬 ${fmtRate(medianAscentPerKm)}`);
     subPartsEn.push(`Median ${fmtRate(medianAscentPerKm)} climb`);
+    usedSubTopics.add('climbRate');
   }
   if (bigClimbCount >= 3) {
     subPartsZh.push(`${bigClimbCount} 次单日爬升超 ${fmtEleTight(1500)}`);
     subPartsEn.push(`${bigClimbCount} days with +${fmtEleTight(1500)} climb`);
+    usedSubTopics.add('bigClimb');
   } else if (highAltTripCount >= 2 && maxEle >= 3000) {
     subPartsZh.push(`${highAltTripCount} 趟 ${fmtEleTight(3000)}+ 高海拔`);
     subPartsEn.push(`${highAltTripCount} high-altitude trips`);
+    usedSubTopics.add('alt');
   } else if (multiDayCount >= 2) {
     subPartsZh.push(`${multiDayCount} 次多日连穿`);
     subPartsEn.push(`${multiDayCount} multi-day trips`);
+    usedSubTopics.add('multiDay');
   } else if (provinceCount >= 3) {
     subPartsZh.push(`足迹跨 ${provinceCount} 省市`);
     subPartsEn.push(`${provinceCount} provinces`);
+    usedSubTopics.add('province');
   } else if (activeSeasons === 4) {
     subPartsZh.push('全年四季保持出行');
     subPartsEn.push('Active all 4 seasons');
+    usedSubTopics.add('seasons');
   } else if (avgDistKm >= 8) {
     subPartsZh.push(`场均 ${fmtDistKm(avgDistKm)}`);
     subPartsEn.push(`Avg ${fmtDistKm(avgDistKm)}/trip`);
+    usedSubTopics.add('dist');
   }
 
   const zhSub = subPartsZh.length
@@ -1204,44 +1223,49 @@ function resolvePersona(stats) {
     ? subPartsEn.slice(0, 2).join(' · ')
     : `${fmtDistKm(totalKm)} logged with steady trail rhythm`;
 
-  // Dynamic Top-3 real trait pill badges (recurring traits weighted above 1-off trips)
-  /** @type {{ priority: number, zh: string, en: string }[]} */
+  // Dynamic Top-3 real trait pill badges (avoid duplicating metrics already stated in subtitle)
+  /** @type {{ topic: string, priority: number, zh: string, en: string }[]} */
   const candidates = [];
   if (medianAscentPerKm >= 48) {
-    candidates.push({ priority: 86 + medianAscentPerKm * 0.4, zh: `${fmtRate(medianAscentPerKm)} 高含爬`, en: `${fmtRate(medianAscentPerKm)} Climb` });
+    candidates.push({ topic: 'climbRate', priority: 86 + medianAscentPerKm * 0.4, zh: `${fmtRate(medianAscentPerKm)} 高含爬`, en: `${fmtRate(medianAscentPerKm)} Climb` });
   }
   if (bigClimbCount >= 3) {
-    candidates.push({ priority: 82 + bigClimbCount * 3, zh: `${bigClimbCount} 次 ${fmtEleTight(1500)}+ 爬升`, en: `${bigClimbCount}× ${fmtEleTight(1500)}+ Climb` });
+    candidates.push({ topic: 'bigClimb', priority: 82 + bigClimbCount * 3, zh: `${bigClimbCount} 次 ${fmtEleTight(1500)}+ 爬升`, en: `${bigClimbCount}× ${fmtEleTight(1500)}+ Climb` });
   }
   if (multiDayCount >= 2) {
-    candidates.push({ priority: 74 + multiDayCount * 3, zh: `${multiDayCount} 次多日重装`, en: `${multiDayCount} Multi-Day` });
+    candidates.push({ topic: 'multiDay', priority: 74 + multiDayCount * 3, zh: `${multiDayCount} 次多日重装`, en: `${multiDayCount} Multi-Day` });
   }
   if (provinceCount >= 3) {
-    candidates.push({ priority: 66 + provinceCount * 3, zh: `跨 ${provinceCount} 省市`, en: `${provinceCount} Provinces` });
+    candidates.push({ topic: 'province', priority: 66 + provinceCount * 3, zh: `跨 ${provinceCount} 省市`, en: `${provinceCount} Provinces` });
   }
   if (maxEle >= 3000) {
     const altPriority = highAltTripCount >= 2 ? (80 + maxEle / 120) : (60 + maxEle / 180);
-    candidates.push({ priority: altPriority, zh: `最高 ${fmtEleTight(maxEle)}`, en: `Peak ${fmtEleTight(maxEle)}` });
+    candidates.push({ topic: 'alt', priority: altPriority, zh: `最高 ${fmtEleTight(maxEle)}`, en: `Peak ${fmtEleTight(maxEle)}` });
   }
   if (activeSeasons === 4) {
-    candidates.push({ priority: 68, zh: '四季不断档', en: '4-Season Active' });
+    candidates.push({ topic: 'seasons', priority: 68, zh: '四季不断档', en: '4-Season Active' });
   }
   if (avgSpeedKmh >= 5.2) {
-    candidates.push({ priority: 68 + avgSpeedKmh * 2, zh: `均速 ${formatSpeed(avgSpeedKmh / 3.6)}`, en: `${formatSpeed(avgSpeedKmh / 3.6)} Avg` });
+    candidates.push({ topic: 'speed', priority: 68 + avgSpeedKmh * 2, zh: `均速 ${formatSpeed(avgSpeedKmh / 3.6)}`, en: `${formatSpeed(avgSpeedKmh / 3.6)} Avg` });
   }
   if (avgDistKm >= 12) {
-    candidates.push({ priority: 58 + avgDistKm, zh: `场均 ${fmtDistKm(avgDistKm)}`, en: `${fmtDistKm(avgDistKm)} Avg` });
+    candidates.push({ topic: 'dist', priority: 58 + avgDistKm, zh: `场均 ${fmtDistKm(avgDistKm)}`, en: `${fmtDistKm(avgDistKm)} Avg` });
   }
   if (spanKm >= 800) {
     const spanStr = isImperial()
       ? `${Math.round((spanKm * 1000) / METERS_PER_MILE).toLocaleString()}mi`
       : `${Math.round(spanKm).toLocaleString()}km`;
-    candidates.push({ priority: 56 + spanKm / 60, zh: `${spanStr} 跨度`, en: `${spanStr} Span` });
+    candidates.push({ topic: 'span', priority: 56 + spanKm / 60, zh: `${spanStr} 跨度`, en: `${spanStr} Span` });
   }
   if (totalDays >= 10) {
-    candidates.push({ priority: 50 + totalDays * 0.8, zh: `${totalDays} 个户外日`, en: `${totalDays} Trail Days` });
+    candidates.push({ topic: 'days', priority: 50 + totalDays * 0.8, zh: `${totalDays} 个户外日`, en: `${totalDays} Trail Days` });
   }
-  candidates.sort((a, b) => b.priority - a.priority);
+  candidates.sort((a, b) => {
+    const aDup = usedSubTopics.has(a.topic) ? 1 : 0;
+    const bDup = usedSubTopics.has(b.topic) ? 1 : 0;
+    if (aDup !== bDup) return aDup - bDup;
+    return b.priority - a.priority;
+  });
   const topTags = candidates.slice(0, 3);
 
   return {
@@ -1754,12 +1778,15 @@ export function buildRecapDataset(allExtracted, {
   const monthlyDistKm = new Array(12).fill(0);
   // Seasons: 0=Spring(3-5), 1=Summer(6-8), 2=Autumn(9-11), 3=Winter(12,1,2)
   const seasonCounts = [0, 0, 0, 0];
+  const seasonDistKm = [0, 0, 0, 0];
   const hourHistogram = new Array(24).fill(0);
 
   let dawnStartCount = 0;
   let nightFinishCount = 0;
   let earliestStart = null;
   let latestFinish = null;
+  let overnightCount = 0;
+  let overnightTrack = null;
 
   let hrTrackCount = 0;
   let hrAvgSum = 0;
@@ -1861,6 +1888,7 @@ export function buildRecapDataset(allExtracted, {
           const seasonIdx = db.month >= 2 && db.month <= 4
             ? 0
             : (db.month >= 5 && db.month <= 7 ? 1 : (db.month >= 8 && db.month <= 10 ? 2 : 3));
+          seasonDistKm[seasonIdx] += db.distanceMeters / 1000;
           if (!countedSeasons.has(seasonIdx)) {
             countedSeasons.add(seasonIdx);
             seasonCounts[seasonIdx] += 1;
@@ -1874,6 +1902,16 @@ export function buildRecapDataset(allExtracted, {
         ? 0
         : (tr.month >= 5 && tr.month <= 7 ? 1 : (tr.month >= 8 && tr.month <= 10 ? 2 : 3));
       seasonCounts[seasonIdx] += 1;
+      seasonDistKm[seasonIdx] += tr.distanceMeters / 1000;
+    }
+
+    const isOvernight = tr.localStartHour !== null && tr.localEndHour !== null
+      && tr.localStartHour >= 19 && tr.localEndHour < 13 && tr.localEndHour < tr.localStartHour;
+    if (isOvernight) {
+      overnightCount += 1;
+      if (!overnightTrack || (tr.distanceMeters || 0) > (overnightTrack.distanceMeters || 0)) {
+        overnightTrack = tr;
+      }
     }
 
     if (tr.localStartHour !== null) {
@@ -1882,17 +1920,18 @@ export function buildRecapDataset(allExtracted, {
       for (let h = 0; h < spanH; h++) {
         hourHistogram[(startH + h) % 24] += 1;
       }
-      if (!earliestStart || tr.localStartHour < earliestStart.localStartHour) {
+      if (!isOvernight && (!earliestStart || tr.localStartHour < earliestStart.localStartHour)) {
         earliestStart = tr;
       }
     }
     if (tr.localEndHour !== null) {
-      if (!latestFinish || toNightOrderHour(tr.localEndHour) > toNightOrderHour(latestFinish.localEndHour)) {
+      const isDawnOvernight = isOvernight && tr.localEndHour >= 4;
+      if (!isDawnOvernight && (!latestFinish || toNightOrderHour(tr.localEndHour) > toNightOrderHour(latestFinish.localEndHour))) {
         latestFinish = tr;
       }
     }
     if (tr.isDawnHike) dawnStartCount += 1;
-    if (tr.isNightFinish) nightFinishCount += 1;
+    if (tr.isNightFinish || isOvernight) nightFinishCount += 1;
 
     if (tr.hasHr) {
       hrTrackCount += 1;
@@ -1903,10 +1942,26 @@ export function buildRecapDataset(allExtracted, {
       }
     }
 
-    if (tr.region) {
-      const prev = regionMap.get(tr.region.key);
-      if (prev) prev.count += 1;
-      else regionMap.set(tr.region.key, { ...tr.region, count: 1 });
+    const regionEntry = tr.region || (() => {
+      if (!tr.centroid) return null;
+      const prov = findChinaProvince(tr.centroid.lon, tr.centroid.lat);
+      if (!prov) return null;
+      return {
+        key: `prov:${prov.id}`,
+        zh: prov.name,
+        en: prov.en || prov.name,
+        provinceZh: prov.name,
+        provinceEn: prov.en || prov.name,
+      };
+    })();
+    if (regionEntry) {
+      const prev = regionMap.get(regionEntry.key);
+      if (prev) {
+        prev.count += 1;
+        prev.distanceMeters = (prev.distanceMeters || 0) + (tr.distanceMeters || 0);
+      } else {
+        regionMap.set(regionEntry.key, { ...regionEntry, count: 1, distanceMeters: tr.distanceMeters || 0 });
+      }
     }
 
     if (tr.centroid.lat > maxLat) { maxLat = tr.centroid.lat; northTrack = tr; }
@@ -1937,14 +1992,43 @@ export function buildRecapDataset(allExtracted, {
 
   let peakMonthIndex = -1;
   let peakMonthCount = 0;
+  let peakMonthByDistIndex = -1;
+  let peakMonthDist = 0;
   for (let m = 0; m < 12; m++) {
-    if (monthlyCounts[m] > peakMonthCount) {
+    if (monthlyDistKm[m] > peakMonthDist) {
+      peakMonthDist = monthlyDistKm[m];
+      peakMonthByDistIndex = m;
+    }
+    if (
+      monthlyCounts[m] > peakMonthCount
+      || (monthlyCounts[m] === peakMonthCount && monthlyCounts[m] > 0 && monthlyDistKm[m] > (peakMonthIndex >= 0 ? monthlyDistKm[peakMonthIndex] : -1))
+    ) {
       peakMonthCount = monthlyCounts[m];
       peakMonthIndex = m;
     }
   }
+  const peakMonthTieCount = peakMonthCount > 0
+    ? monthlyCounts.filter((c) => c === peakMonthCount).length
+    : 0;
 
-  const regions = [...regionMap.values()].sort((a, b) => b.count - a.count);
+  let peakSeasonIndex = -1;
+  let peakSeasonCount = 0;
+  for (let s = 0; s < 4; s++) {
+    if (
+      seasonCounts[s] > peakSeasonCount
+      || (seasonCounts[s] === peakSeasonCount && seasonCounts[s] > 0 && seasonDistKm[s] > (peakSeasonIndex >= 0 ? seasonDistKm[peakSeasonIndex] : -1))
+    ) {
+      peakSeasonCount = seasonCounts[s];
+      peakSeasonIndex = s;
+    }
+  }
+
+  if (!earliestStart && overnightTrack) earliestStart = overnightTrack;
+  if (!latestFinish && overnightTrack) latestFinish = overnightTrack;
+
+  const regions = [...regionMap.values()].sort(
+    (a, b) => (b.count - a.count) || ((b.distanceMeters || 0) - (a.distanceMeters || 0)),
+  );
   const provinces = new Set(regions.map((r) => r.provinceEn));
   const foreignCountries = new Set();
   for (const tr of tracks) {
@@ -2174,7 +2258,11 @@ export function buildRecapDataset(allExtracted, {
     monthlyDistKm,
     peakMonthIndex,
     peakMonthCount,
+    peakMonthTieCount,
+    peakMonthByDistIndex,
     seasonCounts,
+    seasonDistKm,
+    peakSeasonIndex,
     regions,
     provinceCount,
     visitedProvinceIds: [...visitedProvinceIds],
@@ -2182,11 +2270,13 @@ export function buildRecapDataset(allExtracted, {
     spanPair,
     extremes: { northTrack, southTrack, eastTrack, westTrack },
     solarStats: {
-      hasTimes: earliestStart !== null,
+      hasTimes: earliestStart !== null || overnightTrack !== null,
       dawnStartCount,
       nightFinishCount,
       earliestStart,
       latestFinish,
+      overnightCount,
+      overnightTrack,
       hourHistogram,
     },
     hrStats: {
