@@ -90,6 +90,10 @@ const UI_ICONS = Object.freeze({
   // "pick one of two".
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/>'
     + '<path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/>',
+  'cloud-upload': '<path d="M12 13v8"/><path d="M4 14.9A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.24"/>'
+    + '<path d="m9 16 3-3 3 3"/>',
+  'cloud-off': '<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.3-.19"/>'
+    + '<path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 9.1 5.06"/>',
   warning: '<path d="M12 3 2.8 20h18.4Z"/><path d="M12 9v5"/><path d="M12 17.5v.01"/>',
   activity: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1'

@@ -95,6 +95,7 @@ export function createToolbox({
   let unitText = null;
   let langButton = null;
   let langText = null;
+  let cloudShareButton = null;
   let shortcutsView = null;
   let shortcutsBack = null;
   const shortcutRows = [];
@@ -247,8 +248,6 @@ export function createToolbox({
       if (st.status === 'idle' || st.status === 'error') updateTool.triggerCheck(true);
     },
     onClose: () => closePanel(),
-    cloudShareEnabled,
-    onToggleCloudShare,
   });
 
   function render() {
@@ -301,6 +300,7 @@ export function createToolbox({
     helpButton.setAttribute('aria-pressed', String(view === 'shortcuts'));
     renderUnitToggle();
     renderLanguage();
+    renderCloudShare();
   }
 
   function renderUnitToggle() {
@@ -330,6 +330,17 @@ export function createToolbox({
       target: LANG_NAMES[target],
     }));
     langText.textContent = current === 'zh' ? '中' : 'EN';
+  }
+
+  function renderCloudShare() {
+    if (!cloudShareButton) return;
+    const on = Boolean(cloudShareEnabled?.());
+    const stateLabel = t(on ? 'toolbox.cloudShareOn' : 'toolbox.cloudShareOff');
+    cloudShareButton.classList.toggle('is-active', on);
+    cloudShareButton.setAttribute('aria-pressed', String(on));
+    setIcon(cloudShareButton, on ? 'cloud-upload' : 'cloud-off', { size: 14, className: 'ui-icon toolbox-cloud-share-icon' });
+    cloudShareButton.title = `${t('toolbox.cloudShare')}: ${stateLabel}\n${t('recap.cloudShareTitle')}`;
+    cloudShareButton.setAttribute('aria-label', `${t('toolbox.cloudShare')}: ${stateLabel}`);
   }
 
   function openPanel({ focus = true } = {}) {
@@ -427,6 +438,13 @@ export function createToolbox({
       langButton.addEventListener('click', () => {
         writeLang(readLang() === 'zh' ? 'en' : 'zh');
       });
+      cloudShareButton = el('button', 'toolbox-lang toolbox-cloud-share');
+      cloudShareButton.type = 'button';
+      cloudShareButton.dataset.tool = 'cloud-share';
+      cloudShareButton.addEventListener('click', () => {
+        onToggleCloudShare?.();
+        renderCloudShare();
+      });
       helpButton = el('button', 'toolbox-help');
       helpButton.type = 'button';
       helpButton.dataset.toolbox = 'shortcuts';
@@ -436,7 +454,7 @@ export function createToolbox({
       closeButton.type = 'button';
       setIcon(closeButton, 'close');
       closeButton.addEventListener('click', () => closePanel({ restoreFocus: true }));
-      header.append(heading, unitButton, langButton, helpButton, closeButton);
+      header.append(heading, unitButton, langButton, cloudShareButton, helpButton, closeButton);
 
       shortcutsView = el('section', 'toolbox-subview toolbox-shortcut-page');
       shortcutsView.hidden = true;

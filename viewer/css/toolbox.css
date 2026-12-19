@@ -87,7 +87,7 @@
   min-height: var(--floating-panel-header-height);
   box-sizing: border-box;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 0 1px 7px 3px;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -136,6 +136,29 @@
 
 .toolbox-lang:hover .toolbox-lang-icon {
   opacity: 1;
+}
+
+.toolbox-cloud-share {
+  justify-content: center;
+  min-width: 28px;
+  padding: 0 7px;
+}
+
+.toolbox-cloud-share-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.toolbox-cloud-share.is-active {
+  border-color: var(--icon-active-line);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.toolbox-cloud-share.is-active:hover:not(:disabled) {
+  border-color: var(--icon-active-line);
+  background: color-mix(in srgb, var(--accent-tint) 75%, var(--surface-hover));
+  color: var(--text-bright);
 }
 
 .toolbox-close,
@@ -2549,7 +2572,7 @@
 }
 
 :root[data-theme="ios"] :is(
-  .toolbox-help.active, .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
+  .toolbox-help.active, .toolbox-cloud-share.is-active, .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
   .toolbox-export-settings .pick .option.on, .toolbox-export-settings .chip.on
 ):not(:disabled) {
   border-color: var(--glass-selected-border);
@@ -2560,7 +2583,7 @@
 }
 
 :root[data-theme="ios"] :is(
-  .toolbox-help.active, .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
+  .toolbox-help.active, .toolbox-cloud-share.is-active, .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
   .toolbox-export-settings .pick .option.on, .toolbox-export-settings .chip.on
 ):hover:not(:disabled) {
   background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
@@ -2568,7 +2591,7 @@
 }
 
 :root[data-theme="ios"][data-map-tone="light"] :is(
-  .toolbox-help.active, .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
+  .toolbox-help.active, .toolbox-cloud-share.is-active, .toolbox-weather-tab[aria-pressed="true"], .toolbox-weather-mode[aria-pressed="true"],
   .toolbox-export-settings .pick .option.on, .toolbox-export-settings .chip.on
 ):hover:not(:disabled) {
   background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
