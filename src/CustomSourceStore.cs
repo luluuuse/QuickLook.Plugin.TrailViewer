@@ -128,8 +128,8 @@ internal static class CustomSourceStore
                 tileSize = 256;
             var subdomains = new string(Text(source, "subdomains", 16)
                 .Where(char.IsLetterOrDigit).ToArray());
-
-            entries.Add(new Dictionary<string, object>(StringComparer.Ordinal)
+            var rawCrs = Text(source, "crs", 16);
+            var entry = new Dictionary<string, object>(StringComparer.Ordinal)
             {
                 ["id"] = id,
                 ["name"] = name,
@@ -140,7 +140,12 @@ internal static class CustomSourceStore
                 ["subdomains"] = subdomains,
                 ["attribution"] = Text(source, "attribution", MaxAttributionLength),
                 ["tms"] = source.TryGetValue("tms", out var tms) && tms is bool enabled && enabled,
-            });
+            };
+            if (string.Equals(rawCrs, "gcj02", StringComparison.OrdinalIgnoreCase))
+                entry["crs"] = "gcj02";
+            else if (string.Equals(rawCrs, "wgs84", StringComparison.OrdinalIgnoreCase))
+                entry["crs"] = "wgs84";
+            entries.Add(entry);
         }
         return serializer.Serialize(entries);
     }

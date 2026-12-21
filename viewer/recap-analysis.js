@@ -865,6 +865,14 @@ export function extractRecapTrack(item, index = 0) {
   const isShortTest = (finalDist < 1000 && finalAscent < 50)
     || (allPoints.length < 15 && durationSeconds > 0 && durationSeconds < 300 && finalDist < 1500);
 
+  // Road-network / route-collection / planning pack detection (prevents multi-branch route maps from polluting hiking stats)
+  const ROAD_NETWORK_NAME_RE = /路网|合订|合集|路线集|轨迹集|全集|汇总|总图|大全|导航图|road\s*network|trail\s*network|route\s*collection|combined\s*trails/i;
+  const hasRealHikeTime = Boolean(startTime && endTime && durationSeconds >= 300);
+  const implausibleTimeRatio = durationSeconds > 0 && (distKm / (durationSeconds / 3600)) > 40;
+  const isRoadNetwork = (ROAD_NETWORK_NAME_RE.test(cleanName) && (!hasRealHikeTime || implausibleTimeRatio))
+    || (!hasRealHikeTime && (cleanSegments.length >= 12 || (cleanSegments.length >= 4 && distKm >= 120) || distKm >= 250))
+    || (distKm >= 150 && finalAscent === 0 && (!hasRealHikeTime || durationSeconds < 3600));
+
   const region = lookupOfflineRegion(centroid.lat, centroid.lon);
   const effectivePeakPoint = peakPoint || centroid;
   const nPts = allPoints.length;
@@ -958,6 +966,8 @@ export function extractRecapTrack(item, index = 0) {
     p90SpeedKmh: Number(p90SpeedKmh.toFixed(1)),
     activityCategory,
     isShortTest,
+    isRoadNetwork,
+    segmentCount: cleanSegments.length,
     hasVehicleTrim,
     vehicleTrimmedMeters,
     vehicleTrimSummaryZh,
@@ -1533,7 +1543,7 @@ export function buildRecapDataset(allExtracted, {
   const keptAfterDedup = [];
   /** @type {Map<string, number[]>} */
   const dedupBuckets = new Map();
-  /** @type {Array<{ track: any, reason: 'duplicate' | 'non_hiking' | 'short_test', restored: boolean }>} */
+  /** @type {Array<{ track: any, reason: 'duplicate' | 'non_hiking' | 'short_test' | 'road_network', restored: boolean }>} */
   const allCleaningItems = [];
 
   for (const tr of valid) {
@@ -1580,6 +1590,12 @@ export function buildRecapDataset(allExtracted, {
   for (const tr of keptAfterDedup) {
     if (recordedCleanIds.has(tr.id)) {
       deduped.push(tr);
+      continue;
+    }
+    if (tr.isRoadNetwork) {
+      const restored = includeSet.has(tr.id);
+      allCleaningItems.push({ track: tr, reason: 'road_network', restored });
+      if (restored) deduped.push(tr);
       continue;
     }
     if (tr.activityCategory === 'non_hiking') {
@@ -1633,8 +1649,15 @@ export function buildRecapDataset(allExtracted, {
     ? deduped
     : deduped.filter((tr) => tr.year === activeYear);
 
+  const otherYearTracks = activeYear === 'all'
+    ? []
+    : deduped.filter((tr) => Number.isInteger(tr.year) && tr.year !== activeYear);
+  const undatedExcludedTracks = activeYear === 'all'
+    ? []
+    : deduped.filter((tr) => !Number.isInteger(tr.year));
+
   const excludedTracks = allCleaningItems.filter((item) => (
-    activeYear === 'all' || item.track.year === activeYear
+    activeYear === 'all' || item.track.year === activeYear || !Number.isInteger(item.track.year)
   ));
   const vehicleTrimmedTracks = tracks.filter((tr) => tr.hasVehicleTrim);
 
@@ -2254,6 +2277,9 @@ export function buildRecapDataset(allExtracted, {
     biggestSingleDayAscent,
     biggestAscentTrack,
     excludedTracks,
+    otherYearTracks,
+    undatedExcludedTracks,
+    totalExtractedCount: valid.length,
     vehicleTrimmedTracks,
     hardestTrack,
     monthlyCounts,

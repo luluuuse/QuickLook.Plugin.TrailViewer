@@ -39,6 +39,7 @@ import {
   provinceCodeForTrack,
   setCloudShareEnabled,
   syncCloudShardsForTracks,
+  validateCloudTrackQuality,
 } from '../../viewer/recap-cloud.js';
 import {
   _resetPeakStoreForTests,
@@ -1004,7 +1005,7 @@ test('Route fingerprint engine: 6 core boundary scenarios + personal route learn
   const basePts = makeRidge(30.50, 114.20, 80, 0.08, 0.05);
   const fpBase = extractRouteFingerprint(basePts, { distanceMeters: 12000, ascent: 950, maxEle: 1280, isLoop: false });
   assert.ok(fpBase);
-  assert.equal(fpBase.pts.length, 32);
+  assert.ok(fpBase.pts.length >= 16 && fpBase.pts.length <= 240 && fpBase.pts.length % 2 === 0);
 
   // 1. Same route with 30-40m GPS jitter & different sampling rate -> exact match >= 85%
   const jitterPts = makeRidge(30.50, 114.20, 120, 0.08, 0.05).map((p, i) => ({
@@ -1113,7 +1114,7 @@ test('Route fingerprint hardening: 100km start-shift, 100km vs D2 sub-route, asc
   const ultraPts = makeUltra(400);
   const fpUltra = extractRouteFingerprint(ultraPts, { distanceMeters: 100000, ascent: 4800, maxEle: 4650, isLoop: false });
   assert.ok(fpUltra);
-  assert.equal(fpUltra.pts.length, 64); // 32 control points for >= 80 km
+  assert.ok(fpUltra.pts.length >= 16 && fpUltra.pts.length <= 240); // shape-preserving 8..120 vertices
 
   // 3 km late start (skip first 12 of 400 points) -> point-to-segment distance must still hit 'exact'
   const shiftedUltra = extractRouteFingerprint(ultraPts.slice(12), { distanceMeters: 97000, ascent: 4700, maxEle: 4650, isLoop: false });
@@ -1121,10 +1122,10 @@ test('Route fingerprint hardening: 100km start-shift, 100km vs D2 sub-route, asc
   assert.equal(mShifted.tier, 'exact');
   assert.ok(mShifted.score >= 80, `expected >= 80 for 3km-shifted 100km route, got ${mShifted.score}`);
 
-  // 2. 100 km ultra (32 pts) vs 20 km Day 2 sub-route (16 pts) -> 'core' mountain overlap
+  // 2. 100 km ultra vs 20 km Day 2 sub-route -> 'core' mountain overlap
   const day2Pts = ultraPts.slice(100, 180);
   const fpDay2 = extractRouteFingerprint(day2Pts, { distanceMeters: 20000, ascent: 1400, maxEle: 4400, isLoop: false });
-  assert.equal(fpDay2?.pts.length, 32); // 16 control points for < 35 km
+  assert.ok(fpDay2 && fpDay2.pts.length >= 16 && fpDay2.pts.length <= 240);
   const mUltraSub = matchRouteFingerprints(fpUltra, fpDay2);
   assert.equal(mUltraSub.tier, 'core');
 
@@ -1146,10 +1147,41 @@ test('Route fingerprint hardening: 100km start-shift, 100km vs D2 sub-route, asc
   const mStroll = matchRouteFingerprints(fpEpic, fpStroll);
   assert.equal(mStroll.tier, 'none');
 
-  // 5. Anonymization produces 200m-quantized copy without mutating local 55m fingerprint
+  // 5. Cloud anonymization trims ~250m from both start & end, keeps ~10m precision, and rejects tracks < 1.5 km
   const anon = anonymizeRouteFingerprint(fpFlat);
   assert.ok(anon);
-  assert.equal(anon.pts.length, fpFlat.pts.length);
+  assert.ok(anon.pts.length >= 16 && anon.pts.length <= 240);
+  assert.ok(anon.pts[0] > fpFlat.pts[0], 'head 250m should be trimmed inward');
+  assert.ok(anon.pts[anon.pts.length - 2] < fpFlat.pts[fpFlat.pts.length - 2], 'tail 250m should be trimmed inward');
+  const shortPts = Array.from({ length: 20 }, (_, i) => ({
+    lat: 30.10 + (i / 19) * 0.008,
+    lon: 114.50 + (i / 19) * 0.004,
+  }));
+  const fpShort = extractRouteFingerprint(shortPts, { distanceMeters: 1000, ascent: 40, maxEle: 120, isLoop: false });
+  assert.ok(fpShort);
+  assert.equal(anonymizeRouteFingerprint(fpShort), null, 'tracks < 1.5 km must not be uploaded to cloud');
+  // Same-latitude east-shifted track (>50 km away) rejected fast by longitude bbox filter
+  const farEastPts = valleyPts.map((p) => ({ lat: p.lat, lon: p.lon + 0.6 }));
+  const fpFarEast = extractRouteFingerprint(farEastPts, { distanceMeters: 14000, ascent: 120, maxEle: 620, isLoop: false });
+  assert.equal(matchRouteFingerprints(fpFlat, fpFarEast).tier, 'none');
+
+  // Distinct trailhead branches converging onto same ridge (e.g. Shenming vs Qiuming, ~4km apart at start) -> 'core', NOT 'exact'
+  const sharedRidge = Array.from({ length: 40 }, (_, i) => ({
+    lat: 27.47 + (i / 39) * 0.05,
+    lon: 114.12 + (i / 39) * 0.08,
+  }));
+  const branchA = [
+    ...Array.from({ length: 12 }, (_, i) => ({ lat: 27.43 + (i / 11) * 0.04, lon: 114.07 + (i / 11) * 0.05 })),
+    ...sharedRidge,
+  ];
+  const branchB = [
+    ...Array.from({ length: 12 }, (_, i) => ({ lat: 27.455 + (i / 11) * 0.015, lon: 114.115 + (i / 11) * 0.005 })),
+    ...sharedRidge,
+  ];
+  const fpBranchA = extractRouteFingerprint(branchA, { distanceMeters: 26500, ascent: 1950, maxEle: 1918, isLoop: false });
+  const fpBranchB = extractRouteFingerprint(branchB, { distanceMeters: 24100, ascent: 2100, maxEle: 1918, isLoop: false });
+  const mFork = matchRouteFingerprints(fpBranchA, fpBranchB);
+  assert.equal(mFork.tier, 'core', `distinct trailhead branches should degrade to core, got ${mFork.tier}`);
 
   // 6. Exact learned route fingerprint upgrades generic offline 'peak' name + sanitizes temp/date names
   _resetPeakStoreForTests();
@@ -1223,6 +1255,11 @@ test('Phase 2 cloud consensus: client shard sync, offline fallback, and opt-in c
       geoFingerprint: '2026-11-01|12000|30.82,114.32',
       peakPoint: { lat: 30.82, lon: 114.32 },
       centroid: { lat: 30.82, lon: 114.32 },
+      distanceMeters: 12000,
+      startTime: new Date('2026-11-01T00:30:00Z'),
+      endTime: new Date('2026-11-01T04:30:00Z'),
+      movingSeconds: 14400,
+      avgSpeedKmh: 3.0,
       routeFingerprint: extractRouteFingerprint(pts, { distanceMeters: 12000, ascent: 860, maxEle: 980, isLoop: false }),
       baseSmartNameZh: '武汉 · 穿越',
       baseSmartNameEn: 'Wuhan · Trail',
@@ -1487,6 +1524,10 @@ test('Client cross-origin dedup: host cloudVoter persists across origins and hyd
     const res = await contributeRouteNameIfOptedIn('华山徒步', {
       routeFingerprint: sampleFp,
       peakPoint: { lat: 34.48, lon: 110.08 },
+      distanceMeters: 12000,
+      startTime: new Date('2026-05-01T01:00:00Z'),
+      endTime: new Date('2026-05-01T05:00:00Z'),
+      avgSpeedKmh: 3.0,
     }, { forceOptIn: true });
     assert.equal(res.sent, false);
     assert.equal(res.reason, 'already_sent');
@@ -1496,4 +1537,105 @@ test('Client cross-origin dedup: host cloudVoter persists across origins and hyd
     globalThis.fetch = prevFetch;
     _resetCloudCacheForTests();
   }
+});
+
+test('Local peak store & fingerprint learning reject commercial POI names and scrub stale host cache', () => {
+  const prevWin = globalThis.window;
+  const pts = Array.from({ length: 40 }, (_, i) => ({
+    lat: 30.86 + (i / 39) * 0.03,
+    lon: 116.06 + (i / 39) * 0.02,
+  }));
+  const fp = extractRouteFingerprint(pts, { distanceMeters: 14100, ascent: 902, maxEle: 1280, isLoop: true });
+  assert.ok(fp);
+  try {
+    _resetPeakStoreForTests();
+    globalThis.window = /** @type {any} */ ({
+      __TRAILVIEWER_RECAP_PEAKS__: {
+        v: 1,
+        customNames: { '2026-08-02|564|30.87,116.08': '山韵土菜馆' },
+        peakCache: { '30.877,116.073': { zh: '山韵土菜馆', en: '山韵土菜馆' } },
+        personalPeaks: [{ zh: '山韵土菜馆', lat: 30.8774, lon: 116.0729 }],
+        routeFingerprints: [{ name: '山韵土菜馆', core: '山韵土菜馆', ...fp }],
+      },
+    });
+
+    // Stale commercial POI entries hydrated from host must be scrubbed automatically
+    assert.equal(lookupLearnedRouteFingerprint(fp), null);
+    const tr = {
+      fingerprint: '2026-08-02_明堂山环线_14.09km|564|30.87,116.08',
+      geoFingerprint: '2026-08-02|564|30.87,116.08',
+      peakPoint: { lat: 30.8774, lon: 116.0729 },
+      centroid: { lat: 30.8732, lon: 116.0684 },
+      routeFingerprint: fp,
+      baseSmartNameZh: '安庆 · 环线',
+      baseSmartNameEn: 'Anqing · Loop',
+      baseNameSource: 'fallback',
+      smartNameZh: '安庆 · 环线',
+      smartNameEn: 'Anqing · Loop',
+      nameSource: 'fallback',
+    };
+    applySavedTrackNames([tr]);
+    assert.equal(tr.smartNameZh, '安庆 · 环线');
+
+    // Saving a commercial POI name must never pollute personal peak / fingerprint learning
+    saveCustomName(tr.fingerprint, '山韵土菜馆', tr);
+    assert.equal(lookupLearnedRouteFingerprint(fp), null);
+  } finally {
+    globalThis.window = prevWin;
+    _resetPeakStoreForTests();
+  }
+});
+
+test('Cloud fingerprint upload quality gates reject junk while allowing 100km+ multi-segment hikes', () => {
+  const baseTrack = {
+    distanceMeters: 14500,
+    startTime: new Date('2026-04-12T00:30:00Z'),
+    endTime: new Date('2026-04-12T06:00:00Z'),
+    movingSeconds: 18000,
+    avgSpeedKmh: 2.9,
+    activityCategory: 'hiking',
+    isShortTest: false,
+    isRoadNetwork: false,
+    segmentCount: 3,
+    hasVehicleTrim: false,
+    vehicleTrimmedMeters: 0,
+  };
+  assert.equal(validateCloudTrackQuality(baseTrack), null);
+
+  // 100km+ multi-day segmented hike (18 segments, 128km, overnight rest, 4.2 km/h moving speed) must pass
+  assert.equal(validateCloudTrackQuality({
+    ...baseTrack,
+    distanceMeters: 128000,
+    startTime: new Date('2026-05-01T00:00:00Z'),
+    endTime: new Date('2026-05-04T09:00:00Z'),
+    movingSeconds: 110000,
+    avgSpeedKmh: 4.2,
+    segmentCount: 18,
+  }), null);
+
+  // Missing timestamps (planning / hand-drawn GPX) rejected
+  assert.equal(validateCloudTrackQuality({ ...baseTrack, startTime: null, endTime: null }), 'no_timestamp');
+  // Road network / route collection rejected
+  assert.equal(validateCloudTrackQuality({ ...baseTrack, isRoadNetwork: true }), 'road_network');
+  // Non-hiking / short test rejected
+  assert.equal(validateCloudTrackQuality({ ...baseTrack, activityCategory: 'non_hiking' }), 'non_hiking');
+  assert.equal(validateCloudTrackQuality({ ...baseTrack, isShortTest: true }), 'short_test');
+  // Too short (<1.5km) / too long (>300km) rejected
+  assert.equal(validateCloudTrackQuality({ ...baseTrack, distanceMeters: 1200 }), 'too_short');
+  assert.equal(validateCloudTrackQuality({ ...baseTrack, distanceMeters: 350000 }), 'too_long');
+  // Excessive vehicle tail (>40%) rejected
+  assert.equal(validateCloudTrackQuality({
+    ...baseTrack,
+    distanceMeters: 10000,
+    hasVehicleTrim: true,
+    vehicleTrimmedMeters: 10000,
+  }), 'excessive_vehicle_trim');
+  // Implausible speed rejected
+  assert.equal(validateCloudTrackQuality({ ...baseTrack, avgSpeedKmh: 18 }), 'implausible_speed');
+
+  // Expanded cloud name blacklist rejects generic & road-network titles
+  assert.equal(sanitizeCloudRouteName('官方'), '');
+  assert.equal(sanitizeCloudRouteName('西湖群山路网'), '');
+  assert.equal(sanitizeCloudRouteName('冬季西湖群山夜爬合订版本1.2'), '');
+  assert.equal(sanitizeCloudRouteName('武功山反穿'), '武功山反穿');
 });

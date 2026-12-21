@@ -1,5 +1,6 @@
 // User-defined raster sources. The plugin ships no third-party endpoint: the URL template, its availability and
 // its licence are the user's own responsibility. Everything here is local validation and local rendering.
+import { wgs84ToGcj02 } from './geo.js';
 
 const STORAGE_KEY = 'customLayers';
 const MAX_ENTRIES = 20;
@@ -302,6 +303,16 @@ export function validateTemplate(url) {
   return { ok: true, url: text };
 }
 
+const GCJ02_HOST_RE = /(?:^https:\/\/[^/]*(?:autonavi\.com|amap\.com|map\.gtimg\.com)(?:\/|$))/i;
+
+/** Infer tile coordinate system; explicit user choice wins, legacy Amap/Tencent entries auto-upgrade to GCJ-02. */
+export function inferCustomCrs(rawCrs, url = '') {
+  const normalized = cleanText(rawCrs, 16).toLowerCase();
+  if (normalized === 'gcj02') return 'gcj02';
+  if (normalized === 'wgs84') return 'wgs84';
+  return GCJ02_HOST_RE.test(String(url || '')) ? 'gcj02' : 'wgs84';
+}
+
 /** Normalises one stored or submitted entry; returns null when the entry cannot be rendered. */
 export function normalizeEntry(raw, index = 0) {
   if (!raw || typeof raw !== 'object') return null;
@@ -326,6 +337,7 @@ export function normalizeEntry(raw, index = 0) {
     subdomains: cleanText(raw.subdomains, 16).replace(/[^A-Za-z0-9]/g, ''),
     attribution: cleanText(raw.attribution, MAX_ATTRIBUTION_LENGTH),
     tms: raw.tms === true,
+    crs: inferCustomCrs(raw.crs, checked.url),
   };
   if (presetId) entry.presetId = presetId;
   return entry;
@@ -365,6 +377,83 @@ export function saveCustomLayers(writeStored, entries) {
   return list;
 }
 
+/**
+ * Compute integer pixel shift (GCJ-02 minus WGS-84) at a given WGS-84 center and Leaflet zoom.
+ * Subtracting this shift when positioning GCJ-02 tiles aligns roads & terrain onto WGS-84 tracks with zero seams.
+ */
+export function computeGcj02PixelShift(map, center, zoom) {
+  if (!map || !center || !Number.isFinite(zoom)) return { x: 0, y: 0 };
+  const gcj = wgs84ToGcj02(center.lat, center.lng);
+  if (gcj.lat === center.lat && gcj.lon === center.lng) return { x: 0, y: 0 };
+  const wgsPx = map.project([center.lat, center.lng], zoom);
+  const gcjPx = map.project([gcj.lat, gcj.lon], zoom);
+  return {
+    x: Math.round(gcjPx.x - wgsPx.x),
+    y: Math.round(gcjPx.y - wgsPx.y),
+  };
+}
+
+function createGcj02TileLayer(L, url, options) {
+  const GcjTileLayer = L.TileLayer.extend({
+    onAdd(map) {
+      this._gcjShifts = Object.create(null);
+      L.TileLayer.prototype.onAdd.call(this, map);
+      this._onGcjMoveEnd = () => {
+        if (!this._map) return;
+        const z = this._tileZoom;
+        if (!Number.isFinite(z)) return;
+        const prev = this._gcjShifts?.[z];
+        const next = computeGcj02PixelShift(this._map, this._map.getCenter(), z);
+        if (prev && (Math.abs(next.x - prev.x) > 3 || Math.abs(next.y - prev.y) > 3)) {
+          this._gcjShifts[z] = next;
+          this.redraw();
+        }
+      };
+      map.on('moveend', this._onGcjMoveEnd);
+    },
+
+    onRemove(map) {
+      if (this._onGcjMoveEnd) {
+        map.off('moveend', this._onGcjMoveEnd);
+        this._onGcjMoveEnd = null;
+      }
+      this._gcjShifts = null;
+      L.TileLayer.prototype.onRemove.call(this, map);
+    },
+
+    _getShiftForZoom(zoom, center) {
+      if (!this._map || !Number.isFinite(zoom)) return L.point(0, 0);
+      if (!this._gcjShifts) this._gcjShifts = Object.create(null);
+      if (!this._gcjShifts[zoom]) {
+        const ref = center || this._map.getCenter();
+        this._gcjShifts[zoom] = computeGcj02PixelShift(this._map, ref, zoom);
+      }
+      const s = this._gcjShifts[zoom];
+      return L.point(s.x, s.y);
+    },
+
+    _getTiledPixelBounds(center) {
+      const bounds = L.TileLayer.prototype._getTiledPixelBounds.call(this, center);
+      const shift = this._getShiftForZoom(this._tileZoom, center);
+      if (shift.x === 0 && shift.y === 0) return bounds;
+      return L.bounds(bounds.min.add(shift), bounds.max.add(shift));
+    },
+
+    _getTilePos(coords) {
+      const pos = L.TileLayer.prototype._getTilePos.call(this, coords);
+      const shift = this._getShiftForZoom(coords.z);
+      if (shift.x === 0 && shift.y === 0) return pos;
+      return pos.subtract(shift);
+    },
+
+    redraw() {
+      this._gcjShifts = Object.create(null);
+      return L.TileLayer.prototype.redraw.call(this);
+    },
+  });
+  return new GcjTileLayer(url, options);
+}
+
 /** A Leaflet layer for one entry. Retina-sized tiles need a negative zoom offset to stay 1:1 on screen. */
 export function createCustomLayer(L, entry) {
   const options = {
@@ -376,6 +465,9 @@ export function createCustomLayer(L, entry) {
   };
   if (entry.subdomains) options.subdomains = entry.subdomains;
   if (entry.tileSize === 512) options.zoomOffset = -1;
+  if (entry.crs === 'gcj02' && typeof L?.TileLayer?.extend === 'function') {
+    return createGcj02TileLayer(L, entry.url, options);
+  }
   return L.tileLayer(entry.url, options);
 }
 

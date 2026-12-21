@@ -1228,91 +1228,125 @@ internal sealed partial class TrailViewerPanel
 
             try
             {
-                var payloadJson = await Task.Run(() =>
-                {
-                    var sb = new System.Text.StringBuilder();
-                    sb.Append('[');
-                    var count = 0;
-                    long totalRawBytes = 0;
-                    const long MaxCompareTotalBytes = 32 * 1024 * 1024;
-                    foreach (var filePath in pickedList)
-                    {
-                        var extItem = Path.GetExtension(filePath);
-                        if (!string.Equals(extItem, ".gpx", StringComparison.OrdinalIgnoreCase)
-                            && !string.Equals(extItem, ".kml", StringComparison.OrdinalIgnoreCase)
-                            && !string.Equals(extItem, ".kmz", StringComparison.OrdinalIgnoreCase)
-                            && !string.Equals(extItem, ".fit", StringComparison.OrdinalIgnoreCase)
-                            && !string.Equals(extItem, ".tcx", StringComparison.OrdinalIgnoreCase)
-                            && !string.Equals(extItem, ".geojson", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        var isKmz = string.Equals(extItem, ".kmz", StringComparison.OrdinalIgnoreCase);
-                        var maxOuterBytes = isKmz ? MaxKmzInputBytes : MaxImportTrackBytes;
-                        var info = new FileInfo(filePath);
-                        if (!info.Exists || info.Length > maxOuterBytes)
-                            continue;
-                        byte[] rawBytes;
-                        if (isKmz)
-                        {
-                            using var archive = System.IO.Compression.ZipFile.OpenRead(filePath);
-                            System.IO.Compression.ZipArchiveEntry? kmlEntry = null;
-                            foreach (var entry in archive.Entries)
-                            {
-                                if (!entry.FullName.EndsWith(".kml", StringComparison.OrdinalIgnoreCase))
-                                    continue;
-                                if (kmlEntry == null)
-                                    kmlEntry = entry;
-                                if (string.Equals(entry.Name, "doc.kml", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    kmlEntry = entry;
-                                    break;
-                                }
-                            }
-                            if (kmlEntry == null)
-                                continue;
-                            using var entryStream = kmlEntry.Open();
-                            rawBytes = ReadStreamBounded(entryStream, MaxImportTrackBytes);
-                        }
-                        else
-                        {
-                            rawBytes = File.ReadAllBytes(filePath);
-                        }
-                        if (totalRawBytes + rawBytes.Length > MaxCompareTotalBytes)
-                            throw new InvalidDataException("selected compare tracks exceed size limit");
-                        totalRawBytes += rawBytes.Length;
-                        if (count > 0) sb.Append(',');
-                        var sourceId = RegisterLoadedTrackPath(filePath);
-                        sb.Append("{\"name\":\"")
-                          .Append(EscapeJsonString(Path.GetFileName(filePath)))
-                          .Append("\",\"sourceId\":\"")
-                          .Append(EscapeJsonString(sourceId))
-                          .Append("\",\"base64\":\"")
-                          .Append(Convert.ToBase64String(rawBytes))
-                          .Append("\"}");
-                        count += 1;
-                    }
-                    sb.Append(']');
-                    if (count == 0)
-                        throw new InvalidDataException("no supported track files selected");
-                    return sb.ToString();
-                }, _lifecycle.Token).ConfigureAwait(false);
-
-                if (_disposed)
-                    return;
-
                 const int compareChunkSize = 512 * 1024;
-                var totalCompareChunks = Math.Max(1, (payloadJson.Length + compareChunkSize - 1) / compareChunkSize);
-                for (var i = 0; i < totalCompareChunks; i++)
+                var totalFiles = pickedList.Count;
+                for (var fileIndex = 0; fileIndex < totalFiles; fileIndex++)
                 {
-                    if (_disposed)
+                    if (_disposed || _lifecycle.IsCancellationRequested)
                         return;
-                    var start = i * compareChunkSize;
-                    var len = Math.Min(compareChunkSize, payloadJson.Length - start);
-                    var slice = len > 0 ? payloadJson.Substring(start, len) : string.Empty;
-                    await PostToViewerMessageAsync(ViewerMessages.TrackImportChunk(id, i, totalCompareChunks, slice))
+
+                    var filePath = pickedList[fileIndex];
+                    var fileName = Path.GetFileName(filePath);
+                    var extItem = Path.GetExtension(filePath);
+                    if (!string.Equals(extItem, ".gpx", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(extItem, ".kml", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(extItem, ".kmz", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(extItem, ".fit", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(extItem, ".tcx", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(extItem, ".geojson", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await PostToViewerMessageAsync(ViewerMessages.TrackImportItem(
+                            id, fileIndex, totalFiles, 1, fileName, "", "code:unsupported_format"))
+                            .ConfigureAwait(false);
+                        continue;
+                    }
+
+                    var isKmz = string.Equals(extItem, ".kmz", StringComparison.OrdinalIgnoreCase);
+                    var maxOuterBytes = isKmz ? MaxKmzInputBytes : MaxInputBytes;
+                    string? base64Payload = null;
+                    string? itemError = null;
+                    string? sourceId = null;
+
+                    await Task.Run(() =>
+                    {
+                        try
+                        {
+                            var info = new FileInfo(filePath);
+                            if (!info.Exists)
+                            {
+                                itemError = "code:file_not_found";
+                                return;
+                            }
+                            if (info.Length > maxOuterBytes)
+                            {
+                                var limitMb = Math.Max(1L, maxOuterBytes / (1024L * 1024L));
+                                itemError = $"code:file_too_large:{limitMb}";
+                                return;
+                            }
+
+                            byte[] rawBytes;
+                            if (isKmz)
+                            {
+                                using var archive = System.IO.Compression.ZipFile.OpenRead(filePath);
+                                System.IO.Compression.ZipArchiveEntry? kmlEntry = null;
+                                foreach (var entry in archive.Entries)
+                                {
+                                    if (!entry.FullName.EndsWith(".kml", StringComparison.OrdinalIgnoreCase))
+                                        continue;
+                                    if (kmlEntry == null)
+                                        kmlEntry = entry;
+                                    if (string.Equals(entry.Name, "doc.kml", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        kmlEntry = entry;
+                                        break;
+                                    }
+                                }
+                                if (kmlEntry == null)
+                                {
+                                    itemError = "code:kmz_no_kml";
+                                    return;
+                                }
+                                using var entryStream = kmlEntry.Open();
+                                rawBytes = ReadStreamBounded(entryStream, MaxInputBytes);
+                            }
+                            else
+                            {
+                                rawBytes = File.ReadAllBytes(filePath);
+                            }
+
+                            sourceId = RegisterLoadedTrackPath(filePath);
+                            base64Payload = Convert.ToBase64String(rawBytes);
+                        }
+                        catch (InvalidDataException ex) when (string.Equals(ex.Message, "track file exceeds size limit", StringComparison.Ordinal))
+                        {
+                            var limitMb = Math.Max(1L, MaxInputBytes / (1024L * 1024L));
+                            itemError = $"code:file_too_large:{limitMb}";
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+                        {
+                            itemError = ex.Message;
+                        }
+                    }, _lifecycle.Token).ConfigureAwait(false);
+
+                    if (_disposed || _lifecycle.IsCancellationRequested)
+                        return;
+
+                    if (itemError != null || base64Payload == null)
+                    {
+                        await PostToViewerMessageAsync(ViewerMessages.TrackImportItem(
+                            id, fileIndex, totalFiles, 1, fileName, "", itemError ?? "code:read_failed"))
+                            .ConfigureAwait(false);
+                        continue;
+                    }
+
+                    var totalChunks = Math.Max(1, (base64Payload.Length + compareChunkSize - 1) / compareChunkSize);
+                    for (var chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++)
+                    {
+                        if (_disposed || _lifecycle.IsCancellationRequested)
+                            return;
+                        var start = chunkIndex * compareChunkSize;
+                        var len = Math.Min(compareChunkSize, base64Payload.Length - start);
+                        var slice = len > 0 ? base64Payload.Substring(start, len) : string.Empty;
+                        await PostToViewerMessageAsync(ViewerMessages.TrackImportChunk(id, chunkIndex, totalChunks, slice))
+                            .ConfigureAwait(false);
+                    }
+                    await PostToViewerMessageAsync(ViewerMessages.TrackImportItem(
+                        id, fileIndex, totalFiles, 0, fileName, sourceId ?? "", ""))
                         .ConfigureAwait(false);
                 }
+
                 if (!_disposed)
-                    _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 0, "__multi__", ""));
+                    _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 0, "__stream__", ""));
             }
             catch (OperationCanceledException) when (_disposed || _lifecycle.IsCancellationRequested)
             {

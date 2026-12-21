@@ -4873,11 +4873,21 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   // Prepare arc layout & ring packing up front so header count always matches rendered arcs
   const MAX_SOLAR_RINGS = 45;
   const arcInterval = (tr) => {
-    const sH = tr.localStartHour;
-    let eH = tr.localEndHour;
-    if (eH <= sH + 0.15) eH = sH + Math.min(18, Math.max(1.2, (tr.durationSeconds || 3600) / 3600));
-    if (eH - sH > 20) eH = sH + 20;
-    return { sH, eH, dur: Math.min(20, Math.max(0.5, eH - sH)) };
+    const realEndH = tr.localEndHour;
+    let sH = tr.localStartHour;
+    let eH = realEndH;
+    const durH = (tr.durationSeconds || 0) / 3600;
+    if (eH < sH || (eH <= sH + 0.15 && durH >= 12)) {
+      // Cross-midnight or multi-day hike: preserve true clock end angle on the 24h dial
+      eH = realEndH + 24;
+    } else if (eH <= sH + 0.15) {
+      eH = sH + 0.35;
+    }
+    if (eH - sH > 23.0) {
+      // Multi-day or near-24h loop: keep the true finish time exact and trim the start tail slightly so the ring stays readable
+      sH = eH - 23.0;
+    }
+    return { sH, eH, realStartH: tr.localStartHour, realEndH, dur: Math.max(0.35, eH - sH) };
   };
   const intervalsOverlap = (a, b, padH = 0.65) => {
     // Check overlap on 24h circle by testing shifts -24, 0, +24
@@ -4963,12 +4973,16 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   ctx.fillStyle = skin.inkMute;
   const shownArcCount = placedArcs.length;
   const totalTimedCount = timedTracks.length;
+  const untimedInViewCount = Math.max(0, (ds.tracks?.length || 0) - totalTimedCount);
   const arcCountLabel = totalTimedCount === 0
     ? (zh ? '暂无时间戳数据' : 'NO TIMESTAMP DATA')
     : (shownArcCount > 0 && shownArcCount < totalTimedCount
       ? (zh ? `精选 ${shownArcCount} / ${totalTimedCount} 条轨迹弧线` : `${shownArcCount} / ${totalTimedCount} TRACK ARCS`)
       : (zh ? `${totalTimedCount} 条轨迹弧线` : `${totalTimedCount} TRACK ARCS`));
-  const subMeta = [arcCountLabel, latTag].filter(Boolean).join(' · ');
+  const untimedTag = untimedInViewCount > 0
+    ? (zh ? `另有 ${untimedInViewCount} 条无时间戳` : `${untimedInViewCount} untimed`)
+    : '';
+  const subMeta = [arcCountLabel, untimedTag, latTag].filter(Boolean).join(' · ');
   ctx.fillText(subMeta, cardX + 30, cardY + 68);
 
   // Crisp Canvas2D astronomical & endpoint vector glyphs (zero text clutter on dial)
@@ -5397,13 +5411,16 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
     ctx.restore();
 
     if (tr === early) {
-      earlyDot = { x: cx + Math.cos(aStart) * r, y: cy + Math.sin(aStart) * r, r, ang: aStart, color: arcColor };
+      const aEarly = hourAngle(tr.localStartHour);
+      earlyDot = { x: cx + Math.cos(aEarly) * r, y: cy + Math.sin(aEarly) * r, r, ang: aEarly, color: arcColor };
     }
     if (tr === late) {
-      lateDot = { x: cx + Math.cos(aEnd) * r, y: cy + Math.sin(aEnd) * r, r, ang: aEnd, color: arcColor };
+      const aLate = hourAngle(tr.localEndHour);
+      lateDot = { x: cx + Math.cos(aLate) * r, y: cy + Math.sin(aLate) * r, r, ang: aLate, color: arcColor };
     }
     if (tr === overnight) {
-      overnightDot = { x: cx + Math.cos(aStart) * r, y: cy + Math.sin(aStart) * r, r, ang: aStart, color: arcColor };
+      const aOver = hourAngle(tr.localStartHour);
+      overnightDot = { x: cx + Math.cos(aOver) * r, y: cy + Math.sin(aOver) * r, r, ang: aOver, color: arcColor };
     }
   });
 

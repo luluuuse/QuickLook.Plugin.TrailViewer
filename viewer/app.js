@@ -1158,65 +1158,70 @@ function formatTrackParseError(err) {
   return known ? err.message : t('error.unexpected', { detail: err?.message || String(err) });
 }
 
-async function addComparisonItems(entries) {
-  let added = 0;
-  let skipped = 0;
-  let firstErrorDetail = '';
-  let lastName = '';
-  const total = Array.isArray(entries) ? entries.length : 0;
-  const showProgress = total > 4;
-  for (let i = 0; i < total; i += 1) {
-    const entry = entries[i];
-    if (showProgress && (i === 0 || i % 3 === 0)) {
-      showToast(t('compare.importingProgress', { current: i + 1, total }), 6000);
-      await yieldToFrame();
-    }
-    let parsed;
-    try {
-      parsed = await parseTrackBytes(entry.bytes);
-    } catch (err) {
-      skipped += 1;
-      if (!firstErrorDetail) firstErrorDetail = formatTrackParseError(err);
-      continue;
-    }
-    const model = createRouteModel(parsed);
-    const refSummary = summarize(parsed, model);
-    const refAscent = refSummary.elevation ? (profileController.read(parsed, model)?.ascent ?? null) : null;
-    const displayName = (entry.name || parsed.name || 'Reference').replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
-    const existingIdx = comparisonTracks.findIndex((item) => item.name === displayName);
-    if (existingIdx >= 0) {
-      comparisonTracks[existingIdx] = {
-        ...comparisonTracks[existingIdx],
-        sourceId: entry.sourceId || comparisonTracks[existingIdx].sourceId || null,
-        rawFileName: entry.name || comparisonTracks[existingIdx].rawFileName || displayName,
-        parsed,
-        summary: refSummary,
-        ascent: refAscent,
-      };
-    } else {
-      comparisonTracks.push({
-        id: `cmp-${++compareSequence}`,
-        sourceId: entry.sourceId || null,
-        rawFileName: entry.name || displayName,
-        name: displayName,
-        color: nextComparisonColor(),
-        parsed,
-        summary: refSummary,
-        ascent: refAscent,
-      });
-    }
-    added += 1;
-    lastName = displayName;
+function formatCompareError(rawDetail) {
+  const text = typeof rawDetail === 'string' ? rawDetail.trim() : '';
+  if (!text) return t('compare.err.unknown');
+  const largeMatch = /^code:file_too_large:(\d+)$/.exec(text);
+  if (largeMatch) return t('compare.err.fileTooLarge', { limitMb: Number(largeMatch[1]) });
+  if (text === 'code:unsupported_format') return t('compare.err.unsupportedFormat');
+  if (text === 'code:file_not_found') return t('compare.err.fileNotFound');
+  if (text === 'code:kmz_no_kml') return t('compare.err.kmzNoKml');
+  if (text === 'code:no_supported_files' || text === 'no supported track files selected' || text === 'no valid track files') {
+    return t('compare.err.noSupportedFiles');
   }
+  if (text === 'code:read_failed') return t('compare.err.readFailed');
+  if (text === 'selected compare tracks exceed size limit' || text === 'track file exceeds size limit') {
+    return t('compare.err.sizeLimit');
+  }
+  if (text === 'import timed out') return t('compare.err.timedOut');
+  if (text === 'decode failed') return t('compare.err.decodeFailed');
+  if (text === 'unknown error') return t('compare.err.unknown');
+  return text;
+}
+
+async function ingestComparisonEntry(entry) {
+  const parsed = await parseTrackBytes(entry.bytes);
+  const model = createRouteModel(parsed);
+  const refSummary = summarize(parsed, model);
+  const refAscent = refSummary.elevation ? (profileController.read(parsed, model)?.ascent ?? null) : null;
+  const displayName = (entry.name || parsed.name || 'Reference').replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+  const existingIdx = comparisonTracks.findIndex((item) => item.name === displayName);
+  if (existingIdx >= 0) {
+    comparisonTracks[existingIdx] = {
+      ...comparisonTracks[existingIdx],
+      sourceId: entry.sourceId || comparisonTracks[existingIdx].sourceId || null,
+      rawFileName: entry.name || comparisonTracks[existingIdx].rawFileName || displayName,
+      parsed,
+      summary: refSummary,
+      ascent: refAscent,
+    };
+  } else {
+    comparisonTracks.push({
+      id: `cmp-${++compareSequence}`,
+      sourceId: entry.sourceId || null,
+      rawFileName: entry.name || displayName,
+      name: displayName,
+      color: nextComparisonColor(),
+      parsed,
+      summary: refSummary,
+      ascent: refAscent,
+    });
+  }
+  return displayName;
+}
+
+function finalizeComparisonImport({ added, skipped, firstErrorDetail, lastName }) {
   if (added === 0) {
     if (skipped > 0) {
-      const detail = firstErrorDetail || 'unknown error';
+      const detail = firstErrorDetail || t('compare.err.unknown');
       showToast(
         skipped > 1
           ? t('compare.failedAll', { skipped, detail })
           : t('compare.failed', { detail }),
         4500,
       );
+    } else {
+      showToast(t('compare.failed', { detail: t('compare.err.noSupportedFiles') }), 4000);
     }
     return;
   }
@@ -1224,7 +1229,7 @@ async function addComparisonItems(entries) {
   if (comparisonTracks.length > 1) compareBannerExpanded = false;
   syncComparisonLayer();
   if (skipped > 0) {
-    const detail = firstErrorDetail.replace(/[。.]$/, '');
+    const detail = (firstErrorDetail || t('compare.err.unknown')).replace(/[。.]$/, '');
     showToast(
       added > 1
         ? t('compare.loadedPartial', { count: added, skipped, detail })
@@ -1241,13 +1246,79 @@ async function addComparisonItems(entries) {
   }
 }
 
+async function addComparisonItems(entries) {
+  let added = 0;
+  let skipped = 0;
+  let firstErrorDetail = '';
+  let lastName = '';
+  const total = Array.isArray(entries) ? entries.length : 0;
+  const showProgress = total > 2;
+  for (let i = 0; i < total; i += 1) {
+    const entry = entries[i];
+    if (showProgress) {
+      showToast(t('compare.importingProgress', { current: i + 1, total }), 0, 'info', { replaceInPlace: true });
+      if (i === 0 || i % 3 === 0) await yieldToFrame();
+    }
+    try {
+      lastName = await ingestComparisonEntry(entry);
+      added += 1;
+    } catch (err) {
+      skipped += 1;
+      if (!firstErrorDetail) firstErrorDetail = formatTrackParseError(err);
+    }
+  }
+  finalizeComparisonImport({ added, skipped, firstErrorDetail, lastName });
+}
+
 async function pickComparisonTrack() {
   try {
     if (hostBridge.hasHost) {
-      const res = await hostBridge.importExternalTrack({ mode: 'compare' });
+      let streamAdded = 0;
+      let streamSkipped = 0;
+      let streamFirstError = '';
+      let streamLastName = '';
+      let streamQueue = Promise.resolve();
+
+      const res = await hostBridge.importExternalTrack({
+        mode: 'compare',
+        onItem: (item) => {
+          streamQueue = streamQueue.then(async () => {
+            const total = Number(item?.total) || 0;
+            const idx = Number(item?.index) || 0;
+            if (total > 2) {
+              showToast(t('compare.importingProgress', { current: idx + 1, total }), 0, 'info', { replaceInPlace: true });
+              if (idx === 0 || idx % 3 === 0) await yieldToFrame();
+            }
+            if (!item || !item.ok || !(item.bytes instanceof Uint8Array) || item.bytes.length === 0) {
+              streamSkipped += 1;
+              if (!streamFirstError) streamFirstError = formatCompareError(item?.detail);
+              return;
+            }
+            try {
+              streamLastName = await ingestComparisonEntry(item);
+              streamAdded += 1;
+            } catch (err) {
+              streamSkipped += 1;
+              if (!streamFirstError) streamFirstError = formatTrackParseError(err);
+            } finally {
+              item.bytes = null;
+            }
+          });
+        },
+      });
+      await streamQueue;
       if (!res || res.cancelled) return;
       if (!res.ok) {
-        showToast(t('compare.failed', { detail: res.detail || res.error || 'unknown error' }), 4000);
+        showToast(t('compare.failed', { detail: formatCompareError(res.detail || res.error) }), 4000);
+        return;
+      }
+      if (res.name === '__stream__') {
+        finalizeComparisonImport({
+          added: streamAdded,
+          skipped: streamSkipped,
+          firstErrorDetail: streamFirstError,
+          lastName: streamLastName,
+        });
         return;
       }
       if (res.name === '__multi__' && res.text) {
@@ -1260,7 +1331,7 @@ async function pickComparisonTrack() {
             bytes: decodeBase64Bytes(item.base64),
           }));
         if (entries.length === 0) {
-          showToast(t('compare.failed', { detail: 'no valid track files' }), 4000);
+          showToast(t('compare.failed', { detail: formatCompareError('no valid track files') }), 4000);
           return;
         }
         await addComparisonItems(entries);
@@ -1272,7 +1343,7 @@ async function pickComparisonTrack() {
           ? decodeBase64Bytes(res.base64)
           : (res.text ? new TextEncoder().encode(res.text) : null));
       if (!bytes || bytes.length === 0) {
-        showToast(t('compare.failed', { detail: res.detail || res.error || 'unknown error' }), 4000);
+        showToast(t('compare.failed', { detail: formatCompareError(res.detail || res.error) }), 4000);
         return;
       }
       await addComparisonItems([{ name: res.name || 'Reference', bytes }]);
@@ -1904,24 +1975,25 @@ async function main() {
         }
 
         const applyAndShow = (allowGuide = false) => {
+          // If the filename already contains a clean, valid route name (e.g. 明堂山环线), never nag to rename it.
+          if (tr.baseNameSource === 'title' || Boolean(regionsMod.sanitizeCloudRouteName(currentFile))) {
+            return false;
+          }
           geocodeMod.applySavedTrackNames([tr]);
           const matchedName = isChinese() ? tr.smartNameZh : tr.smartNameEn;
-          const srcKind = /** @type {string} */ (tr.nameSource);
-          const isConfident = srcKind === 'cloud'
-            || (srcKind === 'peak' && (tr.fingerprintMatch || tr.baseNameSource === 'peak'))
-            || srcKind === 'custom';
-          if (isConfident && matchedName && regionsMod.needsStandardRename(currentFile, matchedName)) {
+          // Single-track auto-rename only trusts full-track geometry fingerprint exact matches (cloud or personal),
+          // never single-point coordinate guesses or stale nearby POI caches.
+          const isExactFingerprint = tr.fingerprintMatch?.tier === 'exact'
+            && (tr.fingerprintMatch.origin === 'cloud' || tr.fingerprintMatch.origin === 'personal');
+          if (isExactFingerprint && matchedName && regionsMod.needsStandardRename(currentFile, matchedName)) {
             const std = regionsMod.buildStandardTrackFileName(currentFile, matchedName, {
               dayKey: tr.dayKey,
               distanceMeters: tr.distanceMeters,
             });
             if (!std.baseName) return false;
-            let hint = t('route.matchPeak');
-            if (tr.fingerprintMatch?.origin === 'cloud') {
-              hint = t('route.matchCloud', { score: tr.fingerprintMatch.score, votes: tr.fingerprintMatch.votes || 3 });
-            } else if (tr.fingerprintMatch?.score) {
-              hint = t('route.matchPersonal', { score: tr.fingerprintMatch.score });
-            }
+            const hint = tr.fingerprintMatch.origin === 'cloud'
+              ? t('route.matchCloud', { score: tr.fingerprintMatch.score, votes: tr.fingerprintMatch.votes || 3 })
+              : t('route.matchPersonal', { score: tr.fingerprintMatch.score });
             renderInfo.setRouteSuggestion({
               mode: 'match',
               name: matchedName,
@@ -1933,7 +2005,7 @@ async function main() {
             });
             return true;
           }
-          if (allowGuide && hostBridge.hasHost && srcKind === 'fallback') {
+          if (allowGuide && hostBridge.hasHost && tr.nameSource === 'fallback') {
             renderInfo.setRouteSuggestion({
               mode: 'guide',
               name: t('route.nameThisTrack'),

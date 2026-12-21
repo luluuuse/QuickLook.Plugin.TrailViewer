@@ -11,11 +11,12 @@ import {
   formatAiExportList,
   loadHostPeakStore,
   parseAndApplyAiBatchImport,
-  resolveOnlinePeaksForTracks,
   saveCustomName,
 } from './recap-geocode.js';
 import {
+  hasPromptedCloudShare,
   isCloudShareEnabled,
+  markCloudSharePrompted,
   setCloudShareEnabled,
   syncCloudShardsForTracks,
 } from './recap-cloud.js';
@@ -338,6 +339,8 @@ export async function openRecapStudio({
   }
 
   const extracted = [];
+  /** @type {Array<{ name: string }>} */
+  const invalidTracks = [];
   for (let idx = 0; idx < rawTracks.length; idx += 1) {
     if (loadingBackdrop && (idx === 0 || idx % 4 === 0)) {
       if (loadingTextEl) {
@@ -350,7 +353,14 @@ export async function openRecapStudio({
       }
     }
     const tr = getOrExtractTrack(rawTracks[idx], idx);
-    if (tr) extracted.push(tr);
+    if (tr) {
+      extracted.push(tr);
+    } else {
+      invalidTracks.push({
+        name: String(rawTracks[idx]?.name || rawTracks[idx]?.rawFileName || `Track ${idx + 1}`)
+          .replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, ''),
+      });
+    }
   }
   cleanupLoading();
 
@@ -371,11 +381,12 @@ export async function openRecapStudio({
   let showRegions = true;
   let activeIndex = 0;
   let exporting = false;
-  let resolvingPeaks = false;
   let closed = false;
-  /** @type {AbortController | null} */
-  let peakAbortController = null;
+  let posterDirty = false;
+  let demPendingRefresh = false;
   const cloudSyncController = new AbortController();
+  /** @type {Map<string, HTMLCanvasElement>} */
+  const miniThumbCache = new Map();
   let editorOpen = false;
   let cleanDrawerOpen = false;
   let onlyUnnamed = false;
@@ -411,8 +422,8 @@ export async function openRecapStudio({
   const closeBtn = createEl('button', 'recap-close-btn');
   closeBtn.type = 'button';
   closeBtn.innerHTML = CLOSE_ICON;
-  closeBtn.title = t('recap.close');
-  closeBtn.setAttribute('aria-label', t('recap.close'));
+  closeBtn.title = t('recap.closeModalTitle');
+  closeBtn.setAttribute('aria-label', t('recap.closeModalTitle'));
 
   const controls = createEl('div', 'recap-controls');
   const yearGroup = createEl('div', 'recap-seg');
@@ -432,19 +443,14 @@ export async function openRecapStudio({
   editNamesBtn.type = 'button';
   editNamesBtn.title = t('recap.editNamesTitle');
 
-  const cleanBtn = createEl('button', 'recap-toggle-btn');
-  cleanBtn.type = 'button';
-  cleanBtn.title = t('recap.cleanBtnTitle');
-  cleanBtn.hidden = true;
-
-  controls.append(yearGroup, skinGroup, divider1, coverModeGroup, regionBtn, divider2, editNamesBtn, cleanBtn);
+  controls.append(yearGroup, skinGroup, divider1, coverModeGroup, regionBtn, divider2, editNamesBtn);
   header.append(controls, closeBtn);
 
   // --- Stage ---
   const stage = createEl('div', 'recap-stage');
   const sideBackdrop = createEl('div', 'recap-stage-backdrop');
-  sideBackdrop.setAttribute('aria-hidden', 'true');
   const sideLeft = createEl('div', 'recap-side-left');
+  sideLeft.setAttribute('aria-hidden', 'true');
   const sideEyebrow = createEl('span', 'recap-side-eyebrow', 'ANNUAL RECAP');
   const sideTitle = createEl('div', 'recap-side-title');
   const sideRule = createEl('span', 'recap-side-rule');
@@ -452,9 +458,16 @@ export async function openRecapStudio({
 
   const sideRight = createEl('div', 'recap-side-right');
   const sideYear = createEl('div', 'recap-side-year');
+  sideYear.setAttribute('aria-hidden', 'true');
   const sideStats = createEl('div', 'recap-side-stats');
+  sideStats.setAttribute('aria-hidden', 'true');
   const sidePage = createEl('div', 'recap-side-page');
-  sideRight.append(sideYear, sideStats, sidePage);
+  sidePage.setAttribute('aria-hidden', 'true');
+  const cleanBtn = createEl('button', 'recap-toggle-btn recap-side-clean-btn');
+  cleanBtn.type = 'button';
+  cleanBtn.title = t('recap.cleanBtnTitle');
+  cleanBtn.hidden = true;
+  sideRight.append(sideYear, sideStats, sidePage, cleanBtn);
   sideBackdrop.append(sideLeft, sideRight);
   const prevBtn = createEl('button', 'recap-nav-btn recap-nav-prev');
   prevBtn.type = 'button';
@@ -483,12 +496,14 @@ export async function openRecapStudio({
   nameEditor.hidden = true;
 
   const nameEditorHead = createEl('div', 'recap-name-editor-head');
+  const nameEditorLead = createEl('div', 'recap-subpanel-lead');
+  const nameEditorDone = createEl('button', 'recap-btn recap-btn-primary recap-subpanel-back', t('recap.subpanelBack'));
+  nameEditorDone.type = 'button';
   const nameEditorTitle = createEl('span', 'recap-name-editor-title', t('recap.editNamesHeading'));
+  const cloudSummaryPill = createEl('span', 'recap-cloud-summary-pill');
+  cloudSummaryPill.hidden = true;
+  nameEditorLead.append(nameEditorDone, nameEditorTitle, cloudSummaryPill);
   const nameEditorTools = createEl('div', 'recap-name-editor-tools');
-
-  const smartPeakBtn = createEl('button', 'recap-toggle-btn', `⛰ ${t('recap.smartPeak')}`);
-  smartPeakBtn.type = 'button';
-  smartPeakBtn.title = t('recap.smartPeakTitle');
 
   const cloudShareBtn = createEl('button', 'recap-toggle-btn');
   cloudShareBtn.type = 'button';
@@ -516,11 +531,33 @@ export async function openRecapStudio({
   renameFilesBtn.title = t('recap.renameFilesTitle');
   renameFilesBtn.hidden = typeof renameTracks !== 'function';
 
-  const nameEditorDone = createEl('button', 'recap-btn recap-btn-primary', t('recap.editNamesDone'));
-  nameEditorDone.type = 'button';
+  nameEditorTools.append(cloudShareBtn, filterBtn, copyAiBtn, pasteAiBtn, renameFilesBtn);
+  nameEditorHead.append(nameEditorLead, nameEditorTools);
 
-  nameEditorTools.append(smartPeakBtn, cloudShareBtn, filterBtn, copyAiBtn, pasteAiBtn, renameFilesBtn, nameEditorDone);
-  nameEditorHead.append(nameEditorTitle, nameEditorTools);
+  // Lightweight one-time inline guide when entering Edit Names with anonymous sharing off
+  const shareGuideBar = createEl('div', 'recap-share-guide');
+  shareGuideBar.hidden = true;
+  const shareGuideText = createEl('span', 'recap-share-guide-text', `☁ ${t('recap.shareGuideText')}`);
+  const shareGuideActions = createEl('div', 'recap-share-guide-actions');
+  const shareGuideEnableBtn = createEl('button', 'recap-btn recap-btn-primary recap-share-guide-btn', t('recap.shareGuideEnable'));
+  shareGuideEnableBtn.type = 'button';
+  const shareGuideDismissBtn = createEl('button', 'recap-toggle-btn recap-share-guide-btn', t('recap.shareGuideDismiss'));
+  shareGuideDismissBtn.type = 'button';
+  shareGuideActions.append(shareGuideEnableBtn, shareGuideDismissBtn);
+  shareGuideBar.append(shareGuideText, shareGuideActions);
+
+  shareGuideEnableBtn.addEventListener('click', () => {
+    markCloudSharePrompted();
+    setCloudShareEnabled(true);
+    syncCloudShareBtnUi();
+    shareGuideBar.hidden = true;
+    onPreferenceChange?.();
+    showRecapToast(t('recap.cloudShareOnToast'), 3200);
+  });
+  shareGuideDismissBtn.addEventListener('click', () => {
+    markCloudSharePrompted();
+    shareGuideBar.hidden = true;
+  });
 
   // Collapsible Source File Batch Rename Preview Panel
   const RENAME_TEMPLATE_KEY = 'trailviewer.recap.renameTemplate';
@@ -591,20 +628,37 @@ export async function openRecapStudio({
   batchBox.append(batchTextarea, batchActions);
 
   const nameEditorList = createEl('div', 'recap-name-editor-list');
-  nameEditor.append(nameEditorHead, batchBox, renameBox, nameEditorList);
+  nameEditor.append(nameEditorHead, shareGuideBar, batchBox, renameBox, nameEditorList);
 
   // Transparent Data Cleaning Log Drawer (hidden by default)
+  const submodeScrim = createEl('div', 'recap-submode-scrim');
+  submodeScrim.setAttribute('aria-hidden', 'true');
+  submodeScrim.addEventListener('click', () => {
+    if (cleanDrawerOpen) {
+      cleanDrawerOpen = false;
+      cleanDrawer.hidden = true;
+      cleanBtn.classList.remove('is-active');
+      syncControlContext();
+      flushDeferredPosterRefresh();
+    } else if (editorOpen) {
+      closeNameEditor();
+    }
+  });
+
   const cleanDrawer = createEl('div', 'recap-name-editor');
   cleanDrawer.hidden = true;
   const cleanHead = createEl('div', 'recap-name-editor-head');
-  const cleanTitle = createEl('span', 'recap-name-editor-title', t('recap.cleanHeading'));
-  const cleanDoneBtn = createEl('button', 'recap-btn recap-btn-primary', t('recap.editNamesDone'));
+  const cleanLead = createEl('div', 'recap-subpanel-lead');
+  const cleanDoneBtn = createEl('button', 'recap-btn recap-btn-primary recap-subpanel-back', t('recap.subpanelBack'));
   cleanDoneBtn.type = 'button';
-  cleanHead.append(cleanTitle, cleanDoneBtn);
+  const cleanTitle = createEl('span', 'recap-name-editor-title', t('recap.cleanHeading'));
+  cleanLead.append(cleanDoneBtn, cleanTitle);
+  const cleanHint = createEl('span', 'recap-subpanel-hint', t('recap.subpanelEscHint'));
+  cleanHead.append(cleanLead, cleanHint);
   const cleanList = createEl('div', 'recap-name-editor-list');
   cleanDrawer.append(cleanHead, cleanList);
 
-  stage.append(sideBackdrop, prevBtn, canvasFrame, nextBtn, nameEditor, cleanDrawer);
+  stage.append(sideBackdrop, prevBtn, canvasFrame, nextBtn, submodeScrim, nameEditor, cleanDrawer);
 
   // --- Footer (single compact row: page info | thumbnails | export actions) ---
   const footer = createEl('div', 'recap-footer');
@@ -714,7 +768,6 @@ export async function openRecapStudio({
     }, ms);
   }
 
-  let recentlyUpdatedFingerprints = new Set();
   /** @type {AbortController | null} */
   let demAbortController = null;
   let thumbRenderToken = 0;
@@ -739,6 +792,7 @@ export async function openRecapStudio({
     nameEditor.hidden = true;
     editNamesBtn.classList.remove('is-active');
     syncControlContext();
+    flushDeferredPosterRefresh();
   }
 
   /** @type {Array<{ tr: any, sourceId: string, oldName: string, newBaseName: string, newFileName: string, ext: string, checked: boolean }>} */
@@ -1306,10 +1360,19 @@ export async function openRecapStudio({
     regionBtn.classList.toggle('is-active', showRegions);
     regionBtn.setAttribute('aria-pressed', String(showRegions));
 
-    const cleanTotal = (dataset.excludedTracks?.length || 0) + (dataset.vehicleTrimmedTracks?.length || 0);
-    cleanBtn.hidden = cleanTotal === 0;
-    if (cleanTotal > 0) {
-      cleanBtn.textContent = `🧹 ${t('recap.cleanBtn', { count: cleanTotal })}`;
+    const excludedCount = dataset.excludedTracks?.length || 0;
+    const trimmedCount = dataset.vehicleTrimmedTracks?.length || 0;
+    const otherYearCount = dataset.otherYearTracks?.length || 0;
+    const undatedCount = dataset.undatedExcludedTracks?.length || 0;
+    const invalidCount = invalidTracks.length;
+    const totalInputCount = rawTracks.length;
+    const includedCount = dataset.tracks?.length || 0;
+    const detailTotal = excludedCount + trimmedCount + otherYearCount + undatedCount + invalidCount;
+    cleanBtn.hidden = detailTotal === 0;
+    if (detailTotal > 0) {
+      cleanBtn.textContent = includedCount < totalInputCount
+        ? t('recap.cleanBtnSummary', { included: includedCount, total: totalInputCount })
+        : t('recap.cleanBtn', { count: detailTotal });
       cleanBtn.classList.toggle('is-active', cleanDrawerOpen);
     } else if (cleanDrawerOpen) {
       cleanDrawerOpen = false;
@@ -1326,79 +1389,153 @@ export async function openRecapStudio({
     cleanList.replaceChildren();
     const excluded = dataset.excludedTracks || [];
     const trimmed = dataset.vehicleTrimmedTracks || [];
+    const otherYears = dataset.otherYearTracks || [];
+    const undated = dataset.undatedExcludedTracks || [];
+
+    const appendSectionHeader = (label, withSwitchAll = false) => {
+      const sec = createEl('div', 'recap-clean-section');
+      sec.append(createEl('span', '', label));
+      if (withSwitchAll && selectedYear !== 'all') {
+        const switchBtn = createEl('button', 'recap-toggle-btn recap-clean-switch-btn', t('recap.cleanSwitchAll'));
+        switchBtn.type = 'button';
+        switchBtn.addEventListener('click', () => {
+          selectedYear = 'all';
+          rebuildDataset();
+        });
+        sec.append(switchBtn);
+      }
+      cleanList.append(sec);
+    };
 
     const reasonText = (reason) => {
       if (reason === 'duplicate') return t('recap.cleanReasonDuplicate');
+      if (reason === 'road_network') return t('recap.cleanReasonRoadNetwork');
       if (reason === 'non_hiking') return t('recap.cleanReasonNonHiking');
       return t('recap.cleanReasonShort', { dist: formatDistance(1000) });
     };
 
-    for (const item of excluded) {
-      const tr = item.track;
-      const row = createEl('div', 'recap-clean-row');
-      const mainCol = createEl('div', 'recap-name-main');
-      const labelText = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
-      const title = createEl('span', 'recap-clean-title', labelText);
-      title.title = labelText;
-      const speedText = Number.isFinite(tr.avgSpeedKmh) ? formatSpeed(tr.avgSpeedKmh / 3.6) : '';
-      const subParts = [tr.dayKey || '', formatDistance(tr.distanceMeters), tr.ascent > 0 ? `+${formatElevation(tr.ascent)}` : '', speedText, tr.name].filter(Boolean);
-      const sub = createEl('span', 'recap-name-sub', subParts.join(' · '));
-      sub.title = subParts.join(' · ');
-      mainCol.append(title, sub);
+    if (excluded.length > 0) {
+      appendSectionHeader(t('recap.cleanGroupCleaned', { count: excluded.length }));
+      for (const item of excluded) {
+        const tr = item.track;
+        const row = createEl('div', 'recap-clean-row');
+        const mainCol = createEl('div', 'recap-name-main');
+        const labelText = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
+        const title = createEl('span', 'recap-clean-title', labelText);
+        title.title = labelText;
+        const speedText = Number.isFinite(tr.avgSpeedKmh) ? formatSpeed(tr.avgSpeedKmh / 3.6) : '';
+        const subParts = [tr.dayKey || '', formatDistance(tr.distanceMeters), tr.ascent > 0 ? `+${formatElevation(tr.ascent)}` : '', speedText, tr.name].filter(Boolean);
+        const sub = createEl('span', 'recap-name-sub', subParts.join(' · '));
+        sub.title = subParts.join(' · ');
+        mainCol.append(title, sub);
 
-      const badgeText = item.restored
-        ? t('recap.cleanReasonRestored', { reason: reasonText(item.reason) })
-        : reasonText(item.reason);
-      const badge = createEl('span', `recap-name-badge ${item.restored ? 'is-custom' : 'is-fallback'}`, badgeText);
-      const actionBtn = createEl('button', 'recap-toggle-btn recap-clean-action', item.restored ? t('recap.cleanReFilter') : t('recap.cleanRestore'));
-      actionBtn.type = 'button';
-      actionBtn.classList.toggle('is-active', item.restored);
-      actionBtn.addEventListener('click', () => {
-        if (includeExcludedIds.has(tr.id)) includeExcludedIds.delete(tr.id);
-        else includeExcludedIds.add(tr.id);
-        rebuildDataset();
-      });
+        const badgeText = item.restored
+          ? t('recap.cleanReasonRestored', { reason: reasonText(item.reason) })
+          : reasonText(item.reason);
+        const badge = createEl('span', `recap-name-badge ${item.restored ? 'is-custom' : 'is-fallback'}`, badgeText);
+        const actionBtn = createEl('button', 'recap-toggle-btn recap-clean-action', item.restored ? t('recap.cleanReFilter') : t('recap.cleanRestore'));
+        actionBtn.type = 'button';
+        actionBtn.classList.toggle('is-active', item.restored);
+        actionBtn.addEventListener('click', () => {
+          if (includeExcludedIds.has(tr.id)) includeExcludedIds.delete(tr.id);
+          else includeExcludedIds.add(tr.id);
+          rebuildDataset();
+        });
 
-      row.append(mainCol, badge, actionBtn);
-      cleanList.append(row);
+        row.append(mainCol, badge, actionBtn);
+        cleanList.append(row);
+      }
     }
 
-    for (const tr of trimmed) {
-      const row = createEl('div', 'recap-clean-row');
-      const mainCol = createEl('div', 'recap-name-main');
-      const labelText = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
-      const title = createEl('span', 'recap-clean-title', labelText);
-      title.title = labelText;
-      const trimmedDist = formatDistance(tr.vehicleTrimmedMeters || 0);
-      const speedText = Number.isFinite(tr.avgSpeedKmh) ? formatSpeed(tr.avgSpeedKmh / 3.6) : '';
-      const subParts = [tr.dayKey || '', formatDistance(tr.distanceMeters), tr.ascent > 0 ? `+${formatElevation(tr.ascent)}` : '', speedText, tr.name].filter(Boolean);
-      const sub = createEl('span', 'recap-name-sub', subParts.join(' · '));
-      sub.title = subParts.join(' · ');
-      mainCol.append(title, sub);
+    if (trimmed.length > 0) {
+      appendSectionHeader(t('recap.cleanGroupTrimmed', { count: trimmed.length }));
+      for (const tr of trimmed) {
+        const row = createEl('div', 'recap-clean-row');
+        const mainCol = createEl('div', 'recap-name-main');
+        const labelText = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
+        const title = createEl('span', 'recap-clean-title', labelText);
+        title.title = labelText;
+        const trimmedDist = formatDistance(tr.vehicleTrimmedMeters || 0);
+        const speedText = Number.isFinite(tr.avgSpeedKmh) ? formatSpeed(tr.avgSpeedKmh / 3.6) : '';
+        const subParts = [tr.dayKey || '', formatDistance(tr.distanceMeters), tr.ascent > 0 ? `+${formatElevation(tr.ascent)}` : '', speedText, tr.name].filter(Boolean);
+        const sub = createEl('span', 'recap-name-sub', subParts.join(' · '));
+        sub.title = subParts.join(' · ');
+        mainCol.append(title, sub);
 
-      const keptRaw = keepVehicleIds.has(tr.id);
-      const badge = createEl(
-        'span',
-        `recap-name-badge ${keptRaw ? 'is-custom' : 'is-online'}`,
-        keptRaw
-          ? t('recap.cleanReasonVehicleRestored', { dist: trimmedDist })
-          : t('recap.cleanReasonVehicle', { dist: trimmedDist }),
-      );
-      const trimHint = zh ? tr.vehicleTrimSummaryZh : tr.vehicleTrimSummaryEn;
-      if (trimHint) {
-        badge.title = zh ? `截断时段：${trimHint}` : `Trimmed: ${trimHint}`;
+        const keptRaw = keepVehicleIds.has(tr.id);
+        const badge = createEl(
+          'span',
+          `recap-name-badge ${keptRaw ? 'is-custom' : 'is-online'}`,
+          keptRaw
+            ? t('recap.cleanReasonVehicleRestored', { dist: trimmedDist })
+            : t('recap.cleanReasonVehicle', { dist: trimmedDist }),
+        );
+        const trimHint = zh ? tr.vehicleTrimSummaryZh : tr.vehicleTrimSummaryEn;
+        if (trimHint) {
+          badge.title = zh ? `截断时段：${trimHint}` : `Trimmed: ${trimHint}`;
+        }
+        const actionBtn = createEl('button', 'recap-toggle-btn recap-clean-action', keptRaw ? t('recap.cleanTrimVehicle') : t('recap.cleanKeepVehicle'));
+        actionBtn.type = 'button';
+        actionBtn.classList.toggle('is-active', keptRaw);
+        actionBtn.addEventListener('click', () => {
+          if (keepVehicleIds.has(tr.id)) keepVehicleIds.delete(tr.id);
+          else keepVehicleIds.add(tr.id);
+          rebuildDataset();
+        });
+
+        row.append(mainCol, badge, actionBtn);
+        cleanList.append(row);
       }
-      const actionBtn = createEl('button', 'recap-toggle-btn recap-clean-action', keptRaw ? t('recap.cleanTrimVehicle') : t('recap.cleanKeepVehicle'));
-      actionBtn.type = 'button';
-      actionBtn.classList.toggle('is-active', keptRaw);
-      actionBtn.addEventListener('click', () => {
-        if (keepVehicleIds.has(tr.id)) keepVehicleIds.delete(tr.id);
-        else keepVehicleIds.add(tr.id);
-        rebuildDataset();
-      });
+    }
 
-      row.append(mainCol, badge, actionBtn);
-      cleanList.append(row);
+    if (otherYears.length > 0) {
+      appendSectionHeader(t('recap.cleanGroupOtherYear', { count: otherYears.length }), true);
+      for (const tr of otherYears) {
+        const row = createEl('div', 'recap-clean-row is-info');
+        const mainCol = createEl('div', 'recap-name-main');
+        const labelText = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
+        const title = createEl('span', 'recap-clean-title', labelText);
+        title.title = labelText;
+        const subParts = [tr.dayKey || '', formatDistance(tr.distanceMeters), tr.ascent > 0 ? `+${formatElevation(tr.ascent)}` : '', tr.name].filter(Boolean);
+        const sub = createEl('span', 'recap-name-sub', subParts.join(' · '));
+        sub.title = subParts.join(' · ');
+        mainCol.append(title, sub);
+        const badge = createEl('span', 'recap-name-badge is-online', t('recap.cleanReasonOtherYear', { year: tr.year }));
+        row.append(mainCol, badge);
+        cleanList.append(row);
+      }
+    }
+
+    if (undated.length > 0) {
+      appendSectionHeader(t('recap.cleanGroupUndated', { count: undated.length }), true);
+      for (const tr of undated) {
+        const row = createEl('div', 'recap-clean-row is-info');
+        const mainCol = createEl('div', 'recap-name-main');
+        const labelText = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
+        const title = createEl('span', 'recap-clean-title', labelText);
+        title.title = labelText;
+        const subParts = [formatDistance(tr.distanceMeters), tr.ascent > 0 ? `+${formatElevation(tr.ascent)}` : '', tr.name].filter(Boolean);
+        const sub = createEl('span', 'recap-name-sub', subParts.join(' · '));
+        sub.title = subParts.join(' · ');
+        mainCol.append(title, sub);
+        const badge = createEl('span', 'recap-name-badge is-fallback', t('recap.cleanReasonUndated'));
+        row.append(mainCol, badge);
+        cleanList.append(row);
+      }
+    }
+
+    if (invalidTracks.length > 0) {
+      appendSectionHeader(t('recap.cleanGroupInvalid', { count: invalidTracks.length }));
+      for (const item of invalidTracks) {
+        const row = createEl('div', 'recap-clean-row is-info');
+        const mainCol = createEl('div', 'recap-name-main');
+        const title = createEl('span', 'recap-clean-title', item.name);
+        title.title = item.name;
+        mainCol.append(title);
+        const badge = createEl('span', 'recap-name-badge is-fallback', t('recap.cleanReasonInvalid'));
+        row.append(mainCol, badge);
+        cleanList.append(row);
+      }
     }
   }
 
@@ -1443,13 +1580,22 @@ export async function openRecapStudio({
     /** @type {HTMLInputElement[]} */
     const inputs = [];
 
+    const cloudMatchedTotal = allList.filter((tr) => tr.nameSource === 'cloud').length;
+    cloudSummaryPill.hidden = cloudMatchedTotal === 0;
+    if (cloudMatchedTotal > 0) {
+      cloudSummaryPill.textContent = t('recap.cloudMatchedCount', { count: cloudMatchedTotal });
+    }
+
     visibleItems.forEach(({ tr, idx }, rowPos) => {
       const row = createEl('div', 'recap-name-row');
-      if (recentlyUpdatedFingerprints.has(tr.fingerprint)) {
-        row.classList.add('is-updated');
-      }
       const num = createEl('span', 'recap-name-idx', String(idx + 1).padStart(2, '0'));
-      const thumb = drawMiniTrackCanvas(tr.polyline, strokePalette[idx % strokePalette.length]);
+      const accent = strokePalette[idx % strokePalette.length];
+      const thumbKey = `${tr.fingerprint}|${accent}`;
+      let thumb = miniThumbCache.get(thumbKey);
+      if (!thumb) {
+        thumb = drawMiniTrackCanvas(tr.polyline, accent);
+        miniThumbCache.set(thumbKey, thumb);
+      }
 
       const mainCol = createEl('div', 'recap-name-main');
       const primaryRow = createEl('div', 'recap-name-primary');
@@ -1460,7 +1606,10 @@ export async function openRecapStudio({
       input.placeholder = tr.name;
       inputs.push(input);
 
-      const badge = createEl('span', `recap-name-badge is-${tr.nameSource || 'fallback'}`, sourceLabel(tr.nameSource));
+      const badgeLabel = tr.nameSource === 'cloud'
+        ? t('recap.srcCloudShort', { score: tr.fingerprintMatch?.score })
+        : sourceLabel(tr.nameSource);
+      const badge = createEl('span', `recap-name-badge is-${tr.nameSource || 'fallback'}`, badgeLabel);
       if (tr.fingerprintMatch?.score) {
         if (tr.fingerprintMatch.origin === 'cloud') {
           const votes = tr.fingerprintMatch.votes || 3;
@@ -1473,13 +1622,7 @@ export async function openRecapStudio({
             : t('recap.srcFingerprintCore', { score: tr.fingerprintMatch.score });
         }
       }
-      const repeakBtn = createEl('button', 'recap-name-repeak-btn', '⛰');
-      repeakBtn.type = 'button';
-      repeakBtn.title = t('recap.repeakOneTitle');
-      repeakBtn.addEventListener('click', () => {
-        void handleResolveSingleTrackPeak(tr, repeakBtn);
-      });
-      primaryRow.append(input, badge, repeakBtn);
+      primaryRow.append(input, badge);
 
       const regionText = tr.region ? (zh ? tr.region.zh : tr.region.en) : '';
       const subParts = [tr.dayKey || '', regionText, tr.name].filter(Boolean);
@@ -1555,7 +1698,6 @@ export async function openRecapStudio({
   let copyBtnTimer = null;
   let saveOneBtnTimer = null;
   let saveAllBtnTimer = null;
-  let highlightTimer = null;
 
   async function handleCopyAiList() {
     const allList = currentOrderedTracks();
@@ -1565,6 +1707,18 @@ export async function openRecapStudio({
     const exportTracks = targetPairs.length > 0 ? targetPairs.map((p) => p.tr) : allList;
     const exportIndices = targetPairs.length > 0 ? targetPairs.map((p) => p.seq) : undefined;
     const text = formatAiExportList(exportTracks, zh, { indices: exportIndices });
+
+    // Optimistic immediate UI feedback so clicking feels instant even on large track sets
+    showRecapToast(t('recap.aiCopied', { count: exportTracks.length }), 3600);
+    copyAiBtn.textContent = `✓ ${t('recap.aiCopiedBtn', { count: exportTracks.length })}`;
+    copyAiBtn.classList.add('is-done');
+    if (copyBtnTimer) clearTimeout(copyBtnTimer);
+    copyBtnTimer = setTimeout(() => {
+      copyAiBtn.textContent = `📋 ${t('recap.aiCopy')}`;
+      copyAiBtn.classList.remove('is-done');
+      copyBtnTimer = null;
+    }, 2200);
+
     let ok = false;
     if (typeof copyText === 'function') {
       try {
@@ -1576,17 +1730,11 @@ export async function openRecapStudio({
     } else {
       ok = await copyTextSafe(text);
     }
-    if (ok) {
-      showRecapToast(t('recap.aiCopied', { count: exportTracks.length }), 3600);
-      copyAiBtn.textContent = `✓ ${t('recap.aiCopiedBtn', { count: exportTracks.length })}`;
-      copyAiBtn.classList.add('is-done');
+    if (!ok && !closed) {
       if (copyBtnTimer) clearTimeout(copyBtnTimer);
-      copyBtnTimer = setTimeout(() => {
-        copyAiBtn.textContent = `📋 ${t('recap.aiCopy')}`;
-        copyAiBtn.classList.remove('is-done');
-        copyBtnTimer = null;
-      }, 2200);
-    } else {
+      copyBtnTimer = null;
+      copyAiBtn.textContent = `📋 ${t('recap.aiCopy')}`;
+      copyAiBtn.classList.remove('is-done');
       showRecapToast(t('recap.aiCopyFailed'), 3200);
     }
   }
@@ -1611,102 +1759,17 @@ export async function openRecapStudio({
     }
   }
 
-  async function handleResolveSingleTrackPeak(tr, btn) {
-    if (!tr || closed || btn.disabled) return;
-    btn.disabled = true;
-    const prevText = btn.textContent;
-    btn.textContent = '…';
-    try {
-      const res = await resolveOnlinePeaksForTracks([tr], { force: true });
-      if (closed) return;
-      const hit = res.hits?.get(tr.fingerprint);
-      if (hit && hit.zh) {
-        const resolvedName = zh ? hit.zh : (hit.en || hit.zh);
-        if (tr.baseNameSource !== 'fallback' && tr.baseNameSource !== 'cluster') {
-          saveCustomName(tr.fingerprint, resolvedName, tr);
-        }
-        applySavedTrackNames(extracted);
-        recentlyUpdatedFingerprints = new Set([tr.fingerprint]);
-        if (highlightTimer) clearTimeout(highlightTimer);
-        highlightTimer = setTimeout(() => {
-          if (closed) return;
-          recentlyUpdatedFingerprints = new Set();
-          if (editorOpen) renderNameEditorList();
-          highlightTimer = null;
-        }, 3000);
-        rebuildDataset();
-        if (editorOpen) renderNameEditorList();
-        if (renameOpen) renderRenamePreview();
-        showRecapToast(t('recap.repeakOneDone', { name: resolvedName }), 3200);
-      } else if (res.errorCount > 0) {
-        showRecapToast(t('recap.smartPeakNetworkError'), 3600);
-      } else {
-        showRecapToast(t('recap.smartPeakNoMatch'), 3200);
-      }
-    } catch {
-      if (!closed) showRecapToast(t('recap.smartPeakNoMatch'), 3200);
-    } finally {
-      if (!closed) {
-        btn.disabled = false;
-        btn.textContent = prevText;
-      }
-    }
-  }
-
-  async function handleResolveOnlinePeaks() {
-    if (resolvingPeaks || closed) return;
-    resolvingPeaks = true;
-    peakAbortController?.abort();
-    peakAbortController = new AbortController();
-    const { signal } = peakAbortController;
-    smartPeakBtn.disabled = true;
-    smartPeakBtn.textContent = `⛰ ${t('recap.smartPeakLoading')}`;
-    const beforeNames = new Map(extracted.map((x) => [x.fingerprint, x.smartNameZh]));
-    try {
-      const res = await resolveOnlinePeaksForTracks(extracted, { signal });
-      if (closed || signal.aborted) return;
-      const changed = new Set();
-      for (const x of extracted) {
-        if (beforeNames.get(x.fingerprint) !== x.smartNameZh) {
-          changed.add(x.fingerprint);
-        }
-      }
-      recentlyUpdatedFingerprints = changed;
-      if (highlightTimer) clearTimeout(highlightTimer);
-      if (changed.size > 0) {
-        highlightTimer = setTimeout(() => {
-          if (closed) return;
-          recentlyUpdatedFingerprints = new Set();
-          if (editorOpen) renderNameEditorList();
-          highlightTimer = null;
-        }, 3500);
-      }
-      rebuildDataset();
-      if (editorOpen) renderNameEditorList();
-      if (renameOpen) renderRenamePreview();
-      if (res.attemptedCount === 0) {
-        showRecapToast(t('recap.smartPeakNone'), 3000);
-      } else if (res.resolvedCount > 0) {
-        showRecapToast(t('recap.smartPeakDone', { count: res.resolvedCount }), 3600);
-      } else if (res.errorCount > 0) {
-        showRecapToast(t('recap.smartPeakNetworkError'), 3800);
-      } else {
-        showRecapToast(t('recap.smartPeakNoMatch'), 3400);
-      }
-    } catch {
-      if (!closed && !signal.aborted) {
-        showRecapToast(t('recap.smartPeakNoMatch'), 3400);
-      }
-    } finally {
-      if (peakAbortController?.signal === signal) {
-        peakAbortController = null;
-      }
-      resolvingPeaks = false;
-      if (!closed) {
-        smartPeakBtn.disabled = false;
-        smartPeakBtn.textContent = `⛰ ${t('recap.smartPeak')}`;
-      }
-    }
+  function flushDeferredPosterRefresh() {
+    if (closed || editorOpen || cleanDrawerOpen) return;
+    if (!posterDirty && !demPendingRefresh) return;
+    const needsDem = posterDirty;
+    posterDirty = false;
+    demPendingRefresh = false;
+    clearRenderCaches();
+    renderThumbs();
+    renderStage();
+    if (lightboxOpen) renderLightbox();
+    if (needsDem) scheduleHardestDemRefresh();
   }
 
   function scheduleHardestDemRefresh() {
@@ -1716,6 +1779,10 @@ export async function openRecapStudio({
     const targetDs = dataset;
     ensureHardestTrackDem(targetDs, { signal: controller.signal }).then((loaded) => {
       if (closed || controller.signal.aborted || !loaded || dataset !== targetDs || !stageCanvas.isConnected) return;
+      if (editorOpen || cleanDrawerOpen) {
+        demPendingRefresh = true;
+        return;
+      }
       clearRenderCaches();
       renderThumbs();
       renderStage();
@@ -1733,10 +1800,16 @@ export async function openRecapStudio({
     activeIndex = nextIdx >= 0 ? nextIdx : 0;
     clearRenderCaches();
     renderControls();
+    if (cleanDrawerOpen) renderCleanDrawer();
+    if (editorOpen || cleanDrawerOpen) {
+      posterDirty = true;
+      return;
+    }
+    posterDirty = false;
+    demPendingRefresh = false;
     renderThumbs();
     renderStage();
     if (lightboxOpen) renderLightbox();
-    if (cleanDrawerOpen) renderCleanDrawer();
     scheduleHardestDemRefresh();
   }
 
@@ -1880,17 +1953,15 @@ export async function openRecapStudio({
     blurInside(backdrop);
     post?.('recap-state\t0');
     thumbRenderToken += 1;
-    peakAbortController?.abort();
     cloudSyncController.abort();
-    peakAbortController = null;
     demAbortController?.abort();
     demAbortController = null;
+    miniThumbCache.clear();
     flushPeakStore();
     if (toastTimer) clearTimeout(toastTimer);
     if (copyBtnTimer) clearTimeout(copyBtnTimer);
     if (saveOneBtnTimer) clearTimeout(saveOneBtnTimer);
     if (saveAllBtnTimer) clearTimeout(saveAllBtnTimer);
-    if (highlightTimer) clearTimeout(highlightTimer);
     document.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('resize', onLightboxResize);
     backdrop.remove();
@@ -1923,6 +1994,7 @@ export async function openRecapStudio({
       cleanDrawer.hidden = true;
       cleanBtn.classList.remove('is-active');
       syncControlContext();
+      flushDeferredPosterRefresh();
     } else if (editorOpen) {
       closeNameEditor();
     } else {
@@ -1992,6 +2064,7 @@ export async function openRecapStudio({
     cleanDrawer.hidden = true;
     cleanBtn.classList.remove('is-active');
     syncControlContext();
+    flushDeferredPosterRefresh();
   });
   lbPrevBtn.addEventListener('click', () => {
     if (activeIndex > 0) {
@@ -2098,8 +2171,6 @@ export async function openRecapStudio({
   }
   window.addEventListener('resize', onLightboxResize);
 
-  smartPeakBtn.addEventListener('click', () => { void handleResolveOnlinePeaks(); });
-
   editNamesBtn.addEventListener('click', () => {
     editorOpen = !editorOpen;
     if (editorOpen && cleanDrawerOpen) {
@@ -2112,6 +2183,7 @@ export async function openRecapStudio({
     } else {
       nameEditor.hidden = false;
       editNamesBtn.classList.add('is-active');
+      shareGuideBar.hidden = isCloudShareEnabled() || hasPromptedCloudShare();
       renderNameEditorList();
       syncControlContext();
     }
@@ -2125,6 +2197,10 @@ export async function openRecapStudio({
   cloudShareBtn.addEventListener('click', () => {
     const next = !isCloudShareEnabled();
     setCloudShareEnabled(next);
+    if (next) {
+      markCloudSharePrompted();
+      shareGuideBar.hidden = true;
+    }
     syncCloudShareBtnUi();
     onPreferenceChange?.();
     showRecapToast(next ? t('recap.cloudShareOnToast') : t('recap.cloudShareOffToast'), 3200);
@@ -2201,15 +2277,23 @@ export async function openRecapStudio({
   renderStage();
   scheduleHardestDemRefresh();
 
-  // Silently sync community provincial route shards in the background; refresh only when names improve
+  // Silently sync community provincial route shards in the background; refresh & notify lightly when cloud matches hit
   void syncCloudShardsForTracks(extracted, { signal: cloudSyncController.signal }).then((res) => {
     if (closed || cloudSyncController.signal.aborted || !res.updatedProvinces) return;
     const before = extracted.map((x) => `${x.smartNameZh}|${x.nameSource}`);
     applySavedTrackNames(extracted);
-    const changed = extracted.some((x, i) => `${x.smartNameZh}|${x.nameSource}` !== before[i]);
+    let newlyCloudMatched = 0;
+    const changed = extracted.some((x, i) => {
+      const diff = `${x.smartNameZh}|${x.nameSource}` !== before[i];
+      if (diff && x.nameSource === 'cloud') newlyCloudMatched += 1;
+      return diff;
+    });
     if (changed) {
       rebuildDataset();
       if (editorOpen) renderNameEditorList();
+      if (newlyCloudMatched > 0) {
+        showRecapToast(t('recap.cloudMatchedToast', { count: newlyCloudMatched }), 3200);
+      }
     }
   });
 }

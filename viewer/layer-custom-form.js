@@ -69,6 +69,7 @@ export const REGIONAL_PRESETS = Object.freeze([
     subdomains: '1234',
     attribution: '© 高德地图 (GCJ-02)',
     tms: false,
+    crs: 'gcj02',
   },
   {
     id: 'amap-sat',
@@ -81,6 +82,7 @@ export const REGIONAL_PRESETS = Object.freeze([
     subdomains: '1234',
     attribution: '© 高德地图 (GCJ-02)',
     tms: false,
+    crs: 'gcj02',
   },
   {
     id: 'swisstopo',
@@ -614,6 +616,10 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
       if (autoTileSize && /(?:%40|@)2x/i.test(result.url)) {
         form.querySelector('[name="tileSize"][value="512"]').checked = true;
       }
+      if (autoTileSize && /(?:autonavi\.com|amap\.com|map\.gtimg\.com)/i.test(result.url)) {
+        const gcjField = form.querySelector('[name="gcj02"]');
+        if (gcjField) gcjField.checked = true;
+      }
       return result;
     }
     urlStatus.hidden = false;
@@ -685,7 +691,14 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
   const tmsLabel = el('span', null, t('layer.customTms'));
   tmsLabel.dataset.labelKey = 'layer.customTms';
   tmsWrap.append(tmsBox, tmsLabel);
-  advancedBody.append(tmsWrap);
+  const gcjWrap = el('label', 'layer-custom-field layer-custom-toggle');
+  const gcjBox = el('input');
+  gcjBox.type = 'checkbox';
+  gcjBox.name = 'gcj02';
+  const gcjLabel = el('span', null, t('layer.customGcj02'));
+  gcjLabel.dataset.labelKey = 'layer.customGcj02';
+  gcjWrap.append(gcjBox, gcjLabel);
+  advancedBody.append(tmsWrap, gcjWrap);
   advanced.append(advancedSummary, advancedBody);
 
   const basics = el('div', 'layer-custom-basics');
@@ -774,6 +787,8 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     if (size) size.checked = true;
     const tms = form.querySelector('[name="tms"]');
     if (tms) tms.checked = entry.tms;
+    const gcj = form.querySelector('[name="gcj02"]');
+    if (gcj) gcj.checked = entry.crs === 'gcj02';
     checkUrl({ autoTileSize: false });
   }
 
@@ -795,6 +810,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
       subdomains: value('subdomains').trim(),
       attribution: value('attribution').trim(),
       tms: Boolean(form.querySelector('[name="tms"]')?.checked),
+      crs: form.querySelector('[name="gcj02"]')?.checked ? 'gcj02' : 'wgs84',
     };
   }
 

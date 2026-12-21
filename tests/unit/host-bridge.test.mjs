@@ -202,6 +202,29 @@ test('listSiblingTracks and importExternalTrack exchange host messages safely', 
   emitWebMessage(`trackImportChunk\t${impId}\t1\t2\t${b64.slice(8)}`);
   emitWebMessage(`trackImportResult\t${impId}\t0\t${encodeURIComponent('day2.gpx')}\t`);
   assert.deepEqual(await importPromise, { ok: true, cancelled: false, name: 'day2.gpx', text: '<gpx>轨迹</gpx>', detail: '' });
+
+  // Streamed per-file compare import: delivers each file via onItem and clears chunks between files
+  const streamed = [];
+  const cmpPromise = bridge.importExternalTrack({ mode: 'compare', onItem: (item) => streamed.push(item) });
+  const [cmpCmd, cmpId, cmpMode] = posted.shift().split('\t');
+  assert.equal(cmpCmd, 'track-import-read');
+  assert.equal(cmpMode, 'compare');
+  const firstB64 = globalThis.Buffer.from('<gpx>first</gpx>', 'utf8').toString('base64');
+  emitWebMessage(`trackImportChunk\t${cmpId}\t0\t1\t${firstB64}`);
+  emitWebMessage(`trackImportItem\t${cmpId}\t0\t2\t0\t${encodeURIComponent('a.gpx')}\tref-1\t`);
+  emitWebMessage(`trackImportItem\t${cmpId}\t1\t2\t1\t${encodeURIComponent('huge.gpx')}\t\t${encodeURIComponent('code:file_too_large:64')}`);
+  emitWebMessage(`trackImportResult\t${cmpId}\t0\t${encodeURIComponent('__stream__')}\t`);
+  const cmpRes = await cmpPromise;
+  assert.equal(cmpRes.ok, true);
+  assert.equal(cmpRes.name, '__stream__');
+  assert.equal(streamed.length, 2);
+  assert.equal(streamed[0].ok, true);
+  assert.equal(streamed[0].name, 'a.gpx');
+  assert.equal(streamed[0].sourceId, 'ref-1');
+  assert.equal(new TextDecoder('utf-8').decode(streamed[0].bytes), '<gpx>first</gpx>');
+  assert.equal(streamed[1].ok, false);
+  assert.equal(streamed[1].name, 'huge.gpx');
+  assert.equal(streamed[1].detail, 'code:file_too_large:64');
 });
 
 test('saveTrackGpx includes export format and allows overwrite for GPX/KML/KMZ only', async () => {

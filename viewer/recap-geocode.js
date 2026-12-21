@@ -4,7 +4,11 @@
 
 import { formatDistance, formatElevation } from './format.js';
 import { distanceMeters } from './geo.js';
-import { cleanTrackTitle, extractCoreMountainName, isBannedAdminPlaceName } from './recap-regions.js';
+import { cleanTrackTitle, extractCoreMountainName, isBannedAdminPlaceName, isCommercialPoiName } from './recap-regions.js';
+
+function isBlockedPlaceOrPoiName(name) {
+  return isBannedAdminPlaceName(name) || isCommercialPoiName(name);
+}
 import { matchRouteFingerprints, normalizeRouteFingerprint } from './recap-fingerprint.js';
 import {
   contributeRouteNameIfOptedIn,
@@ -118,7 +122,7 @@ function normalizePersonalPeaks(list) {
     const zh = String(item.zh || '').trim();
     const lat = Number(item.lat);
     const lon = Number(item.lon);
-    if (zh.length < 2 || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (zh.length < 2 || isBlockedPlaceOrPoiName(zh) || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
     if (lat < -90 || lat > 90 || lon < -180 || lon > 180) continue;
     const dup = out.find((e) => e.zh === zh && distanceMeters(e, { lat, lon }) < PERSONAL_PEAK_MERGE_METERS);
     if (!dup) {
@@ -141,7 +145,7 @@ function normalizeRouteFingerprintEntries(list) {
   for (const item of list) {
     if (!item || typeof item !== 'object') continue;
     const name = String(item.name || '').trim();
-    if (name.length < 2 || name.length > 40 || isBannedAdminPlaceName(name)) continue;
+    if (name.length < 2 || name.length > 40 || isBlockedPlaceOrPoiName(name)) continue;
     const norm = normalizeRouteFingerprint(item);
     if (!norm) continue;
     const rawCore = String(item.core || '').trim();
@@ -160,15 +164,16 @@ function mergeHostDataIntoState(state, hostData) {
   if (hostData.customNames && typeof hostData.customNames === 'object') {
     for (const [k, v] of Object.entries(hostData.customNames)) {
       const val = String(v || '').trim();
-      if (k && val && !deletedCustomNames.has(k) && !state.customNames[k]) {
+      if (k && val && !isCommercialPoiName(val) && !deletedCustomNames.has(k) && !state.customNames[k]) {
         state.customNames[k] = val;
       }
     }
   }
   if (hostData.peakCache && typeof hostData.peakCache === 'object') {
     for (const [k, v] of Object.entries(hostData.peakCache)) {
-      if (k && v && typeof v === 'object' && v.zh && !state.peakCache[k]) {
-        state.peakCache[k] = { zh: String(v.zh).trim(), en: String(v.en || v.zh).trim() };
+      const zh = v && typeof v === 'object' ? String(v.zh || '').trim() : '';
+      if (k && zh && !isBlockedPlaceOrPoiName(zh) && !state.peakCache[k]) {
+        state.peakCache[k] = { zh, en: String(v.en || zh).trim() };
       }
     }
   }
@@ -230,13 +235,14 @@ function ensureState() {
     if (hostData.customNames && typeof hostData.customNames === 'object') {
       for (const [k, v] of Object.entries(hostData.customNames)) {
         const val = String(v || '').trim();
-        if (k && val) customNames[k] = val;
+        if (k && val && !isCommercialPoiName(val)) customNames[k] = val;
       }
     }
     if (hostData.peakCache && typeof hostData.peakCache === 'object') {
       for (const [k, v] of Object.entries(hostData.peakCache)) {
-        if (k && v && typeof v === 'object' && v.zh) {
-          peakCache[k] = { zh: String(v.zh).trim(), en: String(v.en || v.zh).trim() };
+        const zh = v && typeof v === 'object' ? String(v.zh || '').trim() : '';
+        if (k && zh && !isBlockedPlaceOrPoiName(zh)) {
+          peakCache[k] = { zh, en: String(v.en || zh).trim() };
         }
       }
     }
@@ -258,15 +264,16 @@ function ensureState() {
   const localCustom = readJsonStorage(CUSTOM_NAMES_KEY, {});
   for (const [k, v] of Object.entries(localCustom)) {
     const val = String(v || '').trim();
-    if (k && val && !customNames[k]) {
+    if (k && val && !isCommercialPoiName(val) && !customNames[k]) {
       customNames[k] = val;
       migratedFromLocal = true;
     }
   }
   const localCache = readJsonStorage(PEAK_CACHE_KEY, {});
   for (const [k, v] of Object.entries(localCache)) {
-    if (k && v && typeof v === 'object' && v.zh && !peakCache[k]) {
-      peakCache[k] = { zh: String(v.zh).trim(), en: String(v.en || v.zh).trim() };
+    const zh = v && typeof v === 'object' ? String(v.zh || '').trim() : '';
+    if (k && zh && !isBlockedPlaceOrPoiName(zh) && !peakCache[k]) {
+      peakCache[k] = { zh, en: String(v.en || zh).trim() };
       migratedFromLocal = true;
     }
   }
@@ -513,7 +520,7 @@ function learnPersonalPeak(name, pt) {
   const rawZh = String(name || '').trim();
   const coreZh = extractCoreMountainName(rawZh);
   const zh = coreZh && coreZh.length >= 2 ? coreZh : rawZh;
-  if (zh.length < 2 || zh.length > 24 || isBannedAdminPlaceName(zh)) return;
+  if (zh.length < 2 || zh.length > 24 || isBlockedPlaceOrPoiName(zh)) return;
   if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return;
   const state = ensureState();
   const rounded = { zh, lat: Number(pt.lat.toFixed(4)), lon: Number(pt.lon.toFixed(4)) };
@@ -569,7 +576,7 @@ function learnRouteFingerprint(name, routeFp) {
     .replace(/^20\d{2}[\s_-]+/u, '')
     .trim();
   const trimmed = cleaned.length >= 2 ? cleaned : raw;
-  if (trimmed.length < 2 || trimmed.length > 40 || isBannedAdminPlaceName(trimmed)) return;
+  if (trimmed.length < 2 || trimmed.length > 40 || isBlockedPlaceOrPoiName(trimmed)) return;
   if (TEMP_NON_ROUTE_RE.test(trimmed)) return;
   const norm = normalizeRouteFingerprint(routeFp);
   if (!norm) return;
@@ -636,7 +643,7 @@ export function coordCacheKey(pt) {
 function lookupNearbyPeakCache(peakCache, pt) {
   if (!peakCache || !pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return null;
   const exactKey = coordCacheKey(pt);
-  if (exactKey && peakCache[exactKey]?.zh && !isBannedAdminPlaceName(peakCache[exactKey].zh)) {
+  if (exactKey && peakCache[exactKey]?.zh && !isBlockedPlaceOrPoiName(peakCache[exactKey].zh)) {
     return peakCache[exactKey];
   }
   const cosLat = Math.max(0.05, Math.cos((pt.lat * Math.PI) / 180));
@@ -645,7 +652,7 @@ function lookupNearbyPeakCache(peakCache, pt) {
   let best = null;
   let bestDist = Infinity;
   for (const [k, entry] of Object.entries(peakCache)) {
-    if (!entry?.zh || isBannedAdminPlaceName(entry.zh)) continue;
+    if (!entry?.zh || isBlockedPlaceOrPoiName(entry.zh)) continue;
     const comma = k.indexOf(',');
     if (comma <= 0) continue;
     const lat = Number(k.slice(0, comma));
@@ -763,7 +770,7 @@ export function applySavedTrackNames(tracks) {
     const custom = (tr.fingerprint && customMap[tr.fingerprint])
       || (tr.geoFingerprint && customMap[tr.geoFingerprint])
       || null;
-    if (custom) {
+    if (custom && !isCommercialPoiName(custom)) {
       tr.smartNameZh = custom;
       tr.smartNameEn = custom;
       tr.nameSource = 'custom';
@@ -773,7 +780,7 @@ export function applySavedTrackNames(tracks) {
     // Exact learned personal or community route fingerprint upgrades even generic offline/online peak names
     if (tr.nameSource === 'peak' || tr.nameSource === 'online' || tr.nameSource === 'fallback' || tr.nameSource === 'cluster') {
       const fpMatch = lookupLearnedRouteFingerprint(tr.routeFingerprint);
-      if (fpMatch?.tier === 'exact' && fpMatch.name && !isBannedAdminPlaceName(fpMatch.name)) {
+      if (fpMatch?.tier === 'exact' && fpMatch.name && !isBlockedPlaceOrPoiName(fpMatch.name)) {
         tr.smartNameZh = fpMatch.name;
         tr.smartNameEn = fpMatch.name;
         tr.nameSource = 'peak';
@@ -782,7 +789,7 @@ export function applySavedTrackNames(tracks) {
       }
 
       const cloudMatch = lookupCloudRouteFingerprint(tr);
-      if (cloudMatch?.tier === 'exact' && cloudMatch.name && !isBannedAdminPlaceName(cloudMatch.name)) {
+      if (cloudMatch?.tier === 'exact' && cloudMatch.name && !isBlockedPlaceOrPoiName(cloudMatch.name)) {
         tr.smartNameZh = cloudMatch.name;
         tr.smartNameEn = cloudMatch.name;
         tr.nameSource = 'cloud';
@@ -797,14 +804,14 @@ export function applySavedTrackNames(tracks) {
       }
 
       if (tr.nameSource === 'fallback' || tr.nameSource === 'cluster') {
-        if (fpMatch?.tier === 'core' && fpMatch.core && !isBannedAdminPlaceName(fpMatch.core)) {
+        if (fpMatch?.tier === 'core' && fpMatch.core && !isBlockedPlaceOrPoiName(fpMatch.core)) {
           tr.smartNameZh = fpMatch.core;
           tr.smartNameEn = fpMatch.core;
           tr.nameSource = 'peak';
           tr.fingerprintMatch = { tier: 'core', score: fpMatch.score, direction: fpMatch.direction, origin: 'personal' };
           continue;
         }
-        if (cloudMatch?.tier === 'core' && cloudMatch.core && !isBannedAdminPlaceName(cloudMatch.core)) {
+        if (cloudMatch?.tier === 'core' && cloudMatch.core && !isBlockedPlaceOrPoiName(cloudMatch.core)) {
           tr.smartNameZh = cloudMatch.core;
           tr.smartNameEn = cloudMatch.core;
           tr.nameSource = 'cloud';
@@ -823,7 +830,7 @@ export function applySavedTrackNames(tracks) {
     if (tr.nameSource === 'fallback' || tr.nameSource === 'cluster') {
       const pt = tr.peakPoint || tr.centroid;
       const personal = lookupPersonalPeak(pt) || lookupPersonalPeak(tr.centroid);
-      if (personal && personal.zh && !isBannedAdminPlaceName(personal.zh)) {
+      if (personal && personal.zh && !isBlockedPlaceOrPoiName(personal.zh)) {
         tr.smartNameZh = personal.zh;
         tr.smartNameEn = personal.zh;
         tr.nameSource = 'peak';
@@ -831,7 +838,7 @@ export function applySavedTrackNames(tracks) {
       }
 
       const cached = lookupNearbyPeakCache(peakCache, pt) || lookupNearbyPeakCache(peakCache, tr.centroid);
-      if (cached && cached.zh && !isBannedAdminPlaceName(cached.zh)) {
+      if (cached && cached.zh && !isBlockedPlaceOrPoiName(cached.zh)) {
         tr.smartNameZh = cached.zh;
         tr.smartNameEn = cached.en || cached.zh;
         tr.nameSource = 'online';
@@ -897,7 +904,7 @@ async function fetchTiandituPoiByKeyword(pt, tk, keyWord, queryRadius, externalS
       if (!rawName || NON_OUTDOOR_POI_RE.test(rawName)) continue;
       const cleaned = cleanScenicName(rawName);
       if (!cleaned || cleaned.length < 2 || cleaned.length > 14) continue;
-      if (isBannedAdminPlaceName(cleaned)) continue;
+      if (isBlockedPlaceOrPoiName(cleaned)) continue;
       if (!SCENIC_CUE_RE.test(cleaned)) continue;
 
       let distM = 2500;
@@ -969,7 +976,7 @@ async function queryZhWikiGeo(pt, externalSignal, onError) {
       const rawTitle = String(item?.title || '').trim();
       const cleaned = cleanScenicName(rawTitle);
       if (!cleaned || cleaned.length < 2 || cleaned.length > 14) continue;
-      if (isBannedAdminPlaceName(cleaned)) continue;
+      if (isBlockedPlaceOrPoiName(cleaned)) continue;
       if (!SCENIC_CUE_RE.test(cleaned)) continue;
       if (NON_OUTDOOR_POI_RE.test(rawTitle)) continue;
 
@@ -995,7 +1002,7 @@ function scoreOsmElement(el, targetPt) {
   const zhName = tags['name:zh'] || tags['name:zh-Hans'] || tags.name || '';
   const enName = tags['name:en'] || tags.name || zhName;
   const cleanedZh = cleanScenicName(zhName);
-  if (!cleanedZh || cleanedZh.length < 2 || isBannedAdminPlaceName(cleanedZh)) return null;
+  if (!cleanedZh || cleanedZh.length < 2 || isBlockedPlaceOrPoiName(cleanedZh)) return null;
 
   const lat = Number.isFinite(el.lat) ? el.lat : el.center?.lat;
   const lon = Number.isFinite(el.lon) ? el.lon : el.center?.lon;
@@ -1122,7 +1129,7 @@ export async function resolveOnlinePeaksForTracks(tracks, options = {}) {
     const key = coordCacheKey(pt);
     if (!key) continue;
     const cached = lookupNearbyPeakCache(peakCache, pt) || lookupNearbyPeakCache(peakCache, tr.centroid);
-    if (cached && cached.zh && !isBannedAdminPlaceName(cached.zh)) {
+    if (cached && cached.zh && !isBlockedPlaceOrPoiName(cached.zh)) {
       tr.smartNameZh = cached.zh;
       tr.smartNameEn = cached.en || cached.zh;
       tr.nameSource = 'online';
@@ -1222,7 +1229,7 @@ export async function resolveOnlinePeaksForTracks(tracks, options = {}) {
     if (force) {
       for (const item of candidates) {
         const hit = peakCache[item.key];
-        if (!hit || !hit.zh || isBannedAdminPlaceName(hit.zh)) continue;
+        if (!hit || !hit.zh || isBlockedPlaceOrPoiName(hit.zh)) continue;
         for (const tr of item.tracks) {
           tr.smartNameZh = hit.zh;
           tr.smartNameEn = hit.en || hit.zh;

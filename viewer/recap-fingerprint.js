@@ -1,16 +1,20 @@
-// Compact, adaptive-resolution route geometry fingerprint & bidirectional point-to-segment matcher
-// for Annual Trail Recap (high-precision local matching + 200m anonymization helper for future cloud sharing).
+// Compact, shape-preserving route geometry fingerprint & bidirectional point-to-segment matcher
+// for Annual Trail Recap (high-precision ~10m local matching + 250m head/tail privacy trimming for cloud).
 
 import { distanceMeters } from './geo.js';
 
-export const FINGERPRINT_ALLOWED_COUNTS = [16, 24, 32];
-export const LOCAL_GRID_DEG = 0.0005; // ~55m local precision
-export const ANON_GRID_DEG = 0.002; // ~200m cloud-upload anonymization
+export const FINGERPRINT_MIN_POINTS = 8;
+export const FINGERPRINT_MAX_POINTS = 150;
+export const FINGERPRINT_TARGET_MAX_POINTS = 120;
+export const CLOUD_PRIVACY_TRIM_M = 250;
+export const CLOUD_MIN_DIST_KM = 1.5;
+const DP_BASE_TOLERANCE_M = 15;
 const MAX_STEP_METERS = 1500; // isolate vehicle/transit gaps (>1.5 km jump)
 const MIN_ROUTE_METERS = 300;
 const BBOX_PAD_DEG = 0.025; // ~2.8 km fast bounding-box filter
 const FULL_MATCH_DIST_M = 180;
 const ZERO_MATCH_DIST_M = 700;
+const ENDPOINT_FORK_SPLIT_M = 1200; // bidirectional endpoint divergence threshold to separate distinct trailhead branches
 
 /**
  * @typedef {{
@@ -29,20 +33,93 @@ const ZERO_MATCH_DIST_M = 700;
  * }} FingerprintMatchResult
  */
 
-function quantizeCoord(val, gridDeg, decimals) {
-  const q = Math.round(val / gridDeg) * gridDeg;
-  return Number(q.toFixed(decimals));
+function roundCoord4(val) {
+  return Number(val.toFixed(4));
 }
 
-function choosePointCount(distKm) {
-  if (distKm >= 80) return 32;
-  if (distKm >= 35) return 24;
-  return 16;
+function isValidPointCount(n) {
+  return Number.isInteger(n) && n >= FINGERPRINT_MIN_POINTS && n <= FINGERPRINT_MAX_POINTS;
 }
 
 /**
- * Extract an adaptive-resolution (16 / 24 / 32 points) equidistant geometry fingerprint from cleaned track points.
- * Uses ~55m local precision and isolates transit gaps (>1.5 km jumps) so false chords are never synthesized.
+ * Iterative Douglas-Peucker simplification on a single continuous segment using local-meter perpendicular distance.
+ * @param {Array<{ lat: number, lon: number }>} seg
+ * @param {number} tolM
+ * @param {number} cosLat
+ * @returns {Array<{ lat: number, lon: number }>}
+ */
+function simplifySegmentDP(seg, tolM, cosLat) {
+  const len = seg.length;
+  if (len <= 2) return seg.slice();
+  const keep = new Uint8Array(len);
+  keep[0] = 1;
+  keep[len - 1] = 1;
+  /** @type {Array<[number, number]>} */
+  const stack = [[0, len - 1]];
+  while (stack.length > 0) {
+    const pair = /** @type {[number, number]} */ (stack.pop());
+    const start = pair[0];
+    const end = pair[1];
+    if (end - start <= 1) continue;
+    const a = seg[start];
+    const b = seg[end];
+    let maxDist = -1;
+    let maxIdx = -1;
+    for (let i = start + 1; i < end; i += 1) {
+      const d = pointToSegmentDistM(seg[i].lat, seg[i].lon, a.lat, a.lon, b.lat, b.lon, cosLat);
+      if (d > maxDist) {
+        maxDist = d;
+        maxIdx = i;
+      }
+    }
+    if (maxDist > tolM && maxIdx > start && maxIdx < end) {
+      keep[maxIdx] = 1;
+      stack.push([start, maxIdx], [maxIdx, end]);
+    }
+  }
+  /** @type {Array<{ lat: number, lon: number }>} */
+  const out = [];
+  for (let i = 0; i < len; i += 1) {
+    if (keep[i]) out.push(seg[i]);
+  }
+  return out;
+}
+
+/**
+ * Ensure a simplified polyline has at least `minCount` vertices by subdividing longest segments
+ * without altering the polyline geometry.
+ * @param {Array<{ lat: number, lon: number }>} list
+ * @param {number} minCount
+ * @param {number} cosLat
+ * @returns {Array<{ lat: number, lon: number }>}
+ */
+function ensureMinVertices(list, minCount, cosLat) {
+  if (list.length >= minCount || list.length < 2) return list;
+  const out = list.slice();
+  while (out.length < minCount) {
+    let bestIdx = 0;
+    let bestLen = -1;
+    for (let i = 0; i < out.length - 1; i += 1) {
+      const d = fastDistM(out[i].lat, out[i].lon, out[i + 1].lat, out[i + 1].lon, cosLat);
+      if (d > bestLen) {
+        bestLen = d;
+        bestIdx = i;
+      }
+    }
+    if (bestLen <= 1e-3) break;
+    const a = out[bestIdx];
+    const b = out[bestIdx + 1];
+    out.splice(bestIdx + 1, 0, {
+      lat: (a.lat + b.lat) * 0.5,
+      lon: (a.lon + b.lon) * 0.5,
+    });
+  }
+  return out;
+}
+
+/**
+ * Extract a shape-preserving Douglas-Peucker route geometry fingerprint (~10m precision, 8–120 points)
+ * from cleaned track points, isolating transit gaps (>1.5 km jumps) before simplification.
  * @param {Array<{ lat: number, lon: number, segId?: number }>} points
  * @param {{ distanceMeters?: number, ascent?: number, maxEle?: number | null, isLoop?: boolean }} [meta]
  * @returns {RouteFingerprint | null}
@@ -50,62 +127,80 @@ function choosePointCount(distKm) {
 export function extractRouteFingerprint(points, meta = {}) {
   if (!Array.isArray(points) || points.length < 2) return null;
 
-  /** @type {number[]} */
-  const cumDist = [0];
+  /** @type {Array<Array<{ lat: number, lon: number }>>} */
+  const segments = [];
+  /** @type {Array<{ lat: number, lon: number }>} */
+  let curSeg = [{ lat: points[0].lat, lon: points[0].lon }];
   let total = 0;
+  let latSum = points[0].lat;
+  let latCount = 1;
+
   for (let i = 1; i < points.length; i += 1) {
     const prev = points[i - 1];
     const curr = points[i];
+    if (!Number.isFinite(curr?.lat) || !Number.isFinite(curr?.lon)) continue;
+    latSum += curr.lat;
+    latCount += 1;
     const segChanged = prev.segId !== undefined && curr.segId !== undefined && prev.segId !== curr.segId;
-    const d = segChanged ? 0 : distanceMeters(prev, curr);
-    if (Number.isFinite(d) && d > 0 && d <= MAX_STEP_METERS) {
-      total += d;
+    const d = segChanged ? Infinity : distanceMeters(prev, curr);
+    if (segChanged || !Number.isFinite(d) || d > MAX_STEP_METERS) {
+      if (curSeg.length >= 2) segments.push(curSeg);
+      curSeg = [{ lat: curr.lat, lon: curr.lon }];
+    } else {
+      if (d > 0) total += d;
+      curSeg.push({ lat: curr.lat, lon: curr.lon });
     }
-    cumDist.push(total);
   }
+  if (curSeg.length >= 2) segments.push(curSeg);
 
   const effectiveDist = Number.isFinite(meta.distanceMeters) && /** @type {number} */ (meta.distanceMeters) > 0
     ? /** @type {number} */ (meta.distanceMeters)
     : total;
   if (total < MIN_ROUTE_METERS && effectiveDist < MIN_ROUTE_METERS) return null;
 
-  const distKm = Number((effectiveDist / 1000).toFixed(1));
-  const count = choosePointCount(distKm);
+  const avgLat = latCount > 0 ? latSum / latCount : 30;
+  const cosLat = Math.max(0.05, Math.cos((avgLat * Math.PI) / 180));
+  const workSegments = segments.length > 0 ? segments : [points.map((p) => ({ lat: p.lat, lon: p.lon }))];
+
+  let tolM = DP_BASE_TOLERANCE_M;
+  /** @type {Array<{ lat: number, lon: number }>} */
+  let simplified = [];
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    simplified = [];
+    for (const seg of workSegments) {
+      const simpSeg = simplifySegmentDP(seg, tolM, cosLat);
+      for (let i = 0; i < simpSeg.length; i += 1) {
+        const pt = simpSeg[i];
+        const last = simplified[simplified.length - 1];
+        if (last && Math.abs(last.lat - pt.lat) < 1e-6 && Math.abs(last.lon - pt.lon) < 1e-6) continue;
+        simplified.push(pt);
+      }
+    }
+    if (simplified.length <= FINGERPRINT_TARGET_MAX_POINTS) break;
+    tolM *= 1.35;
+  }
+
+  // Fallback decimation if an extreme multi-segment track still exceeds target cap
+  if (simplified.length > FINGERPRINT_TARGET_MAX_POINTS) {
+    const capped = [];
+    const lastIdx = simplified.length - 1;
+    for (let k = 0; k < FINGERPRINT_TARGET_MAX_POINTS; k += 1) {
+      const idx = Math.round((lastIdx * k) / (FINGERPRINT_TARGET_MAX_POINTS - 1));
+      capped.push(simplified[idx]);
+    }
+    simplified = capped;
+  }
+
+  simplified = ensureMinVertices(simplified, FINGERPRINT_MIN_POINTS, cosLat);
+  if (simplified.length < FINGERPRINT_MIN_POINTS) return null;
 
   /** @type {number[]} */
   const pts = [];
-  const lastIdx = points.length - 1;
-  let segIdx = 0;
-  for (let k = 0; k < count; k += 1) {
-    const target = total > 0 ? (total * k) / (count - 1) : 0;
-    let lat = points[0].lat;
-    let lon = points[0].lon;
-    if (total <= 0) {
-      const idx = Math.min(lastIdx, Math.round((lastIdx * k) / (count - 1)));
-      lat = points[idx].lat;
-      lon = points[idx].lon;
-    } else if (k === count - 1) {
-      lat = points[lastIdx].lat;
-      lon = points[lastIdx].lon;
-    } else {
-      while (segIdx < lastIdx - 1 && cumDist[segIdx + 1] < target) {
-        segIdx += 1;
-      }
-      const d0 = cumDist[segIdx];
-      const d1 = cumDist[segIdx + 1];
-      const span = d1 - d0;
-      if (span > 1e-6) {
-        const t = Math.max(0, Math.min(1, (target - d0) / span));
-        lat = points[segIdx].lat + (points[segIdx + 1].lat - points[segIdx].lat) * t;
-        lon = points[segIdx].lon + (points[segIdx + 1].lon - points[segIdx].lon) * t;
-      } else {
-        lat = points[segIdx].lat;
-        lon = points[segIdx].lon;
-      }
-    }
-    pts.push(quantizeCoord(lat, LOCAL_GRID_DEG, 4), quantizeCoord(lon, LOCAL_GRID_DEG, 4));
+  for (const pt of simplified) {
+    pts.push(roundCoord4(pt.lat), roundCoord4(pt.lon));
   }
 
+  const distKm = Number((effectiveDist / 1000).toFixed(1));
   return {
     pts,
     distKm,
@@ -116,28 +211,106 @@ export function extractRouteFingerprint(points, meta = {}) {
 }
 
 /**
- * Produce a 200m-quantized privacy-preserving copy of a route fingerprint for optional cloud sharing.
+ * Trim `trimM` meters from both head and tail along a polyline's arc length.
+ * @param {Array<{ lat: number, lon: number }>} vertices
+ * @param {number} trimM
+ * @param {number} cosLat
+ * @returns {Array<{ lat: number, lon: number }> | null}
+ */
+function trimPolylineEnds(vertices, trimM, cosLat) {
+  const n = vertices.length;
+  if (n < 2) return null;
+  const cum = new Array(n);
+  cum[0] = 0;
+  let total = 0;
+  for (let i = 1; i < n; i += 1) {
+    const d = fastDistM(vertices[i - 1].lat, vertices[i - 1].lon, vertices[i].lat, vertices[i].lon, cosLat);
+    if (Number.isFinite(d) && d > 0 && d <= MAX_STEP_METERS * 4) {
+      total += d;
+    }
+    cum[i] = total;
+  }
+  const startDist = trimM;
+  const endDist = total - trimM;
+  if (endDist - startDist < 200) return null;
+
+  /**
+   * @param {number} target
+   */
+  const sampleAt = (target) => {
+    for (let i = 0; i < n - 1; i += 1) {
+      if (cum[i + 1] >= target) {
+        const span = cum[i + 1] - cum[i];
+        const t = span > 1e-6 ? Math.max(0, Math.min(1, (target - cum[i]) / span)) : 0;
+        return {
+          lat: vertices[i].lat + (vertices[i + 1].lat - vertices[i].lat) * t,
+          lon: vertices[i].lon + (vertices[i + 1].lon - vertices[i].lon) * t,
+        };
+      }
+    }
+    return vertices[n - 1];
+  };
+
+  /** @type {Array<{ lat: number, lon: number }>} */
+  const trimmed = [sampleAt(startDist)];
+  for (let i = 1; i < n - 1; i += 1) {
+    if (cum[i] > startDist && cum[i] < endDist) {
+      trimmed.push(vertices[i]);
+    }
+  }
+  trimmed.push(sampleAt(endDist));
+  return trimmed;
+}
+
+/**
+ * Produce a privacy-preserving copy of a route fingerprint for cloud matching/sharing:
+ * trims 250m from both start and end (rejecting tracks < 1.5 km) while retaining ~10m mountain-trail precision.
  * @param {RouteFingerprint | null | undefined} fp
  * @returns {RouteFingerprint | null}
  */
 export function anonymizeRouteFingerprint(fp) {
   const norm = normalizeRouteFingerprint(fp);
   if (!norm) return null;
+  if (norm.distKm < CLOUD_MIN_DIST_KM) return null;
+
+  const n = norm.pts.length / 2;
+  /** @type {Array<{ lat: number, lon: number }>} */
+  const vertices = new Array(n);
+  let latSum = 0;
+  for (let i = 0; i < n; i += 1) {
+    const lat = norm.pts[i * 2];
+    const lon = norm.pts[i * 2 + 1];
+    vertices[i] = { lat, lon };
+    latSum += lat;
+  }
+  const cosLat = Math.max(0.05, Math.cos(((latSum / n) * Math.PI) / 180));
+
+  const trimmed = trimPolylineEnds(vertices, CLOUD_PRIVACY_TRIM_M, cosLat);
+  if (!trimmed) return null;
+  const padded = ensureMinVertices(trimmed, FINGERPRINT_MIN_POINTS, cosLat);
+  if (padded.length < FINGERPRINT_MIN_POINTS) return null;
+
+  /** @type {number[]} */
+  const pts = [];
+  for (const pt of padded) {
+    pts.push(roundCoord4(pt.lat), roundCoord4(pt.lon));
+  }
   return {
     ...norm,
-    pts: norm.pts.map((v) => quantizeCoord(v, ANON_GRID_DEG, 3)),
+    pts,
   };
 }
 
 /**
- * Validate and normalize a deserialized route fingerprint object (supports 16 / 24 / 32 points).
+ * Validate and normalize a deserialized route fingerprint object (supports variable 8–150 points,
+ * including legacy 16 / 24 / 32 equidistant fingerprints).
  * @param {any} raw
  * @returns {RouteFingerprint | null}
  */
 export function normalizeRouteFingerprint(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const rawPts = raw.pts;
-  if (!Array.isArray(rawPts) || !FINGERPRINT_ALLOWED_COUNTS.includes(rawPts.length / 2)) return null;
+  if (!Array.isArray(rawPts) || rawPts.length % 2 !== 0 || !isValidPointCount(rawPts.length / 2)) return null;
   /** @type {number[]} */
   const pts = [];
   for (let i = 0; i < rawPts.length; i += 2) {
@@ -145,7 +318,7 @@ export function normalizeRouteFingerprint(raw) {
     const lon = Number(rawPts[i + 1]);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
     if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
-    pts.push(Number(lat.toFixed(4)), Number(lon.toFixed(4)));
+    pts.push(roundCoord4(lat), roundCoord4(lon));
   }
   const distKm = Number(raw.distKm);
   if (!Number.isFinite(distKm) || distKm < 0.2 || distKm > 5000) return null;
@@ -206,7 +379,7 @@ function coverageScores(srcPts, dstPts, dstDistKm, cosLat) {
   const nSrc = srcPts.length / 2;
   const nDst = dstPts.length / 2;
   const nominalStepM = ((dstDistKm || 1) * 1000) / Math.max(1, nDst - 1);
-  const maxValidSegM = Math.max(2200, nominalStepM * 2.4);
+  const maxValidSegM = Math.max(3000, nominalStepM * 3.5);
 
   /** @type {boolean[]} */
   const segValid = new Array(Math.max(0, nDst - 1));
@@ -247,21 +420,83 @@ function coverageScores(srcPts, dstPts, dstDistKm, cosLat) {
   const coreCount = Math.max(1, Math.round(nSrc * 0.82));
   let coreSum = 0;
   for (let i = 0; i < coreCount; i += 1) coreSum += scores[i];
+
+  // Maximum distance from src's head/tail endpoints to dst's polyline (detects distinct trailhead branches)
+  const endpointDist = (lat, lon) => {
+    let minD = Infinity;
+    for (let j = 0; j < nDst; j += 1) {
+      const dp = fastDistM(lat, lon, dstPts[j * 2], dstPts[j * 2 + 1], cosLat);
+      if (dp < minD) minD = dp;
+      if (j < nDst - 1 && segValid[j]) {
+        const ds = pointToSegmentDistM(
+          lat, lon,
+          dstPts[j * 2], dstPts[j * 2 + 1],
+          dstPts[(j + 1) * 2], dstPts[(j + 1) * 2 + 1],
+          cosLat,
+        );
+        if (ds < minD) minD = ds;
+      }
+    }
+    return minD;
+  };
+  const maxEndOffM = Math.max(
+    endpointDist(srcPts[0], srcPts[1]),
+    endpointDist(srcPts[(nSrc - 1) * 2], srcPts[(nSrc - 1) * 2 + 1]),
+  );
+
   return {
     all: sum / nSrc,
     core: coreSum / coreCount,
+    maxEndOffM,
   };
+}
+
+function buildArcFractions(pts, cosLat) {
+  const n = pts.length / 2;
+  const frac = new Float64Array(n);
+  let total = 0;
+  for (let i = 1; i < n; i += 1) {
+    const d = fastDistM(pts[(i - 1) * 2], pts[(i - 1) * 2 + 1], pts[i * 2], pts[i * 2 + 1], cosLat);
+    if (Number.isFinite(d) && d > 0) total += d;
+    frac[i] = total;
+  }
+  if (total > 1e-6) {
+    for (let i = 1; i < n; i += 1) frac[i] /= total;
+  } else {
+    for (let i = 1; i < n; i += 1) frac[i] = i / Math.max(1, n - 1);
+  }
+  return frac;
+}
+
+function samplePointAtFraction(pts, frac, target) {
+  const n = pts.length / 2;
+  if (target <= 0) return [pts[0], pts[1]];
+  if (target >= 1) return [pts[(n - 1) * 2], pts[(n - 1) * 2 + 1]];
+  let lo = 0;
+  let hi = n - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (frac[mid] <= target) lo = mid;
+    else hi = mid;
+  }
+  const span = frac[hi] - frac[lo];
+  const t = span > 1e-9 ? Math.max(0, Math.min(1, (target - frac[lo]) / span)) : 0;
+  return [
+    pts[lo * 2] + (pts[hi * 2] - pts[lo * 2]) * t,
+    pts[lo * 2 + 1] + wrapDeltaLon(pts[hi * 2 + 1], pts[lo * 2 + 1]) * t,
+  ];
 }
 
 function trimmedSequenceDistM(ptsA, ptsB, reverse, cosLat) {
   const nA = ptsA.length / 2;
-  const nB = ptsB.length / 2;
+  const fracA = buildArcFractions(ptsA, cosLat);
+  const fracB = buildArcFractions(ptsB, cosLat);
   /** @type {number[]} */
   const dists = new Array(nA);
   for (let i = 0; i < nA; i += 1) {
-    const mapped = Math.round((i / Math.max(1, nA - 1)) * (nB - 1));
-    const j = reverse ? (nB - 1 - mapped) : mapped;
-    dists[i] = fastDistM(ptsA[i * 2], ptsA[i * 2 + 1], ptsB[j * 2], ptsB[j * 2 + 1], cosLat);
+    const target = reverse ? (1 - fracA[i]) : fracA[i];
+    const [bLat, bLon] = samplePointAtFraction(ptsB, fracB, target);
+    dists[i] = fastDistM(ptsA[i * 2], ptsA[i * 2 + 1], bLat, bLon, cosLat);
   }
   dists.sort((a, b) => a - b);
   const coreCount = Math.max(1, Math.round(nA * 0.82));
@@ -270,38 +505,57 @@ function trimmedSequenceDistM(ptsA, ptsB, reverse, cosLat) {
   return sum / coreCount;
 }
 
-function computeLatSpan(pts) {
+function computeBBox(pts) {
   let minLat = Infinity;
   let maxLat = -Infinity;
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  let crossesAntimeridian = false;
   for (let i = 0; i < pts.length; i += 2) {
-    if (pts[i] < minLat) minLat = pts[i];
-    if (pts[i] > maxLat) maxLat = pts[i];
+    const lat = pts[i];
+    const lon = pts[i + 1];
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+    if (i >= 2 && Math.abs(lon - pts[i - 1]) > 180) {
+      crossesAntimeridian = true;
+    }
   }
-  return { minLat, maxLat };
+  return { minLat, maxLat, minLon, maxLon, crossesAntimeridian };
 }
 
 /**
- * Compare two adaptive route fingerprints with point-to-segment distance, forward/reverse alignment,
- * ascent/elevation guards, and two-tier classification ('exact' route match vs 'core' mountain overlap vs 'none').
+ * Compare two route fingerprints (shape-preserving or legacy equidistant) with lat/lon bbox pre-filter,
+ * point-to-segment distance, arc-length forward/reverse alignment, ascent/elevation guards,
+ * and two-tier classification ('exact' route match vs 'core' mountain overlap vs 'none').
  * @param {RouteFingerprint | null | undefined} fpA
  * @param {RouteFingerprint | null | undefined} fpB
  * @returns {FingerprintMatchResult}
  */
 export function matchRouteFingerprints(fpA, fpB) {
   if (!fpA?.pts || !fpB?.pts
-    || !FINGERPRINT_ALLOWED_COUNTS.includes(fpA.pts.length / 2)
-    || !FINGERPRINT_ALLOWED_COUNTS.includes(fpB.pts.length / 2)) {
+    || fpA.pts.length % 2 !== 0
+    || fpB.pts.length % 2 !== 0
+    || !isValidPointCount(fpA.pts.length / 2)
+    || !isValidPointCount(fpB.pts.length / 2)) {
     return { score: 0, tier: 'none', direction: 'none', avgErrorM: Infinity };
   }
 
-  const latA = computeLatSpan(fpA.pts);
-  const latB = computeLatSpan(fpB.pts);
-  if (latA.maxLat + BBOX_PAD_DEG < latB.minLat || latB.maxLat + BBOX_PAD_DEG < latA.minLat) {
+  const boxA = computeBBox(fpA.pts);
+  const boxB = computeBBox(fpB.pts);
+  if (boxA.maxLat + BBOX_PAD_DEG < boxB.minLat || boxB.maxLat + BBOX_PAD_DEG < boxA.minLat) {
     return { score: 0, tier: 'none', direction: 'none', avgErrorM: Infinity };
   }
 
-  const midLat = (latA.minLat + latA.maxLat + latB.minLat + latB.maxLat) * 0.25;
+  const midLat = (boxA.minLat + boxA.maxLat + boxB.minLat + boxB.maxLat) * 0.25;
   const cosLat = Math.max(0.05, Math.cos((midLat * Math.PI) / 180));
+  if (!boxA.crossesAntimeridian && !boxB.crossesAntimeridian) {
+    const lonPadDeg = BBOX_PAD_DEG / cosLat;
+    if (boxA.maxLon + lonPadDeg < boxB.minLon || boxB.maxLon + lonPadDeg < boxA.minLon) {
+      return { score: 0, tier: 'none', direction: 'none', avgErrorM: Infinity };
+    }
+  }
 
   // Quick antimeridian-safe center distance rejection before O(N*M) segment scan
   const maxSpanM = (Math.max(fpA.distKm || 1, fpB.distKm || 1) * 1000) * 0.65 + 3500;
@@ -348,7 +602,11 @@ export function matchRouteFingerprints(fpA, fpB) {
     Math.min(1, coreSymOverlap * 0.55 + symOverlap * 0.30 + distScore * 0.15 - loopPenalty - elePenalty - ascPenalty),
   );
 
-  if (exactRaw >= 0.75 && distRatio >= 0.795 && symOverlap >= 0.60 && !ascMismatch) {
+  // Bidirectional endpoint fork guard: if BOTH routes have an endpoint far off the other's polyline
+  // (e.g. two distinct trailhead valleys converging onto the same ridge), keep them as 'core' rather than 'exact'.
+  const endpointForked = Math.min(covA.maxEndOffM, covB.maxEndOffM) > ENDPOINT_FORK_SPLIT_M;
+
+  if (exactRaw >= 0.75 && distRatio >= 0.795 && symOverlap >= 0.60 && !ascMismatch && !endpointForked) {
     return {
       score: Math.round(exactRaw * 100),
       tier: 'exact',

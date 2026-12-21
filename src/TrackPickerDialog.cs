@@ -161,13 +161,15 @@ internal static class TrackPickerDialog
         internal string Name { get; }
         internal string FullPath { get; }
         internal string Meta { get; }
+        internal long SizeBytes { get; }
 
-        internal PickerEntry(bool isDirectory, string name, string fullPath, string meta)
+        internal PickerEntry(bool isDirectory, string name, string fullPath, string meta, long sizeBytes = 0)
         {
             IsDirectory = isDirectory;
             Name = name;
             FullPath = fullPath;
             Meta = meta;
+            SizeBytes = sizeBytes;
         }
     }
 
@@ -1089,14 +1091,20 @@ internal static class TrackPickerDialog
                 confirmBtn.IsEnabled = true;
                 if (multiSelect)
                 {
+                    long totalBytes = 0;
+                    foreach (var entry in pickedFiles)
+                        totalBytes += entry.SizeBytes;
+                    var totalSizeText = FormatBytes(totalBytes);
                     confirmBtn.Content = english
                         ? $"Overlay ({pickedFiles.Count})"
                         : $"叠入已选 ({pickedFiles.Count})";
                     statusLabel.Text = pickedFiles.Count == 1
-                        ? (english ? "Selected: " : "已选：") + pickedFiles[0].Name
+                        ? (english
+                            ? $"Selected: {pickedFiles[0].Name} ({totalSizeText})"
+                            : $"已选：{pickedFiles[0].Name}（{totalSizeText}）")
                         : (english
-                            ? $"Selected {pickedFiles.Count} tracks (Ctrl/Shift for multi-select)"
-                            : $"已选 {pickedFiles.Count} 条轨迹（按住 Ctrl / Shift 多选）");
+                            ? $"Selected {pickedFiles.Count} tracks · {totalSizeText} total (Ctrl/Shift for multi-select)"
+                            : $"已选 {pickedFiles.Count} 条轨迹 · 共 {totalSizeText}（按住 Ctrl / Shift 多选）");
                 }
                 else
                 {
@@ -1488,7 +1496,8 @@ internal static class TrackPickerDialog
                         false,
                         info.Name,
                         info.FullName,
-                        $"{tag} · {FormatBytes(info.Length)}"));
+                        $"{tag} · {FormatBytes(info.Length)}",
+                        info.Length));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {

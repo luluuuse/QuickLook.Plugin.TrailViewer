@@ -1,7 +1,7 @@
 // Tier 2 server-matched community route consensus client for Annual Trail Recap & single-track preview
 // (backed by Cloudflare Workers + D1 + private KV at https://routes.wtod.tech).
-// Full route geometry shards never leave the backend; clients send 200m-anonymized fingerprints
-// to POST /v1/match (batched up to 50) and cache only the matched route names locally.
+// Full route geometry shards never leave the backend; clients send head/tail 250m-trimmed
+// shape-preserving fingerprints to POST /v1/match (batched up to 50) and cache matched names locally.
 
 import { findChinaProvince } from './recap-china-map.js';
 import { anonymizeRouteFingerprint } from './recap-fingerprint.js';
@@ -418,9 +418,68 @@ export function lookupCloudRouteFingerprint(tr) {
   };
 }
 
+const MIN_CLOUD_DIST_METERS = 1500;
+const MAX_CLOUD_DIST_METERS = 300000;
+const MIN_CLOUD_DURATION_SECONDS = 600;
+const MIN_CLOUD_SPEED_KMH = 0.5;
+const MAX_CLOUD_SPEED_KMH = 12;
+const MAX_CLOUD_VEHICLE_RATIO = 0.4;
+
 /**
- * Submit an anonymized 200m-quantized route fingerprint + cleaned route name to the community consensus Worker.
- * Strictly gated behind explicit user opt-in (isCloudShareEnabled() === true) and deduplicated locally.
+ * Validate that a track represents a genuine hiking record before contributing its fingerprint.
+ * Does NOT cap segment counts so multi-day / 100km+ segmented hikes pass cleanly.
+ * @param {any} trackMeta
+ * @returns {string | null} rejection reason code, or null when eligible
+ */
+export function validateCloudTrackQuality(trackMeta) {
+  if (!trackMeta || typeof trackMeta !== 'object') return 'invalid_track';
+  if (trackMeta.isRoadNetwork) return 'road_network';
+  if (trackMeta.activityCategory === 'non_hiking') return 'non_hiking';
+  if (trackMeta.isShortTest) return 'short_test';
+
+  const distMeters = Number.isFinite(trackMeta.distanceMeters)
+    ? trackMeta.distanceMeters
+    : (Number.isFinite(trackMeta.routeFingerprint?.distKm) ? trackMeta.routeFingerprint.distKm * 1000 : NaN);
+  if (!Number.isFinite(distMeters) || distMeters < MIN_CLOUD_DIST_METERS) return 'too_short';
+  if (distMeters > MAX_CLOUD_DIST_METERS) return 'too_long';
+
+  const startMs = trackMeta.startTime instanceof Date
+    ? trackMeta.startTime.getTime()
+    : (trackMeta.startTime ? Date.parse(String(trackMeta.startTime)) : NaN);
+  const endMs = trackMeta.endTime instanceof Date
+    ? trackMeta.endTime.getTime()
+    : (trackMeta.endTime ? Date.parse(String(trackMeta.endTime)) : NaN);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return 'no_timestamp';
+  }
+  const durationSeconds = (endMs - startMs) / 1000;
+  if (durationSeconds < MIN_CLOUD_DURATION_SECONDS) {
+    return 'duration_too_short';
+  }
+
+  const distKm = distMeters / 1000;
+  const movingSpeedKmh = Number.isFinite(trackMeta.avgSpeedKmh)
+    ? trackMeta.avgSpeedKmh
+    : (Number.isFinite(trackMeta.movingSeconds) && trackMeta.movingSeconds >= 300
+      ? distKm / (trackMeta.movingSeconds / 3600)
+      : (durationSeconds <= 86400 ? distKm / (durationSeconds / 3600) : null));
+  if (Number.isFinite(movingSpeedKmh) && (movingSpeedKmh < MIN_CLOUD_SPEED_KMH || movingSpeedKmh > MAX_CLOUD_SPEED_KMH)) {
+    return 'implausible_speed';
+  }
+
+  if (trackMeta.hasVehicleTrim && Number.isFinite(trackMeta.vehicleTrimmedMeters) && trackMeta.vehicleTrimmedMeters > 0) {
+    const rawTotal = distMeters + trackMeta.vehicleTrimmedMeters;
+    if (rawTotal > 0 && (trackMeta.vehicleTrimmedMeters / rawTotal) > MAX_CLOUD_VEHICLE_RATIO) {
+      return 'excessive_vehicle_trim';
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Submit a privacy-trimmed (250m head/tail removed) route fingerprint + cleaned route name to the consensus Worker.
+ * Strictly gated behind explicit user opt-in (isCloudShareEnabled() === true), track quality checks, and local deduplication.
  * @param {string} rawName
  * @param {any} trackMeta
  * @param {{ baseUrl?: string, forceOptIn?: boolean }} [options]
@@ -431,6 +490,10 @@ export async function contributeRouteNameIfOptedIn(rawName, trackMeta, options =
   }
   if (!trackMeta?.routeFingerprint) {
     return { sent: false, reason: 'no_fingerprint' };
+  }
+  const qualityReject = validateCloudTrackQuality(trackMeta);
+  if (qualityReject) {
+    return { sent: false, reason: qualityReject };
   }
   const name = sanitizeCloudRouteName(rawName);
   if (!name) {

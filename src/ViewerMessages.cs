@@ -53,6 +53,16 @@ internal static class ViewerMessages
     internal static string TrackImportChunk(string id, int index, int total, string base64Chunk) =>
         $"trackImportChunk\t{id}\t{index}\t{total}\t{base64Chunk}";
 
+    internal static string TrackImportItem(
+        string id,
+        int index,
+        int total,
+        int statusCode,
+        string name,
+        string sourceId,
+        string detail) =>
+        $"trackImportItem\t{id}\t{index}\t{total}\t{statusCode}\t{Encode(name)}\t{Encode(sourceId)}\t{Encode(detail)}";
+
     internal static string TrackImportResult(string id, int statusCode, string name, string detail) =>
         $"trackImportResult\t{id}\t{statusCode}\t{Encode(name)}\t{Encode(detail)}";
 

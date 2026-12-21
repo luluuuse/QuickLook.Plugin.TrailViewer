@@ -326,15 +326,64 @@ export function createHostBridge() {
 
   const MAX_IMPORT_CHUNKS = 4096;
 
+  function refreshImportTimeout(id, pending) {
+    if (!pending || !pending.timeoutMs) return;
+    clearTimeout(pending.timer);
+    pending.timer = setTimeout(() => {
+      pendingTrackImports.delete(id);
+      pending.resolve({ ok: false, cancelled: false, name: '', text: '', detail: 'import timed out' });
+    }, pending.timeoutMs);
+  }
+
   function trackImportChunk(id, index, total, chunk = '') {
     const pending = pendingTrackImports.get(id);
     if (!pending) return;
+    refreshImportTimeout(id, pending);
     if (!pending.chunks) {
       if (!Number.isInteger(total) || total < 1 || total > MAX_IMPORT_CHUNKS) return;
       pending.chunks = new Array(total);
     }
     if (Number.isInteger(index) && index >= 0 && index < pending.chunks.length) {
       pending.chunks[index] = chunk;
+    }
+  }
+
+  function trackImportItem(id, index, total, statusCode, encodedName = '', encodedSourceId = '', encodedDetail = '') {
+    const pending = pendingTrackImports.get(id);
+    if (!pending) return;
+    refreshImportTimeout(id, pending);
+    const chunks = pending.chunks;
+    pending.chunks = null;
+    const name = decodeMessage(encodedName);
+    const sourceId = decodeMessage(encodedSourceId);
+    let item;
+    if (statusCode === 0) {
+      try {
+        if (!chunks || chunks.length === 0) {
+          throw new Error('missing chunks');
+        }
+        for (let i = 0; i < chunks.length; i += 1) {
+          if (typeof chunks[i] !== 'string') {
+            throw new Error(`missing chunk ${i}`);
+          }
+        }
+        const bytes = decodeBase64Bytes(chunks.join(''));
+        item = { ok: true, index, total, name, sourceId, bytes, detail: '' };
+      } catch {
+        item = { ok: false, index, total, name, sourceId, bytes: null, detail: 'decode failed' };
+      }
+    } else {
+      item = { ok: false, index, total, name, sourceId, bytes: null, detail: decodeMessage(encodedDetail) };
+    }
+    if (typeof pending.onItem === 'function') {
+      try {
+        pending.onItem(item);
+      } catch {
+        // Ignore consumer callback errors so subsequent streamed items still deliver.
+      }
+    } else {
+      if (!pending.items) pending.items = [];
+      pending.items.push(item);
     }
   }
 
@@ -345,6 +394,18 @@ export function createHostBridge() {
     clearTimeout(pending.timer);
     if (statusCode === 0) {
       try {
+        const decodedName = decodeMessage(encodedName);
+        if (decodedName === '__stream__') {
+          pending.resolve({
+            ok: true,
+            cancelled: false,
+            name: decodedName,
+            text: '',
+            items: pending.items || [],
+            detail: '',
+          });
+          return;
+        }
         const chunks = pending.chunks;
         if (chunks) {
           for (let i = 0; i < chunks.length; i += 1) {
@@ -353,7 +414,6 @@ export function createHostBridge() {
             }
           }
         }
-        const decodedName = decodeMessage(encodedName);
         const joined = (chunks || []).join('');
         let bytes = null;
         let text = '';
@@ -394,16 +454,14 @@ export function createHostBridge() {
     }
   }
 
-  function importExternalTrack({ mode = 'dialog', name = '' } = {}) {
+  function importExternalTrack({ mode = 'dialog', name = '', onItem = null } = {}) {
     if (!hasHost) return Promise.resolve(null);
     const id = `${Date.now().toString(36)}-${(importSequence += 1).toString(36)}`;
     const timeoutMs = (mode === 'dialog' || mode === 'compare') ? 300000 : 15000;
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        pendingTrackImports.delete(id);
-        resolve({ ok: false, cancelled: false, name: '', text: '', detail: 'import timed out' });
-      }, timeoutMs);
-      pendingTrackImports.set(id, { resolve, timer, mode });
+      const pending = { resolve, timer: null, timeoutMs, mode, onItem };
+      pendingTrackImports.set(id, pending);
+      refreshImportTimeout(id, pending);
       post(`track-import-read\t${id}\t${mode}\t${encodeURIComponent(name || '')}`);
     });
   }
@@ -487,6 +545,8 @@ export function createHostBridge() {
         trackImportListResult(parts[1], parts[2]);
       } else if (parts[0] === 'trackImportChunk') {
         trackImportChunk(parts[1], Number(parts[2]), Number(parts[3]), parts[4]);
+      } else if (parts[0] === 'trackImportItem') {
+        trackImportItem(parts[1], Number(parts[2]), Number(parts[3]), Number(parts[4]), parts[5], parts[6], parts[7]);
       } else if (parts[0] === 'trackImportResult') {
         trackImportResult(parts[1], Number(parts[2]), parts[3], parts[4]);
       } else if (parts[0] === 'updateStatus') {

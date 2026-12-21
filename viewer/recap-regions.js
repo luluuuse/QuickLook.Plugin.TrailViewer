@@ -819,7 +819,8 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const HEX_TOKEN_RE = /(?:^|[\s_\-~—./])([0-9a-f]{6,})(?=$|[\s_\-~—./])/gi;
 const LONG_ALNUM_ID_RE = /(?:^|[\s_\-~—./])([A-Za-z0-9]{10,})(?=$|[\s_\-~—./])/g;
 const BANNED_COMMERCIAL_POI_RE = /(?:土菜馆|餐馆|餐厅|饭店|饭庄|酒楼|酒家|烧烤|火锅|面馆|小吃|奶茶|咖啡馆?|茶楼|茶馆|大排档|酒店|宾馆|旅馆|旅社|招待所|客栈|民宿|农家乐|度假村|超市|便利店|商场|百货|市场|菜场|批发市场|停车场|加油站|充电站|服务区|收费站|医院|诊所|卫生院|药店|药房|学校|中学|小学|幼儿园|大学|学院|小区|花园|公寓|大厦|写字楼|广场|购物中心|银行|邮局|派出所|公安局|政府|政务中心|地铁站|高铁站|火车站|客运站|汽车站|公交站|机场|航站楼|码头)(?:\s*[（(].*[)）])?$/u;
-const CLOUD_TEMP_NOISE_RE = /^(?:测试|试走|拉练|打卡|随便走走|热身|溜达|散步|记录|未命名|无标题|徒步|登山|爬山|骑行|跑步|运动|轨迹|路线|test|demo|temp|track|hike|hiking|walk|run|ride|activity)[\s_-]*\d*$/iu;
+const CLOUD_TEMP_NOISE_RE = /^(?:测试|试走|拉练|打卡|随便走走|热身|溜达|散步|记录|未命名|无标题|徒步|登山|爬山|骑行|跑步|运动|轨迹|路线|官方|未知|下载|导入|新建|备份|副本|路书|规划|路网|合订|合集|test|demo|temp|track|hike|hiking|walk|run|ride|activity|official|unknown|untitled|draft|network|collection)[\s_-]*\d*$/iu;
+const CLOUD_ROAD_NETWORK_NAME_RE = /(?:路网|合订|合集|路线集|轨迹集|全集|汇总|总图|大全|导航图|road\s*network|trail\s*network|route\s*collection|combined\s*trails)/iu;
 const CLOUD_BAD_CONTENT_RE = /(?:https?:\/\/|www\.|微信|vx|v信|加群|广告|代购|色情|赌博|政治|fuck|shit|spam)/i;
 const CLOUD_PERSONAL_STATUS_RE = /(?:下撤版?|迷路|走错|补录|草稿|备份|副本|测试版?|试走版?|未完成)$/u;
 const REPEATED_DECOR_NOISE_RE = /[~～]{1,}|[—–_=*#!！?？]{2,}/u;
@@ -871,7 +872,7 @@ function hasExcessiveNoiseRatio(name) {
 export function sanitizeCloudRouteName(raw) {
   const original = String(raw || '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
   if (!original) return '';
-  if (CLOUD_BAD_CONTENT_RE.test(original)) return '';
+  if (CLOUD_BAD_CONTENT_RE.test(original) || CLOUD_ROAD_NETWORK_NAME_RE.test(original)) return '';
   if (isHashOrRandomId(original)) return '';
   if (REPEATED_DECOR_NOISE_RE.test(original)) return '';
 
@@ -882,7 +883,7 @@ export function sanitizeCloudRouteName(raw) {
   if (s.length < 2 || s.length > 24) return '';
   if (isBannedAdminPlaceName(s) || isCommercialPoiName(s)) return '';
   if (isHashOrRandomId(s) || isGenericTrackTitle(s) || CLOUD_TEMP_NOISE_RE.test(s)) return '';
-  if (CLOUD_BAD_CONTENT_RE.test(s) || CLOUD_PERSONAL_STATUS_RE.test(s)) return '';
+  if (CLOUD_BAD_CONTENT_RE.test(s) || CLOUD_ROAD_NETWORK_NAME_RE.test(s) || CLOUD_PERSONAL_STATUS_RE.test(s)) return '';
   if (TRAILING_BARE_DIGITS_AFTER_CJK_RE.test(s)) return '';
   if (hasExcessiveNoiseRatio(s)) return '';
   return s;

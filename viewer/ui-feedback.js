@@ -48,9 +48,9 @@ export function createUiFeedback({ t, toolbox, afterShow }) {
 
   /**
    * @param {string} text
-   * @param {number} [hold]
+   * @param {number} [hold] Pass 0 to keep the toast visible until replaced or dismissed.
    * @param {string} [tone]
-   * @param {{ actionLabel?: string, onAction?: () => void, secondaryLabel?: string, onSecondary?: () => void } | null} [options]
+   * @param {{ actionLabel?: string, onAction?: () => void, secondaryLabel?: string, onSecondary?: () => void, replaceInPlace?: boolean } | null} [options]
    */
   function showToast(text, hold = 1500, tone = 'info', options = null) {
     const node = document.getElementById('toast');
@@ -62,8 +62,20 @@ export function createUiFeedback({ t, toolbox, afterShow }) {
 
     const hasPrimary = Boolean(options?.actionLabel && typeof options?.onAction === 'function');
     const hasSecondary = Boolean(options?.secondaryLabel && typeof options?.onSecondary === 'function');
+    const persistent = hold === 0;
     toastHasAction = hasPrimary || hasSecondary;
-    toastHoldMs = toastHasAction ? Math.max(hold, 5000) : hold;
+    toastHoldMs = persistent ? 0 : (toastHasAction ? Math.max(hold, 5000) : hold);
+
+    const alreadyVisible = !node.hidden && node.classList.contains('on');
+    const updateInPlace = alreadyVisible && !toastHasAction && Boolean(options?.replaceInPlace);
+
+    if (updateInPlace) {
+      node.textContent = text;
+      node.dataset.tone = tone || 'info';
+      node.classList.remove('has-action');
+      if (!persistent) armToastTimer(toastHoldMs);
+      return;
+    }
 
     node.replaceChildren();
     if (toastHasAction) {
@@ -109,9 +121,11 @@ export function createUiFeedback({ t, toolbox, afterShow }) {
     node.dataset.tone = tone || 'info';
     node.classList.toggle('has-action', toastHasAction);
     node.hidden = false;
-    node.classList.remove('on');
-    requestAnimationFrame(() => node.classList.add('on'));
-    armToastTimer(toastHoldMs);
+    if (!alreadyVisible) {
+      node.classList.remove('on');
+      requestAnimationFrame(() => node.classList.add('on'));
+    }
+    if (!persistent) armToastTimer(toastHoldMs);
   }
 
   function toggle() {
