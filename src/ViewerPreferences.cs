@@ -61,10 +61,26 @@ internal static class ViewerPreferences
         return true;
     }
 
+    private static bool IsCloudVoterId(string value)
+    {
+        if (value.Length < 16 || value.Length > 48)
+            return false;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            var isHex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+            if (!isHex)
+                return false;
+        }
+        return true;
+    }
+
     private static bool IsAllowed(string key, string value)
     {
         if (Allowed.TryGetValue(key, out var allowed) && Array.IndexOf(allowed, value) >= 0)
             return true;
+        if (string.Equals(key, "cloudVoter", StringComparison.Ordinal))
+            return IsCloudVoterId(value);
         return string.Equals(key, "layer", StringComparison.Ordinal) && IsCustomLayerId(value);
     }
 
@@ -103,11 +119,26 @@ internal static class ViewerPreferences
     private static readonly string LegacyFilePath = Path.Combine(
         SettingHelper.LocalDataPath, PluginIdentity.LegacyName, "viewer-settings.txt");
 
-    /// <summary>A stable query string for BuildViewerUrl; empty on first use or when the file is unreadable.</summary>
+    /// <summary>A stable query string for BuildViewerUrl; ensures a persistent random anonymous voter ID across upgrades.</summary>
     public static string Query()
     {
         MigrateLegacyFile(LegacyFilePath, FilePath);
+        EnsureCloudVoterId(FilePath);
         return QueryFromFile(FilePath);
+    }
+
+    internal static string EnsureCloudVoterId(string path)
+    {
+        lock (Gate)
+        {
+            var values = Load(path);
+            if (values.TryGetValue("cloudVoter", out var existing) && IsCloudVoterId(existing))
+                return existing;
+            var created = Guid.NewGuid().ToString("n").Substring(0, 24);
+            values["cloudVoter"] = created;
+            Save(path, values);
+            return created;
+        }
     }
 
     /// <summary>Test seam: the same reader and ordering against a caller-owned settings file.</summary>

@@ -810,9 +810,88 @@ const TRAILING_PLATFORM_NOISE_RE = /[\s_-]*(?:(?:两步路|六只脚|行者|咕�
 
 const METRIC_TOKEN_STRIP_RE = /[\s_+-]*\d+(?:\.\d+)?\s*(?:(?:km|mi|ft|m)(?![A-Za-z])|公里|千米|米)/gi;
 const DURATION_TOKEN_STRIP_RE = /[\s_-]*\d+\s*(?:(?:h|hr|hrs)(?=\s*\d|\b|[^A-Za-z])|小时)\s*(?:\d+\s*(?:(?:min|mins|m)(?![A-Za-z])|分钟|分)?)?/gi;
+const TRAILING_COPY_BRACKET_RE = /(?:\s*[（([【]\s*(?:\d+|副本|复制|备份|已修改|修改版|最终版|草稿|copy|v\d+(?:\.\d+)?)\s*[）)\]】])+$/iu;
+const EDGE_NOISE_PUNCT_RE = /^[\s~～_+\-—–·•#*!！?？=、,，.。:：;；/\\|｜]+|[\s~～_+\-—–·•#*!！?？=、,，.。:：;；/\\|｜]+$/gu;
+const LEADING_SEQ_PREFIX_RE = /^\d{1,4}[\s~～._\-·、]+(?=[\u4e00-\u9fa5A-Za-z])/u;
+const HOLIDAY_PREFIX_RE = /^(?:20\d{2}年?[\s_-]*)?(?:清明|五一|端午|中秋|国庆|元旦|春节|周末)[\s_-]*/u;
+
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const HEX_TOKEN_RE = /(?:^|[\s_\-~—./])([0-9a-f]{6,})(?=$|[\s_\-~—./])/gi;
+const LONG_ALNUM_ID_RE = /(?:^|[\s_\-~—./])([A-Za-z0-9]{10,})(?=$|[\s_\-~—./])/g;
+const BANNED_COMMERCIAL_POI_RE = /(?:土菜馆|餐馆|餐厅|饭店|饭庄|酒楼|酒家|烧烤|火锅|面馆|小吃|奶茶|咖啡馆?|茶楼|茶馆|大排档|酒店|宾馆|旅馆|旅社|招待所|客栈|民宿|农家乐|度假村|超市|便利店|商场|百货|市场|菜场|批发市场|停车场|加油站|充电站|服务区|收费站|医院|诊所|卫生院|药店|药房|学校|中学|小学|幼儿园|大学|学院|小区|花园|公寓|大厦|写字楼|广场|购物中心|银行|邮局|派出所|公安局|政府|政务中心|地铁站|高铁站|火车站|客运站|汽车站|公交站|机场|航站楼|码头)(?:\s*[（(].*[)）])?$/u;
+const CLOUD_TEMP_NOISE_RE = /^(?:测试|试走|拉练|打卡|随便走走|热身|溜达|散步|记录|未命名|无标题|徒步|登山|爬山|骑行|跑步|运动|轨迹|路线|test|demo|temp|track|hike|hiking|walk|run|ride|activity)[\s_-]*\d*$/iu;
+const CLOUD_BAD_CONTENT_RE = /(?:https?:\/\/|www\.|微信|vx|v信|加群|广告|代购|色情|赌博|政治|fuck|shit|spam)/i;
+const CLOUD_PERSONAL_STATUS_RE = /(?:下撤版?|迷路|走错|补录|草稿|备份|副本|测试版?|试走版?|未完成)$/u;
+const REPEATED_DECOR_NOISE_RE = /[~～]{1,}|[—–_=*#!！?？]{2,}/u;
+const TRAILING_BARE_DIGITS_AFTER_CJK_RE = /[\u4e00-\u9fa5]\d{2,}$/u;
+const VALID_ROUTE_TAG_STRIP_RE = /(?:D\d+(?:[-–]\d+)?|Day\s*\d+|[GSX]\d{2,4}|\d{2,4}(?:国道|省道|县道|拐)|[OABC][环线]|K2|TMB|EBC)/gi;
+
+export function isHashOrRandomId(text) {
+  const s = String(text || '').trim();
+  if (!s) return true;
+  if (/^[\d\s.:_+\-~—–]+$/.test(s)) return true;
+  if (UUID_RE.test(s)) return true;
+  HEX_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = HEX_TOKEN_RE.exec(s)) !== null) {
+    const tok = m[1];
+    if (/[0-9]/.test(tok) && /[a-f]/i.test(tok)) return true;
+  }
+  LONG_ALNUM_ID_RE.lastIndex = 0;
+  while ((m = LONG_ALNUM_ID_RE.exec(s)) !== null) {
+    const tok = m[1];
+    if (/[0-9]/.test(tok) && /[A-Za-z]/.test(tok)) return true;
+  }
+  return false;
+}
+
+export function isCommercialPoiName(name) {
+  const s = String(name || '').trim();
+  if (!s) return false;
+  return BANNED_COMMERCIAL_POI_RE.test(s);
+}
+
+function hasExcessiveNoiseRatio(name) {
+  const core = String(name || '').replace(VALID_ROUTE_TAG_STRIP_RE, '').replace(/\s+/g, '');
+  if (!core) return false;
+  const letters = (core.match(/[\u4e00-\u9fa5A-Za-z]/g) || []).length;
+  if (letters < 2) {
+    const rawLetters = (String(name || '').match(/[\u4e00-\u9fa5A-Za-z]/g) || []).length;
+    if (rawLetters < 2) return true;
+  }
+  const noise = (core.match(/[\d~～_+\-—–·•#*!！?？=、,，.。:：;；/\\|｜()（）[\]【】]/g) || []).length;
+  return core.length > 0 && (noise / core.length) > 0.5;
+}
+
+/**
+ * Clean and validate a candidate route name for community cloud consensus upload.
+ * Returns the sanitized name if valid, or '' if rejected by any quality/noise rule.
+ * @param {string} raw
+ */
+export function sanitizeCloudRouteName(raw) {
+  const original = String(raw || '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  if (!original) return '';
+  if (CLOUD_BAD_CONTENT_RE.test(original)) return '';
+  if (isHashOrRandomId(original)) return '';
+  if (REPEATED_DECOR_NOISE_RE.test(original)) return '';
+
+  let s = cleanTrackTitle(original);
+  s = s.replace(HOLIDAY_PREFIX_RE, '').replace(/^20\d{2}[\s_-]+/u, '').trim();
+  s = s.replace(EDGE_NOISE_PUNCT_RE, '').replace(/\s{2,}/g, ' ').trim();
+
+  if (s.length < 2 || s.length > 24) return '';
+  if (isBannedAdminPlaceName(s) || isCommercialPoiName(s)) return '';
+  if (isHashOrRandomId(s) || isGenericTrackTitle(s) || CLOUD_TEMP_NOISE_RE.test(s)) return '';
+  if (CLOUD_BAD_CONTENT_RE.test(s) || CLOUD_PERSONAL_STATUS_RE.test(s)) return '';
+  if (TRAILING_BARE_DIGITS_AFTER_CJK_RE.test(s)) return '';
+  if (hasExcessiveNoiseRatio(s)) return '';
+  return s;
+}
 
 function isGenericTrackTitle(cleaned) {
   if (!cleaned || /^[\d\s.:_+-]+$/.test(cleaned)) return true;
+  if (isHashOrRandomId(cleaned)) return true;
+  if (isCommercialPoiName(cleaned)) return true;
   if (GENERIC_DEVICE_RE.test(cleaned)) return true;
   const normalized = cleaned
     .replace(DURATION_TOKEN_STRIP_RE, ' ')
@@ -908,7 +987,10 @@ export function cleanTrackTitle(raw) {
   s = s.replace(/[\s_-]*\d{10,}$/u, '');
   s = s.replace(/^(?:竖向|横向|环)[_\-\s]+/u, '');
   s = s.replace(TRAILING_PLATFORM_NOISE_RE, '');
-  s = s.replace(/^[_+\-\s]+|[_+\-\s]+$/g, '');
+  s = s.replace(TRAILING_COPY_BRACKET_RE, '');
+  s = s.replace(EDGE_NOISE_PUNCT_RE, '');
+  s = s.replace(LEADING_SEQ_PREFIX_RE, '');
+  s = s.replace(EDGE_NOISE_PUNCT_RE, '').replace(/\s{2,}/g, ' ').trim();
   // Strip redundant leading city/province prefix like "孝感市双峰山小环线" -> "双峰山小环线"
   if (!GENERIC_ADMIN_ONLY_RE.test(s)) {
     const stripped = s.replace(LEADING_ADMIN_PREFIX_RE, '').trim();

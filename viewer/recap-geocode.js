@@ -6,7 +6,12 @@ import { formatDistance, formatElevation } from './format.js';
 import { distanceMeters } from './geo.js';
 import { cleanTrackTitle, extractCoreMountainName, isBannedAdminPlaceName } from './recap-regions.js';
 import { matchRouteFingerprints, normalizeRouteFingerprint } from './recap-fingerprint.js';
-import { contributeRouteNameIfOptedIn, lookupCloudRouteFingerprint } from './recap-cloud.js';
+import {
+  contributeRouteNameIfOptedIn,
+  hydrateCloudSentCache,
+  lookupCloudRouteFingerprint,
+  setCloudSentPersistHook,
+} from './recap-cloud.js';
 
 const PEAK_CACHE_KEY = 'trailviewer.recap.peakCache.v2';
 const CUSTOM_NAMES_KEY = 'trailviewer.recap.customNames.v1';
@@ -36,7 +41,7 @@ const NON_OUTDOOR_POI_RE = /(?:站|大学|学院|中学|小学|幼儿园|医院|
  * @typedef {{ zh: string, en: string }} PeakCacheEntry
  * @typedef {{ zh: string, lat: number, lon: number }} PersonalPeakEntry
  * @typedef {{ name: string, core: string, pts: number[], distKm: number, asc: number, maxEle: number | null, loop: boolean }} RouteFingerprintEntry
- * @typedef {{ v: number, customNames: Record<string, string>, peakCache: Record<string, PeakCacheEntry>, personalPeaks: PersonalPeakEntry[], routeFingerprints: RouteFingerprintEntry[] }} RecapPeakStoreState
+ * @typedef {{ v: number, customNames: Record<string, string>, peakCache: Record<string, PeakCacheEntry>, personalPeaks: PersonalPeakEntry[], routeFingerprints: RouteFingerprintEntry[], cloudSent?: Record<string, string> }} RecapPeakStoreState
  */
 
 /** @type {RecapPeakStoreState | null} */
@@ -187,6 +192,16 @@ function mergeHostDataIntoState(state, hostData) {
       }
     }
   }
+  if (hostData.cloudSent && typeof hostData.cloudSent === 'object' && !Array.isArray(hostData.cloudSent)) {
+    state.cloudSent = state.cloudSent || {};
+    for (const [k, v] of Object.entries(hostData.cloudSent)) {
+      const val = String(v || '').trim();
+      if (k && val && !state.cloudSent[k]) {
+        state.cloudSent[k] = val;
+      }
+    }
+    hydrateCloudSentCache(state.cloudSent);
+  }
 }
 
 /**
@@ -207,6 +222,8 @@ function ensureState() {
   const mergedPersonal = [];
   /** @type {RouteFingerprintEntry[]} */
   const mergedRouteFps = [];
+  /** @type {Record<string, string>} */
+  const cloudSent = {};
 
   if (hostData && typeof hostData === 'object') {
     hostHydrated = true;
@@ -228,6 +245,12 @@ function ensureState() {
     }
     if (Array.isArray(hostData.routeFingerprints)) {
       mergedRouteFps.push(...normalizeRouteFingerprintEntries(hostData.routeFingerprints));
+    }
+    if (hostData.cloudSent && typeof hostData.cloudSent === 'object' && !Array.isArray(hostData.cloudSent)) {
+      for (const [k, v] of Object.entries(hostData.cloudSent)) {
+        const val = String(v || '').trim();
+        if (k && val) cloudSent[k] = val;
+      }
     }
   }
 
@@ -275,7 +298,17 @@ function ensureState() {
     peakCache,
     personalPeaks: mergedPersonal,
     routeFingerprints: mergedRouteFps,
+    cloudSent,
   };
+
+  hydrateCloudSentCache(cloudSent);
+  setCloudSentPersistHook((sentMap) => {
+    if (!cachedState) return;
+    cachedState.cloudSent = { ...sentMap };
+    if (canPersistToHost()) {
+      scheduleHostPersist(false);
+    }
+  });
 
   if (migratedFromLocal && canPersistToHost()) {
     scheduleHostPersist(false);

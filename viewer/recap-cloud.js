@@ -5,7 +5,7 @@
 
 import { findChinaProvince } from './recap-china-map.js';
 import { anonymizeRouteFingerprint } from './recap-fingerprint.js';
-import { cleanTrackTitle, extractCoreMountainName, isBannedAdminPlaceName } from './recap-regions.js';
+import { extractCoreMountainName, isBannedAdminPlaceName, sanitizeCloudRouteName } from './recap-regions.js';
 
 export const DEFAULT_CLOUD_API_BASE = 'https://routes.wtod.tech';
 const MATCH_CACHE_KEY = 'trailviewer.recap.cloudMatches.v2';
@@ -19,7 +19,6 @@ const MAX_CACHED_MATCHES = 1000;
 const MAX_SENT_SIGS = 800;
 const HIT_TTL_MS = 30 * 24 * 3600 * 1000;
 const MISS_TTL_MS = 3 * 24 * 3600 * 1000;
-const TEMP_NON_ROUTE_RE = /^(?:测试|试走|拉练|打卡|随便走走|热身|溜达|散步|记录|未命名|test|demo|temp)[\s_-]*\d*$/iu;
 
 /**
  * @typedef {{ name: string, core: string, tier: 'exact' | 'core', score: number, votes: number, ts?: number }} CachedCloudMatch
@@ -31,6 +30,8 @@ const TEMP_NON_ROUTE_RE = /^(?:测试|试走|拉练|打卡|随便走走|热身|�
 let memoryMatches = null;
 /** @type {Record<string, string> | null} */
 let memorySent = null;
+/** @type {((cache: Record<string, string>) => void) | null} */
+let persistSentHook = null;
 
 function getWindow() {
   return typeof window !== 'undefined' ? window : null;
@@ -106,10 +107,22 @@ export function markCloudSharePrompted() {
 }
 
 /**
- * Return a locally generated random anonymous voter token (never tied to hardware or user identity).
+ * Return a durable random anonymous voter token (preferring host-persisted URL param across upgrades,
+ * never tied to hardware or user identity).
  */
 export function getOrCreateAnonymousVoterId() {
   const win = getWindow();
+  try {
+    const search = win?.location?.search || '';
+    const params = new URLSearchParams(search);
+    const fromHost = (params.get('cloudVoter') || '').trim();
+    if (fromHost.length >= 16 && /^[0-9a-f]{16,48}$/i.test(fromHost)) {
+      try { win?.localStorage?.setItem(VOTER_STORAGE_KEY, fromHost); } catch { /* ignore */ }
+      return fromHost;
+    }
+  } catch {
+    // Ignore URL parse errors
+  }
   try {
     const existing = win?.localStorage?.getItem(VOTER_STORAGE_KEY);
     if (existing && existing.length >= 16) return existing;
@@ -216,6 +229,44 @@ function saveSentCache(cache) {
   } catch {
     // Ignore
   }
+  try {
+    persistSentHook?.(cache);
+  } catch {
+    // Ignore host sync errors
+  }
+}
+
+/**
+ * Hydrate the sent-signature deduplication cache from host-persisted storage so upgrades don't re-submit.
+ * @param {Record<string, string> | null | undefined} hostSent
+ */
+export function hydrateCloudSentCache(hostSent) {
+  if (!hostSent || typeof hostSent !== 'object' || Array.isArray(hostSent)) return;
+  const cache = loadSentCache();
+  let changed = false;
+  for (const [k, v] of Object.entries(hostSent)) {
+    const val = String(v || '').trim();
+    if (k && val && !cache[k]) {
+      cache[k] = val;
+      changed = true;
+    }
+  }
+  if (changed) {
+    const win = getWindow();
+    try {
+      win?.localStorage?.setItem(SENT_SIGS_KEY, JSON.stringify(cache));
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+/**
+ * Register a callback to mirror sent-signature updates into durable host storage.
+ * @param {((cache: Record<string, string>) => void) | null} fn
+ */
+export function setCloudSentPersistHook(fn) {
+  persistSentHook = typeof fn === 'function' ? fn : null;
 }
 
 /**
@@ -224,6 +275,7 @@ function saveSentCache(cache) {
 export function _resetCloudCacheForTests() {
   memoryMatches = null;
   memorySent = null;
+  persistSentHook = null;
 }
 
 /**
@@ -380,12 +432,8 @@ export async function contributeRouteNameIfOptedIn(rawName, trackMeta, options =
   if (!trackMeta?.routeFingerprint) {
     return { sent: false, reason: 'no_fingerprint' };
   }
-  const cleaned = cleanTrackTitle(String(rawName || '').trim())
-    .replace(/^(?:20\d{2}年?[\s_-]*)?(?:清明|五一|端午|中秋|国庆|元旦|春节|周末)[\s_-]*/u, '')
-    .replace(/^20\d{2}[\s_-]+/u, '')
-    .trim();
-  const name = cleaned.length >= 2 ? cleaned : String(rawName || '').trim();
-  if (name.length < 2 || name.length > 28 || isBannedAdminPlaceName(name) || TEMP_NON_ROUTE_RE.test(name)) {
+  const name = sanitizeCloudRouteName(rawName);
+  if (!name) {
     return { sent: false, reason: 'invalid_name' };
   }
   const anonFp = anonymizeRouteFingerprint(trackMeta.routeFingerprint);

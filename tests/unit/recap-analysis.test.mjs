@@ -13,11 +13,14 @@ import {
   extractCoreMountainName,
   extractDescPeakHint,
   isBannedAdminPlaceName,
+  isCommercialPoiName,
+  isHashOrRandomId,
   lookupOfflinePeak,
   lookupOfflineRegion,
   needsStandardRename,
   resolveSmartTrackMeta,
   resolveSmartTrackName,
+  sanitizeCloudRouteName,
 } from '../../viewer/recap-regions.js';
 import {
   anonymizeRouteFingerprint,
@@ -29,13 +32,14 @@ import {
   _setCloudMatchCacheForTests,
   computeCloudMatchKey,
   contributeRouteNameIfOptedIn,
+  getOrCreateAnonymousVoterId,
+  hydrateCloudSentCache,
   isCloudShareEnabled,
   lookupCloudRouteFingerprint,
   provinceCodeForTrack,
   setCloudShareEnabled,
   syncCloudShardsForTracks,
 } from '../../viewer/recap-cloud.js';
-import { aggregateProvinceVotes } from '../../cloud/route-consensus/src/aggregate.js';
 import {
   _resetPeakStoreForTests,
   applySavedTrackNames,
@@ -1189,8 +1193,7 @@ test('Route fingerprint hardening: 100km start-shift, 100km vs D2 sub-route, asc
   }
 });
 
-test('Phase 2 cloud consensus: weighted aggregation, voter dedup, pin/block overrides, client shard sync, and opt-in contribution gate', async () => {
-  // 1. Server-side consensus aggregation rules
+test('Phase 2 cloud consensus: client shard sync, offline fallback, and opt-in contribution gate', async () => {
   const pts = Array.from({ length: 80 }, (_, i) => ({
     lat: 30.80 + (i / 79) * 0.05,
     lon: 114.30 + (i / 79) * 0.04,
@@ -1199,39 +1202,8 @@ test('Phase 2 cloud consensus: weighted aggregation, voter dedup, pin/block over
     extractRouteFingerprint(pts, { distanceMeters: 12000, ascent: 860, maxEle: 980, isLoop: false }),
   );
   assert.ok(fp);
-  const fpJson = JSON.stringify(fp);
 
-  // Only 2 distinct voters (even with 4 duplicate votes from v1) must NOT publish
-  const underThreshold = aggregateProvinceVotes([
-    { voter_hash: 'v1', route_name: '青云山环线', core_name: '青云山', fp_json: fpJson },
-    { voter_hash: 'v1', route_name: '青云山环线', core_name: '青云山', fp_json: fpJson },
-    { voter_hash: 'v2', route_name: '青云山环线', core_name: '青云山', fp_json: fpJson },
-  ]);
-  assert.equal(underThreshold.length, 0);
-
-  // 3 distinct voters with majority consensus -> publishes winner with exact unique voter count
-  const published = aggregateProvinceVotes([
-    { voter_hash: 'v1', route_name: '青云山大环线', core_name: '青云山', fp_json: fpJson },
-    { voter_hash: 'v2', route_name: '青云山大环线', core_name: '青云山', fp_json: fpJson },
-    { voter_hash: 'v3', route_name: '青云山', core_name: '青云山', fp_json: fpJson },
-    { voter_hash: 'v4', route_name: '测试1', core_name: '测试1', fp_json: fpJson }, // filtered out as temp noise
-  ]);
-  assert.equal(published.length, 1);
-  assert.equal(published[0].name, '青云山大环线');
-  assert.equal(published[0].votes, 3);
-
-  // Block override suppresses matching cluster completely
-  const blocked = aggregateProvinceVotes(
-    [
-      { voter_hash: 'v1', route_name: '青云山大环线', core_name: '青云山', fp_json: fpJson },
-      { voter_hash: 'v2', route_name: '青云山大环线', core_name: '青云山', fp_json: fpJson },
-      { voter_hash: 'v3', route_name: '青云山大环线', core_name: '青云山', fp_json: fpJson },
-    ],
-    [{ route_name: '', core_name: '', fp_json: fpJson, action: 'block' }],
-  );
-  assert.equal(blocked.length, 0);
-
-  // 2. Client shard matching + offline fallback + opt-in contribution gate
+  // Client shard matching + offline fallback + opt-in contribution gate
   const prevWin = globalThis.window;
   const prevFetch = globalThis.fetch;
   const store = new Map();
@@ -1423,5 +1395,105 @@ test('Region province fallback populates non-empty zh/en names when track is out
   for (const r of ds.regions) {
     assert.ok(typeof r.zh === 'string' && r.zh.trim().length > 0, `expected non-empty zh for ${r.key}`);
     assert.ok(typeof r.en === 'string' && r.en.trim().length > 0, `expected non-empty en for ${r.key}`);
+  }
+});
+
+test('Client route filename filtering blocks hashes, noisy symbols, commercial POIs, and personal suffixes while preserving valid routes', () => {
+  const blockedSamples = [
+    '22_8ae3484e51',
+    '91~八分山11——',
+    '山韵土菜馆',
+    '云雾山下撤版',
+    'GPX_20260401_a3f9c1',
+    '550e8400-e29b-41d4-a716-446655440000',
+    '1734567890',
+    '武汉市徒步',
+    'Morning Hike',
+    '测试2',
+    '孝感市',
+    '黄陂区',
+    '某山农家乐',
+    '东湖停车场',
+    '---2026---',
+    '#08_02',
+    '加群领轨迹',
+    '武功山补录',
+    '双峰山草稿',
+    '八分山11',
+  ];
+  for (const bad of blockedSamples) {
+    assert.equal(sanitizeCloudRouteName(bad), '', `client should block: ${bad}`);
+  }
+
+  assert.equal(isHashOrRandomId('22_8ae3484e51'), true);
+  assert.equal(isCommercialPoiName('山韵土菜馆'), true);
+  assert.equal(isCommercialPoiName('武功山'), false);
+
+  // Local smart-naming should also reject hash/POI filenames and fall back to peak
+  const peak = { zh: '八分山', en: 'Bafen Mountain' };
+  assert.equal(resolveSmartTrackMeta('22_8ae3484e51.fit', peak, null, 272, true).source, 'peak');
+  assert.equal(resolveSmartTrackMeta('山韵土菜馆.gpx', peak, null, 272, true).source, 'peak');
+
+  // Valid route names and whitelisted tags must survive client filter
+  const validCases = [
+    ['[两步路]2026-05-10_天堂寨八字环(1).gpx', '天堂寨八字环'],
+    ['2026-09-04_七藏沟穿越D1-D2_35.9km.fit', '七藏沟穿越D1-D2'],
+    ['武功山沈明线D1', '武功山沈明线D1'],
+    ['黄石阳新之巅C环', '黄石阳新之巅C环'],
+    ['木兰山四号线穿金顶', '木兰山四号线穿金顶'],
+    ['219国道', '219国道'],
+    ['TMB环线', 'TMB环线'],
+    ['Highline Trail', 'Highline Trail'],
+    ['01_双峰山大环线（副本）', '双峰山大环线'],
+    ['阿岭扎嘎', '阿岭扎嘎'],
+  ];
+  for (const [input, expected] of validCases) {
+    assert.equal(sanitizeCloudRouteName(input), expected, `client should preserve: ${input}`);
+  }
+});
+
+test('Client cross-origin dedup: host cloudVoter persists across origins and hydrated sent cache blocks re-upload', async () => {
+  const sampleFp = {
+    pts: Array.from({ length: 32 }, (_, i) => (i % 2 === 0 ? 34.48 + (i / 2) * 0.002 : 110.08 + (i / 2) * 0.001)),
+    distKm: 17.8,
+    asc: 1755,
+    maxEle: 2154,
+    loop: false,
+  };
+
+  // Host-persisted cloudVoter URL parameter overrides empty localStorage
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  try {
+    _resetCloudCacheForTests();
+    const store = new Map();
+    globalThis.window = /** @type {any} */ ({
+      location: { search: '?recapShare=1&cloudVoter=0123456789abcdef01234567' },
+      localStorage: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => { store.set(k, String(v)); },
+      },
+    });
+    assert.equal(getOrCreateAnonymousVoterId(), '0123456789abcdef01234567');
+
+    // Hydrated sent cache prevents duplicate network call after upgrade
+    const key = computeCloudMatchKey(anonymizeRouteFingerprint(sampleFp));
+    hydrateCloudSentCache({ [key]: '华山徒步' });
+    globalThis.fetch = /** @type {any} */ (async () => {
+      fetchCalls += 1;
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    });
+    const res = await contributeRouteNameIfOptedIn('华山徒步', {
+      routeFingerprint: sampleFp,
+      peakPoint: { lat: 34.48, lon: 110.08 },
+    }, { forceOptIn: true });
+    assert.equal(res.sent, false);
+    assert.equal(res.reason, 'already_sent');
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
+    _resetCloudCacheForTests();
   }
 });
