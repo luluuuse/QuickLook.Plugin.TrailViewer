@@ -52,6 +52,69 @@
     <AssemblyMetadata Include="TrailViewerPreferencesSchemaVersion" Value="$(TrailViewerPreferencesSchemaVersion)" />
   </ItemGroup>
 
+  <UsingTask TaskName="ComputeViewerBuildIdTask" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <ViewerFolder ParameterType="System.String" Required="true" />
+      <ProtocolVersion ParameterType="System.String" Required="true" />
+      <BuildId ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Security.Cryptography" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        if (!Directory.Exists(ViewerFolder))
+        {
+            BuildId = string.Empty;
+            return true;
+        }
+        var root = Path.GetFullPath(ViewerFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var files = Directory.GetFiles(ViewerFolder, "*", SearchOption.AllDirectories)
+            .OrderBy(p => Path.GetFullPath(p).Substring(root.Length), StringComparer.Ordinal)
+            .ToArray();
+        if (files.Length == 0)
+        {
+            BuildId = string.Empty;
+            return true;
+        }
+        using (var hash = SHA256.Create())
+        {
+            var proto = Encoding.ASCII.GetBytes("protocol:" + ProtocolVersion + "\n");
+            hash.TransformBlock(proto, 0, proto.Length, null, 0);
+            var sep = new byte[] { 0 };
+            var buf = new byte[81920];
+            foreach (var file in files)
+            {
+                var rel = Path.GetFullPath(file).Substring(root.Length).Replace('\\', '/');
+                var relBytes = Encoding.UTF8.GetBytes(rel);
+                hash.TransformBlock(relBytes, 0, relBytes.Length, null, 0);
+                hash.TransformBlock(sep, 0, 1, null, 0);
+                using (var stream = File.OpenRead(file))
+                {
+                    int read;
+                    while ((read = stream.Read(buf, 0, buf.Length)) > 0)
+                        hash.TransformBlock(buf, 0, read, null, 0);
+                }
+                hash.TransformBlock(sep, 0, 1, null, 0);
+            }
+            hash.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+            BuildId = BitConverter.ToString(hash.Hash).Replace("-", "").ToLowerInvariant().Substring(0, 12);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="InjectViewerBuildId" BeforeTargets="GetAssemblyAttributes">
+    <ComputeViewerBuildIdTask ViewerFolder="$(MSBuildProjectDirectory)\..\viewer" ProtocolVersion="$(TrailViewerViewerProtocolVersion)">
+      <Output TaskParameter="BuildId" PropertyName="_ComputedViewerBuildId" />
+    </ComputeViewerBuildIdTask>
+    <ItemGroup Condition="'$(_ComputedViewerBuildId)' != ''">
+      <AssemblyMetadata Include="TrailViewerViewerBuildId" Value="$(_ComputedViewerBuildId)" />
+    </ItemGroup>
+  </Target>
+
   <!-- QuickLook reads a plugin's version from this file, not from the assembly, so the number in its plugin list
        comes from here. Written from $(Version) at build time: one hand-kept copy had drifted six releases behind
        the code, and no amount of care would have kept the two in step. -->

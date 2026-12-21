@@ -711,6 +711,26 @@ internal sealed class GlobalKeys : IDisposable
         }
     }
 
+    private static string? TryGetProcessName(uint pid)
+    {
+        if (pid == 0) return null;
+        var handle = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (handle == IntPtr.Zero)
+            return null;
+        try
+        {
+            var sb = new System.Text.StringBuilder(260);
+            var len = (uint)sb.Capacity;
+            if (!QueryFullProcessImageName(handle, 0, sb, ref len) || len == 0)
+                return null;
+            return System.IO.Path.GetFileNameWithoutExtension(sb.ToString(0, (int)len));
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
     private string ForegroundName()
     {
         MaybeExpirePidCaches();
@@ -720,22 +740,11 @@ internal sealed class GlobalKeys : IDisposable
         GetWindowThreadProcessId(hwnd, out var pid);
         if (_foregroundNames.TryGetValue(pid, out var cached))
             return cached;
-        try
-        {
-            using var process = Process.GetProcessById((int)pid);
-            if (_foregroundNames.Count > 32)
-                _foregroundNames.Clear();
-            _foregroundNames[pid] = process.ProcessName;
-            return process.ProcessName;
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
-        {
-            if (_foregroundNames.Count > 32)
-                _foregroundNames.Clear();
-            var fallback = "pid" + pid;
-            _foregroundNames[pid] = fallback;
-            return fallback;
-        }
+        var name = TryGetProcessName(pid) ?? ("pid" + pid);
+        if (_foregroundNames.Count > 32)
+            _foregroundNames.Clear();
+        _foregroundNames[pid] = name;
+        return name;
     }
 
     private bool IsHostProcess(uint pid)
@@ -744,16 +753,8 @@ internal sealed class GlobalKeys : IDisposable
         if (_hostPids.TryGetValue(pid, out var known))
             return known;
 
-        var host = false;
-        try
-        {
-            using var process = Process.GetProcessById((int)pid);
-            host = HostProcesses.Contains(process.ProcessName);
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
-        {
-            // The window outlived its process for a moment; treat it as a stranger.
-        }
+        var name = TryGetProcessName(pid);
+        var host = !string.IsNullOrEmpty(name) && HostProcesses.Contains(name!);
 
         if (_hostPids.Count > 32) // a long session should not grow a map forever
             _hostPids.Clear();
@@ -846,7 +847,7 @@ internal sealed class GlobalKeys : IDisposable
             // Already shut down.
         }
 
-        var stopped = _thread == null || _thread.Join(2000);
+        var stopped = _thread == null || _thread.Join(250);
         if (stopped)
             _ready.Dispose();
     }
@@ -954,6 +955,18 @@ internal sealed class GlobalKeys : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool QueryFullProcessImageName(
+        IntPtr hProcess, uint dwFlags, System.Text.StringBuilder lpExeName, ref uint lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vk);

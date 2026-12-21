@@ -288,13 +288,19 @@ export function createHostBridge() {
     });
   }
 
+  function decodeBase64Utf8(base64) {
+    if (!base64) return '';
+    const bytes = decodeBase64Bytes(base64);
+    return bytes.length > 0 ? new TextDecoder('utf-8').decode(bytes) : '';
+  }
+
   function trackImportListResult(id, encodedJson = '') {
     const pending = pendingTrackImportLists.get(id);
     if (!pending) return;
     pendingTrackImportLists.delete(id);
     clearTimeout(pending.timer);
     try {
-      const parsed = JSON.parse(decodeMessage(encodedJson) || '[]');
+      const parsed = JSON.parse(decodeBase64Utf8(encodedJson) || '[]');
       pending.resolve(Array.isArray(parsed) ? parsed : []);
     } catch {
       pending.resolve([]);
@@ -551,7 +557,10 @@ export function createHostBridge() {
         trackImportResult(parts[1], Number(parts[2]), parts[3], parts[4]);
       } else if (parts[0] === 'updateStatus') {
         let parsed = null;
-        try { parsed = JSON.parse(decodeMessage(parts[1])); } catch (err) {
+        try {
+          const text = decodeBase64Utf8(parts[1] || '');
+          parsed = text ? JSON.parse(text) : null;
+        } catch (err) {
           recordDiagnostic('protocol', 'malformed-update-status', {
             error: err instanceof Error ? err.message : String(err),
           });

@@ -189,7 +189,7 @@ test('listSiblingTracks and importExternalTrack exchange host messages safely', 
   const listPromise = bridge.listSiblingTracks();
   const [listCmd, listId] = posted.shift().split('\t');
   assert.equal(listCmd, 'track-import-list');
-  emitWebMessage(`trackImportList\t${listId}\t${encodeURIComponent(JSON.stringify([{ name: 'day2.gpx', size: 1024 }]))}`);
+  emitWebMessage(`trackImportList\t${listId}\t${globalThis.Buffer.from(JSON.stringify([{ name: 'day2.gpx', size: 1024 }]), 'utf8').toString('base64')}`);
   assert.deepEqual(await listPromise, [{ name: 'day2.gpx', size: 1024 }]);
 
   const importPromise = bridge.importExternalTrack({ mode: 'sibling', name: 'day2.gpx' });
@@ -303,7 +303,7 @@ test('host bridge routes update check, download, ignore, open and host update ca
   assert.equal(posted[3], 'update-ignore\t1.30.0');
   assert.equal(posted[4], `update-open\t${encodeURIComponent('https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases')}`);
 
-  emitWebMessage(`updateStatus\t${encodeURIComponent(JSON.stringify({ Status: 'available', LatestVersion: '1.30.0', HasUpdate: true }))}`);
+  emitWebMessage(`updateStatus\t${globalThis.Buffer.from(JSON.stringify({ Status: 'available', LatestVersion: '1.30.0', HasUpdate: true }), 'utf8').toString('base64')}`);
   emitWebMessage('updateProgress\t1024\t4096');
   emitWebMessage('updateDownloadResult\t1\tC%3A%5Ctemp%5Cb.qlplugin');
   assert.deepEqual(events, [

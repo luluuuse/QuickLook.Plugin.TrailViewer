@@ -344,11 +344,12 @@ export function generateMilestoneWaypoints(
   const segs = ensureTracksMutable(next).filter((seg) => seg.length > 0);
   if (segs.length === 0) return { track: next, addedCount: 0 };
 
-  const stepMeters = Number.isFinite(customStepMeters) && customStepMeters >= 100
+  const validCustomStep = typeof customStepMeters === 'number' && Number.isFinite(customStepMeters) && customStepMeters >= 100
     ? customStepMeters
-    : Math.max(100, (Number(intervalKm) || 5) * 1000);
-  const labelScaleMeters = Number.isFinite(customStepMeters) && customStepMeters >= 100
-    ? customStepMeters / (Number(intervalKm) || 5)
+    : null;
+  const stepMeters = validCustomStep ?? Math.max(100, (Number(intervalKm) || 5) * 1000);
+  const labelScaleMeters = validCustomStep !== null
+    ? validCustomStep / (Number(intervalKm) || 5)
     : 1000;
   const parsedMinGap = Number(minDistanceMeters);
   const minGap = Number.isFinite(parsedMinGap) ? Math.max(0, parsedMinGap) : 50;

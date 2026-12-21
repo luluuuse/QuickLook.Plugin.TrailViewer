@@ -43,6 +43,8 @@ internal static class SelfTests
             TestAttachmentExport(temporary);
             TestUpdateChecker(temporary);
             TestPanelStateMachines();
+            TestRecapPeakStore(temporary);
+            TestDnsValidationAndBuildId();
         }
         finally
         {
@@ -1123,6 +1125,121 @@ internal static class SelfTests
             ViewerMessages.PressKey("m") == "pressKey\tm"
             && ViewerMessages.SetTiandituKey("0123abcd") == "setTiandituKey\t0123abcd"
             && ViewerMessages.SetTiandituKey(null) == "setTiandituKey\t");
+
+        // >70 KB UTF-8 JSON payloads must not crash .NET 4.6.2 Uri.EscapeDataString (65519 char limit)
+        var longChinese = string.Concat(Enumerable.Repeat("武功山反穿大环线轨迹更新日志说明。", 1800));
+        var bigJson = "{\"items\":\"" + longChinese + "\"}";
+        Check("TrackImportList encodes >70 KB UTF-8 JSON with Base64 safely",
+            ViewerMessages.TrackImportList("id-big", bigJson) == "trackImportList\tid-big\t" + Base64(bigJson));
+        Check("UpdateStatus encodes >70 KB UTF-8 JSON with Base64 safely",
+            ViewerMessages.UpdateStatus(bigJson) == "updateStatus\t" + Base64(bigJson));
+    }
+
+    private static void TestRecapPeakStore(string temporary)
+    {
+        var storePath = Path.Combine(temporary, "recap-peaks-test.json");
+        var pts16 = string.Join(",", Enumerable.Range(0, 16).Select(i => (i % 2 == 0 ? 30.1 + i * 0.001 : 114.2 + i * 0.001).ToString("F4", System.Globalization.CultureInfo.InvariantCulture)));
+        var pts48 = string.Join(",", Enumerable.Range(0, 48).Select(i => (i % 2 == 0 ? 31.1 + i * 0.001 : 115.2 + i * 0.001).ToString("F4", System.Globalization.CultureInfo.InvariantCulture)));
+        var pts240 = string.Join(",", Enumerable.Range(0, 240).Select(i => (i % 2 == 0 ? 32.1 + i * 0.0002 : 116.2 + i * 0.0002).ToString("F4", System.Globalization.CultureInfo.InvariantCulture)));
+        var ptsOdd = string.Join(",", Enumerable.Range(0, 17).Select(i => "30.1000"));
+        var ptsTooLong = string.Join(",", Enumerable.Range(0, 302).Select(i => "30.1000"));
+        var payload = "{\"v\":1,\"customNames\":{},\"peakCache\":{},\"personalPeaks\":[],\"routeFingerprints\":["
+            + "{\"name\":\"路线16\",\"core\":\"山A\",\"pts\":[" + pts16 + "],\"distKm\":5.2,\"asc\":300,\"loop\":false},"
+            + "{\"name\":\"路线48\",\"core\":\"山B\",\"pts\":[" + pts48 + "],\"distKm\":12.8,\"asc\":900,\"loop\":true},"
+            + "{\"name\":\"路线240\",\"core\":\"山C\",\"pts\":[" + pts240 + "],\"distKm\":38.5,\"asc\":2400,\"loop\":false},"
+            + "{\"name\":\"非法奇数\",\"core\":\"山D\",\"pts\":[" + ptsOdd + "],\"distKm\":6.0,\"asc\":200,\"loop\":false},"
+            + "{\"name\":\"超长点位\",\"core\":\"山E\",\"pts\":[" + ptsTooLong + "],\"distKm\":60.0,\"asc\":3000,\"loop\":false}"
+            + "]}";
+        var saved = RecapPeakStore.SaveJsonToFile(payload, storePath);
+        var loaded = RecapPeakStore.LoadJsonFromFile(storePath) ?? "";
+        Check("RecapPeakStore round-trips variable-length 16/48/240 fingerprints",
+            saved && loaded.Contains("路线16") && loaded.Contains("路线48") && loaded.Contains("路线240"),
+            loaded);
+        Check("RecapPeakStore rejects odd-length and >300-length fingerprints",
+            !loaded.Contains("非法奇数") && !loaded.Contains("超长点位"),
+            loaded);
+    }
+
+    private static void TestDnsValidationAndBuildId()
+    {
+        var prevResolver = AttachmentExport.DnsResolverForTest;
+        try
+        {
+            // 3.1: NodeProber blocks custom tile domain that resolves to RFC1918 private IP
+            AttachmentExport.DnsResolverForTest = host =>
+                string.Equals(host, "private-tile.example.test", StringComparison.OrdinalIgnoreCase)
+                    ? new[] { System.Net.IPAddress.Parse("10.0.0.5") }
+                    : new[] { System.Net.IPAddress.Parse("93.184.216.34") };
+
+            var customMatchers = TileCache.BuildCustomHostMatchers("[{\"url\":\"https://private-tile.example.test/{z}/{x}/{y}.png\"}]");
+            var probeBlocked = NodeProber.ProbeAsync(
+                "https://private-tile.example.test/1/2/3.png", 2000, customMatchers, CancellationToken.None).GetAwaiter().GetResult();
+            Check("NodeProber blocks domain resolving to RFC1918 private IP",
+                !probeBlocked.Ok && probeBlocked.Reason == "invalid",
+                probeBlocked.Reason);
+
+            // 3.1: Cancelling one caller of EnsurePublicHostAsync does not poison a concurrent caller for the same host
+            using var gate = new ManualResetEventSlim(false);
+            AttachmentExport.DnsResolverForTest = _ =>
+            {
+                gate.Wait(2000);
+                return new[] { System.Net.IPAddress.Parse("93.184.216.34") };
+            };
+            var hostChecks = new System.Collections.Concurrent.ConcurrentDictionary<string, System.Threading.Tasks.Task<bool>>(StringComparer.OrdinalIgnoreCase);
+            var uri = new Uri("https://shared-cdn.example.test/photo.jpg");
+            using var cts1 = new CancellationTokenSource();
+            var t1 = AttachmentExport.EnsurePublicHostAsync(uri, hostChecks, cts1.Token);
+            var t2 = AttachmentExport.EnsurePublicHostAsync(uri, hostChecks, CancellationToken.None);
+            cts1.Cancel();
+            var t1Canceled = false;
+            try { t1.GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) { t1Canceled = true; }
+            gate.Set();
+            var t2Succeeded = false;
+            try { t2.GetAwaiter().GetResult(); t2Succeeded = true; }
+            catch { t2Succeeded = false; }
+            Check("EnsurePublicHostAsync isolates single-caller cancellation from concurrent callers",
+                t1Canceled && t2Succeeded,
+                $"t1Canceled={t1Canceled}, t2Succeeded={t2Succeeded}");
+
+            // 3.5: Precomputed ViewerBuildId is embedded at build time
+            Check("BuildInfo.PrecomputedViewerBuildId is precomputed at build time",
+                !string.IsNullOrWhiteSpace(BuildInfo.PrecomputedViewerBuildId)
+                && BuildInfo.PrecomputedViewerBuildId.Length == 12,
+                BuildInfo.PrecomputedViewerBuildId);
+
+            // 5.2: Windows reserved device names with extensions (CON.foo) are blocked
+            Check("SanitizeTrackBaseName blocks reserved Windows device names with extensions",
+                TrailViewerPanel.SanitizeTrackBaseName("CON.foo") == string.Empty
+                && TrailViewerPanel.SanitizeTrackBaseName("NUL.gpx") == string.Empty
+                && TrailViewerPanel.SanitizeTrackBaseName("COM1.txt") == string.Empty
+                && TrailViewerPanel.SanitizeTrackBaseName("武功山反穿") == "武功山反穿");
+            Check("OverlayTransfer.SanitiseFileName blocks reserved Windows device names with extensions",
+                OverlayTransfer.SanitiseFileName("CON.foo.png") == "overlay.png"
+                && OverlayTransfer.SanitiseFileName("LPT1.png") == "overlay.png");
+
+            // 5.2: UpdateChecker.VerifyPluginPackage rejects Zip Slip path traversal entries
+            var slipZip = Path.Combine(Path.GetTempPath(), "tv-slip-" + Guid.NewGuid().ToString("N") + ".qlplugin");
+            try
+            {
+                using (var archive = ZipFile.Open(slipZip, ZipArchiveMode.Create))
+                {
+                    WriteEntry(archive, "QuickLook.Plugin.Metadata.config", "<Metadata />");
+                    WriteEntry(archive, "../evil.dll", "payload");
+                }
+                var sha = UpdateChecker.ComputeFileSha256(slipZip);
+                ExpectInvalidData("UpdateChecker rejects .qlplugin containing Zip Slip traversal entry",
+                    () => UpdateChecker.VerifyPluginPackage(slipZip, sha));
+            }
+            finally
+            {
+                try { if (File.Exists(slipZip)) File.Delete(slipZip); } catch { }
+            }
+        }
+        finally
+        {
+            AttachmentExport.DnsResolverForTest = prevResolver;
+        }
     }
 
     private static string Base64(string text) =>

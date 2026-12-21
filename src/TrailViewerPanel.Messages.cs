@@ -480,7 +480,8 @@ internal sealed partial class TrailViewerPanel
         try
         {
             if (uri.IsLoopback
-                || (System.Net.IPAddress.TryParse(uri.DnsSafeHost, out var hostIp) && AttachmentExport.IsBlocked(hostIp)))
+                || (System.Net.IPAddress.TryParse(uri.DnsSafeHost, out var hostIp) && AttachmentExport.IsBlocked(hostIp))
+                || !await AttachmentExport.ValidatePublicHostAsync(uri.DnsSafeHost, _lifecycle.Token).ConfigureAwait(false))
             {
                 return;
             }
@@ -658,7 +659,7 @@ internal sealed partial class TrailViewerPanel
             {
                 if (_disposed) return;
                 TileCache.Shared.Store(key, bytes, contentType, options, DateTime.UtcNow);
-            });
+            }).ConfigureAwait(false);
         }
         catch (Exception ex) when (IsViewerShutdown(ex) || ex is IOException or ArgumentException)
         {
@@ -763,6 +764,12 @@ internal sealed partial class TrailViewerPanel
                 ? "probe-node ..."
             : message.StartsWith("track-import-", StringComparison.Ordinal)
                 ? "track-import ..."
+            : message.StartsWith("rename-tracks\t", StringComparison.Ordinal)
+                ? "rename-tracks ..."
+            : message.StartsWith("recap-peaks\t", StringComparison.Ordinal)
+                ? "recap-peaks ..."
+            : message.StartsWith("settings\t", StringComparison.Ordinal)
+                ? "settings ..."
                 : message;
 
     // The overlay arrives as base64 in pieces, because a large PNG is close to the size where one
@@ -1228,7 +1235,6 @@ internal sealed partial class TrailViewerPanel
 
             try
             {
-                const int compareChunkSize = 512 * 1024;
                 var totalFiles = pickedList.Count;
                 for (var fileIndex = 0; fileIndex < totalFiles; fileIndex++)
                 {
@@ -1253,28 +1259,25 @@ internal sealed partial class TrailViewerPanel
 
                     var isKmz = string.Equals(extItem, ".kmz", StringComparison.OrdinalIgnoreCase);
                     var maxOuterBytes = isKmz ? MaxKmzInputBytes : MaxInputBytes;
-                    string? base64Payload = null;
                     string? itemError = null;
                     string? sourceId = null;
+                    const int streamRawChunkBytes = 384 * 1024; // divisible by 3 -> exact 512 KB Base64 chunks
 
-                    await Task.Run(() =>
+                    try
                     {
-                        try
+                        var info = new FileInfo(filePath);
+                        if (!info.Exists)
                         {
-                            var info = new FileInfo(filePath);
-                            if (!info.Exists)
-                            {
-                                itemError = "code:file_not_found";
-                                return;
-                            }
-                            if (info.Length > maxOuterBytes)
-                            {
-                                var limitMb = Math.Max(1L, maxOuterBytes / (1024L * 1024L));
-                                itemError = $"code:file_too_large:{limitMb}";
-                                return;
-                            }
-
-                            byte[] rawBytes;
+                            itemError = "code:file_not_found";
+                        }
+                        else if (info.Length > maxOuterBytes)
+                        {
+                            var limitMb = Math.Max(1L, maxOuterBytes / (1024L * 1024L));
+                            itemError = $"code:file_too_large:{limitMb}";
+                        }
+                        else
+                        {
+                            sourceId = RegisterLoadedTrackPath(filePath);
                             if (isKmz)
                             {
                                 using var archive = System.IO.Compression.ZipFile.OpenRead(filePath);
@@ -1294,52 +1297,51 @@ internal sealed partial class TrailViewerPanel
                                 if (kmlEntry == null)
                                 {
                                     itemError = "code:kmz_no_kml";
-                                    return;
                                 }
-                                using var entryStream = kmlEntry.Open();
-                                rawBytes = ReadStreamBounded(entryStream, MaxInputBytes);
+                                else if (kmlEntry.Length > MaxInputBytes)
+                                {
+                                    var limitMb = Math.Max(1L, MaxInputBytes / (1024L * 1024L));
+                                    itemError = $"code:file_too_large:{limitMb}";
+                                }
+                                else
+                                {
+                                    using var entryStream = kmlEntry.Open();
+                                    await StreamBase64ChunksToViewerAsync(
+                                        id, entryStream, kmlEntry.Length, MaxInputBytes, streamRawChunkBytes, _lifecycle.Token)
+                                        .ConfigureAwait(false);
+                                }
                             }
                             else
                             {
-                                rawBytes = File.ReadAllBytes(filePath);
+                                using var fs = new FileStream(
+                                    filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
+                                await StreamBase64ChunksToViewerAsync(
+                                    id, fs, info.Length, MaxInputBytes, streamRawChunkBytes, _lifecycle.Token)
+                                    .ConfigureAwait(false);
                             }
-
-                            sourceId = RegisterLoadedTrackPath(filePath);
-                            base64Payload = Convert.ToBase64String(rawBytes);
                         }
-                        catch (InvalidDataException ex) when (string.Equals(ex.Message, "track file exceeds size limit", StringComparison.Ordinal))
-                        {
-                            var limitMb = Math.Max(1L, MaxInputBytes / (1024L * 1024L));
-                            itemError = $"code:file_too_large:{limitMb}";
-                        }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
-                        {
-                            itemError = ex.Message;
-                        }
-                    }, _lifecycle.Token).ConfigureAwait(false);
+                    }
+                    catch (InvalidDataException ex) when (string.Equals(ex.Message, "track file exceeds size limit", StringComparison.Ordinal))
+                    {
+                        var limitMb = Math.Max(1L, MaxInputBytes / (1024L * 1024L));
+                        itemError = $"code:file_too_large:{limitMb}";
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+                    {
+                        itemError = ex.Message;
+                    }
 
                     if (_disposed || _lifecycle.IsCancellationRequested)
                         return;
 
-                    if (itemError != null || base64Payload == null)
+                    if (itemError != null)
                     {
                         await PostToViewerMessageAsync(ViewerMessages.TrackImportItem(
-                            id, fileIndex, totalFiles, 1, fileName, "", itemError ?? "code:read_failed"))
+                            id, fileIndex, totalFiles, 1, fileName, "", itemError))
                             .ConfigureAwait(false);
                         continue;
                     }
 
-                    var totalChunks = Math.Max(1, (base64Payload.Length + compareChunkSize - 1) / compareChunkSize);
-                    for (var chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++)
-                    {
-                        if (_disposed || _lifecycle.IsCancellationRequested)
-                            return;
-                        var start = chunkIndex * compareChunkSize;
-                        var len = Math.Min(compareChunkSize, base64Payload.Length - start);
-                        var slice = len > 0 ? base64Payload.Substring(start, len) : string.Empty;
-                        await PostToViewerMessageAsync(ViewerMessages.TrackImportChunk(id, chunkIndex, totalChunks, slice))
-                            .ConfigureAwait(false);
-                    }
                     await PostToViewerMessageAsync(ViewerMessages.TrackImportItem(
                         id, fileIndex, totalFiles, 0, fileName, sourceId ?? "", ""))
                         .ConfigureAwait(false);
@@ -1452,33 +1454,18 @@ internal sealed partial class TrailViewerPanel
         {
             var resolved = targetPath;
             var name = Path.GetFileName(resolved);
-            var bytes = await Task.Run(() =>
-            {
-                var info = new FileInfo(resolved);
-                if (!info.Exists)
-                    throw new FileNotFoundException("file not found");
-                if (info.Length > MaxImportTrackBytes)
-                    throw new InvalidDataException("file exceeds 16 MB limit");
-                return File.ReadAllBytes(resolved);
-            }, _lifecycle.Token).ConfigureAwait(false);
+            var info = new FileInfo(resolved);
+            if (!info.Exists)
+                throw new FileNotFoundException("file not found");
+            if (info.Length > MaxImportTrackBytes)
+                throw new InvalidDataException("file exceeds 16 MB limit");
 
-            if (_disposed)
-                return;
+            // Stream 384 KB binary chunks (divisible by 3 -> 512 KB Base64 chunks) without whole-file LOH allocation.
+            using var fs = new FileStream(
+                resolved, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
+            await StreamBase64ChunksToViewerAsync(id, fs, info.Length, MaxImportTrackBytes, 384 * 1024, _lifecycle.Token)
+                .ConfigureAwait(false);
 
-            // Stream base64 in 512 KB chunks to avoid .NET 4.6.2 Uri.EscapeDataString 65 KB limit.
-            var base64 = Convert.ToBase64String(bytes);
-            const int chunkSize = 512 * 1024;
-            var totalChunks = Math.Max(1, (base64.Length + chunkSize - 1) / chunkSize);
-            for (var i = 0; i < totalChunks; i++)
-            {
-                if (_disposed)
-                    return;
-                var start = i * chunkSize;
-                var len = Math.Min(chunkSize, base64.Length - start);
-                var slice = len > 0 ? base64.Substring(start, len) : string.Empty;
-                await PostToViewerMessageAsync(ViewerMessages.TrackImportChunk(id, i, totalChunks, slice))
-                    .ConfigureAwait(false);
-            }
             if (!_disposed)
                 _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 0, name, ""));
         }
@@ -1490,6 +1477,60 @@ internal sealed partial class TrailViewerPanel
         {
             if (!_disposed)
                 _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 1, "", ex.Message));
+        }
+    }
+
+    private async Task StreamBase64ChunksToViewerAsync(
+        string id,
+        Stream stream,
+        long expectedLength,
+        long maxBytes,
+        int rawChunkBytes,
+        System.Threading.CancellationToken cancel)
+    {
+        var alignedChunk = Math.Max(3, (rawChunkBytes / 3) * 3);
+        var estimatedChunks = expectedLength > 0
+            ? (int)Math.Max(1L, (expectedLength + alignedChunk - 1) / alignedChunk)
+            : 1;
+        var buffer = new byte[alignedChunk];
+        long totalRead = 0;
+        var chunkIndex = 0;
+
+        while (true)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (_disposed)
+                return;
+
+            var filled = 0;
+            while (filled < alignedChunk)
+            {
+                var n = await stream.ReadAsync(buffer, filled, alignedChunk - filled, cancel).ConfigureAwait(false);
+                if (n <= 0)
+                    break;
+                filled += n;
+                totalRead += n;
+                if (totalRead > maxBytes)
+                    throw new InvalidDataException("track file exceeds size limit");
+            }
+
+            if (filled == 0)
+            {
+                if (chunkIndex == 0)
+                {
+                    await PostToViewerMessageAsync(ViewerMessages.TrackImportChunk(id, 0, 1, string.Empty))
+                        .ConfigureAwait(false);
+                }
+                break;
+            }
+
+            var slice = Convert.ToBase64String(buffer, 0, filled);
+            var totalChunks = Math.Max(estimatedChunks, chunkIndex + 1);
+            await PostToViewerMessageAsync(ViewerMessages.TrackImportChunk(id, chunkIndex, totalChunks, slice))
+                .ConfigureAwait(false);
+            chunkIndex++;
+            if (filled < alignedChunk)
+                break;
         }
     }
 
@@ -1653,13 +1694,6 @@ internal sealed partial class TrailViewerPanel
         }
     }
 
-    private static readonly System.Collections.Generic.HashSet<string> ReservedWinFileNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    };
-
     internal static string SanitizeTrackBaseName(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
@@ -1673,7 +1707,7 @@ internal sealed partial class TrailViewerPanel
             if (sb.Length >= 120) break;
         }
         var cleaned = sb.ToString().Trim().TrimEnd('.', ' ');
-        if (cleaned.Length == 0 || cleaned == "." || cleaned == ".." || ReservedWinFileNames.Contains(cleaned))
+        if (cleaned.Length == 0 || cleaned == "." || cleaned == ".." || OverlayTransfer.IsReservedWindowsDeviceName(cleaned))
             return string.Empty;
         return cleaned;
     }

@@ -30,7 +30,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     // WebView2 caches by origin. Hash the files actually shipped under viewer/, plus the page protocol
     // version, so a content change invalidates the cache without inventing another product version.
     private static readonly string AppHost =
-        $"app-{ViewerBuildId.Compute(ViewerFolder, BuildInfo.ViewerProtocolVersion)}.{PluginIdentity.VirtualHostSuffix}";
+        $"app-{ViewerBuildId.Resolve(ViewerFolder, BuildInfo.ViewerProtocolVersion)}.{PluginIdentity.VirtualHostSuffix}";
 
     private static readonly string FileHost = $"file.{PluginIdentity.VirtualHostSuffix}";
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(20);

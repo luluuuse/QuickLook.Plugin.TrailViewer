@@ -56,6 +56,8 @@ internal static class NodeProber
         }
         if (ServicePointManager.DefaultConnectionLimit < 16)
             ServicePointManager.DefaultConnectionLimit = 16;
+        // Refresh DNS periodically for long-lived QuickLook.exe sessions with static HttpClients.
+        ServicePointManager.DnsRefreshTimeout = 120 * 1000;
     }
 
     private static readonly HttpClient ProbeHttpClient = new(
@@ -91,6 +93,12 @@ internal static class NodeProber
 
         try
         {
+            if (!await AttachmentExport.ValidatePublicHostAsync(uri.DnsSafeHost, linkedCts.Token).ConfigureAwait(false))
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    throw new OperationCanceledException(cancellationToken);
+                return new NodeProbeResult(false, 0, "invalid");
+            }
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.CacheControl = new CacheControlHeaderValue
             {

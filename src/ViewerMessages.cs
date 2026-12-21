@@ -48,7 +48,7 @@ internal static class ViewerMessages
         $"nodeProbeResult\t{id}\t{(ok ? 1 : 0)}\t{elapsedMs}\t{Encode(reason)}";
 
     internal static string TrackImportList(string id, string json) =>
-        $"trackImportList\t{id}\t{Encode(json)}";
+        $"trackImportList\t{id}\t{EncodeBase64Utf8(json)}";
 
     internal static string TrackImportChunk(string id, int index, int total, string base64Chunk) =>
         $"trackImportChunk\t{id}\t{index}\t{total}\t{base64Chunk}";
@@ -67,7 +67,7 @@ internal static class ViewerMessages
         $"trackImportResult\t{id}\t{statusCode}\t{Encode(name)}\t{Encode(detail)}";
 
     internal static string UpdateStatus(string json) =>
-        $"updateStatus\t{Encode(json)}";
+        $"updateStatus\t{EncodeBase64Utf8(json)}";
 
     internal static string UpdateDownloadProgress(long downloaded, long total) =>
         $"updateProgress\t{downloaded}\t{total}";

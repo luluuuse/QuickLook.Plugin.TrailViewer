@@ -21,6 +21,13 @@
     "viewer/sun-times.js",
     "viewer/gpx-serializer.js",
     "viewer/track-serializers.js",
+    "viewer/activity-presets.js",
+    "viewer/playback-marker.js",
+    "viewer/track-editor-store.js",
+    "viewer/layer-registry.js",
+    "viewer/layer-nodes.js",
+    "viewer/recap-fingerprint.js",
+    "viewer/recap-cloud.js",
     "viewer/diagnostics.js",
     "viewer/view-mode.js"
   ]

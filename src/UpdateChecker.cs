@@ -563,9 +563,14 @@ internal static class UpdateChecker
         if (first != null)
         {
             var graceMs = first.HasUpdate ? 600 : 2500;
-            var completed = await Task.WhenAny(otherTask, Task.Delay(graceMs, cancel)).ConfigureAwait(false);
+            using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            var delayTask = Task.Delay(graceMs, delayCts.Token);
+            var completed = await Task.WhenAny(otherTask, delayTask).ConfigureAwait(false);
             if (completed == otherTask)
+            {
+                delayCts.Cancel();
                 second = await otherTask.ConfigureAwait(false);
+            }
         }
         else
         {
@@ -735,8 +740,21 @@ internal static class UpdateChecker
 
             VerifyPluginPackage(tempPath, expectedSha256);
             if (File.Exists(finalPath))
-                File.Delete(finalPath);
-            File.Move(tempPath, finalPath);
+            {
+                try
+                {
+                    File.Replace(tempPath, finalPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                }
+                catch (IOException)
+                {
+                    File.Delete(finalPath);
+                    File.Move(tempPath, finalPath);
+                }
+            }
+            else
+            {
+                File.Move(tempPath, finalPath);
+            }
             onProgress?.Invoke(downloaded, downloaded);
             return finalPath;
         }
@@ -791,10 +809,16 @@ internal static class UpdateChecker
         var hasMetadata = false;
         foreach (var entry in archive.Entries)
         {
+            var normalized = (entry.FullName ?? string.Empty).Replace('\\', '/');
+            if (normalized.StartsWith("/", StringComparison.Ordinal)
+                || (normalized.Length >= 2 && normalized[1] == ':')
+                || Array.IndexOf(normalized.Split('/'), "..") >= 0)
+            {
+                throw new InvalidDataException("downloaded package contains unsafe path traversal entry");
+            }
             if (string.Equals(entry.Name, "QuickLook.Plugin.Metadata.config", StringComparison.OrdinalIgnoreCase))
             {
                 hasMetadata = true;
-                break;
             }
         }
         if (!hasMetadata)

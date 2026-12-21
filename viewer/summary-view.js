@@ -8,7 +8,7 @@ import {
 } from './format.js';
 import { setIcon } from './icons.js';
 import { readStored, writeStored } from './storage.js';
-import { matchActivityPreset } from './track-ops.js';
+import { matchActivityPreset } from './activity-presets.js';
 
 function formatActivityType(value) {
   if (!value) return '';

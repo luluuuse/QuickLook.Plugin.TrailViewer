@@ -57,7 +57,8 @@ if (fs.existsSync(built)) {
 
 const panel = read('src/TrailViewerPanel.cs');
 check('the WebView host is derived from viewer content, not the release version',
-  panel.includes('ViewerBuildId.Compute(ViewerFolder, BuildInfo.ViewerProtocolVersion)')
+  (panel.includes('ViewerBuildId.Resolve(ViewerFolder, BuildInfo.ViewerProtocolVersion)')
+    || panel.includes('ViewerBuildId.Compute(ViewerFolder, BuildInfo.ViewerProtocolVersion)'))
   && !panel.includes('Assembly.GetName().Version.ToString(3)'));
 check('viewer build identity includes the page protocol',
   read('src/ViewerBuildId.cs').includes('protocolVersion'));

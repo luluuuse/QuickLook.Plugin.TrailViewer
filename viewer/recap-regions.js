@@ -951,7 +951,7 @@ export function buildSituationalLabel(baseRegion, stats, zh = true) {
   const distKm = (stats?.distanceMeters || 0) / 1000;
   const isLoop = Boolean(stats?.isLoop);
 
-  if (Number.isFinite(maxEle) && maxEle >= 3500) {
+  if (typeof maxEle === 'number' && Number.isFinite(maxEle) && maxEle >= 3500) {
     return `${base} · ${formatElevation(maxEle).replace(/[\s,]+/g, '')}`;
   }
   if (ascent >= 1000) {

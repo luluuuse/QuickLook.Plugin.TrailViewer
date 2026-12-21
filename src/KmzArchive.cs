@@ -387,7 +387,7 @@ internal static class KmzArchive
         }
 
         var kmlText = Encoding.UTF8.GetString(kmlBytes);
-        var resources = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var usedEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
         var directLocals = new List<DirectLocalImage>();
         var remappedLocals = new List<RemappedLocalImage>();
@@ -457,36 +457,38 @@ internal static class KmzArchive
             }
         }
 
+        using var archive = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
+
         foreach (var item in directLocals)
         {
             cancel.ThrowIfCancellationRequested();
-            if (resources.ContainsKey(item.ArchiveEntry))
+            if (usedEntries.Contains(item.ArchiveEntry))
                 continue;
 
-            if (!TryReadBoundedLocalImage(item.DiskPath, totalBytes, count, out var imgBytes))
+            if (!TryStreamLocalImageToArchive(archive, item.ArchiveEntry, item.DiskPath, totalBytes, count, out var writtenBytes))
                 continue;
 
-            resources[item.ArchiveEntry] = imgBytes!;
+            usedEntries.Add(item.ArchiveEntry);
             count++;
-            totalBytes += imgBytes!.Length;
+            totalBytes += writtenBytes;
         }
 
         foreach (var item in remappedLocals)
         {
             cancel.ThrowIfCancellationRequested();
-            if (!TryReadBoundedLocalImage(item.DiskPath, totalBytes, count, out var imgBytes))
-                continue;
-
             var safeName = OverlayTransfer.SanitiseFileName(Path.GetFileName(item.DiskPath));
             var stem = Path.GetFileNameWithoutExtension(safeName);
             var ext = Path.GetExtension(safeName);
             var archiveEntry = $"files/{safeName}";
-            for (var suffix = 2; resources.ContainsKey(archiveEntry); suffix++)
+            for (var suffix = 2; usedEntries.Contains(archiveEntry); suffix++)
                 archiveEntry = $"files/{stem}-{suffix}{ext}";
 
-            resources[archiveEntry] = imgBytes!;
+            if (!TryStreamLocalImageToArchive(archive, archiveEntry, item.DiskPath, totalBytes, count, out var writtenBytes))
+                continue;
+
+            usedEntries.Add(archiveEntry);
             count++;
-            totalBytes += imgBytes!.Length;
+            totalBytes += writtenBytes;
             replacements[item.RawRef] = archiveEntry;
         }
 
@@ -519,9 +521,12 @@ internal static class KmzArchive
                 embeddedIndex++;
                 entryName = $"files/embedded-{embeddedIndex}{ext}";
             }
-            while (resources.ContainsKey(entryName));
+            while (usedEntries.Contains(entryName));
 
-            resources[entryName] = imgBytes;
+            var entry = archive.CreateEntry(entryName, CompressionLevel.NoCompression);
+            using (var entryStream = entry.Open())
+                entryStream.Write(imgBytes, 0, imgBytes.Length);
+            usedEntries.Add(entryName);
             count++;
             totalBytes += imgBytes.Length;
             replacements[item.RawRef] = entryName;
@@ -547,23 +552,27 @@ internal static class KmzArchive
             var completedCount = 0;
             var failedCount = 0;
             var reservedBytes = totalBytes;
+            var remoteIndex = 0;
 
             using var slots = new SemaphoreSlim(6);
-            var tasks = new List<Task<KmzRemoteDownloadResult>>(targets.Count);
+            var pending = new List<Task<KmzRemoteDownloadResult>>(targets.Count);
             foreach (var rawRef in targets)
             {
-                tasks.Add(DownloadRemoteForKmzAsync(rawRef, slots, fetcher, byteLen => TryReserveBytes(ref reservedBytes, byteLen, MaxTotalResourceBytes), () => Volatile.Read(ref reservedBytes) >= MaxTotalResourceBytes, ok =>
+                pending.Add(DownloadRemoteForKmzAsync(rawRef, slots, fetcher, byteLen => TryReserveBytes(ref reservedBytes, byteLen, MaxTotalResourceBytes), () => Volatile.Read(ref reservedBytes) >= MaxTotalResourceBytes, ok =>
                 {
                     var failNow = ok ? Volatile.Read(ref failedCount) : Interlocked.Increment(ref failedCount);
                     var doneNow = Interlocked.Increment(ref completedCount);
                     onProgress?.Invoke(doneNow, targets.Count, failNow);
                 }, cancel));
             }
-            var downloadedResults = await Task.WhenAll(tasks).ConfigureAwait(false);
 
-            var remoteIndex = 0;
-            foreach (var result in downloadedResults)
+            // Stream each completed remote image directly into the ZipArchive so downloaded byte[] buffers
+            // are eligible for GC immediately instead of accumulating across all concurrent downloads.
+            while (pending.Count > 0)
             {
+                var finished = await Task.WhenAny(pending).ConfigureAwait(false);
+                pending.Remove(finished);
+                var result = await finished.ConfigureAwait(false);
                 var image = result.Image;
                 if (image == null
                     || image.Bytes == null
@@ -585,9 +594,12 @@ internal static class KmzArchive
                     remoteIndex++;
                     entryName = $"files/remote-{remoteIndex}{ext}";
                 }
-                while (resources.ContainsKey(entryName));
+                while (usedEntries.Contains(entryName));
 
-                resources[entryName] = image.Bytes;
+                var entry = archive.CreateEntry(entryName, CompressionLevel.NoCompression);
+                using (var entryStream = entry.Open())
+                    entryStream.Write(image.Bytes, 0, image.Bytes.Length);
+                usedEntries.Add(entryName);
                 count++;
                 totalBytes += image.Bytes.Length;
                 replacements[result.RawRef] = entryName;
@@ -598,22 +610,20 @@ internal static class KmzArchive
             kmlText = ApplyKmlReplacements(kmlText, replacements);
 
         var finalKmlBytes = new UTF8Encoding(false).GetBytes(kmlText);
-        using var archive = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
         var docEntry = archive.CreateEntry(PreferredEntryName, CompressionLevel.Optimal);
         using (var docStream = docEntry.Open())
             docStream.Write(finalKmlBytes, 0, finalKmlBytes.Length);
-
-        foreach (var item in resources)
-        {
-            var resEntry = archive.CreateEntry(item.Key, CompressionLevel.NoCompression);
-            using var resStream = resEntry.Open();
-            resStream.Write(item.Value, 0, item.Value.Length);
-        }
     }
 
-    private static bool TryReadBoundedLocalImage(string diskPath, long totalBytes, int count, out byte[]? imgBytes)
+    private static bool TryStreamLocalImageToArchive(
+        ZipArchive archive,
+        string entryName,
+        string diskPath,
+        long totalBytes,
+        int count,
+        out long writtenBytes)
     {
-        imgBytes = null;
+        writtenBytes = 0;
         try
         {
             var info = new FileInfo(diskPath);
@@ -624,15 +634,26 @@ internal static class KmzArchive
                 || count >= MaxResourceCount)
                 return false;
 
-            var bytes = File.ReadAllBytes(diskPath);
-            if (bytes.Length == 0
-                || bytes.Length > MaxResourceBytes
-                || totalBytes + bytes.Length > MaxTotalResourceBytes
-                || count >= MaxResourceCount)
+            using var source = new FileStream(diskPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024);
+            var buffer = new byte[64 * 1024];
+            var firstRead = source.Read(buffer, 0, buffer.Length);
+            if (firstRead <= 0 || AttachmentExport.ImageExtensionFor(buffer, firstRead) == null)
                 return false;
 
-            imgBytes = bytes;
-            return true;
+            var entry = archive.CreateEntry(entryName, CompressionLevel.NoCompression);
+            using var dest = entry.Open();
+            dest.Write(buffer, 0, firstRead);
+            long copied = firstRead;
+            int read;
+            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                if (copied + read > MaxResourceBytes || totalBytes + copied + read > MaxTotalResourceBytes)
+                    break;
+                dest.Write(buffer, 0, read);
+                copied += read;
+            }
+            writtenBytes = copied;
+            return copied > 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

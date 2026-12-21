@@ -53,7 +53,7 @@ import {
 import { create3DViewController } from './view-3d-controller.js';
 import { getDiagnostics, recordDiagnostic } from './diagnostics.js';
 import { createSummaryView, trackSummaryText } from './summary-view.js';
-import { matchActivityPreset } from './track-ops.js';
+import { matchActivityPreset } from './activity-presets.js';
 import { analyseSplits, splitCount } from './split-analysis.js';
 import { createSplitsView } from './split-view.js';
 import { createTrackLayer } from './track-layer.js';
@@ -374,6 +374,7 @@ function syncHostTitleMeta(summary, elevations) {
 }
 
 let primaryRecapTrack = null;
+let singleTrackRecogTimer = null;
 
 function readCloudShareOptIn() {
   try {
@@ -395,6 +396,10 @@ function writeCloudShareOptIn(enabled) {
   syncPreferences();
   toolboxController?.render?.();
 }
+
+window.addEventListener('trailviewer-cloud-pref-changed', () => {
+  syncPreferences();
+});
 
 const renderInfo = createSummaryView({
   el,
@@ -1809,6 +1814,14 @@ function syncPreferences(layerOverride = null) {
       }
       return params.get('recapShare') === '1' ? '1' : '0';
     })(),
+    cloudPrompted: (() => {
+      try {
+        if (window.localStorage?.getItem('trailviewer.recap.cloudPrompted.v1') === '1') return '1';
+      } catch {
+        // Ignore storage restrictions
+      }
+      return params.get('cloudPrompted') === '1' ? '1' : '0';
+    })(),
   });
   post(`settings\t${values.toString()}`);
 }
@@ -1947,10 +1960,21 @@ async function main() {
   };
   renderInfo(gpx, summary, elevations, hikeEstimate);
   // Deferred single-track route recognition (zero startup cost, lazy-loaded after first paint)
-  setTimeout(() => {
+  if (singleTrackRecogTimer !== null) {
+    clearTimeout(singleTrackRecogTimer);
+    singleTrackRecogTimer = null;
+  }
+  const expectedLiveState = liveState;
+  const initialFileName = currentLiveState?.fileName || fileName;
+  // Skip eager recap module loading on single-track preview when neither cloud sharing nor host rename is active.
+  if (readCloudShareOptIn() || hostBridge.hasHost) {
+    singleTrackRecogTimer = setTimeout(() => {
+    singleTrackRecogTimer = null;
     void (async () => {
       try {
-        const currentFile = currentLiveState?.fileName || fileName;
+        const isStaleTrack = () => currentLiveState !== expectedLiveState
+          || (currentLiveState?.fileName || fileName) !== initialFileName;
+        if (isStaleTrack()) return;
         const [analysisMod, geocodeMod, cloudMod, regionsMod] = await Promise.all([
           import('./recap-analysis.js'),
           import('./recap-geocode.js'),
@@ -1958,15 +1982,17 @@ async function main() {
           import('./recap-regions.js'),
         ]);
         await geocodeMod.loadHostPeakStore();
+        if (isStaleTrack()) return;
+        const liveFileAtExtract = currentLiveState?.fileName || fileName;
         const tr = analysisMod.extractRecapTrack({
           id: 'primary',
-          name: gpx.name || currentFile,
+          name: gpx.name || liveFileAtExtract,
           parsed: gpx,
           summary,
           ascent: elevations?.ascent ?? null,
           isPrimary: true,
         }, 0);
-        if (!tr) return;
+        if (!tr || isStaleTrack()) return;
         primaryRecapTrack = tr;
 
         // If user opted in to anonymous sharing and this file already has a clean route name, contribute once
@@ -1975,6 +2001,8 @@ async function main() {
         }
 
         const applyAndShow = (allowGuide = false) => {
+          if (isStaleTrack()) return false;
+          const currentFile = currentLiveState?.fileName || fileName;
           // If the filename already contains a clean, valid route name (e.g. 明堂山环线), never nag to rename it.
           if (tr.baseNameSource === 'title' || Boolean(regionsMod.sanitizeCloudRouteName(currentFile))) {
             return false;
@@ -2021,7 +2049,10 @@ async function main() {
         };
 
         const shownLocally = applyAndShow(false);
-        const syncRes = await cloudMod.syncCloudShardsForTracks([tr]);
+        const syncRes = readCloudShareOptIn()
+          ? await cloudMod.syncCloudShardsForTracks([tr])
+          : { updatedProvinces: 0, totalRoutes: 0 };
+        if (isStaleTrack()) return;
         if (syncRes.updatedProvinces > 0) {
           applyAndShow(true);
         } else if (!shownLocally) {
@@ -2032,6 +2063,7 @@ async function main() {
       }
     })();
   }, 450);
+  }
   splitController.render(summary, { reset: true, ...splitPreview });
   // Drawn before the map: the fit below needs to know whether the panel is there, and the panel's own height
   // is fixed in CSS, so the map never has to be told its size changed.
@@ -2916,6 +2948,10 @@ async function main() {
   window.addEventListener('resize', onWindowResizeMotionGuard, { passive: true });
   window.trailViewer = api;
   window.addEventListener('pagehide', () => {
+    if (singleTrackRecogTimer !== null) {
+      clearTimeout(singleTrackRecogTimer);
+      singleTrackRecogTimer = null;
+    }
     window.removeEventListener('resize', onWindowResizeMotionGuard);
     if (resizeMotionTimer) {
       clearTimeout(resizeMotionTimer);

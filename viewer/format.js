@@ -22,6 +22,7 @@ export function isImperial() {
   return currentUnitSystem === 'imperial';
 }
 
+/** @param {URLSearchParams | null} [params] */
 export function initUnitSystem(params = null) {
   const fromParam = params?.get?.('unitSystem');
   const raw = fromParam || readStored('unitSystem');

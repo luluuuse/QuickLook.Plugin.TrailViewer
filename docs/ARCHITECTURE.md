@@ -64,10 +64,10 @@ QuickLook
 | `viewer/export*.js` | 离屏画布、版式和 PNG 分块传输 |
 | `viewer/recap-*.js`, `viewer/css/recap.css`, `src/RecapPeakStore.cs` | 按需动态懒加载的个人年度轨迹总结工作室（≥7 条叠加轨迹触发）：全链路轨迹数据清洗引擎（坐标/高程抗毛刺、平滑与盘山夹心车程桥接截断、跨文件时空去重、非徒步/极短测试隔离与清洗日志抽屉）、多日行程归并与五维雷达/路线权重排序算法，500+ 离线分级半径山峰库、16/24/32 点自适应路线指纹匹配引擎（`recap-fingerprint.js`）、独立云端共识服务的批量匹配与 200 m 脱敏匿名上报（`recap-cloud.js`）、单轨自动认名引导与宿主会话句柄安全源文件重命名及持久化存储（`recap-peaks.json`），高精拓扑 34 省中国版图与离线 176 国世界国家矢量版图（`recap-world-map.js`），9:16（`1080×1920`）套图 Canvas 渲染（蓝调/暗夜/雪线三套程序化等高线主题、统一 4 档里程色阶、30m DEM 真山体渲染、45 环自适应 24H 轨迹星盘与 360° 极坐标山脊年轮），原图缩放灯箱、天地图/维基/OSM 按需识峰与可视化 AI 批量命名台 |
 
-`viewer/index.html` 在开发与测试期并行加载 `viewer/css/` 下的 tokens、panels、toolbox、layers、map-data 与 photos
-样式文件，不再经过串行 `@import` 瀑布；Release 打包时由 `scripts/build-viewer.cjs`（`esbuild`）将首屏 6 份样式合并压缩为
+`viewer/index.html` 在开发与测试期并行加载 `viewer/css/` 下的 tokens、panels、profile、command-palette、toolbox、layers、layer-settings、map-data 与 photos 共 9 份样式文件
+样式文件，不再经过串行 `@import` 瀑布；Release 打包时由 `scripts/build-viewer.cjs`（`esbuild`）将首屏 9 份样式合并压缩为
 `css/app.css`，并对入口脚本执行分包压缩输出到 `bin/Release/viewer/`（完整保留编辑器、照片查看、叠加图与附件导出的按需
-动态 `import()` 懒加载边界以及独立的 `css/editor.css`）。主要浮层间距、面板和模态层级通过 `--z-*` 变量统一约束。
+动态 `import()` 懒加载边界以及独立的 `css/editor.css`）。主要浮层间距、面板和模态层级通过 `--z-*` 变量统一约束。云端共识匹配与匿名上报（`recap-cloud.js`）均严格受用户显式开启的联网共享开关约束，默认关闭时不发起外网路线匹配请求。
 浮层使用 `contain: layout style paint`；地图拖动期间临时关闭模糊。剖面色阶为低饱和松绿、暖琥珀、
 焦糖橙和暗绯红，并对密集航点做像素抽稀。剖面填充固定为一条 SVG 路径和一个横向渐变；静态 SVG 独立
 包含并提升为合成层，参考线、圆点和读数只更新 `translate3d`，鼠标移动不读取图表边界。

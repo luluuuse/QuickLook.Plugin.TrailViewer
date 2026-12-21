@@ -216,8 +216,9 @@ export const ANOMALY_SENSITIVITY_PRESETS = Object.freeze({
  * @param {{ sensitivity?: 'strict' | 'standard' | 'relaxed' }} [options]
  */
 export function detectAnomalyPoints(parsed, options = {}) {
-  const sensitivity = Object.hasOwn(ANOMALY_SENSITIVITY_PRESETS, options?.sensitivity)
-    ? options.sensitivity
+  const rawSensitivity = options?.sensitivity;
+  const sensitivity = rawSensitivity && Object.hasOwn(ANOMALY_SENSITIVITY_PRESETS, rawSensitivity)
+    ? rawSensitivity
     : 'standard';
   if (parsed) {
     const byMode = anomalyDetectionCache.get(parsed);
@@ -652,7 +653,9 @@ function douglasPeucker(points, toleranceMeters) {
   keep[points.length - 1] = 1;
   const stack = [[0, points.length - 1]];
   while (stack.length > 0) {
-    const [start, end] = stack.pop();
+    const pair = stack.pop();
+    if (!pair) break;
+    const [start, end] = pair;
     if (end - start <= 1) continue;
     let maxDist = 0;
     let maxIdx = -1;
@@ -954,10 +957,10 @@ export function applyDrawnPath(parsed, drawnPoints, { startSnap = null, endSnap 
   // Case 2: Extend from either endpoint of an existing segment.
   const startNorm = validStart ? normalizeSnapPosition(validStart, segs[validStart.flatSegIndex]) : null;
   const endNorm = validEnd ? normalizeSnapPosition(validEnd, segs[validEnd.flatSegIndex]) : null;
-  const startAtStart = startNorm && startNorm.index === 0 && startNorm.t === 0;
-  const startAtEnd = startNorm && startNorm.index === segs[validStart.flatSegIndex].length - 1 && startNorm.t === 0;
-  const endAtStart = endNorm && endNorm.index === 0 && endNorm.t === 0;
-  const endAtEnd = endNorm && endNorm.index === segs[validEnd.flatSegIndex].length - 1 && endNorm.t === 0;
+  const startAtStart = Boolean(validStart && startNorm && startNorm.index === 0 && startNorm.t === 0);
+  const startAtEnd = Boolean(validStart && startNorm && startNorm.index === segs[validStart.flatSegIndex].length - 1 && startNorm.t === 0);
+  const endAtStart = Boolean(validEnd && endNorm && endNorm.index === 0 && endNorm.t === 0);
+  const endAtEnd = Boolean(validEnd && endNorm && endNorm.index === segs[validEnd.flatSegIndex].length - 1 && endNorm.t === 0);
 
   if (validStart && !validEnd && (startAtStart || startAtEnd)) {
     const seg = segs[validStart.flatSegIndex];

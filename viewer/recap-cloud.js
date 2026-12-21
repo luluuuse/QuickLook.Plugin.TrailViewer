@@ -17,8 +17,11 @@ const MATCH_BATCH_SIZE = 50;
 const FETCH_TIMEOUT_MS = 6000;
 const MAX_CACHED_MATCHES = 1000;
 const MAX_SENT_SIGS = 800;
+const CLOUD_API_PROTOCOL_VERSION = 2;
 const HIT_TTL_MS = 30 * 24 * 3600 * 1000;
 const MISS_TTL_MS = 3 * 24 * 3600 * 1000;
+const CLOUD_MATCH_MIN_DIST_KM = 0.5;
+const CLOUD_MATCH_MAX_DIST_KM = 2000;
 
 /**
  * @typedef {{ name: string, core: string, tier: 'exact' | 'core', score: number, votes: number, ts?: number }} CachedCloudMatch
@@ -91,6 +94,16 @@ export function setCloudShareEnabled(enabled) {
 export function hasPromptedCloudShare() {
   const win = getWindow();
   try {
+    const search = win?.location?.search || '';
+    const params = new URLSearchParams(search);
+    if (params.get('cloudPrompted') === '1') {
+      try { win?.localStorage?.setItem(SHARE_PROMPTED_KEY, '1'); } catch { /* ignore */ }
+      return true;
+    }
+  } catch {
+    // Ignore URL parse errors
+  }
+  try {
     return win?.localStorage?.getItem(SHARE_PROMPTED_KEY) === '1';
   } catch {
     return true;
@@ -101,6 +114,13 @@ export function markCloudSharePrompted() {
   const win = getWindow();
   try {
     win?.localStorage?.setItem(SHARE_PROMPTED_KEY, '1');
+  } catch {
+    // Ignore
+  }
+  try {
+    if (win && typeof win.dispatchEvent === 'function' && typeof Event === 'function') {
+      win.dispatchEvent(new Event('trailviewer-cloud-pref-changed'));
+    }
   } catch {
     // Ignore
   }
@@ -152,11 +172,23 @@ export function getOrCreateAnonymousVoterId() {
 export function computeCloudMatchKey(anonFp) {
   if (!anonFp?.pts || anonFp.pts.length < 4) return '';
   const n = anonFp.pts.length / 2;
-  const p0 = `${anonFp.pts[0].toFixed(2)},${anonFp.pts[1].toFixed(2)}`;
-  const pEnd = `${anonFp.pts[(n - 1) * 2].toFixed(2)},${anonFp.pts[(n - 1) * 2 + 1].toFixed(2)}`;
-  const midIdx = Math.floor(n / 2) * 2;
-  const pMid = `${anonFp.pts[midIdx].toFixed(2)},${anonFp.pts[midIdx + 1].toFixed(2)}`;
+  const p0 = `${anonFp.pts[0].toFixed(3)},${anonFp.pts[1].toFixed(3)}`;
+  const pEnd = `${anonFp.pts[(n - 1) * 2].toFixed(3)},${anonFp.pts[(n - 1) * 2 + 1].toFixed(3)}`;
+  let midLat;
+  let midLon;
+  if (n % 2 === 0) {
+    const i1 = (n / 2 - 1) * 2;
+    const i2 = (n / 2) * 2;
+    midLat = (anonFp.pts[i1] + anonFp.pts[i2]) / 2;
+    midLon = (anonFp.pts[i1 + 1] + anonFp.pts[i2 + 1]) / 2;
+  } else {
+    const midIdx = Math.floor(n / 2) * 2;
+    midLat = anonFp.pts[midIdx];
+    midLon = anonFp.pts[midIdx + 1];
+  }
+  const pMid = `${midLat.toFixed(3)},${midLon.toFixed(3)}`;
   const ends = p0 <= pEnd ? `${p0}|${pEnd}` : `${pEnd}|${p0}`;
+  // Local 0.5 km cache bucket (independent of server-side 2 km voter dedup signature)
   const distBucket = Math.round((anonFp.distKm || 0) * 2) / 2;
   return `${ends}|${pMid}|${distBucket}|${anonFp.loop ? 1 : 0}`;
 }
@@ -331,6 +363,8 @@ export async function syncCloudShardsForTracks(tracks, options = {}) {
     if (!tr?.routeFingerprint) continue;
     const anonFp = anonymizeRouteFingerprint(tr.routeFingerprint);
     if (!anonFp) continue;
+    const distKm = Number(anonFp.distKm);
+    if (!Number.isFinite(distKm) || distKm < CLOUD_MATCH_MIN_DIST_KM || distKm > CLOUD_MATCH_MAX_DIST_KM) continue;
     const key = computeCloudMatchKey(anonFp);
     if (!key || queuedKeys.has(key)) continue;
     if (isCacheFresh(cache[key], now)) continue;
@@ -352,17 +386,37 @@ export async function syncCloudShardsForTracks(tracks, options = {}) {
   for (let i = 0; i < toQuery.length; i += MATCH_BATCH_SIZE) {
     if (signal?.aborted) break;
     const batch = toQuery.slice(i, i + MATCH_BATCH_SIZE);
-    const timed = createTimedAbort(signal, FETCH_TIMEOUT_MS);
+    let resp = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (signal?.aborted) break;
+      const timed = createTimedAbort(signal, FETCH_TIMEOUT_MS);
+      try {
+        resp = await fetch(`${baseUrl}/v1/match`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ v: CLOUD_API_PROTOCOL_VERSION, items: batch }),
+          signal: timed.signal,
+        });
+        const retryable = resp.status === 429 || (resp.status >= 500 && resp.status < 600);
+        if (!retryable || attempt === 1) break;
+      } catch {
+        resp = null;
+        if (attempt === 1) break;
+      } finally {
+        timed.cleanup();
+      }
+      if (!signal?.aborted) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+    if (!resp || !resp.ok) continue;
     try {
-      const resp = await fetch(`${baseUrl}/v1/match`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: batch }),
-        signal: timed.signal,
-      });
-      if (!resp.ok) continue;
       const json = await resp.json();
-      const matches = json?.matches && typeof json.matches === 'object' ? json.matches : {};
+      if (!json || typeof json !== 'object' || json.ok === false
+          || !json.matches || typeof json.matches !== 'object' || Array.isArray(json.matches)) {
+        continue;
+      }
+      const matches = json.matches;
       const stamp = Date.now();
       for (const item of batch) {
         const hit = matches[item.id];
@@ -382,9 +436,7 @@ export async function syncCloudShardsForTracks(tracks, options = {}) {
       }
       anySettled = true;
     } catch {
-      // Silent fallback on offline or timeout
-    } finally {
-      timed.cleanup();
+      // Silent fallback on malformed JSON
     }
   }
 
@@ -406,6 +458,7 @@ export function lookupCloudRouteFingerprint(tr) {
   if (!key) return null;
   const cache = loadMatchCache();
   const entry = cache[key];
+  if (!isCacheFresh(entry, Date.now())) return null;
   if (!entry || 'miss' in entry) return null;
   if (!entry.name || isBannedAdminPlaceName(entry.name)) return null;
   return {
@@ -519,7 +572,7 @@ export async function contributeRouteNameIfOptedIn(rawName, trackMeta, options =
     const resp = await fetch(`${baseUrl}/v1/contribute`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ province, name, core, voter, fp: anonFp }),
+      body: JSON.stringify({ v: CLOUD_API_PROTOCOL_VERSION, province, name, core, voter, fp: anonFp }),
       signal: timed.signal,
     });
     if (resp.ok && routeKey) {

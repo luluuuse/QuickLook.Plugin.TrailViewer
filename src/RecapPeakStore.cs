@@ -176,7 +176,7 @@ internal static class RecapPeakStore
                 var core = entry.TryGetValue("core", out var rawCore) ? CleanText(rawCore as string, 40) : string.Empty;
                 if (core.Length < 2) core = name;
                 if (!entry.TryGetValue("pts", out var rawPtsObj) || rawPtsObj is not object[] rawPts
-                    || (rawPts.Length != 32 && rawPts.Length != 48 && rawPts.Length != 64))
+                    || rawPts.Length < 16 || rawPts.Length > 300 || (rawPts.Length & 1) != 0)
                     continue;
                 var pts = new double[rawPts.Length];
                 var validPts = true;

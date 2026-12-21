@@ -112,6 +112,7 @@ internal static class ViewerPreferences
         ["unitSystem"] = new[] { "metric", "imperial" },
         ["playbackMarker"] = new[] { "pulse", "hiker", "runner", "cyclist", "ufo", "eagle", "suv" },
         ["recapShare"] = new[] { "0", "1" },
+        ["cloudPrompted"] = new[] { "0", "1" },
     };
 
     private static readonly string FilePath = Path.Combine(
@@ -120,9 +121,17 @@ internal static class ViewerPreferences
         SettingHelper.LocalDataPath, PluginIdentity.LegacyName, "viewer-settings.txt");
 
     /// <summary>A stable query string for BuildViewerUrl; ensures a persistent random anonymous voter ID across upgrades.</summary>
+    private static int _legacyMigrated;
+
+    private static void EnsureLegacyMigrated()
+    {
+        if (System.Threading.Interlocked.Exchange(ref _legacyMigrated, 1) == 0)
+            MigrateLegacyFile(LegacyFilePath, FilePath);
+    }
+
     public static string Query()
     {
-        MigrateLegacyFile(LegacyFilePath, FilePath);
+        EnsureLegacyMigrated();
         EnsureCloudVoterId(FilePath);
         return QueryFromFile(FilePath);
     }
@@ -159,14 +168,14 @@ internal static class ViewerPreferences
     /// <summary>Merges one settings message. Invalid keys and values are ignored rather than trusted.</summary>
     public static void SaveFromQuery(string query)
     {
-        MigrateLegacyFile(LegacyFilePath, FilePath);
+        EnsureLegacyMigrated();
         SaveFromQueryToFile(query, FilePath);
     }
 
     internal static bool IsChinese(string? path = null)
     {
         if (path == null)
-            MigrateLegacyFile(LegacyFilePath, FilePath);
+            EnsureLegacyMigrated();
 
         lock (Gate)
         {
@@ -181,7 +190,7 @@ internal static class ViewerPreferences
     internal static Themes ResolveHostTheme(string? path = null)
     {
         if (path == null)
-            MigrateLegacyFile(LegacyFilePath, FilePath);
+            EnsureLegacyMigrated();
 
         lock (Gate)
         {
@@ -218,7 +227,7 @@ internal static class ViewerPreferences
     internal static TileCacheOptions ReadTileCacheOptions(string? path = null)
     {
         if (path == null)
-            MigrateLegacyFile(LegacyFilePath, FilePath);
+            EnsureLegacyMigrated();
 
         lock (Gate)
         {

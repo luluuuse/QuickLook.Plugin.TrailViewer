@@ -8,6 +8,7 @@ namespace QuickLook.Plugin.TrailViewer
     {
         internal static readonly int ViewerProtocolVersion = Metadata("TrailViewerViewerProtocolVersion", 1);
         internal static readonly int PreferencesSchemaVersion = Metadata("TrailViewerPreferencesSchemaVersion", 1);
+        internal static readonly string PrecomputedViewerBuildId = MetadataString("TrailViewerViewerBuildId");
         internal static readonly string ProductVersion = ReadProductVersion();
 
         private static string ReadProductVersion()
@@ -21,6 +22,12 @@ namespace QuickLook.Plugin.TrailViewer
             }
             var v = typeof(BuildInfo).Assembly.GetName().Version;
             return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "0.0.0";
+        }
+
+        private static string MetadataString(string name)
+        {
+            return typeof(BuildInfo).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(attribute => attribute.Key == name)?.Value?.Trim() ?? string.Empty;
         }
 
         private static int Metadata(string name, int fallback)

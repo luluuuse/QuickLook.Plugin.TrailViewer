@@ -47,6 +47,7 @@ export function mapPlaybackAnimSpeed(speed) {
   return Number(Math.min(2.35, 1 + Math.log2(s) * 0.45).toFixed(2));
 }
 
+/** @param {URLSearchParams | null} [params] */
 export function getSavedPlaybackMarkerStyle(params = null) {
   try {
     const query = params && typeof params.get === 'function'

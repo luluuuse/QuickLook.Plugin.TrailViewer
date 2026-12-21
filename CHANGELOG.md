@@ -64,6 +64,13 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 - **更新下载与 WebView 边界加固**：更新下载仅信任宿主缓存的发布链接与文件名，缺失有效 SHA256 直接拒绝；关闭自动重定向并逐跳校验目标域名与本仓库发布路径；补齐 WebView 来源与导航 `https` 校验；延时释放 WebView2 前清除含密钥的注入脚本与虚拟主机映射；收紧自定义图源通配符并拒绝含用户信息模板。
 - **收紧 KML 描述图片 URL 白名单**：拒绝协议相对 URL（`//host/...`），仅允许显式 `http(s)://`、`data:image/` 及单斜杠/相对路径。
+- **宿主边界与更新包再加固**：自定义图源探活与瓦片刷新新增 DNS 解析私网拦截（回环/内网/链路本地），并发下载共享 DNS 校验不再被单个调用取消牵连；拦截带后缀的 Windows 保留设备名（如 `CON.foo`）；运行时配置改为纯 JSON 序列化注入；`rename-tracks` / `recap-peaks` / `settings` 消息日志脱敏；天地图密钥消息改为精确分隔匹配；更新包增加 Zip Slip 路径穿越预检并原子替换落盘。
+
+#### 性能与稳定性
+
+- **宿主内存与启动提速**：KMZ 打包与对比模式大轨/外部轨迹导入改为流式分片（不再整文件读入 + 整串 Base64，30–64 MB 导入峰值由 230 MB+ 降至 MB 级）；瓦片缓存改用托管哈希消除线程局部句柄泄漏，并按近似字节计数触发清理、降低全盘扫描频率；键盘钩子改用轻量系统调用查询前台进程并缩短关闭等待；`ViewerBuildId` 改为构建期预计算，冷启动免全目录 SHA256 扫描。
+- **前端首屏与类型**：活动预设抽离为独立轻量模块，首屏不再拉入编辑操作集合；关闭联网共享且无宿主时单轨预览跳过年度回顾模块加载；`strictNullChecks` 覆盖新增 8 个模块并修复相关空值隐患；本地指纹匹配容差与云端统一为 `200 m / 740 m`。
+- **联网与协议**：单轨云端匹配默认跟随「社区路线共享」开关并在切轨/关窗时清理延迟定时器；`/v1/match` 请求携带协议版本 `v: 2` 并对 429/5xx/瞬时网络失败退避重试一次；轨迹导入列表与更新状态改用 Base64 UTF-8 传输，规避 .NET 4.6.2 的 65 KB 编码崩溃；宿主放宽线路指纹点位校验至 8–150 点偶数；CI 浏览器矩阵补入 `insights-phase2`。
 
 ### English
 
@@ -120,6 +127,13 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 - **Update download & WebView boundary hardening:** Restricted update downloads strictly to host-cached release URLs/names and required a valid SHA256 before downloading or verifying; disabled automatic redirects to validate each hop against repository release paths and allowed hosts; enforced `https` on WebView origin and navigation checks; cleared runtime config scripts and virtual host mappings before parking WebView2; and tightened custom-source host matchers against TLD-only wildcards and embedded credentials.
 - **Tightened KML description image URL allowlist:** Rejected protocol-relative `//host/...` URLs in `readImages`, requiring explicit `http(s)://`, `data:image/`, or safe relative paths.
+- **Host boundary \& update package hardening:** Added DNS-resolution private-network blocking (loopback/RFC1918/link-local) to custom node probing and tile refresh; shared per-host DNS checks no longer get poisoned by one caller's cancellation; blocked suffixed Windows reserved device names (e.g. `CON.foo`); injected runtime config via pure JSON serialization; redacted `rename-tracks` / `recap-peaks` / `settings` messages in logs; made Tianditu key messages delimiter-exact; added Zip Slip pre-checks and atomic replacement for downloaded update packages.
+
+#### Performance \& Reliability
+
+- **Host memory \& startup:** Streamed KMZ packing and compare-mode/external track imports in chunks (no whole-file read + whole-string Base64; 30–64 MB import peaks drop from 230 MB+ to MB scale); tile cache uses managed hashing (no thread-local handle leak) with byte-counter-driven pruning and fewer full-disk scans; keyboard hook queries the foreground process via lightweight Win32 calls with a shorter shutdown wait; `ViewerBuildId` is now precomputed at build time, removing the cold-start full-directory SHA256 scan.
+- **Frontend first paint \& typing:** Extracted activity presets into a light module so first paint no longer pulls in the editing bundle; skipped recap module loading for single-track preview when sharing is off and no host is present; extended `strictNullChecks` to 8 more modules with null-safety fixes; aligned local fingerprint tolerances with the cloud at `200 m / 740 m`.
+- **Networking \& protocol:** Single-track cloud matching now follows the community-sharing toggle and clears deferred timers on track switch/close; `/v1/match` sends protocol `v: 2` and retries once on 429/5xx/transient failures; track import lists and update status use Base64 UTF-8 to avoid the .NET 4.6.2 65 KB encoding crash; host accepts even 8–150-point fingerprints; CI browser matrix now includes `insights-phase2`.
 
 ## 1.54.0 — 2026-12-15
 

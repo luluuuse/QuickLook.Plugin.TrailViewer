@@ -67,33 +67,46 @@ internal sealed partial class TrailViewerPanel
 
             var tiandituKey = TiandituKeyStore.Load();
             _tileCacheOptions = ViewerPreferences.ReadTileCacheOptions();
-            var runtimeConfig = new System.Collections.Generic.List<string>();
+            var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 256 * 1024 };
+            var runtimeConfigObj = new System.Collections.Generic.Dictionary<string, object>();
             if (!string.IsNullOrEmpty(tiandituKey))
             {
-                runtimeConfig.Add($"tiandituKey: '{tiandituKey}', direct: true");
+                runtimeConfigObj["tiandituKey"] = tiandituKey!;
+                runtimeConfigObj["direct"] = true;
             }
             var customSources = CustomSourceStore.LoadJson();
             _customHostMatchers = TileCache.BuildCustomHostMatchers(customSources);
             RegisterTileCacheFilters(core, _customHostMatchers);
-            if (customSources != null)
-                runtimeConfig.Add("customSources: " + customSources);
-            runtimeConfig.Add(string.Format(
-                System.Globalization.CultureInfo.InvariantCulture,
-                "tileCache: {{ enabled: {0}, maxMb: {1}, maxAgeDays: {2} }}",
-                _tileCacheOptions.Enabled ? "true" : "false",
-                _tileCacheOptions.MaxMegabytes,
-                _tileCacheOptions.MaxAgeDays));
+            if (!string.IsNullOrWhiteSpace(customSources))
+            {
+                try
+                {
+                    var parsedSources = serializer.DeserializeObject(customSources);
+                    if (parsedSources != null)
+                        runtimeConfigObj["customSources"] = parsedSources;
+                }
+                catch (Exception)
+                {
+                    // Ignore malformed custom sources JSON
+                }
+            }
+            runtimeConfigObj["tileCache"] = new System.Collections.Generic.Dictionary<string, object>
+            {
+                ["enabled"] = _tileCacheOptions.Enabled,
+                ["maxMb"] = _tileCacheOptions.MaxMegabytes,
+                ["maxAgeDays"] = _tileCacheOptions.MaxAgeDays,
+            };
             if (!string.IsNullOrEmpty(_runtimeConfigScriptId))
             {
                 try { core.RemoveScriptToExecuteOnDocumentCreated(_runtimeConfigScriptId); }
                 catch (Exception) { }
                 _runtimeConfigScriptId = null;
             }
-            if (runtimeConfig.Count > 0)
+            if (runtimeConfigObj.Count > 0)
             {
+                var configJson = serializer.Serialize(runtimeConfigObj);
                 _runtimeConfigScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(
-                    "window.__TRAILVIEWER_RUNTIME_CONFIG__ = Object.freeze({"
-                    + string.Join(", ", runtimeConfig) + "});");
+                    "window.__TRAILVIEWER_RUNTIME_CONFIG__ = Object.freeze(" + configJson + ");");
             }
             if (_webView == null || _finished || _disposed)
                 return;

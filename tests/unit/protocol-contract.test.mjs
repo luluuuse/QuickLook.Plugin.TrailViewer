@@ -168,7 +168,8 @@ test('contract: Host -> Viewer wire schema round-trips all ViewerMessages payloa
     emit('tileCacheStats\t1048576\t42');
     emit('tileCacheCleared\t0\t0');
     emit('hostReveal');
-    emit(`updateStatus\t${enc(JSON.stringify({ version: '1.41.0', hasUpdate: true }))}`);
+    const b64Json = (obj) => globalThis.Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
+    emit(`updateStatus\t${b64Json({ version: '1.41.0', hasUpdate: true })}`);
     emit('updateProgress\t512\t2048');
     emit(`updateDownloadResult\t1\t${enc('ready to install')}`);
 
@@ -209,8 +210,27 @@ test('contract: Host -> Viewer wire schema round-trips all ViewerMessages payloa
     const listParts = posted.at(-1).split('\t');
     assert.equal(listParts[0], 'track-import-list');
     assert.equal(listParts.length, 2);
-    emit(`trackImportList\t${listParts[1]}\t${enc(JSON.stringify([{ name: 'day2.gpx', size: 1200 }]))}`);
+    emit(`trackImportList\t${listParts[1]}\t${b64Json([{ name: 'day2.gpx', size: 1200 }])}`);
     assert.deepEqual(await listPromise, [{ name: 'day2.gpx', size: 1200 }]);
+
+    // >70 KB UTF-8 JSON payloads (Chinese filenames / bilingual changelog) survive Base64 UTF-8 transport
+    const hugeList = Array.from({ length: 1200 }, (_, idx) => ({
+      name: `2026-10-01_武功山反穿大环线轨迹文件_${String(idx).padStart(4, '0')}.gpx`,
+      size: 102400 + idx,
+    }));
+    const hugeListJson = JSON.stringify(hugeList);
+    assert.ok(globalThis.Buffer.byteLength(hugeListJson, 'utf8') > 70000);
+    const hugeListPromise = bridge.listSiblingTracks();
+    const hugeListParts = posted.at(-1).split('\t');
+    emit(`trackImportList\t${hugeListParts[1]}\t${b64Json(hugeList)}`);
+    const decodedHugeList = await hugeListPromise;
+    assert.equal(decodedHugeList.length, hugeList.length);
+    assert.equal(decodedHugeList[0].name, hugeList[0].name);
+
+    const hugeNotes = { version: '1.55.0', hasUpdate: true, notes: '新版改进说明：支持超长中文更新日志。'.repeat(1600) };
+    assert.ok(globalThis.Buffer.byteLength(JSON.stringify(hugeNotes), 'utf8') > 70000);
+    emit(`updateStatus\t${b64Json(hugeNotes)}`);
+    assert.deepEqual(calls.at(-1), ['updateStatus', hugeNotes]);
 
     // Chunked track save protocol: trackbegin (7 fields) -> trackchunk (4 fields) -> trackdone (2 fields)
     const progressEvents = [];

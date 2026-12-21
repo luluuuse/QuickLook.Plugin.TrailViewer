@@ -33,9 +33,11 @@ import {
   computeCloudMatchKey,
   contributeRouteNameIfOptedIn,
   getOrCreateAnonymousVoterId,
+  hasPromptedCloudShare,
   hydrateCloudSentCache,
   isCloudShareEnabled,
   lookupCloudRouteFingerprint,
+  markCloudSharePrompted,
   provinceCodeForTrack,
   setCloudShareEnabled,
   syncCloudShardsForTracks,
@@ -735,9 +737,11 @@ test('loadHostPeakStore blocks host overwrite on timeout and merges late host pa
     assert.equal(posted.filter((m) => m.startsWith('recap-peaks\t')).length, 0);
 
     // Late host reply merges cleanly and allows subsequent persistence
-    globalThis.window.dispatchEvent(new CustomEvent('trailviewer-recap-peaks', {
-      detail: { v: 1, customNames: { 'fp-host': '太白山' }, peakCache: {}, personalPeaks: [] },
-    }));
+    const detail = { v: 1, customNames: { 'fp-host': '太白山' }, peakCache: {}, personalPeaks: [] };
+    const evt = typeof CustomEvent === 'function'
+      ? new CustomEvent('trailviewer-recap-peaks', { detail })
+      : Object.assign(new Event('trailviewer-recap-peaks'), { detail });
+    globalThis.window.dispatchEvent(evt);
     const names = loadCustomNames();
     assert.equal(names['fp-local'], '武功山');
     assert.equal(names['fp-host'], '太白山');
@@ -1638,4 +1642,117 @@ test('Cloud fingerprint upload quality gates reject junk while allowing 100km+ m
   assert.equal(sanitizeCloudRouteName('西湖群山路网'), '');
   assert.equal(sanitizeCloudRouteName('冬季西湖群山夜爬合订版本1.2'), '');
   assert.equal(sanitizeCloudRouteName('武功山反穿'), '武功山反穿');
+});
+
+test('Cloud client guards malformed 200 responses, enforces 30d lookup TTL, symmetric match keys, 2000km cap, and host cloudPrompted', async () => {
+  // #3: Even-point forward & reverse fingerprints produce identical computeCloudMatchKey
+  const fwdPts = [
+    30.1001, 114.2001,
+    30.1102, 114.2102,
+    30.1203, 114.2203,
+    30.1304, 114.2304,
+    30.1405, 114.2405,
+    30.1506, 114.2506,
+    30.1607, 114.2607,
+    30.1708, 114.2708,
+  ];
+  const revPts = [];
+  for (let i = fwdPts.length - 2; i >= 0; i -= 2) {
+    revPts.push(fwdPts[i], fwdPts[i + 1]);
+  }
+  const keyFwd = computeCloudMatchKey({ pts: fwdPts, distKm: 12.4, loop: false });
+  const keyRev = computeCloudMatchKey({ pts: revPts, distKm: 12.4, loop: false });
+  assert.ok(keyFwd);
+  assert.equal(keyFwd, keyRev);
+
+  // Neighboring distinct route ~300m away no longer collides under 3-decimal (~110m) grid
+  const shiftedPts = fwdPts.map((v, i) => (i % 2 === 0 ? Number((v + 0.003).toFixed(4)) : v));
+  assert.notEqual(computeCloudMatchKey({ pts: shiftedPts, distKm: 12.4, loop: false }), keyFwd);
+
+  // Build a realistic track whose anonymized fingerprint is valid
+  const sampleFp = { pts: fwdPts, distKm: 12.4, asc: 650, maxEle: 1200, loop: false };
+  const sampleTrack = {
+    routeFingerprint: sampleFp,
+    centroid: { lat: 30.13, lon: 114.23 },
+  };
+  const anonFp = anonymizeRouteFingerprint(sampleFp);
+  assert.ok(anonFp);
+  const sampleKey = computeCloudMatchKey(anonFp);
+
+  const prevFetch = globalThis.fetch;
+  const prevWin = globalThis.window;
+  const store = new Map();
+  let prefEvents = 0;
+  globalThis.window = {
+    location: { search: '?cloudPrompted=0' },
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+    },
+    dispatchEvent: (e) => {
+      if (e?.type === 'trailviewer-cloud-pref-changed') prefEvents += 1;
+      return true;
+    },
+  };
+
+  try {
+    // #2: Expired (>30d) cached hit must return null from lookupCloudRouteFingerprint
+    _resetCloudCacheForTests();
+    const expiredTs = Date.now() - (31 * 24 * 3600 * 1000);
+    _setCloudMatchCacheForTests({
+      [sampleKey]: { name: '木兰山环线', core: '木兰山', tier: 'exact', score: 92, votes: 5, ts: expiredTs },
+    });
+    assert.equal(lookupCloudRouteFingerprint(sampleTrack), null);
+
+    // #1: Malformed HTTP 200 payloads must NEVER poison the 3-day miss cache
+    const malformedPayloads = [
+      { ok: false, error: 'rate_limited' },
+      {},
+      [],
+      null,
+    ];
+    for (const payload of malformedPayloads) {
+      _resetCloudCacheForTests();
+      store.clear();
+      globalThis.fetch = async () => ({
+        ok: true,
+        status: 200,
+        json: async () => payload,
+      });
+      await syncCloudShardsForTracks([sampleTrack], { baseUrl: 'https://example.test' });
+      const rawCached = store.get('trailviewer.recap.cloudMatches.v2');
+      assert.equal(rawCached, undefined, `malformed payload ${JSON.stringify(payload)} must not write miss cache`);
+    }
+
+    // #6: Tracks exceeding server 2000km cap are skipped before fetch (no network call, no miss cache)
+    _resetCloudCacheForTests();
+    store.clear();
+    let fetchCalled = 0;
+    globalThis.fetch = async () => {
+      fetchCalled += 1;
+      return { ok: true, status: 200, json: async () => ({ ok: true, matches: {} }) };
+    };
+    const ultraLongTrack = {
+      routeFingerprint: { pts: fwdPts, distKm: 3500, asc: 8000, maxEle: 4500, loop: false },
+      centroid: { lat: 30.13, lon: 114.23 },
+    };
+    await syncCloudShardsForTracks([ultraLongTrack], { baseUrl: 'https://example.test' });
+    assert.equal(fetchCalled, 0);
+    assert.equal(store.get('trailviewer.recap.cloudMatches.v2'), undefined);
+
+    // #5: cloudPrompted reads host URL param and notifies host on markCloudSharePrompted
+    store.clear();
+    assert.equal(hasPromptedCloudShare(), false);
+    globalThis.window.location.search = '?cloudPrompted=1';
+    assert.equal(hasPromptedCloudShare(), true);
+    globalThis.window.location.search = '';
+    store.clear();
+    markCloudSharePrompted();
+    assert.equal(hasPromptedCloudShare(), true);
+    assert.ok(prefEvents >= 1);
+  } finally {
+    globalThis.fetch = prevFetch;
+    globalThis.window = prevWin;
+    _resetCloudCacheForTests();
+  }
 });

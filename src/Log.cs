@@ -43,13 +43,21 @@ internal static class Log
         Event("WARN", "protocol", "unknown-viewer-message", $"prefix={prefix} len={message.Length}");
     }
 
+    private static int _legacyMigrated;
+
+    private static void EnsureLegacyMigrated()
+    {
+        if (System.Threading.Interlocked.Exchange(ref _legacyMigrated, 1) == 0)
+            MigrateLegacyFile(LegacyFilePath, FilePath);
+    }
+
     public static void Write(string message)
     {
         try
         {
             lock (Gate)
             {
-                MigrateLegacyFile(LegacyFilePath, FilePath);
+                EnsureLegacyMigrated();
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 var info = new FileInfo(FilePath);
                 if (info.Exists && info.Length > MaxBytes)

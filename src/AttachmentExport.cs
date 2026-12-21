@@ -545,15 +545,22 @@ internal sealed class AttachmentExport : IDisposable
     }
 
     /// <summary>
+    /// Test hook for deterministic DNS resolution in SelfTests; null uses System.Net.Dns.GetHostAddresses.
+    /// </summary>
+    internal static Func<string, IPAddress[]>? DnsResolverForTest;
+
+    /// <summary>
     /// shortcut: DNS is checked before HttpClient resolves it again. Upgrade to a pinned-IP connector if hostile
     /// DNS rebinding becomes part of the threat model.
     /// </summary>
-    private static async Task EnsurePublicHostAsync(
+    internal static async Task EnsurePublicHostAsync(
         Uri uri, ConcurrentDictionary<string, Task<bool>> hostChecks, CancellationToken cancel)
     {
         string host = uri.DnsSafeHost;
-        var check = hostChecks.GetOrAdd(host, _ => ValidatePublicHostAsync(host, cancel));
-        if (!await check.ConfigureAwait(false))
+        // Decouple the shared DNS lookup from any single caller's CancellationToken so cancelling one
+        // concurrent download never poisons other in-flight requests to the same host.
+        var check = hostChecks.GetOrAdd(host, _ => ValidatePublicHostAsync(host, CancellationToken.None));
+        if (!await WaitWithCancellationAsync(check, cancel).ConfigureAwait(false))
         {
             // A DNS timeout is transient. Do not poison every later image from this host in the batch.
             hostChecks.TryRemove(host, out _);
@@ -561,7 +568,21 @@ internal sealed class AttachmentExport : IDisposable
         }
     }
 
-    private static async Task<bool> ValidatePublicHostAsync(string host, CancellationToken cancel)
+    private static async Task<bool> WaitWithCancellationAsync(Task<bool> task, CancellationToken cancel)
+    {
+        if (task.IsCompleted || !cancel.CanBeCanceled)
+            return await task.ConfigureAwait(false);
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using (cancel.Register(static state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(), tcs))
+        {
+            var finished = await Task.WhenAny(task, tcs.Task).ConfigureAwait(false);
+            if (finished != task)
+                cancel.ThrowIfCancellationRequested();
+        }
+        return await task.ConfigureAwait(false);
+    }
+
+    internal static async Task<bool> ValidatePublicHostAsync(string host, CancellationToken cancel)
     {
         if (IPAddress.TryParse(host, out var literal))
         {
@@ -570,7 +591,8 @@ internal sealed class AttachmentExport : IDisposable
 
         try
         {
-            var addresses = await Task.Run(() => Dns.GetHostAddresses(host), cancel)
+            var resolver = DnsResolverForTest ?? Dns.GetHostAddresses;
+            var addresses = await Task.Run(() => resolver(host), cancel)
                 .ConfigureAwait(false);
             return addresses.Length > 0 && !addresses.Any(IsBlockedResolved);
         }

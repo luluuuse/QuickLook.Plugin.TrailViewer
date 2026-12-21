@@ -146,6 +146,21 @@ internal sealed class OverlayTransfer : IDisposable
         return sep >= 0 ? path.Substring(sep + 1) : path;
     }
 
+    private static readonly System.Collections.Generic.HashSet<string> ReservedWinDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    internal static bool IsReservedWindowsDeviceName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        var dot = name.IndexOf('.');
+        var stem = (dot >= 0 ? name.Substring(0, dot) : name).TrimEnd(' ');
+        return ReservedWinDeviceNames.Contains(stem);
+    }
+
     internal static string SanitiseFileName(string name, string fallback = "overlay.png")
     {
         var leaf = SafeLeafName(name ?? "");
@@ -166,7 +181,7 @@ internal sealed class OverlayTransfer : IDisposable
             if (changed) leaf = new string(chars);
         }
         leaf = leaf.Trim().TrimEnd('.', ' ');
-        return string.IsNullOrWhiteSpace(leaf) || leaf == "." || leaf == ".."
+        return string.IsNullOrWhiteSpace(leaf) || leaf == "." || leaf == ".." || IsReservedWindowsDeviceName(leaf)
             ? string.IsNullOrWhiteSpace(fallback) ? "overlay.png" : fallback
             : leaf;
     }

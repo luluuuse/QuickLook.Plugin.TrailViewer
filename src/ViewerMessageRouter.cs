@@ -123,9 +123,9 @@ internal sealed class ViewerMessageRouter
             _actions.TextInput(message.EndsWith("\t1", StringComparison.Ordinal));
         else if (message == "text-composing\t1" || message == "text-composing\t0")
             _actions.TextComposing(message.EndsWith("\t1", StringComparison.Ordinal));
-        else if (message.StartsWith("tianditu-key\tconfigure", StringComparison.Ordinal))
+        else if (message == "tianditu-key\tconfigure" || message.StartsWith("tianditu-key\tconfigure\t", StringComparison.Ordinal))
             _actions.ConfigureTiandituKey(message);
-        else if (message.StartsWith("tianditu-key\tremove", StringComparison.Ordinal))
+        else if (message == "tianditu-key\tremove" || message.StartsWith("tianditu-key\tremove\t", StringComparison.Ordinal))
             _actions.RemoveTiandituKey(message);
         else if (message == "tile-cache\tstats")
             _actions.RequestTileCacheStats();

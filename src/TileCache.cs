@@ -103,7 +103,7 @@ internal sealed class TileCache
 {
     internal const int MaxTileBytes = 2 * 1024 * 1024;
     private const int HeaderLength = 5;
-    private const int PruneWriteInterval = 40;
+    private const int PruneWriteInterval = 160;
     private static readonly byte[] Magic = { 0x54, 0x56, 0x43, 0x31 }; // "TVC1"
     private static readonly TimeSpan TouchThreshold = TimeSpan.FromHours(1);
 
@@ -137,6 +137,7 @@ internal sealed class TileCache
 
     private readonly string _rootDirectory;
     private int _writeCount;
+    private long _approxBytes;
     private bool _pruning;
 
     internal TileCache(string rootDirectory)
@@ -496,8 +497,11 @@ internal sealed class TileCache
             return false;
         }
 
+        var approxNow = Interlocked.Add(ref _approxBytes, envelope.Length);
+        var writes = Interlocked.Increment(ref _writeCount);
+        var overBudget = !options.IsUnlimited && approxNow > options.MaxBytes;
         if ((!options.IsUnlimited || options.MaxAgeDays > 0)
-            && Interlocked.Increment(ref _writeCount) % PruneWriteInterval == 0)
+            && (overBudget || writes % PruneWriteInterval == 0))
             SchedulePrune(options, removeExpired: IsNetworkAvailable());
 
         return true;
@@ -670,7 +674,9 @@ internal sealed class TileCache
         }
 
         RemoveEmptyShardDirectories();
-        return new TileCacheStats(Math.Max(0, totalBytes), remaining.Count);
+        var finalBytes = Math.Max(0, totalBytes);
+        Interlocked.Exchange(ref _approxBytes, finalBytes);
+        return new TileCacheStats(finalBytes, remaining.Count);
     }
 
     internal TileCacheStats GetStats()
@@ -701,6 +707,7 @@ internal sealed class TileCache
         {
             return new TileCacheStats(0, 0);
         }
+        Interlocked.Exchange(ref _approxBytes, totalBytes);
         return new TileCacheStats(totalBytes, count);
     }
 
@@ -719,15 +726,13 @@ internal sealed class TileCache
         {
             // Best-effort clear; return whatever remains.
         }
+        Interlocked.Exchange(ref _approxBytes, 0);
         return GetStats();
     }
 
-    [ThreadStatic]
-    private static SHA256? _threadSha256;
-
     internal string PathForKey(string normalizedKey)
     {
-        var sha = _threadSha256 ?? (_threadSha256 = SHA256.Create());
+        using var sha = new SHA256Managed();
         var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(normalizedKey));
         var builder = new StringBuilder(hash.Length * 2);
         foreach (var b in hash)

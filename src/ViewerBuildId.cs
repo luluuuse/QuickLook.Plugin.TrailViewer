@@ -8,6 +8,14 @@ namespace QuickLook.Plugin.TrailViewer
 {
     internal static class ViewerBuildId
     {
+        internal static string Resolve(string folder, int protocolVersion)
+        {
+            if (!Directory.Exists(folder)) return "missing";
+            if (!string.IsNullOrWhiteSpace(BuildInfo.PrecomputedViewerBuildId))
+                return BuildInfo.PrecomputedViewerBuildId;
+            return Compute(folder, protocolVersion);
+        }
+
         internal static string Compute(string folder, int protocolVersion)
         {
             if (!Directory.Exists(folder)) return "missing";

@@ -12,8 +12,8 @@ const DP_BASE_TOLERANCE_M = 15;
 const MAX_STEP_METERS = 1500; // isolate vehicle/transit gaps (>1.5 km jump)
 const MIN_ROUTE_METERS = 300;
 const BBOX_PAD_DEG = 0.025; // ~2.8 km fast bounding-box filter
-const FULL_MATCH_DIST_M = 180;
-const ZERO_MATCH_DIST_M = 700;
+export const FULL_MATCH_DIST_M = 200; // aligned with trail-viewer-cloud/src/matcher.js
+export const ZERO_MATCH_DIST_M = 740;
 const ENDPOINT_FORK_SPLIT_M = 1200; // bidirectional endpoint divergence threshold to separate distinct trailhead branches
 
 /**
