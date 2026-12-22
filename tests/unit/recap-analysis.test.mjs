@@ -1789,3 +1789,218 @@ test('Cloud client guards malformed 200 responses, enforces 7d hit / 12h miss TT
     _resetCloudCacheForTests();
   }
 });
+
+test('extractRecapTrack and buildRecapDataset read heartRate from parsed track points and compute hrStats', () => {
+  const makeTrack = (id, name, dayIso, latBase, hrs, field = 'heartRate') => {
+    const baseTime = Date.parse(dayIso);
+    return {
+      id,
+      name,
+      parsed: {
+        tracks: [{
+          segments: [hrs.map((v, i) => ({
+            lat: latBase + i * 0.003,
+            lon: 114.20 + i * 0.003,
+            ele: 300 + i * 25,
+            time: new Date(baseTime + i * 300000),
+            ...(v !== null ? { [field]: v } : {}),
+          }))],
+        }],
+      },
+    };
+  };
+
+  // Standard parser output uses `heartRate`; out-of-range values (<=35 or >=235) are ignored
+  const trStandard = extractRecapTrack(makeTrack('t1', 'Heart Rate Peak', '2026-05-01T01:00:00Z', 30.10, [120, 140, 160, 180, 175, 10, 250]), 0);
+  assert.ok(trStandard);
+  assert.equal(trStandard.hasHr, true);
+  assert.equal(trStandard.avgHr, 157);
+  assert.equal(trStandard.maxHr, 180);
+
+  // Legacy `hr` field remains supported
+  const trLegacy = extractRecapTrack(makeTrack('t2', 'Legacy HR', '2026-05-10T01:00:00Z', 30.30, [110, 120, 130, 140, 150], 'hr'), 1);
+  assert.ok(trLegacy);
+  assert.equal(trLegacy.hasHr, true);
+  assert.equal(trLegacy.avgHr, 130);
+  assert.equal(trLegacy.maxHr, 150);
+
+  // Fewer than 5 valid HR samples does not enable hasHr
+  const trSparse = extractRecapTrack(makeTrack('t3', 'Sparse HR', '2026-05-20T01:00:00Z', 30.50, [120, 130, 140, 150, null, null]), 2);
+  assert.ok(trSparse);
+  assert.equal(trSparse.hasHr, false);
+  assert.equal(trSparse.avgHr, null);
+  assert.equal(trSparse.maxHr, null);
+
+  const ds = buildRecapDataset([trStandard, trLegacy, trSparse], 'all');
+  assert.equal(ds.hrStats.hasHr, true);
+  assert.equal(ds.hrStats.trackCount, 2);
+  assert.equal(ds.hrStats.maxHr, 180);
+  assert.equal(ds.hrStats.maxHrTrack?.id, 't1');
+  assert.equal(ds.hrStats.zones.length, 5);
+  assert.equal(ds.hrStats.zones.reduce((sum, z) => sum + z.pct, 0), 100);
+  assert.ok(ds.hrStats.totalDurationSeconds > 0);
+  assert.ok(ds.hrStats.totalBeats > 0);
+  assert.equal(ds.hrStats.topTracks.length, 2);
+  assert.equal(ds.hrStats.topTracks[0].track.id, 't1');
+  assert.equal(ds.hrStats.topTracks[0].isPeak, true);
+  assert.equal(ds.hrStats.topTracks[1].track.id, 't2');
+  assert.ok(ds.hrStats.topTracks[0].highIntensityPct > 0);
+});
+
+test('hrStats computes uphill/flat/downhill heart rate averages and degrades safely without timestamps or elevation', () => {
+  const baseTime = Date.parse('2026-06-01T01:00:00Z');
+  // 10 points: 0..3 uphill (+40m per ~400m = +10%, HR ~165), 3..6 flat (0m, HR ~135), 6..9 downhill (-40m per ~400m = -10%, HR ~118)
+  const eles = [300, 340, 380, 420, 420, 420, 420, 380, 340, 300];
+  const hrs = [160, 166, 170, 164, 136, 134, 132, 120, 118, 116];
+  const trSlope = extractRecapTrack({
+    id: 'slope-1',
+    name: 'Slope HR Track',
+    parsed: {
+      tracks: [{
+        segments: [eles.map((ele, i) => ({
+          lat: 30.10 + i * 0.003,
+          lon: 114.20 + i * 0.002,
+          ele,
+          time: new Date(baseTime + i * 180000),
+          heartRate: hrs[i],
+        }))],
+      }],
+    },
+  }, 0);
+  assert.ok(trSlope);
+  const dsSlope = buildRecapDataset([trSlope], 'all');
+  assert.ok(dsSlope.hrStats.slopeHr.uphillAvg >= 160);
+  assert.ok(dsSlope.hrStats.slopeHr.flatAvg >= 130 && dsSlope.hrStats.slopeHr.flatAvg <= 155);
+  assert.ok(dsSlope.hrStats.slopeHr.downhillAvg <= 125);
+  assert.ok(dsSlope.hrStats.slopeHr.uphillDelta > 30);
+
+  // Untimed & no-elevation track: zones still sum to 100%, totalBeats=0, slopeHr fields are null
+  const trUntimed = extractRecapTrack({
+    id: 'untimed-1',
+    name: 'Untimed HR Track',
+    parsed: {
+      tracks: [{
+        segments: [[110, 125, 140, 155, 170, 185].map((hr, i) => ({
+          lat: 30.40 + i * 0.003,
+          lon: 114.40 + i * 0.002,
+          heartRate: hr,
+        }))],
+      }],
+    },
+  }, 1);
+  assert.ok(trUntimed);
+  const dsUntimed = buildRecapDataset([trUntimed], 'all');
+  assert.equal(dsUntimed.hrStats.hasHr, true);
+  assert.equal(dsUntimed.hrStats.totalDurationSeconds, 0);
+  assert.equal(dsUntimed.hrStats.totalBeats, 0);
+  assert.equal(dsUntimed.hrStats.zones.reduce((sum, z) => sum + z.pct, 0), 100);
+  assert.equal(dsUntimed.hrStats.slopeHr.uphillAvg, null);
+  assert.equal(dsUntimed.hrStats.slopeHr.flatAvg, null);
+  assert.equal(dsUntimed.hrStats.slopeHr.downhillAvg, null);
+  assert.equal(dsUntimed.hrStats.slopeHr.uphillDelta, null);
+
+  // 1Hz watch recording (~1.2m per step, well below 8m): 30m sliding window must still capture uphill/flat/downhill HR accurately
+  const watchStart = Date.parse('2026-07-01T01:00:00Z');
+  const watchPts = [];
+  let lat = 30.20;
+  let ele = 500;
+  let sec = 0;
+  // 200s uphill (~220m, +22m = +10%, HR 158)
+  for (let i = 0; i < 200; i++) {
+    watchPts.push({ lat, lon: 114.30, ele, time: new Date(watchStart + sec * 1000), heartRate: 158 });
+    lat += 0.00001; // ~1.11m per sec
+    ele += 0.11;
+    sec += 1;
+  }
+  // 60s stationary rest (HR 95) -> must NOT pollute slope HR
+  for (let i = 0; i < 60; i++) {
+    watchPts.push({ lat, lon: 114.30, ele, time: new Date(watchStart + sec * 1000), heartRate: 95 });
+    sec += 1;
+  }
+  // 200s flat (~220m, 0m, HR 132)
+  for (let i = 0; i < 200; i++) {
+    watchPts.push({ lat, lon: 114.30, ele, time: new Date(watchStart + sec * 1000), heartRate: 132 });
+    lat += 0.00001;
+    sec += 1;
+  }
+  // 200s downhill (~220m, -22m = -10%, HR 118)
+  for (let i = 0; i < 200; i++) {
+    watchPts.push({ lat, lon: 114.30, ele, time: new Date(watchStart + sec * 1000), heartRate: 118 });
+    lat += 0.00001;
+    ele -= 0.11;
+    sec += 1;
+  }
+  const trWatch = extractRecapTrack({
+    id: 'watch-1hz',
+    name: '1Hz Watch Hike',
+    parsed: { tracks: [{ segments: [watchPts] }] },
+  }, 2);
+  assert.ok(trWatch);
+  const dsWatch = buildRecapDataset([trWatch], 'all');
+  assert.equal(dsWatch.hrStats.slopeHr.uphillAvg, 158);
+  assert.equal(dsWatch.hrStats.slopeHr.flatAvg, 132);
+  assert.ok(dsWatch.hrStats.slopeHr.downhillAvg >= 118 && dsWatch.hrStats.slopeHr.downhillAvg <= 120);
+  assert.ok(dsWatch.hrStats.slopeHr.uphillDelta >= 38);
+
+  // Synchronized HR + Elevation sparkline profile: downsampled to <= 48 pts, preserves peak HR & elevation, degrades cleanly without ele
+  const watchProfile = trWatch.hrDetail?.profile;
+  assert.ok(Array.isArray(watchProfile) && watchProfile.length >= 20 && watchProfile.length <= 48);
+  assert.equal(Math.max(...watchProfile.map((p) => p.hr)), 158);
+  assert.ok(watchProfile.every((p) => Number.isFinite(p.ele)));
+
+  const untimedProfile = trUntimed.hrDetail?.profile;
+  assert.ok(Array.isArray(untimedProfile) && untimedProfile.length === 6);
+  assert.equal(Math.max(...untimedProfile.map((p) => p.hr)), 185);
+  assert.ok(untimedProfile.every((p) => p.ele === null));
+});
+
+test('hrStats filters isolated optical HR spikes and ranks topTracks by composite load over brief spikes', () => {
+  const mkSeries = (id, name, dayIso, latBase, hrs) => {
+    const start = Date.parse(dayIso);
+    return extractRecapTrack({
+      id,
+      name,
+      parsed: {
+        tracks: [{
+          segments: [hrs.map((hr, i) => ({
+            lat: latBase + i * 0.0005,
+            lon: 114.20 + i * 0.0005,
+            ele: 300 + i * 5,
+            time: new Date(start + i * 60000),
+            heartRate: hr,
+          }))],
+        }],
+      },
+    }, 0);
+  };
+
+  // Track A: easy stroll (115 bpm) with 2 isolated optical spikes (198, 196) -> 5-pt median must filter them out
+  const easyHrs = Array.from({ length: 30 }, (_, i) => (i === 12 ? 198 : i === 28 ? 196 : 115));
+  const trEasy = mkSeries('easy-glitch', 'Easy With Glitch', '2026-08-01T01:00:00Z', 30.10, easyHrs);
+  assert.ok(trEasy);
+  assert.equal(trEasy.maxHr, 115);
+
+  // Track B: sustained hard climb (162 bpm avg, sustained 176 bpm peak)
+  const hardHrs = Array.from({ length: 60 }, (_, i) => (i >= 25 && i <= 35 ? 176 : 158));
+  const trHard = mkSeries('hard-climb', 'Sustained Hard Climb', '2026-08-10T01:00:00Z', 30.30, hardHrs);
+  assert.ok(trHard);
+  assert.equal(trHard.maxHr, 176);
+
+  // Track C: mild hike (122 bpm avg) with a 4-point sprint (180 bpm) -> higher peak, much lower total load than Track B
+  const sprintHrs = Array.from({ length: 20 }, (_, i) => (i >= 14 && i <= 17 ? 180 : 120));
+  const trSprint = mkSeries('mild-sprint', 'Mild With Sprint', '2026-08-20T01:00:00Z', 30.50, sprintHrs);
+  assert.ok(trSprint);
+  assert.equal(trSprint.maxHr, 180);
+
+  const ds = buildRecapDataset([trEasy, trHard, trSprint], 'all');
+  assert.equal(ds.hrStats.topTracks[0].track.id, 'hard-climb');
+  assert.equal(ds.hrStats.topTracks[1].track.id, 'mild-sprint');
+  assert.equal(ds.hrStats.topTracks[2].track.id, 'easy-glitch');
+
+  // maxHrMoment aligns with the peak HR track (mild-sprint, 180 bpm around indices 14..17)
+  assert.ok(ds.hrStats.maxHrMoment);
+  assert.ok(ds.hrStats.maxHrMoment.distanceMeters > 500);
+  assert.ok(ds.hrStats.maxHrMoment.ele >= 360 && ds.hrStats.maxHrMoment.ele <= 400);
+  assert.ok(ds.hrStats.maxHrMoment.grade > 0.05);
+  assert.ok(Number.isFinite(ds.hrStats.maxHrMoment.localHour));
+});

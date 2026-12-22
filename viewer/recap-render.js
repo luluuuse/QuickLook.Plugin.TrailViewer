@@ -569,7 +569,7 @@ function drawTopSpectrumRuler(ctx, skin, tracks) {
       ? ['#6495c2', '#38d39f', '#fbbf24', '#fb7185']
       : ['#5b7a96', '#0e7c66', '#0f5fa8', '#e84a27']);
 
-  const ribbonH = 10;
+  const ribbonH = 5;
   const ordered = Array.isArray(tracks) && tracks.length > 0
     ? tracks
       .map((tr, idx) => ({
@@ -582,7 +582,7 @@ function drawTopSpectrumRuler(ctx, skin, tracks) {
     : null;
 
   ctx.save();
-  ctx.globalAlpha = isDark ? 0.88 : 0.9;
+  ctx.globalAlpha = isDark ? 0.55 : 0.62;
   if (ordered) {
     const weights = ordered.map((tr) => Math.max((Number(tr?.distanceMeters) || 0) / 1000, 1.5));
     const totalWeight = weights.reduce((sum, w) => sum + w, 0) || 1;
@@ -596,8 +596,8 @@ function drawTopSpectrumRuler(ctx, skin, tracks) {
       cursor += segW;
       if (x1 <= x0) continue;
 
-      const maxEle = Number(tr?.maxEle) || 0;
-      const bandIdx = maxEle >= 3000 ? 3 : (maxEle >= 2000 ? 2 : (maxEle >= 1000 ? 1 : 0));
+      const distKm = (Number(tr?.distanceMeters) || 0) / 1000;
+      const bandIdx = distKm >= 26 ? 3 : (distKm >= 18 ? 2 : (distKm >= 10 ? 1 : 0));
       ctx.fillStyle = bandPalette[bandIdx];
       ctx.fillRect(x0, 0, x1 - x0, ribbonH);
 
@@ -651,14 +651,14 @@ function drawTopSpectrumRuler(ctx, skin, tracks) {
   ctx.restore();
 }
 
-function drawHeaderFooter(ctx, skin, { tag, yearLabel, zh, tracks }) {
+function drawHeaderFooter(ctx, skin, { tag, yearLabel, zh, tracks, cardId = '' }) {
   // Swiss cartographic top spectrum ribbon & millimeter ruler
   drawTopSpectrumRuler(ctx, skin, tracks);
 
   // Top section tag (no top-right page counter)
   ctx.save();
   ctx.font = `700 22px ${FONT_MONO}`;
-  ctx.fillStyle = skin.accent;
+  ctx.fillStyle = cardId === 'heart' ? skin.danger : skin.accent;
   ctx.textBaseline = 'middle';
   ctx.fillText(tag, 72, 82);
   ctx.restore();
@@ -5650,108 +5650,620 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
 // ---------------------------------------------------------------------------
 // Card 7: Heart Rate (optional, auto-unlocked when HR exists, 9:16)
 // ---------------------------------------------------------------------------
+function fmtHeartBeats(beats, zh) {
+  if (!Number.isFinite(beats) || beats <= 0) return '--';
+  if (zh) {
+    if (beats >= 100000000) return `${(beats / 100000000).toFixed(2)} 亿次`;
+    if (beats >= 10000) return `${(beats / 10000).toFixed(1)} 万次`;
+    return `${Math.round(beats).toLocaleString()} 次`;
+  }
+  if (beats >= 1000000) return `${(beats / 1000000).toFixed(2)}M`;
+  if (beats >= 1000) return `${(beats / 1000).toFixed(1)}k`;
+  return Math.round(beats).toLocaleString();
+}
+
+function fmtZoneHoursShort(sec) {
+  if (!Number.isFinite(sec) || sec <= 0) return '0m';
+  if (sec < 3600) return `${Math.max(1, Math.round(sec / 60))}m`;
+  const h = sec / 3600;
+  return h >= 10 ? `${h.toFixed(0)}h` : `${h.toFixed(1)}h`;
+}
+
+function drawHrEleSparkline(ctx, skin, profile, x, y, w, h) {
+  if (!Array.isArray(profile) || profile.length < 2) return;
+  const n = profile.length;
+  const padY = 6;
+  const innerH = Math.max(8, h - padY * 2);
+
+  const eleStroke = skin.id === 'swiss'
+    ? 'rgba(71, 85, 105, 0.48)'
+    : skin.id === 'navy'
+      ? 'rgba(148, 170, 203, 0.52)'
+      : 'rgba(203, 213, 225, 0.45)';
+  const eleFill = skin.id === 'swiss'
+    ? 'rgba(71, 85, 105, 0.11)'
+    : skin.id === 'navy'
+      ? 'rgba(148, 170, 203, 0.12)'
+      : 'rgba(203, 213, 225, 0.10)';
+
+  // 1. Elevation silhouette (optional when track has elevation)
+  let eleMin = Infinity;
+  let eleMax = -Infinity;
+  let eleCount = 0;
+  for (const pt of profile) {
+    if (Number.isFinite(pt.ele)) {
+      if (pt.ele < eleMin) eleMin = pt.ele;
+      if (pt.ele > eleMax) eleMax = pt.ele;
+      eleCount += 1;
+    }
+  }
+
+  ctx.save();
+  if (eleCount >= 2 && eleMax > eleMin) {
+    const eleSpan = eleMax - eleMin;
+    /** @type {Array<[number, number]>} */
+    const elePts = [];
+    for (let i = 0; i < n; i++) {
+      const e = profile[i].ele;
+      if (!Number.isFinite(e)) continue;
+      const px = x + (i / (n - 1)) * w;
+      const norm = 0.08 + ((e - eleMin) / eleSpan) * 0.84;
+      const py = y + padY + (1 - norm) * innerH;
+      elePts.push([px, py]);
+    }
+    if (elePts.length >= 2) {
+      const baseY = y + h - 2;
+      ctx.beginPath();
+      ctx.moveTo(elePts[0][0], baseY);
+      for (const [px, py] of elePts) ctx.lineTo(px, py);
+      ctx.lineTo(elePts[elePts.length - 1][0], baseY);
+      ctx.closePath();
+      ctx.fillStyle = eleFill;
+      ctx.fill();
+
+      ctx.beginPath();
+      elePts.forEach(([px, py], idx) => {
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.strokeStyle = eleStroke;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // 2. Heart rate foreground line + peak glow dot
+  let hrMin = Infinity;
+  let hrMax = -Infinity;
+  let peakIdx = 0;
+  for (let i = 0; i < n; i++) {
+    const v = profile[i].hr;
+    if (!Number.isFinite(v)) continue;
+    if (v < hrMin) hrMin = v;
+    if (v > hrMax) {
+      hrMax = v;
+      peakIdx = i;
+    }
+  }
+  if (Number.isFinite(hrMin) && Number.isFinite(hrMax)) {
+    const hrSpan = hrMax - hrMin;
+    /** @type {Array<[number, number]>} */
+    const hrPts = [];
+    let peakPt = null;
+    for (let i = 0; i < n; i++) {
+      const v = profile[i].hr;
+      if (!Number.isFinite(v)) continue;
+      const px = x + (i / (n - 1)) * w;
+      const norm = hrSpan > 1 ? 0.10 + ((v - hrMin) / hrSpan) * 0.84 : 0.52;
+      const py = y + padY + (1 - norm) * innerH;
+      hrPts.push([px, py]);
+      if (i === peakIdx) peakPt = [px, py];
+    }
+    if (hrPts.length >= 2) {
+      ctx.beginPath();
+      hrPts.forEach(([px, py], idx) => {
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.strokeStyle = skin.danger;
+      ctx.lineWidth = 2.8;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      if (peakPt) {
+        ctx.beginPath();
+        ctx.arc(peakPt[0], peakPt[1], 7, 0, Math.PI * 2);
+        ctx.fillStyle = skin.danger;
+        ctx.globalAlpha = 0.26;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(peakPt[0], peakPt[1], 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = skin.danger;
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+const HR_DOT_DIGITS = {
+  0: ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
+  1: ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+  2: ['01110', '10001', '00001', '00110', '01000', '10000', '11111'],
+  3: ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
+  4: ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
+  5: ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+  6: ['01110', '10000', '11110', '10001', '10001', '10001', '01110'],
+  7: ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+  8: ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+  9: ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
+  '-': ['00000', '00000', '00000', '11111', '00000', '00000', '00000'],
+};
+
+function drawDotMatrixNumber(ctx, skin, text, x, topY, pitch = 16, digitGap = 20, opts = {}) {
+  const chars = String(text || '--').split('');
+  const cols = 5;
+  const rows = 7;
+  const offColor = skin.id === 'swiss'
+    ? 'rgba(19, 32, 44, 0.085)'
+    : skin.id === 'navy'
+      ? 'rgba(148, 170, 203, 0.11)'
+      : 'rgba(255, 255, 255, 0.065)';
+  const topColor = opts.topColor || skin.gold || '#fbbf24';
+  const botColor = opts.botColor || skin.danger;
+  const enableGlow = opts.glow !== undefined ? opts.glow : true;
+
+  ctx.save();
+  for (let d = 0; d < chars.length; d++) {
+    const grid = HR_DOT_DIGITS[chars[d]] || HR_DOT_DIGITS['-'];
+    const ox = x + d * (cols * pitch + digitGap);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cx = ox + c * pitch + pitch * 0.42;
+        const cy = topY + r * pitch + pitch * 0.42;
+        const on = grid[r][c] === '1';
+        ctx.beginPath();
+        if (on) {
+          const col = r <= 2 ? topColor : botColor;
+          ctx.fillStyle = col;
+          if (enableGlow && skin.isDark) {
+            ctx.shadowColor = col;
+            ctx.shadowBlur = Math.max(4, pitch * 0.5);
+          }
+          ctx.arc(cx, cy, pitch * 0.37, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        } else {
+          ctx.fillStyle = offColor;
+          ctx.arc(cx, cy, pitch * 0.22, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+  ctx.restore();
+  return chars.length * (cols * pitch + digitGap) - digitGap;
+}
+
 function drawHeartCard(ctx, skin, ds, { zh }) {
   drawTopoBackground(ctx, skin, 6);
   const hr = ds.hrStats;
+  const padX = 56;
+  const contentW = FULL_W - padX * 2;
+  const rightX = padX + contentW;
 
+  const pal = skin.id === 'swiss'
+    ? {
+      heroTop: '#f05a3a',
+      heroBot: '#c82814',
+      beats: skin.ink,
+      zones: ['#94a3b8', '#64748b', '#475569', '#ea6a4f', '#d9381e'],
+      eleLegend: 'rgba(71, 85, 105, 0.65)',
+      z4Col: '#c2410c',
+      flatCol: '#334155',
+      downCol: '#64748b',
+    }
+    : skin.id === 'navy'
+      ? {
+        heroTop: '#ff9cb0',
+        heroBot: '#FB5B7A',
+        beats: skin.ink,
+        zones: ['#4a638a', '#647EA3', '#8ca4c7', '#fb839a', '#FB5B7A'],
+        eleLegend: 'rgba(148, 170, 203, 0.72)',
+        z4Col: '#fca5b7',
+        flatCol: '#E6ECF5',
+        downCol: '#94AACB',
+      }
+      : {
+        heroTop: '#ff8da3',
+        heroBot: '#f43f5e',
+        beats: skin.ink,
+        zones: ['#475569', '#64748b', '#94a3b8', '#fb7185', '#f43f5e'],
+        eleLegend: 'rgba(203, 213, 225, 0.62)',
+        z4Col: '#fda4af',
+        flatCol: '#e2e8f0',
+        downCol: '#94a3b8',
+      };
+  const zoneColors = pal.zones;
+  const zoneNames = zh
+    ? ['轻松恢复', '耐力燃脂', '有氧巡航', '阈值爬升', '极限冲刺']
+    : ['Recovery', 'Endurance', 'Aerobic', 'Threshold', 'Peak'];
+
+  // 1. Top Hero: Framed LED Dot-Matrix Panel + Annual Total Beats + Peak Track Telemetry
   ctx.save();
-  ctx.font = `800 120px ${FONT_SANS}`;
-  ctx.fillStyle = skin.danger;
-  ctx.fillText(String(hr.maxHr || '--'), 72, 260);
-  const wNum = ctx.measureText(String(hr.maxHr || '--')).width;
-  ctx.font = `700 38px ${FONT_MONO}`;
-  ctx.fillStyle = skin.inkSoft;
-  ctx.fillText('BPM', 72 + wNum + 16, 260);
+  const maxHrText = String(hr.maxHr || '--');
+  const screenBg = skin.id === 'swiss'
+    ? 'rgba(225, 236, 244, 0.78)'
+    : skin.id === 'navy'
+      ? 'rgba(8, 17, 36, 0.72)'
+      : 'rgba(4, 8, 15, 0.70)';
+  const panelY = 132;
+  const panelH = 142;
+  const panelW = 508;
+  drawRoundedRect(ctx, padX, panelY, panelW, panelH, 24);
+  ctx.fillStyle = screenBg;
+  ctx.fill();
+  ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
 
-  ctx.font = `700 34px ${FONT_SANS}`;
+  const dotTopY = panelY + 20;
+  const dotW = drawDotMatrixNumber(ctx, skin, maxHrText, padX + 28, dotTopY, 15, 18, {
+    topColor: pal.heroTop,
+    botColor: pal.heroBot,
+    glow: true,
+  });
+
+  const labelX = padX + 28 + dotW + 24;
+  ctx.font = `700 17px ${FONT_MONO}`;
+  ctx.fillStyle = skin.danger;
+  ctx.fillText('PEAK LED', labelX, panelY + 58);
+  ctx.font = `800 36px ${FONT_MONO}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(zh ? '年度极限心跳瞬间' : 'PEAK HEART RATE MOMENT', 72, 330);
+  ctx.fillText('BPM', labelX, panelY + 104);
+  ctx.font = `600 19px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkMute;
+  ctx.fillText(zh ? '年度峰值' : 'YEAR PEAK', labelX + 74, panelY + 102);
+
+  // Right-aligned summary KPI (Total Heartbeats when timed, else Avg HR)
+  const hasTimed = (hr.totalDurationSeconds || 0) > 0 && (hr.totalBeats || 0) > 0;
+  ctx.textAlign = 'right';
+  ctx.font = `600 20px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkMute;
+  ctx.fillText(
+    hasTimed ? (zh ? '年度山野总心跳' : 'TOTAL HEARTBEATS') : (zh ? '年度平均心率' : 'AVERAGE HR'),
+    rightX,
+    166,
+  );
+  ctx.font = `800 48px ${FONT_SANS}`;
+  ctx.fillStyle = pal.beats;
+  ctx.fillText(
+    hasTimed ? fmtHeartBeats(hr.totalBeats, zh) : `${hr.avgHr || '--'} bpm`,
+    rightX,
+    224,
+  );
+  const covParts = [
+    zh ? `${hr.trackCount}/${ds.trackCount} 趟含心率` : `${hr.trackCount}/${ds.trackCount} tracks`,
+  ];
+  if (hasTimed) covParts.push(fmtZoneHoursShort(hr.totalDurationSeconds));
+  ctx.font = `600 21px ${FONT_MONO}`;
+  ctx.fillStyle = skin.inkSoft;
+  ctx.fillText(covParts.join(' · '), rightX, 264);
+  ctx.textAlign = 'left';
+
+  // Peak track real telemetry line (track name + date + distance/ele/grade/time at peak moment)
+  const infoY = 322;
+  const moment = hr.maxHrMoment;
+  const peakName = hr.maxHrTrack ? trackTitle(hr.maxHrTrack, zh) : (zh ? '年度极限心跳瞬间' : 'PEAK HEART RATE MOMENT');
+  ctx.font = `700 26px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  const clampedName = truncateText(ctx, peakName, 360);
+  ctx.fillText(clampedName, padX, infoY);
+  const nameW = ctx.measureText(clampedName).width;
+
+  const detailParts = [];
+  if (hr.maxHrTrack?.startTime) {
+    const dStr = fmtDateShort(hr.maxHrTrack.startTime, zh);
+    if (dStr) detailParts.push(dStr);
+  }
+  if (moment && Number.isFinite(moment.distanceMeters) && moment.distanceMeters > 0) {
+    detailParts.push(zh ? `第 ${fmtDist(moment.distanceMeters)}` : `@ ${fmtDist(moment.distanceMeters)}`);
+  }
+  if (moment && Number.isFinite(moment.ele)) {
+    detailParts.push(zh ? `海拔 ${fmtEle(moment.ele)}` : `Elev ${fmtEle(moment.ele)}`);
+  }
+  if (moment && Number.isFinite(moment.grade) && Math.abs(moment.grade) >= 0.02) {
+    const pct = Math.round(moment.grade * 100);
+    const sign = pct > 0 ? '+' : '';
+    detailParts.push(`${sign}${pct}%`);
+  }
+  if (moment && Number.isFinite(moment.localHour)) {
+    detailParts.push(fmtClockHour(moment.localHour));
+  }
+  if (detailParts.length > 0) {
+    const suffix = ` · ${detailParts.join(' · ')}`;
+    ctx.font = `600 20px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkSoft;
+    ctx.fillText(truncateText(ctx, suffix, Math.max(120, contentW - nameW - 6)), padX + nameW + 4, infoY - 1);
+  }
   ctx.restore();
 
-  // ECG Pulse Stage
-  const pX = 72;
-  const pY = 410;
-  const pW = FULL_W - 144;
-  const pH = 620;
+  // 2. Upper Card: 5-Zone Heart Rate Intensity Distribution
+  const zCardY = 360;
+  const zCardH = 420;
   ctx.save();
-  drawRoundedRect(ctx, pX, pY, pW, pH, 28);
+  drawRoundedRect(ctx, padX, zCardY, contentW, zCardH, 26);
   ctx.fillStyle = skin.cardBg;
   ctx.fill();
   ctx.strokeStyle = skin.cardBorder;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  const midY = pY + pH * 0.56;
-  ctx.strokeStyle = skin.danger;
-  ctx.lineWidth = 5;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (let x = pX + 36; x <= pX + pW - 36; x += 12) {
-    const t = (x - pX) / pW;
-    const beat = Math.abs((t * 4.5) % 1 - 0.5) < 0.045
-      ? -Math.sin(((t * 4.5) % 1) * Math.PI * 22) * 185
-      : Math.sin(t * 28) * 12;
-    const y = midY + beat;
-    if (x === pX + 36) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.stroke();
+  ctx.font = `700 24px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  ctx.fillText(zh ? '心率强度区间分布' : 'HEART RATE ZONES', padX + 32, zCardY + 52);
+
+  ctx.textAlign = 'right';
+  ctx.font = `700 22px ${FONT_MONO}`;
+  ctx.fillStyle = skin.danger;
+  const hiDur = hasTimed && hr.highIntensitySeconds > 0 ? ` · ${fmtZoneHoursShort(hr.highIntensitySeconds)}` : '';
+  ctx.fillText(
+    zh ? `高强度 Z4+Z5 · ${hr.highIntensityPct ?? 0}%${hiDur}` : `Z4+Z5 · ${hr.highIntensityPct ?? 0}%${hiDur}`,
+    rightX - 32,
+    zCardY + 52,
+  );
+  ctx.textAlign = 'left';
+
+  const zones = Array.isArray(hr.zones) ? hr.zones : [];
+  const maxZonePct = Math.max(45, ...zones.map((z) => z.pct || 0));
+  const barX = padX + 332;
+  const barW = hasTimed ? 378 : 478;
+  const barH = 18;
+  const pctX = hasTimed ? rightX - 134 : rightX - 32;
+  const durX = rightX - 32;
+
+  zones.forEach((z, idx) => {
+    const rowY = zCardY + 114 + idx * 62;
+    const zColor = zoneColors[idx] || skin.accent;
+    const rangeStr = z.minBpm === null
+      ? `<${(z.maxBpm || 0) + 1}`
+      : z.maxBpm === null
+        ? `≥${z.minBpm}`
+        : `${z.minBpm}–${z.maxBpm}`;
+
+    ctx.font = `800 24px ${FONT_MONO}`;
+    ctx.fillStyle = zColor;
+    ctx.fillText(z.id, padX + 32, rowY);
+
+    ctx.font = `600 22px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(zoneNames[idx] || z.id, padX + 86, rowY);
+
+    ctx.font = `600 18px ${FONT_MONO}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.fillText(rangeStr, padX + 206, rowY - 1);
+
+    // Segmented LED bar (echoes top LED dot-matrix language)
+    const barY = rowY - 15;
+    const cellCount = hasTimed ? 24 : 30;
+    const cellGap = 5;
+    const cellW = (barW - (cellCount - 1) * cellGap) / cellCount;
+    const litCells = (z.pct || 0) > 0
+      ? Math.max(1, Math.min(cellCount, Math.round(((z.pct || 0) / maxZonePct) * cellCount)))
+      : 0;
+    const cellOffColor = skin.id === 'swiss'
+      ? 'rgba(19, 32, 44, 0.09)'
+      : skin.id === 'navy'
+        ? 'rgba(148, 170, 203, 0.12)'
+        : 'rgba(255, 255, 255, 0.075)';
+    for (let c = 0; c < cellCount; c++) {
+      drawRoundedRect(ctx, barX + c * (cellW + cellGap), barY, cellW, barH, 4);
+      ctx.fillStyle = c < litCells ? zColor : cellOffColor;
+      ctx.fill();
+    }
+
+    ctx.textAlign = 'right';
+    ctx.font = `800 24px ${FONT_MONO}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(`${z.pct || 0}%`, pctX, rowY);
+
+    if (hasTimed) {
+      ctx.font = `600 20px ${FONT_MONO}`;
+      ctx.fillStyle = skin.inkMute;
+      ctx.fillText(fmtZoneHoursShort(z.seconds), durX, rowY);
+    }
+    ctx.textAlign = 'left';
+  });
   ctx.restore();
 
-  // Bottom 2 cards
-  const bY = 1100;
-  const bH = 260;
-  const bGap = 20;
-  const bW = (FULL_W - 144 - bGap) / 2;
-  const cards = [
-    { label: zh ? '平均爬山心率' : 'AVERAGE HR', val: `${hr.avgHr || '--'} bpm`, color: skin.accent },
-    { label: zh ? '含心率轨迹数' : 'HR TRACKS', val: `${hr.trackCount} / ${ds.trackCount}`, color: skin.accentAlt },
+  // 3. Middle Card: High-Load Tracks Table (Top 5) + Synchronized HR/Elevation Sparklines
+  const topTracks = Array.isArray(hr.topTracks) ? hr.topTracks.slice(0, 5) : [];
+  const tCardY = 806;
+  const tHeaderH = 92;
+  const tRowH = 112;
+  const tCardH = Math.max(240, tHeaderH + Math.max(1, topTracks.length) * tRowH + 16);
+  const sparkX = padX + 382;
+  const sparkW = 224;
+  const colAvgX = rightX - 252;
+  const colPeakX = rightX - 138;
+  const colHighX = rightX - 32;
+  const eleLegendColor = pal.eleLegend;
+
+  ctx.save();
+  drawRoundedRect(ctx, padX, tCardY, contentW, tCardH, 26);
+  ctx.fillStyle = skin.cardBg;
+  ctx.fill();
+  ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Table header
+  ctx.font = `700 23px ${FONT_SANS}`;
+  ctx.fillStyle = skin.ink;
+  const tableTitle = topTracks.length >= 5
+    ? (zh ? '高负荷路线 TOP 5' : 'TOP 5 HIGH-LOAD TRACKS')
+    : (zh ? '含心率路线明细' : 'HEART RATE TRACKS');
+  ctx.fillText(tableTitle, padX + 32, tCardY + 54);
+
+  // Compact legend above sparkline column
+  const legY = tCardY + 47;
+  const legStartX = sparkX + 26;
+  ctx.font = `600 18px ${FONT_SANS}`;
+  ctx.strokeStyle = skin.danger;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(legStartX, legY);
+  ctx.lineTo(legStartX + 18, legY);
+  ctx.stroke();
+  ctx.fillStyle = skin.inkMute;
+  const hrLegLabel = zh ? '心率' : 'HR';
+  ctx.fillText(hrLegLabel, legStartX + 26, legY + 6);
+  const eleLegX = legStartX + 26 + ctx.measureText(hrLegLabel).width + 22;
+  ctx.strokeStyle = eleLegendColor;
+  ctx.beginPath();
+  ctx.moveTo(eleLegX, legY);
+  ctx.lineTo(eleLegX + 18, legY);
+  ctx.stroke();
+  ctx.fillText(zh ? '海拔' : 'ELE', eleLegX + 26, legY + 6);
+
+  ctx.textAlign = 'right';
+  ctx.font = `700 20px ${FONT_SANS}`;
+  ctx.fillStyle = skin.inkMute;
+  ctx.fillText(zh ? '均值' : 'AVG', colAvgX, tCardY + 54);
+  ctx.fillText(zh ? '峰值' : 'PEAK', colPeakX, tCardY + 54);
+  ctx.fillText('Z4+', colHighX, tCardY + 54);
+  ctx.textAlign = 'left';
+
+  topTracks.forEach((entry, idx) => {
+    const rowTop = tCardY + tHeaderH + idx * tRowH;
+    // Row divider
+    ctx.strokeStyle = skin.cardBorder;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padX + 28, rowTop);
+    ctx.lineTo(rightX - 28, rowTop);
+    ctx.stroke();
+
+    // Subtle highlight band for peak track
+    if (entry.isPeak) {
+      ctx.fillStyle = skin.isDark ? 'rgba(244, 63, 94, 0.09)' : 'rgba(232, 74, 39, 0.07)';
+      ctx.fillRect(padX + 2, rowTop + 1, contentW - 4, tRowH - 2);
+      ctx.fillStyle = skin.danger;
+      ctx.fillRect(padX + 2, rowTop + 18, 5, tRowH - 36);
+    }
+
+    const tr = entry.track;
+    const title = truncateText(ctx, trackTitle(tr, zh), 342);
+    ctx.font = `700 26px ${FONT_SANS}`;
+    ctx.fillStyle = entry.isPeak ? skin.danger : skin.ink;
+    ctx.fillText(title, padX + 32, rowTop + 46);
+
+    const subText = [
+      fmtDateShort(tr.startTime, zh),
+      fmtDist(tr.distanceMeters),
+      `+${fmtEle(tr.ascent)}`,
+    ].filter(Boolean).join(' · ');
+    ctx.font = `500 20px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.fillText(truncateText(ctx, subText, 342), padX + 32, rowTop + 84);
+
+    // Synchronized HR + Elevation overlay sparkline
+    drawHrEleSparkline(ctx, skin, tr.hrDetail?.profile, sparkX, rowTop + 20, sparkW, 72);
+
+    ctx.textAlign = 'right';
+    ctx.font = `700 28px ${FONT_MONO}`;
+    ctx.fillStyle = skin.inkSoft;
+    ctx.fillText(String(entry.avgHr ?? '--'), colAvgX, rowTop + 66);
+
+    ctx.font = `800 30px ${FONT_MONO}`;
+    ctx.fillStyle = entry.isPeak ? skin.danger : skin.ink;
+    ctx.fillText(String(entry.maxHr ?? '--'), colPeakX, rowTop + 66);
+
+    ctx.font = `700 26px ${FONT_MONO}`;
+    ctx.fillStyle = pal.z4Col;
+    ctx.fillText(`${entry.highIntensityPct ?? 0}%`, colHighX, rowTop + 66);
+    ctx.textAlign = 'left';
+  });
+  ctx.restore();
+
+  // 4. Bottom 3-Column Strip: Uphill / Flat / Downhill Average HR
+  const sGap = 20;
+  const sW = (contentW - sGap * 2) / 3;
+  const sH = 252;
+  const sY = tCardY + tCardH + 32;
+  const slope = hr.slopeHr || {};
+  const deltaText = slope.uphillDelta !== null && slope.uphillDelta !== undefined
+    ? (zh
+      ? `比下坡 ${slope.uphillDelta >= 0 ? '+' : ''}${slope.uphillDelta} bpm`
+      : `${slope.uphillDelta >= 0 ? '+' : ''}${slope.uphillDelta} vs down`)
+    : (zh ? '坡度 ≥ +3%' : 'Grade ≥ +3%');
+
+  const slopeCards = [
+    {
+      label: zh ? '上坡均心率' : 'UPHILL AVG',
+      val: slope.uphillAvg !== null && slope.uphillAvg !== undefined ? `${slope.uphillAvg}` : '--',
+      unit: slope.uphillAvg !== null && slope.uphillAvg !== undefined ? 'bpm' : '',
+      sub: slope.uphillAvg !== null && slope.uphillAvg !== undefined ? deltaText : (zh ? '无海拔数据' : 'No elevation'),
+      color: pal.heroBot,
+      topColor: pal.heroTop,
+    },
+    {
+      label: zh ? '平路均心率' : 'FLAT AVG',
+      val: slope.flatAvg !== null && slope.flatAvg !== undefined ? `${slope.flatAvg}` : '--',
+      unit: slope.flatAvg !== null && slope.flatAvg !== undefined ? 'bpm' : '',
+      sub: zh ? `总均心率 ${hr.avgHr || '--'} bpm` : `Overall ${hr.avgHr || '--'} bpm`,
+      color: pal.flatCol,
+      topColor: pal.flatCol,
+    },
+    {
+      label: zh ? '下坡均心率' : 'DOWNHILL AVG',
+      val: slope.downhillAvg !== null && slope.downhillAvg !== undefined ? `${slope.downhillAvg}` : '--',
+      unit: slope.downhillAvg !== null && slope.downhillAvg !== undefined ? 'bpm' : '',
+      sub: slope.downhillAvg !== null && slope.downhillAvg !== undefined
+        ? (zh ? '坡度 ≤ -3%' : 'Grade ≤ -3%')
+        : (zh ? '无海拔数据' : 'No elevation'),
+      color: pal.downCol,
+      topColor: pal.downCol,
+    },
   ];
-  cards.forEach((c, i) => {
-    const x = 72 + i * (bW + bGap);
+
+  slopeCards.forEach((c, idx) => {
+    const cx = padX + idx * (sW + sGap);
     ctx.save();
-    drawRoundedRect(ctx, x, bY, bW, bH, 24);
-    ctx.fillStyle = skin.cardBg;
+    drawRoundedRect(ctx, cx, sY, sW, sH, 24);
+    ctx.fillStyle = skin.cardBgStrong;
     ctx.fill();
     ctx.strokeStyle = skin.cardBorder;
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    ctx.font = `700 22px ${FONT_SANS}`;
-    ctx.fillStyle = c.color;
-    ctx.fillText(c.label, x + 28, bY + 60);
-    ctx.font = `800 62px ${FONT_SANS}`;
-    ctx.fillStyle = skin.ink;
-    ctx.fillText(c.val, x + 28, bY + 170);
+
+    ctx.font = `700 21px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkSoft;
+    ctx.fillText(c.label, cx + 28, sY + 52);
+
+    const vw = drawDotMatrixNumber(ctx, skin, c.val, cx + 28, sY + 84, 9.2, 11, {
+      topColor: c.topColor,
+      botColor: c.color,
+      glow: false,
+    });
+    if (c.unit) {
+      ctx.font = `700 22px ${FONT_MONO}`;
+      ctx.fillStyle = skin.inkMute;
+      ctx.fillText(c.unit, cx + 28 + vw + 12, sY + 146);
+    }
+
+    ctx.font = `600 20px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkMute;
+    ctx.fillText(truncateText(ctx, c.sub, sW - 56), cx + 28, sY + 208);
     ctx.restore();
   });
-
-  if (hr.maxHrTrack) {
-    ctx.save();
-    drawRoundedRect(ctx, 72, 1405, FULL_W - 144, 340, 26);
-    ctx.fillStyle = skin.cardBg;
-    ctx.fill();
-    ctx.strokeStyle = skin.cardBorder;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.font = `700 22px ${FONT_SANS}`;
-    ctx.fillStyle = skin.danger;
-    ctx.fillText(zh ? '心率爆表时刻发生在' : 'PEAK PULSE RECORDED ON', 104, 1465);
-    ctx.font = `800 52px ${FONT_SANS}`;
-    ctx.fillStyle = skin.ink;
-    ctx.fillText(truncateText(ctx, trackTitle(hr.maxHrTrack, zh), FULL_W - 208), 104, 1560);
-    ctx.font = `600 26px ${FONT_SANS}`;
-    ctx.fillStyle = skin.inkSoft;
-    ctx.fillText(
-      [
-        fmtDateShort(hr.maxHrTrack.startTime, zh),
-        fmtDist(hr.maxHrTrack.distanceMeters),
-        `+${fmtEle(hr.maxHrTrack.ascent)}`,
-      ].filter(Boolean).join(' · '),
-      104,
-      1635,
-    );
-    ctx.restore();
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -6735,6 +7247,7 @@ export function renderRecapCardCanvas({
     yearLabel,
     zh,
     tracks: dataset.tracks,
+    cardId,
   });
 
   ctx.restore();

@@ -256,6 +256,72 @@ function downsampleUniform(arr, maxCount) {
 }
 
 /**
+ * Downsample synchronized heart-rate + elevation points by distance into a compact sparkline
+ * while gently smoothing HR jitter and preserving the true peak HR bucket.
+ * @param {Array<{ dist: number, hr: number, ele: number | null }>} samples
+ * @param {number} [targetCount]
+ * @returns {Array<{ hr: number, ele: number | null }> | null}
+ */
+function buildHrEleSparkline(samples, targetCount = 48) {
+  if (!Array.isArray(samples) || samples.length < 2) return null;
+  const n = samples.length;
+  if (n <= targetCount) {
+    return samples.map((s) => ({
+      hr: Math.round(s.hr),
+      ele: s.ele !== null ? Math.round(s.ele) : null,
+    }));
+  }
+
+  const startDist = samples[0].dist;
+  const endDist = samples[n - 1].dist;
+  const spanDist = endDist - startDist;
+  const useDist = Number.isFinite(spanDist) && spanDist > 50;
+
+  const buckets = Array.from({ length: targetCount }, () => ({
+    hrSum: 0,
+    hrCount: 0,
+    eleSum: 0,
+    eleCount: 0,
+  }));
+
+  for (let i = 0; i < n; i++) {
+    const s = samples[i];
+    const ratio = useDist ? (s.dist - startDist) / spanDist : i / (n - 1);
+    const bi = Math.max(0, Math.min(targetCount - 1, Math.floor(ratio * targetCount)));
+    const b = buckets[bi];
+    b.hrSum += s.hr;
+    b.hrCount += 1;
+    if (s.ele !== null) {
+      b.eleSum += s.ele;
+      b.eleCount += 1;
+    }
+  }
+
+  /** @type {Array<{ hr: number, ele: number | null }>} */
+  const rawSeries = [];
+  for (let i = 0; i < targetCount; i++) {
+    const b = buckets[i];
+    if (b.hrCount === 0) continue;
+    rawSeries.push({
+      hr: b.hrSum / b.hrCount,
+      ele: b.eleCount > 0 ? b.eleSum / b.eleCount : null,
+    });
+  }
+  if (rawSeries.length < 2) return null;
+
+  // Uniform 3-point HR smoothing so single-second spikes never squash the overall climb curve
+  return rawSeries.map((pt, idx) => {
+    const prevHr = idx > 0 ? rawSeries[idx - 1].hr : pt.hr;
+    const nextHr = idx + 1 < rawSeries.length ? rawSeries[idx + 1].hr : pt.hr;
+    const smoothHr = prevHr * 0.25 + pt.hr * 0.5 + nextHr * 0.25;
+    return {
+      hr: Math.round(smoothHr),
+      ele: pt.ele !== null ? Math.round(pt.ele) : null,
+    };
+  });
+}
+
+/**
  * Convert a Date to local year/month/day/hour using track coordinate timezone estimate.
  * @param {Date} date
  * @param {number | null} tzHours
@@ -371,6 +437,10 @@ export function extractRecapTrack(item, index = 0) {
   let hrSum = 0;
   let hrCount = 0;
   let maxHr = 0;
+  /** @type {number[]} */
+  const hrSeriesRaw = [];
+  /** @type {Record<number, number>} */
+  const hrCountBins = {};
 
   for (const seg of rawSegments) {
     /** @type {Array<{ lat: number, lon: number, ele: number | null, time: Date | null, hr: number | null }>} */
@@ -379,7 +449,8 @@ export function extractRecapTrack(item, index = 0) {
       if (!pt || !isValidCoord(pt.lat, pt.lon)) continue;
       const tVal = isValidTimestamp(pt.time) ? pt.time : null;
       const ele = Number.isFinite(pt.ele) && pt.ele >= -430 && pt.ele <= 9000 ? pt.ele : null;
-      const hr = Number.isFinite(pt.hr) && pt.hr > 35 && pt.hr < 235 ? pt.hr : null;
+      const rawHr = Number.isFinite(pt.heartRate) ? pt.heartRate : pt.hr;
+      const hr = Number.isFinite(rawHr) && rawHr > 35 && rawHr < 235 ? rawHr : null;
       const norm = { lat: pt.lat, lon: pt.lon, ele, time: tVal, hr };
       cleaned.push(norm);
       allPoints.push(norm);
@@ -394,7 +465,10 @@ export function extractRecapTrack(item, index = 0) {
       if (hr !== null) {
         hrSum += hr;
         hrCount += 1;
+        hrSeriesRaw.push(hr);
         if (hr > maxHr) maxHr = hr;
+        const binKey = Math.round(hr);
+        hrCountBins[binKey] = (hrCountBins[binKey] || 0) + 1;
       }
     }
     if (cleaned.length >= 2) cleanSegments.push(cleaned);
@@ -479,6 +553,14 @@ export function extractRecapTrack(item, index = 0) {
   /** @type {Date | null} */
   let cleanEndTime = null;
   const eleGainDeadband = 2.0;
+  /** @type {Record<number, number>} */
+  const hrTimeBins = {};
+  let hrTimedSeconds = 0;
+  let hrTimedSum = 0;
+  let hrTotalBeats = 0;
+  const slopeHr = { upSum: 0, upW: 0, flatSum: 0, flatW: 0, downSum: 0, downW: 0 };
+  /** @type {Array<{ dist: number, hr: number, ele: number | null, time: Date | null }>} */
+  const rawHrProfileSamples = [];
 
   const touchDayBucket = (map, time, tz) => {
     const lp = toLocalParts(time, tz);
@@ -543,6 +625,9 @@ export function extractRecapTrack(item, index = 0) {
     }
     if (!firstIsVehicle) {
       rawRoutePts.push({ lat: first.lat, lon: first.lon, ele: first.ele, dist: cleanDistTotal, segId: cleanSegId });
+      if (first.hr !== null) {
+        rawHrProfileSamples.push({ dist: cleanDistTotal, hr: first.hr, ele: first.ele, time: first.time });
+      }
     }
     allRoutePts.push({ lat: first.lat, lon: first.lon, ele: first.ele, dist: rawDistTotal, segId: rawSegId });
     if (first.time) {
@@ -553,6 +638,34 @@ export function extractRecapTrack(item, index = 0) {
         if (!cleanEndTime || first.time > cleanEndTime) cleanEndTime = first.time;
       }
     }
+
+    let slopeWinDist = 0;
+    /** @type {number | null} */
+    let slopeWinStartEle = null;
+    let slopeWinHrSum = 0;
+    let slopeWinW = 0;
+    const resetSlopeWin = () => {
+      slopeWinDist = 0;
+      slopeWinStartEle = null;
+      slopeWinHrSum = 0;
+      slopeWinW = 0;
+    };
+    const flushSlopeWin = (endEle) => {
+      if (slopeWinDist >= 30 && slopeWinStartEle !== null && endEle !== null && slopeWinW > 0) {
+        const winGrade = (endEle - slopeWinStartEle) / slopeWinDist;
+        if (winGrade >= 0.03) {
+          slopeHr.upSum += slopeWinHrSum;
+          slopeHr.upW += slopeWinW;
+        } else if (winGrade <= -0.03) {
+          slopeHr.downSum += slopeWinHrSum;
+          slopeHr.downW += slopeWinW;
+        } else {
+          slopeHr.flatSum += slopeWinHrSum;
+          slopeHr.flatW += slopeWinW;
+        }
+      }
+      resetSlopeWin();
+    };
 
     for (let i = 0; i < steps.length; i++) {
       const { pt, d, dt, speedMs } = steps[i];
@@ -601,6 +714,39 @@ export function extractRecapTrack(item, index = 0) {
       }
 
       if (!isVehicle) {
+        const prevPt = steps[i].prev;
+        if (prevPt && prevPt.hr !== null && pt.hr !== null) {
+          const stepHr = (prevPt.hr + pt.hr) / 2;
+          const validDt = dt !== null && dt > 0 && dt <= 300 ? dt : null;
+          if (validDt !== null) {
+            const binKey = Math.round(stepHr);
+            hrTimeBins[binKey] = (hrTimeBins[binKey] || 0) + validDt;
+            hrTimedSeconds += validDt;
+            hrTimedSum += stepHr * validDt;
+            hrTotalBeats += (stepHr * validDt) / 60;
+          }
+          const canAccumSlope = isValidStep
+            && prevPt.ele !== null
+            && pt.ele !== null
+            && (dt === null || (dt > 0 && dt <= 300));
+          if (canAccumSlope) {
+            if (slopeWinStartEle === null) slopeWinStartEle = prevPt.ele;
+            const w = validDt !== null ? validDt : 1;
+            slopeWinDist += d;
+            slopeWinHrSum += stepHr * w;
+            slopeWinW += w;
+            if (slopeWinDist >= 30) {
+              flushSlopeWin(pt.ele);
+            }
+          } else {
+            resetSlopeWin();
+          }
+        } else {
+          resetSlopeWin();
+        }
+        if (pt.hr !== null) {
+          rawHrProfileSamples.push({ dist: cleanDistTotal, hr: pt.hr, ele: pt.ele, time: pt.time });
+        }
         if (pt.ele !== null) {
           cleanElePoints.push({ lat: pt.lat, lon: pt.lon, ele: pt.ele });
         }
@@ -623,6 +769,7 @@ export function extractRecapTrack(item, index = 0) {
       }
 
       if (isVehicle) {
+        resetSlopeWin();
         prevWasVehicle = true;
       } else if (prevWasVehicle) {
         cleanSegId += 1;
@@ -946,6 +1093,64 @@ export function extractRecapTrack(item, index = 0) {
     isLoop,
   });
 
+  const { resolvedMaxHr, peakMoment } = (() => {
+    if (hrCount < 5) return { resolvedMaxHr: null, peakMoment: null };
+    const src = rawHrProfileSamples.length >= 5 ? rawHrProfileSamples : hrSeriesRaw.map((hr) => ({ dist: 0, hr, ele: null, time: null }));
+    let peakVal = 0;
+    let peakIdx = 0;
+    if (src.length < 15) {
+      for (let i = 0; i < src.length; i++) {
+        if (src[i].hr > peakVal) {
+          peakVal = src[i].hr;
+          peakIdx = i;
+        }
+      }
+    } else {
+      // 5-point sliding median filters isolated 1-2s optical HR glitches while keeping sustained climb peaks
+      for (let i = 0; i < src.length; i++) {
+        const lo = Math.max(0, i - 2);
+        const hi = Math.min(src.length - 1, i + 2);
+        const win = [];
+        for (let k = lo; k <= hi; k++) win.push(src[k].hr);
+        const med = medianOf(win);
+        if (med > peakVal) {
+          peakVal = med;
+          peakIdx = i;
+        }
+      }
+    }
+    const finalPeak = Math.round(peakVal || maxHr);
+    if (rawHrProfileSamples.length < 5) {
+      return { resolvedMaxHr: finalPeak, peakMoment: null };
+    }
+    const pk = rawHrProfileSamples[peakIdx];
+    let localGrade = null;
+    if (pk.ele !== null) {
+      let loIdx = peakIdx;
+      while (loIdx > 0 && pk.dist - rawHrProfileSamples[loIdx].dist < 30) loIdx -= 1;
+      let hiIdx = peakIdx;
+      while (hiIdx < rawHrProfileSamples.length - 1 && rawHrProfileSamples[hiIdx].dist - pk.dist < 30) hiIdx += 1;
+      const before = rawHrProfileSamples[loIdx];
+      const after = rawHrProfileSamples[hiIdx];
+      const spanDist = after.dist - before.dist;
+      if (spanDist >= 25 && before.ele !== null && after.ele !== null) {
+        const rawG = (after.ele - before.ele) / spanDist;
+        if (Number.isFinite(rawG) && Math.abs(rawG) <= 0.6) {
+          localGrade = Number(rawG.toFixed(3));
+        }
+      }
+    }
+    return {
+      resolvedMaxHr: finalPeak,
+      peakMoment: {
+        distanceMeters: finalDist > 0 ? Math.round(pk.dist) : null,
+        ele: pk.ele !== null ? Math.round(pk.ele) : null,
+        grade: localGrade,
+        localHour: pk.time ? toLocalParts(pk.time, tzHours).hour : null,
+      },
+    };
+  })();
+
   return {
     id: item?.id || `track-${index}`,
     sourceId: item?.sourceId || null,
@@ -1008,8 +1213,18 @@ export function extractRecapTrack(item, index = 0) {
     } : null,
     pointCount: allPoints.length,
     hasHr: hrCount >= 5,
-    avgHr: hrCount >= 5 ? Math.round(hrSum / hrCount) : null,
-    maxHr: hrCount >= 5 ? Math.round(maxHr) : null,
+    avgHr: hrCount >= 5 ? Math.round(hrTimedSeconds > 0 ? hrTimedSum / hrTimedSeconds : hrSum / hrCount) : null,
+    maxHr: resolvedMaxHr,
+    hrDetail: hrCount >= 5 ? {
+      durationSeconds: Math.round(hrTimedSeconds),
+      totalBeats: Math.round(hrTotalBeats),
+      weightedAvgHr: hrTimedSeconds > 0 ? hrTimedSum / hrTimedSeconds : hrSum / hrCount,
+      bins: hrTimedSeconds > 0 ? hrTimeBins : hrCountBins,
+      isTimed: hrTimedSeconds > 0,
+      slope: slopeHr,
+      profile: buildHrEleSparkline(rawHrProfileSamples, 48),
+      peakMoment,
+    } : null,
     startTime: summaryStart,
     endTime: summaryEnd,
     year: startParts ? startParts.year : null,
@@ -1828,7 +2043,15 @@ export function buildRecapDataset(allExtracted, {
   let hrTrackCount = 0;
   let hrAvgSum = 0;
   let maxHr = 0;
+  /** @type {any} */
   let maxHrTrack = null;
+  /** @type {any[]} */
+  const hrTracks = [];
+  let hrTotalDurationSeconds = 0;
+  let hrTotalBeats = 0;
+  let hrWeightedSum = 0;
+  let hrWeightedDur = 0;
+  const aggSlopeHr = { upSum: 0, upW: 0, flatSum: 0, flatW: 0, downSum: 0, downW: 0 };
 
   const regionMap = new Map();
   const visitedProvinceIds = new Set();
@@ -1973,9 +2196,27 @@ export function buildRecapDataset(allExtracted, {
     if (tr.hasHr) {
       hrTrackCount += 1;
       hrAvgSum += tr.avgHr;
+      hrTracks.push(tr);
       if (tr.maxHr > maxHr) {
         maxHr = tr.maxHr;
         maxHrTrack = tr;
+      }
+      const hd = tr.hrDetail;
+      if (hd) {
+        if (hd.isTimed && hd.durationSeconds > 0) {
+          hrTotalDurationSeconds += hd.durationSeconds;
+          hrTotalBeats += hd.totalBeats;
+          hrWeightedSum += hd.weightedAvgHr * hd.durationSeconds;
+          hrWeightedDur += hd.durationSeconds;
+        }
+        if (hd.slope) {
+          aggSlopeHr.upSum += hd.slope.upSum || 0;
+          aggSlopeHr.upW += hd.slope.upW || 0;
+          aggSlopeHr.flatSum += hd.slope.flatSum || 0;
+          aggSlopeHr.flatW += hd.slope.flatW || 0;
+          aggSlopeHr.downSum += hd.slope.downSum || 0;
+          aggSlopeHr.downW += hd.slope.downW || 0;
+        }
       }
     }
 
@@ -2263,6 +2504,141 @@ export function buildRecapDataset(allExtracted, {
     }
   }
 
+  const hrStats = (() => {
+    if (hrTrackCount === 0) {
+      return {
+        hasHr: false,
+        trackCount: 0,
+        avgHr: null,
+        maxHr: null,
+        maxHrTrack: null,
+        maxHrMoment: null,
+        refMaxHr: null,
+        totalDurationSeconds: 0,
+        totalBeats: 0,
+        zones: [],
+        highIntensitySeconds: 0,
+        highIntensityPct: 0,
+        topTracks: [],
+        slopeHr: { uphillAvg: null, flatAvg: null, downhillAvg: null, uphillDelta: null },
+      };
+    }
+
+    const refMaxHr = Math.max(maxHr, 150);
+    const z2Min = Math.round(refMaxHr * 0.60);
+    const z3Min = Math.round(refMaxHr * 0.70);
+    const z4Min = Math.round(refMaxHr * 0.80);
+    const z5Min = Math.round(refMaxHr * 0.90);
+
+    const zoneDefs = [
+      { id: 'Z1', minBpm: null, maxBpm: z2Min - 1 },
+      { id: 'Z2', minBpm: z2Min, maxBpm: z3Min - 1 },
+      { id: 'Z3', minBpm: z3Min, maxBpm: z4Min - 1 },
+      { id: 'Z4', minBpm: z4Min, maxBpm: z5Min - 1 },
+      { id: 'Z5', minBpm: z5Min, maxBpm: null },
+    ];
+    const zoneIndexOf = (bpm) => {
+      if (bpm < z2Min) return 0;
+      if (bpm < z3Min) return 1;
+      if (bpm < z4Min) return 2;
+      if (bpm < z5Min) return 3;
+      return 4;
+    };
+
+    const zoneSeconds = [0, 0, 0, 0, 0];
+    const zoneWeights = [0, 0, 0, 0, 0];
+    const hasAnyTimed = hrTotalDurationSeconds > 0;
+
+    for (const tr of hrTracks) {
+      const hd = tr.hrDetail;
+      if (!hd?.bins) continue;
+      const useTimed = hasAnyTimed ? hd.isTimed : true;
+      for (const [bpmStr, rawWeight] of Object.entries(hd.bins)) {
+        const bpm = Number(bpmStr);
+        const w = Number(rawWeight);
+        if (!Number.isFinite(bpm) || !Number.isFinite(w) || w <= 0) continue;
+        const zi = zoneIndexOf(bpm);
+        if (hd.isTimed) zoneSeconds[zi] += w;
+        if (useTimed) zoneWeights[zi] += w;
+      }
+    }
+
+    const totalWeight = zoneWeights.reduce((a, b) => a + b, 0);
+    /** @type {number[]} */
+    const rawPcts = totalWeight > 0 ? zoneWeights.map((w) => (w / totalWeight) * 100) : [0, 0, 0, 0, 0];
+    const floorPcts = rawPcts.map((p) => Math.floor(p));
+    const remainder = totalWeight > 0 ? Math.max(0, 100 - floorPcts.reduce((a, b) => a + b, 0)) : 0;
+    const orderByFrac = rawPcts
+      .map((p, idx) => ({ idx, frac: p - floorPcts[idx], w: zoneWeights[idx] }))
+      .sort((a, b) => (b.frac - a.frac) || (b.w - a.w));
+    for (let k = 0; k < remainder && k < orderByFrac.length; k++) {
+      if (orderByFrac[k].w > 0) floorPcts[orderByFrac[k].idx] += 1;
+    }
+
+    const zones = zoneDefs.map((def, idx) => ({
+      ...def,
+      seconds: Math.round(zoneSeconds[idx]),
+      pct: floorPcts[idx],
+    }));
+    const highIntensitySeconds = zones[3].seconds + zones[4].seconds;
+    const highIntensityPct = zones[3].pct + zones[4].pct;
+
+    const topTracks = hrTracks
+      .map((tr) => {
+        const hd = tr.hrDetail;
+        let trTotalW = 0;
+        let trHighW = 0;
+        if (hd?.bins) {
+          for (const [bpmStr, rawWeight] of Object.entries(hd.bins)) {
+            const bpm = Number(bpmStr);
+            const w = Number(rawWeight);
+            if (!Number.isFinite(bpm) || !Number.isFinite(w) || w <= 0) continue;
+            trTotalW += w;
+            if (bpm >= z4Min) trHighW += w;
+          }
+        }
+        const highIntensityPct = trTotalW > 0 ? Math.round((trHighW / trTotalW) * 100) : 0;
+        const highIntensityMinutes = hd?.isTimed ? trHighW / 60 : 0;
+        // Composite cardiovascular load score: rewards sustained Z4+ time & high avg HR over brief single-second spikes
+        const loadScore = hd?.isTimed
+          ? highIntensityMinutes * 1.8 + Math.max(0, (tr.avgHr || 0) - 95) * 1.2 + highIntensityPct * 0.8 + Math.max(0, (tr.maxHr || 0) - 140) * 0.25
+          : Math.max(0, (tr.avgHr || 0) - 95) * 1.5 + highIntensityPct * 1.0 + Math.max(0, (tr.maxHr || 0) - 140) * 0.35;
+        return {
+          track: tr,
+          avgHr: tr.avgHr,
+          maxHr: tr.maxHr,
+          highIntensityPct,
+          highIntensitySeconds: Math.round(hd?.isTimed ? trHighW : 0),
+          loadScore,
+          isPeak: tr === maxHrTrack,
+        };
+      })
+      .sort((a, b) => (b.loadScore - a.loadScore) || (b.avgHr - a.avgHr) || (b.maxHr - a.maxHr))
+      .slice(0, 5);
+
+    const uphillAvg = aggSlopeHr.upW > 0 ? Math.round(aggSlopeHr.upSum / aggSlopeHr.upW) : null;
+    const flatAvg = aggSlopeHr.flatW > 0 ? Math.round(aggSlopeHr.flatSum / aggSlopeHr.flatW) : null;
+    const downhillAvg = aggSlopeHr.downW > 0 ? Math.round(aggSlopeHr.downSum / aggSlopeHr.downW) : null;
+    const uphillDelta = uphillAvg !== null && downhillAvg !== null ? uphillAvg - downhillAvg : null;
+
+    return {
+      hasHr: true,
+      trackCount: hrTrackCount,
+      avgHr: hrWeightedDur > 0 ? Math.round(hrWeightedSum / hrWeightedDur) : Math.round(hrAvgSum / hrTrackCount),
+      maxHr: maxHr > 0 ? maxHr : null,
+      maxHrTrack,
+      maxHrMoment: maxHrTrack?.hrDetail?.peakMoment || null,
+      refMaxHr,
+      totalDurationSeconds: Math.round(hrTotalDurationSeconds),
+      totalBeats: Math.round(hrTotalBeats),
+      zones,
+      highIntensitySeconds,
+      highIntensityPct,
+      topTracks,
+      slopeHr: { uphillAvg, flatAvg, downhillAvg, uphillDelta },
+    };
+  })();
+
   const stats = {
     activeYear,
     availableYears,
@@ -2321,13 +2697,7 @@ export function buildRecapDataset(allExtracted, {
       overnightTrack,
       hourHistogram,
     },
-    hrStats: {
-      hasHr: hrTrackCount > 0,
-      trackCount: hrTrackCount,
-      avgHr: hrTrackCount > 0 ? Math.round(hrAvgSum / hrTrackCount) : null,
-      maxHr: maxHr > 0 ? maxHr : null,
-      maxHrTrack,
-    },
+    hrStats,
   };
 
   return {
