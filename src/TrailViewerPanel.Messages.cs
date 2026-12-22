@@ -1138,7 +1138,7 @@ internal sealed partial class TrailViewerPanel
         }
     }
 
-    private const long MaxImportTrackBytes = 16L * 1024 * 1024;
+    private const long MaxImportTrackBytes = MaxInputBytes;
 
     private async Task ListSiblingTracksAsync(string id)
     {
@@ -1326,7 +1326,6 @@ internal sealed partial class TrailViewerPanel
                         }
                         else
                         {
-                            sourceId = RegisterLoadedTrackPath(filePath);
                             if (isKmz)
                             {
                                 using var archive = System.IO.Compression.ZipFile.OpenRead(filePath);
@@ -1354,6 +1353,7 @@ internal sealed partial class TrailViewerPanel
                                 }
                                 else
                                 {
+                                    sourceId = RegisterLoadedTrackPath(filePath);
                                     using var entryStream = kmlEntry.Open();
                                     await StreamBase64ChunksToViewerAsync(
                                         id, entryStream, kmlEntry.Length, MaxInputBytes, streamRawChunkBytes, _lifecycle.Token)
@@ -1362,6 +1362,7 @@ internal sealed partial class TrailViewerPanel
                             }
                             else
                             {
+                                sourceId = RegisterLoadedTrackPath(filePath);
                                 using var fs = new FileStream(
                                     filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
                                 await StreamBase64ChunksToViewerAsync(
@@ -1507,7 +1508,7 @@ internal sealed partial class TrailViewerPanel
             if (!info.Exists)
                 throw new FileNotFoundException("file not found");
             if (info.Length > MaxImportTrackBytes)
-                throw new InvalidDataException("file exceeds 16 MB limit");
+                throw new InvalidDataException($"file exceeds {MaxImportTrackBytes / (1024 * 1024)} MB limit");
 
             // Stream 24 KB binary chunks (divisible by 3 -> 32,768 chars / ~65.5 KB UTF-16, strictly below .NET 85 KB LOH).
             using var fs = new FileStream(

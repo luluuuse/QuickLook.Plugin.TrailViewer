@@ -139,22 +139,44 @@ export function isFit(source) {
   }
 }
 
-function parseHeader(bytes) {
-  if (!isFit(bytes)) fail('notFit');
-  const headerSize = bytes[0];
-  const dataSize = readU32(bytes, 4);
-  const dataStart = headerSize;
+function isFitAt(bytes, start) {
+  return bytes.length - start >= 14
+    && (bytes[start] === 12 || bytes[start] === 14)
+    && bytes[start + 8] === 0x2e && bytes[start + 9] === 0x46
+    && bytes[start + 10] === 0x49 && bytes[start + 11] === 0x54;
+}
+
+function parseHeaderAt(bytes, start) {
+  if (!isFitAt(bytes, start)) fail('notFit', start);
+  const headerSize = bytes[start];
+  const dataSize = readU32(bytes, start + 4);
+  const dataStart = start + headerSize;
   const dataEnd = dataStart + dataSize;
-  const expectedSize = dataEnd + 2;
-  if (!Number.isSafeInteger(expectedSize) || bytes.length < expectedSize) fail('truncated');
-  if (bytes.length !== expectedSize) fail('corrupt', expectedSize);
+  const expectedEnd = dataEnd + 2;
+  if (!Number.isSafeInteger(expectedEnd) || bytes.length < expectedEnd) fail('truncated', start);
 
   if (headerSize === 14) {
-    const stored = readU16(bytes, 12);
-    if (stored !== 0 && stored !== fitCrc(bytes, 0, 12)) fail('crc', 12);
+    const stored = readU16(bytes, start + 12);
+    if (stored !== 0 && stored !== fitCrc(bytes, start, start + 12)) fail('crc', start + 12);
   }
-  if (readU16(bytes, dataEnd) !== fitCrc(bytes, 0, dataEnd)) fail('crc', dataEnd);
-  return { dataStart, dataEnd };
+  if (readU16(bytes, dataEnd) !== fitCrc(bytes, start, dataEnd)) fail('crc', dataEnd);
+  return { dataStart, dataEnd, nextFileOffset: expectedEnd };
+}
+
+function collectChainedFitRanges(bytes) {
+  /** @type {Array<{ dataStart: number, dataEnd: number }>} */
+  const ranges = [];
+  let fileOffset = 0;
+  while (fileOffset < bytes.length) {
+    if (fileOffset > 0 && !isFitAt(bytes, fileOffset)) {
+      fail('corrupt', fileOffset);
+    }
+    const { dataStart, dataEnd, nextFileOffset } = parseHeaderAt(bytes, fileOffset);
+    ranges.push({ dataStart, dataEnd });
+    fileOffset = nextFileOffset;
+  }
+  if (ranges.length === 0) fail('notFit');
+  return ranges;
 }
 
 function readDefinition(bytes, start, end, hasDeveloperData) {
@@ -335,7 +357,7 @@ function mapFitSport(sport, subSport, sportName) {
  */
 export function parseFit(source) {
   const bytes = asBytes(source);
-  const { dataStart, dataEnd } = parseHeader(bytes);
+  const fileRanges = collectChainedFitRanges(bytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const definitions = Array(16);
   /** @type {import('./types.js').TrackPoint[][]} */
@@ -377,8 +399,16 @@ export function parseFit(source) {
   let recMinTemp = null;
   let recMaxTemp = null;
 
-  let offset = dataStart;
-  while (offset < dataEnd) {
+  let offset = 0;
+  for (let rangeIdx = 0; rangeIdx < fileRanges.length; rangeIdx += 1) {
+    const { dataStart, dataEnd } = fileRanges[rangeIdx];
+    definitions.fill(undefined);
+    if (rangeIdx > 0 && currentSegment.length > 0) {
+      segments.push(currentSegment);
+      currentSegment = [];
+    }
+    offset = dataStart;
+    while (offset < dataEnd) {
     const recordStart = offset;
     const header = bytes[offset];
     offset += 1;
@@ -520,6 +550,8 @@ export function parseFit(source) {
         sessionMinTemp = sessionMinTemp === null ? values[150] : Math.min(sessionMinTemp, values[150]);
       }
     }
+    }
+    if (offset !== dataEnd) fail('corrupt', offset);
   }
 
   if (currentSegment.length > 0) segments.push(currentSegment);
@@ -529,8 +561,6 @@ export function parseFit(source) {
     sessionSubSportCode ?? subSportCode,
     sportName,
   );
-
-  if (offset !== dataEnd) fail('corrupt', offset);
   if (pointCount === 0 && waypoints.length === 0) {
     if (fileType === WORKOUT_FILE_TYPE) fail('workoutNoGps');
     const hasActivityData = recordCount > 0

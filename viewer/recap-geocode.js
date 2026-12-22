@@ -382,9 +382,12 @@ export function loadHostPeakStore() {
         detachLateHostListener(win);
       } else {
         ensureState();
-        if (timedOut && !hostLateListener) {
-          hostLateListener = onLateData;
-          win.addEventListener('trailviewer-recap-peaks', onLateData);
+        if (timedOut) {
+          console.warn('[recap-geocode] host peak store hydration timed out after 600ms; deferring late merge');
+          if (!hostLateListener) {
+            hostLateListener = onLateData;
+            win.addEventListener('trailviewer-recap-peaks', onLateData);
+          }
         }
       }
       resolve();

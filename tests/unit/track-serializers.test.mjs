@@ -350,7 +350,9 @@ test('serializeGeoJson outputs valid RFC 7946 FeatureCollection with 3D/2D coord
   const geo = JSON.parse(jsonText);
   assert.equal(geo.type, 'FeatureCollection');
   assert.equal(geo.name, 'Geo Test');
-  assert.equal(geo.features.length, 4);
+  assert.equal(geo.features.length, 5);
+  assert.equal(geo.features[4].geometry.type, 'Point');
+  assert.equal(geo.features[4].properties.type, 'track-point');
 
   const singleFeature = geo.features[0];
   assert.equal(singleFeature.geometry.type, 'LineString');

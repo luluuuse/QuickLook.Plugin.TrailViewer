@@ -129,6 +129,7 @@ export function clonePoint(pt) {
   if (pt.insightText != null) copy.insightText = String(pt.insightText);
   if (Array.isArray(pt.images) && pt.images.length > 0) copy.images = [...pt.images];
   if (pt.icon != null) copy.icon = String(pt.icon);
+  if (pt.folder != null) copy.folder = String(pt.folder);
   if (isValidHeartRate(pt.heartRate)) copy.heartRate = Number(pt.heartRate);
   return copy;
 }
@@ -136,15 +137,19 @@ export function clonePoint(pt) {
 
 /** @param {import('./types.js').ParsedTrack} parsed @returns {import('./types.js').ParsedTrack} */
 export function cloneParsedTrack(parsed) {
-  return {
+  const cloned = {
     version: parsed?.version ?? null,
     name: parsed?.name ?? null,
     description: parsed?.description ?? null,
     activityType: parsed?.activityType ?? null,
-    tracks: (parsed?.tracks || []).map((t) => ({
-      name: t.name ?? null,
-      segments: (t.segments || []).map((seg) => seg.map(clonePoint)),
-    })),
+    tracks: (parsed?.tracks || []).map((t) => {
+      const trk = {
+        name: t.name ?? null,
+        segments: (t.segments || []).map((seg) => seg.map(clonePoint)),
+      };
+      if (t.folder != null) trk.folder = String(t.folder);
+      return trk;
+    }),
     routes: (parsed?.routes || []).map((r) => ({
       name: r.name ?? null,
       points: (r.points || []).map(clonePoint),
@@ -158,6 +163,8 @@ export function cloneParsedTrack(parsed) {
     pauseSeconds: parsed?.pauseSeconds,
     network: Boolean(parsed?.network),
   };
+  if (parsed?.format != null) cloned.format = String(parsed.format);
+  return cloned;
 }
 
 export { ACTIVITY_TYPE_PRESETS, matchActivityPreset } from './activity-presets.js';

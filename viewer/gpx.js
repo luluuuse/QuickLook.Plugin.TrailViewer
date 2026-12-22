@@ -153,12 +153,14 @@ export function parseXml(text) {
 }
 
 const FAST_GPX_MIN_BYTES = 180_000;
+const TRK_RE = /<((?:[\w.-]+:)?trk)\b([^>]*)>([\s\S]*?)<\/\1>/g;
 const TRKSEG_RE = /<(?:[\w.-]+:)?trkseg\b[^>]*?(?<!\/)>([\s\S]*?)<\/(?:[\w.-]+:)?trkseg>/g;
 const TRKPT_RE = /<(?:[\w.-]+:)?trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[\w.-]+:)?trkpt>)/g;
 const LAT_ATTR_RE = /\blat\s*=\s*(?:"([^"]+)"|'([^']+)')/;
 const LON_ATTR_RE = /\blon\s*=\s*(?:"([^"]+)"|'([^']+)')/;
 const ELE_TAG_RE = /<(?:[\w.-]+:)?ele\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?ele>/;
 const TIME_TAG_RE = /<(?:[\w.-]+:)?time\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?time>/;
+const EXTENSIONS_TAG_RE = /<(?:[\w.-]+:)?extensions\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?extensions>/i;
 const HR_TAG_RE = /<(?:[\w.-]+:)?(?:hr|heartrate)\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?(?:hr|heartrate)>/i;
 const COMPLEX_TRKPT_RE = /<(?:[\w.-]+:)?(?:link|desc|cmt|name|sym|heartratebpm)\b/i;
 
@@ -182,51 +184,58 @@ export function tryFastParseGpx(text) {
   const fastSegments = [];
   let aborted = false;
 
-  const skeleton = text.replace(TRKSEG_RE, (fullMatch, inner) => {
-    if (aborted) return fullMatch;
-    if (COMPLEX_TRKPT_RE.test(inner)) {
-      aborted = true;
-      return fullMatch;
-    }
-    /** @type {TrackPoint[]} */
-    const pts = [];
-    TRKPT_RE.lastIndex = 0;
-    let m;
-    while ((m = TRKPT_RE.exec(inner)) !== null) {
-      const attrs = m[1];
-      const body = m[2] || '';
-      const latM = LAT_ATTR_RE.exec(attrs);
-      const lonM = LON_ATTR_RE.exec(attrs);
-      if (!latM || !lonM) continue;
-      const lat = parseStrictNumber(latM[1] ?? latM[2]);
-      const lon = parseStrictNumber(lonM[1] ?? lonM[2]);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
-      /** @type {TrackPoint} */
-      const pt = { lat, lon };
-      if (body.length > 0) {
-        const eleM = ELE_TAG_RE.exec(body);
-        if (eleM) {
-          const ele = parseStrictNumber(eleM[1]);
-          if (Number.isFinite(ele)) pt.ele = ele;
-        }
-        const timeM = TIME_TAG_RE.exec(body);
-        if (timeM) {
-          const ms = Date.parse(timeM[1].trim());
-          if (!Number.isNaN(ms)) pt.time = new Date(ms);
-        }
-        if (body.includes('extensions')) {
-          const hrM = HR_TAG_RE.exec(body);
-          if (hrM) {
-            const hr = Number(hrM[1]);
-            if (Number.isFinite(hr) && hr > 0 && hr < 255) pt.heartRate = hr;
+  const skeleton = text.replace(TRK_RE, (trkFull, trkTag, trkAttrs, trkInner) => {
+    if (aborted) return trkFull;
+    const replacedInner = trkInner.replace(TRKSEG_RE, (fullMatch, inner) => {
+      if (aborted) return fullMatch;
+      if (COMPLEX_TRKPT_RE.test(inner)) {
+        aborted = true;
+        return fullMatch;
+      }
+      /** @type {TrackPoint[]} */
+      const pts = [];
+      TRKPT_RE.lastIndex = 0;
+      let m;
+      while ((m = TRKPT_RE.exec(inner)) !== null) {
+        const attrs = m[1];
+        const body = m[2] || '';
+        const latM = LAT_ATTR_RE.exec(attrs);
+        const lonM = LON_ATTR_RE.exec(attrs);
+        if (!latM || !lonM) continue;
+        const lat = parseStrictNumber(latM[1] ?? latM[2]);
+        const lon = parseStrictNumber(lonM[1] ?? lonM[2]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+        /** @type {TrackPoint} */
+        const pt = { lat, lon };
+        if (body.length > 0) {
+          const eleM = ELE_TAG_RE.exec(body);
+          if (eleM) {
+            const ele = parseStrictNumber(eleM[1]);
+            if (Number.isFinite(ele)) pt.ele = ele;
+          }
+          const timeM = TIME_TAG_RE.exec(body);
+          if (timeM) {
+            const ms = Date.parse(timeM[1].trim());
+            if (!Number.isNaN(ms)) pt.time = new Date(ms);
+          }
+          if (body.includes('extensions')) {
+            const extM = EXTENSIONS_TAG_RE.exec(body);
+            if (extM) {
+              const hrM = HR_TAG_RE.exec(extM[1]);
+              if (hrM) {
+                const hr = Number(hrM[1]);
+                if (Number.isFinite(hr) && hr > 0 && hr < 255) pt.heartRate = hr;
+              }
+            }
           }
         }
+        pts.push(pt);
       }
-      pts.push(pt);
-    }
-    const idx = fastSegments.length;
-    fastSegments.push(pts);
-    return `<trkseg data-fast-seg="${idx}"/>`;
+      const idx = fastSegments.length;
+      fastSegments.push(pts);
+      return `<trkseg data-fast-seg="${idx}"/>`;
+    });
+    return `<${trkTag}${trkAttrs}>${replacedInner}</${trkTag}>`;
   });
 
   if (aborted || fastSegments.length === 0) return null;

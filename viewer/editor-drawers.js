@@ -33,6 +33,37 @@ import {
 
 const WAYPOINT_SYMS = ['pin', 'water', 'supply', 'camp', 'summit', 'danger', 'junction'];
 
+/** @type {WeakMap<object, Map<string, any>>} */
+const anomalyCacheByTrack = new WeakMap();
+/** @type {WeakMap<object, Map<number, any>>} */
+const smoothCacheByTrack = new WeakMap();
+
+function getMemoizedAnomalies(track, sensitivity) {
+  if (!track || typeof track !== 'object') return detectAnomalyPoints(track, { sensitivity });
+  let bySens = anomalyCacheByTrack.get(track);
+  if (!bySens) {
+    bySens = new Map();
+    anomalyCacheByTrack.set(track, bySens);
+  }
+  if (!bySens.has(sensitivity)) {
+    bySens.set(sensitivity, detectAnomalyPoints(track, { sensitivity }));
+  }
+  return bySens.get(sensitivity);
+}
+
+function getMemoizedSmoothPreview(track, windowSize) {
+  if (!track || typeof track !== 'object') return smoothTrackElevation(track, { windowSize });
+  let byWin = smoothCacheByTrack.get(track);
+  if (!byWin) {
+    byWin = new Map();
+    smoothCacheByTrack.set(track, byWin);
+  }
+  if (!byWin.has(windowSize)) {
+    byWin.set(windowSize, smoothTrackElevation(track, { windowSize }));
+  }
+  return byWin.get(windowSize);
+}
+
 function formatLocalDatetimeInput(ms) {
   const d = new Date(ms);
   const pad = (n) => String(n).padStart(2, '0');
@@ -395,12 +426,12 @@ export function createEditorDrawers(ctx) {
     const drawerBody = getDrawerBody();
     const current = store.getCurrent();
 
-    // Card 1: Anomaly detection & one-click clean
+    // Card 1: Anomaly detection & one-click clean (memoized by track snapshot + sensitivity)
     const anomalyCard = el('div', 'editor-stat-box');
     const excludedKeys = state.getExcludedAnomalyKeys();
     const sensitivity = state.getAnomalySensitivity?.() || 'standard';
     const inspectedKey = state.getInspectedAnomalyKey?.() || '';
-    const anomalies = detectAnomalyPoints(current, { sensitivity });
+    const anomalies = getMemoizedAnomalies(current, sensitivity);
     const anomalyHead = el('div', 'editor-card-head');
     anomalyHead.append(
       el('strong', 'editor-section-title', t('editor.clean.autoMode')),
@@ -564,7 +595,7 @@ export function createEditorDrawers(ctx) {
     }
     const eleCard = el('div', 'editor-stat-box');
     const windowSize = state.getSmoothWindow?.() || 5;
-    const preview = smoothTrackElevation(current, { windowSize });
+    const preview = getMemoizedSmoothPreview(current, windowSize);
     const levelRow = el('div', 'editor-segmented-tabs');
     const smoothLevels = [[3, 'editor.clean.smoothLight'], [5, 'editor.clean.smoothStandard'], [9, 'editor.clean.smoothStrong']];
     let activeSmoothIdx = 1;

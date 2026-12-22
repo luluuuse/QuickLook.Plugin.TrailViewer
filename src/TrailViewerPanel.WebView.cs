@@ -254,8 +254,27 @@ internal sealed partial class TrailViewerPanel
             return;
         if (key.RoutedEvent != Keyboard.PreviewKeyDownEvent || key.IsRepeat)
             return;
-        // Z is ours only with Control, and only while measurement is active.
+        if (IsTextComposing || IsTextInputActive || IsNativeModalActive)
+            return;
         var modifiers = key.KeyboardDevice.Modifiers;
+        if (IsEditorActive)
+        {
+            // Keep Ctrl+S save and F5 dirty guard protected while editor is active, never stealing other editor keys.
+            if (key.Key == Key.S && modifiers == ModifierKeys.Control)
+            {
+                key.Handled = true;
+                SendKeyToViewer("ctrl-s");
+                return;
+            }
+            if (key.Key == Key.F5 && modifiers == ModifierKeys.None && IsEditorDirty)
+            {
+                key.Handled = true;
+                SendKeyToViewer("f5-blocked");
+                return;
+            }
+            return;
+        }
+        // Z is ours only with Control, and only while measurement is active.
         var measureHistory = key.Key == Key.Z
             && (modifiers == ModifierKeys.Control
                 || modifiers == (ModifierKeys.Control | ModifierKeys.Shift));

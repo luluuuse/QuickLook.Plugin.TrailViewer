@@ -1807,9 +1807,19 @@ export function createMap3D() {
     const [lat, lon] = lastPlaybackLatLon;
     const meta = getPlaybackMarkerMeta(playbackMarkerStyle);
     if (!bakedPlaybackStyles.has(meta.id)) {
-      registerPlaybackStyleSprites(map, meta.id, bakedPlaybackStyles, () => {
-        if (lastPlaybackLatLon) syncPlaybackSymbolLayer(true);
-      });
+      const requestedStyle = meta.id;
+      const targetMap = map;
+      registerPlaybackStyleSprites(
+        targetMap,
+        requestedStyle,
+        bakedPlaybackStyles,
+        () => {
+          if (map === targetMap && playbackMarkerStyle === requestedStyle && lastPlaybackLatLon) {
+            syncPlaybackSymbolLayer(true);
+          }
+        },
+        () => Boolean(map === targetMap && targetMap && !targetMap._removed),
+      );
     }
     const screenBearing = lastPlaybackIconBearing - (map.getBearing?.() || 0);
     const normScreen = ((screenBearing % 360) + 360) % 360;
@@ -1903,9 +1913,19 @@ export function createMap3D() {
   function setPlaybackMarkerStyle(styleId) {
     playbackMarkerStyle = normalizePlaybackMarkerStyle(styleId);
     if (map && !bakedPlaybackStyles.has(playbackMarkerStyle)) {
-      registerPlaybackStyleSprites(map, playbackMarkerStyle, bakedPlaybackStyles, () => {
-        if (lastPlaybackLatLon) syncPlaybackSymbolLayer(true);
-      });
+      const requestedStyle = playbackMarkerStyle;
+      const targetMap = map;
+      registerPlaybackStyleSprites(
+        targetMap,
+        requestedStyle,
+        bakedPlaybackStyles,
+        () => {
+          if (map === targetMap && playbackMarkerStyle === requestedStyle && lastPlaybackLatLon) {
+            syncPlaybackSymbolLayer(true);
+          }
+        },
+        () => Boolean(map === targetMap && targetMap && !targetMap._removed),
+      );
     }
     if (!lastPlaybackLatLon) return;
     syncPlaybackSymbolLayer(true);

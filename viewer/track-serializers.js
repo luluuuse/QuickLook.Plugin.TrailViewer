@@ -79,7 +79,7 @@ function isValidPoint(pt) {
 /**
  * Normalizes tracks from a ParsedTrack, falling back to routes if tracks contain no valid points.
  * @param {ParsedTrack} parsed
- * @returns {Array<{ name: string | null, segments: TrackPoint[][] }>}
+ * @returns {Array<{ name: string | null, folder?: string, segments: TrackPoint[][] }>}
  */
 function collectTracks(parsed) {
   const rawTracks = Array.isArray(parsed?.tracks) ? parsed.tracks : [];
@@ -101,10 +101,15 @@ function collectTracks(parsed) {
       if (valid.length > 0) segments.push(valid);
     }
     if (segments.length > 0) {
-      normalized.push({
+      /** @type {{ name: string | null, folder?: string, segments: TrackPoint[][] }} */
+      const item = {
         name: trk?.name ? String(trk.name) : null,
         segments,
-      });
+      };
+      if (trk && 'folder' in trk && typeof trk.folder === 'string' && trk.folder.trim()) {
+        item.folder = trk.folder.trim();
+      }
+      normalized.push(item);
     }
   }
   return normalized;
@@ -258,41 +263,42 @@ export function serializeKml(parsed, { includeImages = true } = {}) {
     );
   }
 
-  for (const trk of tracksToWrite) {
-    lines.push('    <Placemark>');
-    if (trk.name) lines.push(`      <name>${escapeXml(trk.name)}</name>`);
-    lines.push('      <styleUrl>#trail-line</styleUrl>');
+  /** @param {any} trk @param {string} pad */
+  const pushTrackPlacemark = (trk, pad) => {
+    lines.push(`${pad}<Placemark>`);
+    if (trk.name) lines.push(`${pad}  <name>${escapeXml(trk.name)}</name>`);
+    lines.push(`${pad}  <styleUrl>#trail-line</styleUrl>`);
     if (trk.segments.length === 1) {
-      pushKmlSegment(lines, trk.segments[0], '      ');
+      pushKmlSegment(lines, trk.segments[0], `${pad}  `);
     } else {
-      lines.push('      <MultiGeometry>');
+      lines.push(`${pad}  <MultiGeometry>`);
       for (const seg of trk.segments) {
-        pushKmlSegment(lines, seg, '        ');
+        pushKmlSegment(lines, seg, `${pad}    `);
       }
-      lines.push('      </MultiGeometry>');
+      lines.push(`${pad}  </MultiGeometry>`);
     }
-    lines.push('    </Placemark>');
-  }
+    lines.push(`${pad}</Placemark>`);
+  };
 
-  for (const wpt of parsed?.waypoints || []) {
-    if (!isValidPoint(wpt)) continue;
-    lines.push('    <Placemark>');
-    if (wpt.name) lines.push(`      <name>${escapeXml(wpt.name)}</name>`);
+  /** @param {any} wpt @param {string} pad */
+  const pushWaypointPlacemark = (wpt, pad) => {
+    lines.push(`${pad}<Placemark>`);
+    if (wpt.name) lines.push(`${pad}  <name>${escapeXml(wpt.name)}</name>`);
     if (wpt.icon) {
       const iconStr = String(wpt.icon).trim();
       if (KML_ICON_URL_RE.test(iconStr)) {
         lines.push(
-          '      <Style>',
-          '        <IconStyle>',
-          `          <Icon><href>${escapeXml(iconStr)}</href></Icon>`,
-          '        </IconStyle>',
-          '      </Style>',
+          `${pad}  <Style>`,
+          `${pad}    <IconStyle>`,
+          `${pad}      <Icon><href>${escapeXml(iconStr)}</href></Icon>`,
+          `${pad}    </IconStyle>`,
+          `${pad}  </Style>`,
         );
       } else if (iconStr) {
         lines.push(
-          '      <ExtendedData>',
-          `        <Data name="icon"><value>${escapeXml(iconStr)}</value></Data>`,
-          '      </ExtendedData>',
+          `${pad}  <ExtendedData>`,
+          `${pad}    <Data name="icon"><value>${escapeXml(iconStr)}</value></Data>`,
+          `${pad}  </ExtendedData>`,
         );
       }
     }
@@ -304,20 +310,52 @@ export function serializeKml(parsed, { includeImages = true } = {}) {
       for (const url of images) {
         parts.push(`<img src="${escapeXml(url)}" />`);
       }
-      lines.push(`      <description><![CDATA[${escapeCdata(parts.join(''))}]]></description>`);
+      lines.push(`${pad}  <description><![CDATA[${escapeCdata(parts.join(''))}]]></description>`);
     } else if (desc) {
-      lines.push(`      <description>${escapeXml(desc)}</description>`);
+      lines.push(`${pad}  <description>${escapeXml(desc)}</description>`);
     }
     const iso = formatTime(wpt.time);
     if (iso) {
-      lines.push(`      <TimeStamp><when>${iso}</when></TimeStamp>`);
+      lines.push(`${pad}  <TimeStamp><when>${iso}</when></TimeStamp>`);
     }
     lines.push(
-      '      <Point>',
-      `        <coordinates>${formatKmlCoords([wpt])}</coordinates>`,
-      '      </Point>',
-      '    </Placemark>',
+      `${pad}  <Point>`,
+      `${pad}    <coordinates>${formatKmlCoords([wpt])}</coordinates>`,
+      `${pad}  </Point>`,
+      `${pad}</Placemark>`,
     );
+  };
+
+  /** @type {Map<string, { tracks: any[], waypoints: any[] }>} */
+  const folders = new Map();
+  /** @param {string} folderName */
+  const getFolderBucket = (folderName) => {
+    let bucket = folders.get(folderName);
+    if (!bucket) {
+      bucket = { tracks: [], waypoints: [] };
+      folders.set(folderName, bucket);
+    }
+    return bucket;
+  };
+
+  for (const trk of tracksToWrite) {
+    const folder = typeof trk.folder === 'string' ? trk.folder.trim() : '';
+    if (folder) getFolderBucket(folder).tracks.push(trk);
+    else pushTrackPlacemark(trk, '    ');
+  }
+
+  for (const wpt of parsed?.waypoints || []) {
+    if (!isValidPoint(wpt)) continue;
+    const folder = typeof wpt.folder === 'string' ? wpt.folder.trim() : '';
+    if (folder) getFolderBucket(folder).waypoints.push(wpt);
+    else pushWaypointPlacemark(wpt, '    ');
+  }
+
+  for (const [folderName, bucket] of folders) {
+    lines.push('    <Folder>', `      <name>${escapeXml(folderName)}</name>`);
+    for (const trk of bucket.tracks) pushTrackPlacemark(trk, '      ');
+    for (const wpt of bucket.waypoints) pushWaypointPlacemark(wpt, '      ');
+    lines.push('    </Folder>');
   }
 
   for (const area of parsed?.areas || []) {
@@ -354,8 +392,30 @@ export function serializeKml(parsed, { includeImages = true } = {}) {
 export function serializeGeoJson(parsed) {
   /** @type {any[]} */
   const features = [];
+  /** @type {any[]} */
+  const singlePointFeatures = [];
 
   for (const trk of collectTracks(parsed)) {
+    const singlePointSegs = trk.segments.filter((seg) => seg.length === 1);
+    for (const seg of singlePointSegs) {
+      const pt = seg[0];
+      const iso = formatTime(pt.time);
+      /** @type {Record<string, any>} */
+      const ptProps = {
+        type: 'track-point',
+        ...(trk.name ? { name: trk.name } : {}),
+        ...(iso ? { time: iso } : {}),
+        ...(typeof pt.heartRate === 'number' && isValidHeartRate(pt.heartRate) ? { heartRate: Math.round(pt.heartRate) } : {}),
+      };
+      singlePointFeatures.push({
+        type: 'Feature',
+        properties: ptProps,
+        geometry: {
+          type: 'Point',
+          coordinates: formatGeoJsonCoord(pt),
+        },
+      });
+    }
     const lineSegs = trk.segments.filter((seg) => seg.length >= 2);
     if (lineSegs.length === 0) continue;
 
@@ -482,6 +542,10 @@ export function serializeGeoJson(parsed) {
         ...(area?.name ? { name: String(area.name) } : {}),
       },
     });
+  }
+
+  for (const spf of singlePointFeatures) {
+    features.push(spf);
   }
 
   const docName = parsed?.name ? String(parsed.name).trim() : '';

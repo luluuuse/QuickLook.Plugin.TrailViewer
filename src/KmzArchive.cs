@@ -307,6 +307,9 @@ internal static class KmzArchive
             .GetAwaiter()
             .GetResult();
 
+    /// <summary>
+    /// Test-only in-memory KMZ builder. Production saves must stream directly to disk via <see cref="WriteKmzToFileAsync"/>.
+    /// </summary>
     internal static async Task<byte[]> BuildKmzBytesAsync(
         byte[] kmlBytes,
         string? documentDirectory,

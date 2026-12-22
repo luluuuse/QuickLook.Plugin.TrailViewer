@@ -13,6 +13,38 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### English
 
+## 1.71.0 — 2026-12-23
+
+### 中文
+
+#### 修复
+
+- **路标互助隐私与重复上报修复**：修复关闭「路标互助」时打开年度轨迹回顾仍会触发云端路线匹配的问题；修复版本更新后已共享记录丢失导致重复提交的问题，同时保持启动参数与本地偏好同步。
+- **年度轨迹回顾交互修复**：修复路线命名列表按回车触发二次保存与焦点跳动、后台匹配返回冲掉正在输入的名称、含无效坐标导致缩略图或路线匹配异常、`Esc` 未优先关闭重命名子面板，以及 AI 批量导入未过滤商业店铺名与外文路线名长度上限不一致的问题。
+- **编辑器保存与宿主稳定性修复**：修复另存为或导出副本时误清原文件未保存提醒的问题；修复批量重命名主轨迹后的路径同步与保存授权清理；修复多窗口并发下载更新包碰撞、进入 3D 中途切走导致加载卡死、3D 回放图标异步切换竞态、回放覆盖海拔剖面固定态、选轨弹窗横向滚动条显示异常以及编辑态快捷键冲突问题。
+- **轨迹格式保真修复**：修复 KML 空时间戳复制上一点时间、导出丢失文件夹分组、GPX 清理静止点误删停歇时长与心率变化点、GeoJSON 丢弃单点分段以及链式拼接 `.fit` 文件无法解析的问题；统一同目录与多轨导入的 64 MB 单文件上限。
+- **表单滚动条修复**：修复多行输入框与下拉列表缺失原生滚动条的问题。
+
+#### 性能与稳定性
+
+- **首屏与滚动体验优化**：解除默认单轨迹预览对年度回顾及地图边界数据的提前加载；修复悬浮滚动条观察者自触发循环并优化悬停与遮罩检测开销；年度报告改名改为原地局部更新，并为高清海报缓存与轨迹扫描加入显存和帧时间保护。
+- **编辑与缓存响应提速**：清理抽屉对异常点检测与高程平滑结果按版本缓存，切换无关选项不再重复计算；降低多轨流式导入与瓦片缓存读写的内存峰值并减少大缓存目录扫描。
+
+### English
+
+#### Fixed
+
+- **Trail Share Privacy & Deduplication:** Fixed Annual Trail Recap triggering route matching when Trail Share is turned off, and preserved sent-route records across plugin updates to prevent duplicate submissions while keeping startup preferences synchronized.
+- **Annual Trail Recap Interactions:** Fixed pressing `Enter` in the route naming list triggering duplicate saves and focus jumps, background matches overwriting active text input, invalid coordinates breaking mini thumbnails or route matching, `Esc` not closing the rename panel first, commercial POI names slipping through AI batch import, and inconsistent length limits for non-Chinese route names.
+- **Editor Save & Host Stability:** Fixed Save As / exporting a copy clearing the unsaved indicator for the original file; improved thread safety and save-approval cleanup when renaming tracks; fixed concurrent update downloads across preview windows, stuck loading when leaving 3D mid-entry, 3D playback icon async race conditions, playback leaving elevation profile pin state out of sync, collapsed horizontal scrollbars in the track picker, and editor shortcut conflicts.
+- **Track Format Fidelity:** Fixed KML empty timestamps copying previous timestamps and KML export dropping folder grouping, GPX stationary cleanup dropping rest endpoints or heart-rate changes, GeoJSON dropping single-point segments, and chained `.fit` recordings failing to parse; aligned sibling-track import limit to 64 MB.
+- **Form Control Scrollbars:** Restored native scrollbars for multi-line text inputs and dropdown lists.
+
+#### Performance & Stability
+
+- **Faster Startup & Smoother Scrolling:** Stopped eager loading of Annual Recap and map boundary data during default single-track preview; eliminated overlay scrollbar self-triggering scan loops and reduced hover/occlusion overhead; switched Annual Recap route renaming to in-place row updates and added memory/frame-budget caps for full-resolution posters and multi-track scanning.
+- **Faster Editing & Caching:** Memoized anomaly detection and elevation smoothing previews in the Clean drawer; reduced memory spikes during multi-track streaming imports and tile cache reads while lowering disk prune frequency on large caches.
+
 ## 1.70.0 — 2026-12-23
 
 ### 中文

@@ -90,7 +90,11 @@ export function isCloudShareEnabled() {
   try {
     const search = win?.location?.search || '';
     const params = new URLSearchParams(search);
-    return params.get('recapShare') === '1';
+    if (params.get('recapShare') === '1') {
+      try { win?.localStorage?.setItem(SHARE_OPTIN_KEY, '1'); } catch { /* ignore */ }
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }

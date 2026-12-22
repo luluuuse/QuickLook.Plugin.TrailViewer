@@ -1066,12 +1066,13 @@ body.is-editing #map.editor-cursor-grabbing {
   background: var(--editor-active-bg);
 }
 
+.editor-btn.editor-action-card,
 .editor-action-card {
   flex-direction: column;
-  align-items: flex-start !important;
-  gap: 4px !important;
-  padding: 9px 10px !important;
-  height: auto !important;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 10px;
+  height: auto;
   text-align: left;
 }
 

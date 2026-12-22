@@ -1778,6 +1778,20 @@ export async function openRecapStudio({
       }
       metricsCol.append(distEl, eleEl);
 
+      const syncRowBadgeInPlace = () => {
+        const nextBadge = mainCol.querySelector('.recap-name-badge');
+        if (nextBadge instanceof HTMLElement) {
+          const isCustom = tr.nameSource === 'custom';
+          const isCloud = tr.nameSource === 'cloud';
+          nextBadge.className = `recap-name-badge${isCustom ? ' is-custom' : (isCloud ? ' is-cloud' : (tr.nameSource === 'fallback' ? ' is-fallback' : ''))}`;
+          nextBadge.textContent = isCustom
+            ? (zh ? '已命名' : 'Named')
+            : (isCloud ? (zh ? '云端匹配' : 'Cloud') : (tr.nameSource === 'fallback' ? (zh ? '待命名' : 'Unnamed') : (zh ? '已识别' : 'Auto')));
+        }
+        const shownAfter = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
+        if (input.value !== shownAfter) input.value = shownAfter;
+      };
+
       input.dataset.fp = tr.fingerprint;
       let skipNextChange = false;
       input.addEventListener('blur', () => {
@@ -1799,9 +1813,13 @@ export async function openRecapStudio({
         applySavedTrackNames(extracted);
         rebuildDataset();
         if (editorOpen) {
-          renderNameEditorList();
+          if (onlyUnnamed) {
+            renderNameEditorList();
+          } else {
+            syncRowBadgeInPlace();
+          }
           if (renameOpen) renderRenamePreview();
-          if (prevActive && prevActive !== tr.fingerprint) {
+          if (onlyUnnamed && prevActive && prevActive !== tr.fingerprint) {
             const target = [...nameEditorList.querySelectorAll('.recap-name-input')]
               .find((el) => el instanceof HTMLInputElement && el.dataset.fp === prevActive);
             if (target instanceof HTMLInputElement) target.focus();
@@ -1822,12 +1840,20 @@ export async function openRecapStudio({
             applySavedTrackNames(extracted);
             rebuildDataset();
             if (editorOpen) {
-              renderNameEditorList();
-              const nextIdx = onlyUnnamed ? rowPos : rowPos + 1;
-              const nextEl = nameEditorList.querySelectorAll('.recap-name-input')[nextIdx];
-              if (nextEl instanceof HTMLInputElement) {
-                nextEl.focus();
-                nextEl.select();
+              if (onlyUnnamed) {
+                renderNameEditorList();
+                const nextEl = nameEditorList.querySelectorAll('.recap-name-input')[rowPos];
+                if (nextEl instanceof HTMLInputElement) {
+                  nextEl.focus();
+                  nextEl.select();
+                }
+              } else {
+                syncRowBadgeInPlace();
+                if (renameOpen) renderRenamePreview();
+                if (nextInput instanceof HTMLInputElement) {
+                  nextInput.focus();
+                  nextInput.select();
+                }
               }
             }
           } else if (nextInput) {

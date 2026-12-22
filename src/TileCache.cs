@@ -416,7 +416,8 @@ internal sealed class TileCache
             return TileLookupKind.Miss;
 
         var path = PathForKey(normalizedKey);
-        byte[] raw;
+        byte[] payload;
+        string? contentType;
         DateTime writtenUtc;
         DateTime accessUtc;
         try
@@ -424,7 +425,31 @@ internal sealed class TileCache
             if (!File.Exists(path))
                 return TileLookupKind.Miss;
 
-            raw = File.ReadAllBytes(path);
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan);
+            var fileLen = fs.Length;
+            if (fileLen <= HeaderLength || fileLen > MaxTileBytes + HeaderLength)
+                return TileLookupKind.Miss;
+
+            var header = new byte[HeaderLength];
+            var headerRead = fs.Read(header, 0, HeaderLength);
+            if (headerRead != HeaderLength
+                || header[0] != Magic[0] || header[1] != Magic[1] || header[2] != Magic[2] || header[3] != Magic[3])
+                return TileLookupKind.Miss;
+
+            contentType = ContentTypeForCode(header[4]);
+            if (contentType == null)
+                return TileLookupKind.Miss;
+
+            var payloadLen = (int)(fileLen - HeaderLength);
+            payload = new byte[payloadLen];
+            var offset = 0;
+            while (offset < payloadLen)
+            {
+                var read = fs.Read(payload, offset, payloadLen - offset);
+                if (read <= 0)
+                    return TileLookupKind.Miss;
+                offset += read;
+            }
             writtenUtc = File.GetLastWriteTimeUtc(path);
             accessUtc = File.GetLastAccessTimeUtc(path);
         }
@@ -433,16 +458,6 @@ internal sealed class TileCache
             return TileLookupKind.Miss;
         }
 
-        if (raw.Length <= HeaderLength
-            || raw[0] != Magic[0] || raw[1] != Magic[1] || raw[2] != Magic[2] || raw[3] != Magic[3])
-            return TileLookupKind.Miss;
-
-        var contentType = ContentTypeForCode(raw[4]);
-        if (contentType == null)
-            return TileLookupKind.Miss;
-
-        var payload = new byte[raw.Length - HeaderLength];
-        Buffer.BlockCopy(raw, HeaderLength, payload, 0, payload.Length);
         entry = new TileCacheEntry(payload, contentType, writtenUtc);
 
         var expired = options.MaxAgeDays > 0
@@ -499,9 +514,11 @@ internal sealed class TileCache
 
         var approxNow = Interlocked.Add(ref _approxBytes, envelope.Length);
         var writes = Interlocked.Increment(ref _writeCount);
-        var overBudget = !options.IsUnlimited && approxNow > options.MaxBytes;
+        var budgetThreshold = options.MaxBytes > 0 ? (long)(options.MaxBytes * 1.05) : 0L;
+        var overBudget = !options.IsUnlimited && approxNow > budgetThreshold;
+        var dynamicInterval = approxNow >= 100L * 1024 * 1024 ? 400 : PruneWriteInterval;
         if ((!options.IsUnlimited || options.MaxAgeDays > 0)
-            && (overBudget || writes % PruneWriteInterval == 0))
+            && (overBudget || writes % dynamicInterval == 0))
             SchedulePrune(options, removeExpired: IsNetworkAvailable());
 
         return true;

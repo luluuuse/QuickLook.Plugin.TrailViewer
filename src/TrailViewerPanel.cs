@@ -389,9 +389,9 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             Trace($"keyboard hook ready in {hookClock.ElapsedMilliseconds} ms (installed={_keys.Installed})");
             // Kept as a fallback: when the hook is unavailable, a preview that did get the keyboard still works.
             InputManager.Current.PreProcessInput += OnPreProcessInput;
-            IsVisibleChanged += (_, _) => UpdateOnScreen();
-            Loaded += (_, _) => UpdateOnScreen();
-            Unloaded += (_, _) => _onScreen = false;
+            IsVisibleChanged += OnPanelIsVisibleChanged;
+            Loaded += OnPanelLoaded;
+            Unloaded += OnPanelUnloaded;
             _timeout.Start();
             Trace("WebView2 runtime " + CoreWebView2Environment.GetAvailableBrowserVersionString());
             _ = EnsureWebViewAsync();
@@ -745,6 +745,9 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
         ClearApprovedSave();
         _timeout.Stop();
         _focusRetryTimer.Stop();
+        IsVisibleChanged -= OnPanelIsVisibleChanged;
+        Loaded -= OnPanelLoaded;
+        Unloaded -= OnPanelUnloaded;
         InputManager.Current.PreProcessInput -= OnPreProcessInput;
         _keys?.Dispose();
         _keys = null;
@@ -766,8 +769,13 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             DeferDisposeWebView(webView, scriptId);
         }
 
+        _lifecycle.Dispose();
         DropUnpackedFolder();
     }
+
+    private void OnPanelIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdateOnScreen();
+    private void OnPanelLoaded(object sender, RoutedEventArgs e) => UpdateOnScreen();
+    private void OnPanelUnloaded(object sender, RoutedEventArgs e) => _onScreen = false;
 
     private void DetachCoreEvents(WebView2 webView)
     {
