@@ -58,13 +58,13 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
 
 - **Built-in basemaps & outdoor overlays:** 9 built-in basemaps across Road (OpenStreetMap, Tianditu), Terrain (CyclOSM, OpenHikingMap, OpenTopoMap) and Satellite (Esri Imagery, Esri Clarity, EOX Sentinel-2 2025, Tianditu), with multi-node switching, direct host network probing, 3 toggleable transparent outdoor overlays (Waymarked Hiking/Cycling and OpenSnowMap Pistes, softened by default with inline opacity control), and local disk tile caching.
 - **On-demand 3D terrain:** click **3D** or press <kbd>3</kbd> to lazily open a 3D terrain canvas (local bundle, destroyed on exit to free GPU memory) draping the active basemap over cached global Terrarium DEM tiles at true `1×` elevation scale, with reset north, 360° orbit/tilt, and elevation-profile cursor sync; bottom-right 2D/3D map attribution auto-collapses into a compact `i` badge after 4 s (hover to expand, instant collapse on leave).
-- **Custom sources & offline grid:** 31 custom source presets organized into 3 tabs (**Regional / Pro API Key / Manual**: 24 free regional/global presets across East Asia, Europe, North America, Oceania and Global—including Amap Road/Satellite and Carto Dark/Light—with search, region filters, and one-click add, plus 7 pro outdoor API-key presets) unified inside Map Settings → Sources, with 512 px tile support, 2bulu placeholder auto-conversion, and an offline Grid (no-map) mode.
+- **Custom sources, GCJ-02 alignment & offline grid:** 31 custom source presets organized into 3 tabs (**Regional / Pro API Key / Manual**: 24 free presets—including Amap Road/Satellite and Carto Dark/Light—plus 7 pro API-key presets) inside Map Settings → Sources; supports **GCJ-02 alignment** (auto-enabled for Amap/Tencent presets so tiles align seamlessly with WGS-84 tracks without altering source coordinates), 512 px tiles, 2bulu placeholder conversion, and an offline Grid (no-map) mode.
 
 ### Track analysis and browsing
 
 - **Track coloring, multi-track switching & route networks:** Per-segment coloring with adaptive direction arrows and distance labels, plus **Single / Elevation / Speed / Heart rate** coloring; multi-track files (such as 50/70/100 km race packs) provide a collapsible **Tracks** switcher to isolate any track's viewport, matching waypoints, stats, profile, and exports while dimming other tracks as reference lines; merged multi-route networks are detected automatically for fast loading.
-- **Route intelligence & per-km splits:** Moving time, recording gaps, GPS jump detection, and Naismith / Langmuir / steep-uphill time estimates; sortable per-kilometre splits with outlier-resistant proportion bars, synchronized profile spotlighting, and a unified compact left-column stack at `≤ 720 px` width or `≤ 520 px` height.
-- **Elevation profile, ClimbPro, track playback & multi-day detection:** Compact single-row header, gradient-colored terrain, quartile distance ticks, horizontal range brush stats, automatic ClimbPro major climb chips, optional heart-rate overlay with whole-route average line, an inline 2D/3D **Track Playback** drawer (DaVinci-style <kbd>H</kbd>/<kbd>J</kbd>/<kbd>K</kbd> shuttle, `0.5×`–`8×` speeds, loop, 3D default elastic camera follow with optimal auto-zoom, and 6 animated miniature 3D outdoor markers including UFO), a timezone-independent daylight/twilight/night solar band on the bottom axis, intelligent multi-day backpacking (`D1 / D2 / ...`) detection with hover stats and click-to-focus, and <kbd>P</kbd> collapse.
+- **Route intelligence & per-km splits:** Moving time, recording gaps, GPS jump detection, and Naismith / Langmuir / steep-uphill time estimates; per-kilometre splits and the multi-track switcher share a smooth collapsible left panel with sortable columns, outlier-resistant proportion bars, synchronized profile spotlighting, and global overlay scrollbars.
+- **Elevation profile, ClimbPro, track playback & multi-day detection:** Compact single-row header, gradient-colored terrain, quartile distance ticks, horizontal range brush stats, automatic ClimbPro major climb chips, optional heart-rate overlay with whole-route average line, an inline 2D/3D **Track Playback** drawer (DaVinci-style <kbd>H</kbd>/<kbd>J</kbd>/<kbd>K</kbd> shuttle, `0.5×`–`8×` speeds, loop, 3D default elastic camera follow with optimal auto-zoom, and 6 animated 3D outdoor markers including **UFO**), a timezone-independent daylight/twilight/night solar band on the bottom axis, multi-day backpacking (`D1 / D2 / ...`) detection with hover stats and click-to-focus, and <kbd>P</kbd> collapse.
 - **Waypoints and photo albums:** Route-ordered navigation, portrait 4:3 photo cards, full-screen lightbox (deepened blurred backdrop, bottom thumbnail strip for multi-photo waypoints, true source-pixel percentages, wheel zoom up to 800%, drag-to-pan, next-photo preloading, and open-in-browser), scrollable plain cards, and local danger/water/camp/exit insight labels.
 
 ### Editing and export
@@ -72,7 +72,8 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
 - **Non-destructive track editor:** Enter from the Toolbox hero card for **Track Info** (click the topbar title to edit name, activity type, and description), **Clip & Merge** (profile crop, click split, segment merge, external GPX/KML append), **Clean & Optimize** (drift cleanup, Elevation tools with one-click AWS Terrarium DEM elevation fill and smoothing, simplify), **Route Direction** (reverse, out-and-back, close loop, loop start), **Draw & Refine** (hand-drawn path, vertex editing, box erase), **Timeline** (timestamp shift, grade-adjusted virtual timeline), and **Waypoint Batch Tools** (sort, dedupe, milestone generation), all backed by multi-step undo/redo.
 - **Multi-format export & offline KMZ:** Export to GPX, KML, KMZ (with optional offline remote photo packing and full time/heart-rate preservation), GeoJSON, TCX, or CSV, with same-format overwrite + `.bak` backup for GPX / KML / KMZ.
 - **Overlay & attachment export:** Export transparent square, portrait and landscape PNG route overlays (with live preview, black/white/Swiss ink & backing choices, Track-only mode, and bottom elevation silhouette), plus concurrent resumable export of embedded, Data URI and HTTPS-linked photos.
-- **Annual Trail Recap (lazy-loaded):** Overlaying **7 or more** tracks reveals the **✦ Year Recap** button (zero first-screen cost) to generate a complete 9:16 (`1080×1920`) shareable poster deck—featuring an adaptive all-track Atlas Cover (unified 4-tier distance palette, `Date / Clean / Name` label modes, and 5D prestige-weighted Notable Routes ribbon), a high-res topology-preserving 34-province China map and an offline 176-country World choropleth (auto-focus, expedition arcs, and locator minimap), TOP 8 Swiss Elevation Range dumbbells, dual-metric 12-month bars + 52-week heatmap, Hardest Day with real AWS Terrarium 30m DEM hillshade & contours (plus ITRA telemetry and smoothed rolling-window max grade), a 24H Solar Chronograph dial (unified 4-tier arcs with 45-ring adaptive packing), Heart Rate, and a 360° Polar Mountain DNA Ring + calibrated 5D persona radar finale; includes a transparent track data-cleaning engine (with switchback-gap vehicle bridging) and one-click restore drawer, a 500+ offline peak library with host-persisted peak memory, **Navy / Night / Glacier** topographic themes, a `1080×1920` zoomable lightbox, visual AI batch naming, and one-click batch PNG export.
+- **Annual Trail Recap (8 portrait 9:16 posters, lazy-loaded):** Overlaying **2 or more** reference tracks (3+ total) reveals **✦ Year Recap** in the top banner, alongside a seasonal **`✦ YYYY`** toolbar button (Dec 1 – Jan 31), `Ctrl+K`, and track picker shortcuts; generates 8 `1080×1920` posters—Cover (mountain name by default, switchable between Name / Date / Hide), China provincial & world footprint map, Elevation range chart, 12-month bars & 52-week heatmap, Hardest Day (with terrain shading & contours), 24-hour start/finish chart, **Heart Rate** (auto-unlocked when HR data is present, featuring a dot-matrix peak display, 5 intensity zones, Top 5 tracks with HR/elevation sparklines, and uphill/flat/downhill averages), and Hiking Profile; includes automatic data cleaning & vehicle trimming (with one-click restore), **Navy / Night / Glacier** themes, zoomable preview, and single/batch PNG export.
+- **Automatic route naming & source-file renaming:** Uses meaningful filenames first and identifies unnamed tracks via the built-in offline peak library and local route matching (with optional **Trail Share**); supports inline single-track renaming and batch source-file renaming in Annual Recap using 3 customizable templates with skip details, overwrite protection, and one-click undo.
 
 ### Utilities and experience
 
@@ -90,7 +91,7 @@ Detailed behaviour, advanced controls and export examples are in [docs/USAGE.md]
 - **GPX 1.0 / 1.1:** tracks, waypoints, heart-rate extensions, and linked photos
 - **KML 2.2:** `LineString`, `gx:Track`, `MultiGeometry`, closed `LinearRing` polygons, and `gx:SimpleArrayData` heart-rate arrays
 - **KMZ:** zipped archives with embedded and remote photos, up to `1088 MB` total archive size (`1000 images / 1 GB` media cap, `64 MB` inner `.kml` limit)
-- **FIT:** activities and courses with GPS records, compressed timestamps, elevation, heart rate, and course points (brief mode focuses on route data; laps, cadence, power, temperature and workout steps are not shown)
+- **FIT:** activities and courses with GPS records, compressed timestamps, elevation, heart rate, and course points (splits segments automatically across ≥ 30 m watch pauses, shows an activity summary for standalone no-GPS indoor `.fit` files; cadence, power, temperature and workout steps are not shown)
 - **TCX / GeoJSON:** lazy-loaded preview of Training Center XML (tracks, elevation, heart rate, waypoints) and GeoJSON (lines, points, and polygon areas)
 
 **Supported editor exports:**
@@ -99,23 +100,22 @@ Detailed behaviour, advanced controls and export examples are in [docs/USAGE.md]
 
 **Size & rendering boundaries:**
 
-- Single GPX, KML and FIT files are limited to `64 MB`. Long tracks render continuously with route lines, endpoints and viewport-sampled waypoints—skipping per-sample markers to stay smooth while panning and zooming. Invalid XML produces an explicit error page with the parser message.
+- Single GPX, KML, FIT, TCX and GeoJSON files are limited to `64 MB` (batch overlay imports have no combined size cap). Long tracks render continuously with route lines, endpoints and viewport-sampled waypoints—skipping per-sample markers to stay smooth while panning and zooming. Invalid XML produces an explicit error page with the parser message.
 
 ## Privacy
 
 The plugin never uploads your raw track files (GPX / KML / KMZ / FIT / TCX / GeoJSON), timestamps, heart-rate logs, waypoints, or filenames; files are always parsed locally.
 
 - **Basemaps & external links:** Online basemaps contact their tile providers when selected, and custom sources contact the addresses you configure. **No-map mode** renders the route on a local grid. Weather & sun sends only the selected point coordinate (and optional elevation for PeakFinder) to the chosen site (Windy, Ventusky, Zoom Earth, PeakFinder, or ShadeMap).
-- **Community route recognition & opt-in sharing:** Single-track preview and Annual Recap query `routes.wtod.tech` using only a **shape-preserving simplified mountain silhouette with 250 m trimmed off both start and end plus distance/ascent buckets** (tracks under 1.5 km are never uploaded; results are cached locally with silent offline fallback to the built-in peak library). **Community Route Sharing is off by default**; only when you explicitly enable it via the Tools header cloud icon or Annual Recap does the plugin submit that privacy-trimmed silhouette, cleaned route name, and a local random anonymous voter ID (no account or hardware identifier; disable anytime).
-- **On-demand peak lookup & updates:** Online peak lookup (Tianditu when configured, Wikipedia, OSM Overpass) runs only when you click Smart Peak Lookup in Annual Recap. Update checks contact GitHub / GitCode to fetch release metadata and verify .qlplugin SHA256 checksums.
-- **Local storage:** Preferences, custom peak names, and personal route fingerprints are stored in local application data and are not tied to the versioned WebView cache.
+- **Trail Share (off by default):** To recognize unnamed trails, only an anonymized route outline with 250 m trimmed from both ends is queried (tracks under 1.5 km are skipped, with offline peak fallback). Sharing trimmed outlines and route names is off by default, carries no account or device identity, and can be turned off anytime.
+- **Updates & local storage:** Update checks contact GitHub / GitCode to fetch release metadata and verify `.qlplugin` SHA256 checksums. Preferences, custom names, and local route data are stored in local application data and are not tied to the versioned WebView cache.
 
 ## Troubleshooting
 
 - If the preview still looks like the selected file as XML text, confirm the plugin is installed and enabled.
 - If an upgrade does not appear, exit QuickLook from the tray completely and start it again.
 - If online tiles are blank, check network access or enable **Grid** (No-map mode).
-- <kbd>Esc</kbd> and <kbd>Enter</kbd> are reserved by QuickLook and close the preview window (pressing <kbd>Esc</kbd> during active track playback exits playback first); use in-page close buttons to dismiss panels or selections.
+- Open overlays, tools, and playback dismiss step by step without accidentally closing the QuickLook preview window; you can also use the in-page close buttons.
 
 More diagnostic details are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and
 [docs/TESTING.md](docs/TESTING.md).
@@ -135,9 +135,8 @@ Typical local gate:
 
 ```text
 npm ci
-npm run check
-dotnet build src/QuickLook.Plugin.TrailViewer.csproj -c Release
-npm test
+npm run verify
+npm run release:check
 ```
 
 Product versions follow Semantic Versioning. WebView cache identity is derived from viewer content and is
