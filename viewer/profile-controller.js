@@ -609,6 +609,10 @@ function attachScrub({
       profileHidden = false,
     } = {},
   ) {
+    if (pinned) {
+      pinned = false;
+      plot.classList.remove('pinned');
+    }
     if (!profileHidden) {
       place(distanceMeters, { reveal: false, highlight: false, deferMeasure: true });
       // Override profile guide/dot with continuous interpolated position so cursor glides smoothly
@@ -691,6 +695,10 @@ function attachScrub({
     setPlaybackPlaying,
     setPlaybackMarkerStyle,
     clearPlayback: () => {
+      if (pinned) {
+        pinned = false;
+        plot.classList.remove('pinned');
+      }
       hidePlaybackArrow();
       clear();
     },

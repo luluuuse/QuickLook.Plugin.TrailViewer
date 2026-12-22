@@ -235,14 +235,11 @@ function readTrack(track, { skipTime = false, skipElevation = false } = {}) {
   const times = skipTime ? [] : children(track, 'when').map((when) => Date.parse(when.textContent.trim()));
   const heartRates = readTrackHeartRates(track);
   const coords = [];
-  let lastTime = null;
-  // Keep the time index tied to the original coordinate. Filtering invalid coordinates first shifted every
-  // later time by one when a malformed point appeared in the middle of the track.
+  // Keep the time index tied to the original coordinate without carrying stale timestamps across empty <when/> slots.
   children(track, 'coord').forEach((coord, i) => {
-    if (Number.isFinite(times[i])) lastTime = times[i];
     const point = parseGxCoord(coord.textContent, { skipElevation });
     if (!point) return;
-    if (lastTime !== null) point.time = new Date(lastTime);
+    if (Number.isFinite(times[i])) point.time = new Date(times[i]);
     if (heartRates[i] != null) point.heartRate = heartRates[i];
     coords.push(point);
   });

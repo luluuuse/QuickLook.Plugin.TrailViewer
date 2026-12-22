@@ -393,7 +393,9 @@ export function createWaypointController({
   }
 
   function buildNavigation(anchorMarks, routeIndex) {
-    const waypointGroups = stops.map((stop) => ({ stop, anchors: [] }));
+    /** @type {Array<{ stop: any, anchors: any[] }>} */
+    const waypointGroups = stops.map((stop) => ({ stop, anchors: /** @type {any[]} */ ([]) }));
+    /** @type {Array<{ stop: any, anchors: any[] }>} */
     const anchorGroups = [];
     for (const anchor of routeIndex ? anchorMarks : []) {
       const withAlong = {

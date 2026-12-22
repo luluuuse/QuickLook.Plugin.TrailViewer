@@ -29,6 +29,11 @@
     "viewer/recap-fingerprint.js",
     "viewer/recap-cloud.js",
     "viewer/diagnostics.js",
-    "viewer/view-mode.js"
+    "viewer/view-mode.js",
+    "viewer/track-ops-geometry.js",
+    "viewer/map-focus.js",
+    "viewer/format.js",
+    "viewer/overlay-scrollbars.js",
+    "viewer/waypoint-controller.js"
   ]
 }

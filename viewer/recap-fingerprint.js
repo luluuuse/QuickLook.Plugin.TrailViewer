@@ -127,18 +127,26 @@ function ensureMinVertices(list, minCount, cosLat) {
 export function extractRouteFingerprint(points, meta = {}) {
   if (!Array.isArray(points) || points.length < 2) return null;
 
+  const validPoints = [];
+  for (let i = 0; i < points.length; i += 1) {
+    const p = points[i];
+    if (Number.isFinite(p?.lat) && Number.isFinite(p?.lon)) {
+      validPoints.push(p);
+    }
+  }
+  if (validPoints.length < 2) return null;
+
   /** @type {Array<Array<{ lat: number, lon: number }>>} */
   const segments = [];
   /** @type {Array<{ lat: number, lon: number }>} */
-  let curSeg = [{ lat: points[0].lat, lon: points[0].lon }];
+  let curSeg = [{ lat: validPoints[0].lat, lon: validPoints[0].lon }];
   let total = 0;
-  let latSum = points[0].lat;
+  let latSum = validPoints[0].lat;
   let latCount = 1;
 
-  for (let i = 1; i < points.length; i += 1) {
-    const prev = points[i - 1];
-    const curr = points[i];
-    if (!Number.isFinite(curr?.lat) || !Number.isFinite(curr?.lon)) continue;
+  for (let i = 1; i < validPoints.length; i += 1) {
+    const prev = validPoints[i - 1];
+    const curr = validPoints[i];
     latSum += curr.lat;
     latCount += 1;
     const segChanged = prev.segId !== undefined && curr.segId !== undefined && prev.segId !== curr.segId;

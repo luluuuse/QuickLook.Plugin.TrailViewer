@@ -1,6 +1,10 @@
 /**
  * Keeps pins that do not collide at the current zoom. Protected points are supplied first as occupied positions;
  * the remaining route-order points fill the gaps. Zooming changes the projections and therefore the sample.
+ * @template T
+ * @param {T[]} items
+ * @param {(item: T) => { x: number, y: number } | null | undefined} project
+ * @param {{ minDistance?: number, bounds?: { x: number, y: number } | null, margin?: number, occupied?: Array<{ x: number, y: number }> }} [options]
  */
 export function sampleScreenPoints(items, project, {
   minDistance = 34,

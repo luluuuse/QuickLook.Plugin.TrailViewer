@@ -1417,66 +1417,131 @@ internal static class TrackPickerDialog
 <Style xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
        xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml""
        TargetType=""ScrollBar"">
-  <Setter Property=""Width"" Value=""12"" />
-  <Setter Property=""MinWidth"" Value=""12"" />
   <Setter Property=""Background"" Value=""Transparent"" />
-  <Setter Property=""Template"">
-    <Setter.Value>
-      <ControlTemplate TargetType=""ScrollBar"">
-        <Grid Background=""Transparent"">
-          <Border x:Name=""RailBg"" Width=""8"" HorizontalAlignment=""Right"" Margin=""0,2,1,2"" CornerRadius=""4"" Background=""Transparent"" />
-          <Track x:Name=""PART_Track"" IsDirectionReversed=""True"">
-            <Track.DecreaseRepeatButton>
-              <RepeatButton Command=""ScrollBar.PageUpCommand"" Focusable=""False"" Background=""Transparent"" BorderThickness=""0"">
-                <RepeatButton.Template>
-                  <ControlTemplate TargetType=""RepeatButton"">
-                    <Border Background=""Transparent"" />
-                  </ControlTemplate>
-                </RepeatButton.Template>
-              </RepeatButton>
-            </Track.DecreaseRepeatButton>
-            <Track.IncreaseRepeatButton>
-              <RepeatButton Command=""ScrollBar.PageDownCommand"" Focusable=""False"" Background=""Transparent"" BorderThickness=""0"">
-                <RepeatButton.Template>
-                  <ControlTemplate TargetType=""RepeatButton"">
-                    <Border Background=""Transparent"" />
-                  </ControlTemplate>
-                </RepeatButton.Template>
-              </RepeatButton>
-            </Track.IncreaseRepeatButton>
-            <Track.Thumb>
-              <Thumb MinHeight=""28"">
-                <Thumb.Template>
-                  <ControlTemplate TargetType=""Thumb"">
-                    <Border x:Name=""ThumbPill"" Width=""4"" HorizontalAlignment=""Right"" Margin=""0,2,3,2"" CornerRadius=""2"" Background=""{thumbNormal}"" />
-                    <ControlTemplate.Triggers>
-                      <Trigger Property=""IsMouseOver"" Value=""True"">
-                        <Setter TargetName=""ThumbPill"" Property=""Width"" Value=""8"" />
-                        <Setter TargetName=""ThumbPill"" Property=""Margin"" Value=""0,2,1,2"" />
-                        <Setter TargetName=""ThumbPill"" Property=""CornerRadius"" Value=""4"" />
-                        <Setter TargetName=""ThumbPill"" Property=""Background"" Value=""{thumbHover}"" />
-                      </Trigger>
-                      <Trigger Property=""IsDragging"" Value=""True"">
-                        <Setter TargetName=""ThumbPill"" Property=""Width"" Value=""8"" />
-                        <Setter TargetName=""ThumbPill"" Property=""Margin"" Value=""0,2,1,2"" />
-                        <Setter TargetName=""ThumbPill"" Property=""CornerRadius"" Value=""4"" />
-                        <Setter TargetName=""ThumbPill"" Property=""Background"" Value=""{thumbDrag}"" />
-                      </Trigger>
-                    </ControlTemplate.Triggers>
-                  </ControlTemplate>
-                </Thumb.Template>
-              </Thumb>
-            </Track.Thumb>
-          </Track>
-        </Grid>
-        <ControlTemplate.Triggers>
-          <Trigger Property=""IsMouseOver"" Value=""True"">
-            <Setter TargetName=""RailBg"" Property=""Background"" Value=""{railHover}"" />
-          </Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate>
-    </Setter.Value>
-  </Setter>
+  <Style.Triggers>
+    <Trigger Property=""Orientation"" Value=""Vertical"">
+      <Setter Property=""Width"" Value=""12"" />
+      <Setter Property=""MinWidth"" Value=""12"" />
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""ScrollBar"">
+            <Grid Background=""Transparent"">
+              <Border x:Name=""RailBg"" Width=""8"" HorizontalAlignment=""Right"" Margin=""0,2,1,2"" CornerRadius=""4"" Background=""Transparent"" />
+              <Track x:Name=""PART_Track"" IsDirectionReversed=""True"">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command=""ScrollBar.PageUpCommand"" Focusable=""False"" Background=""Transparent"" BorderThickness=""0"">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType=""RepeatButton"">
+                        <Border Background=""Transparent"" />
+                      </ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command=""ScrollBar.PageDownCommand"" Focusable=""False"" Background=""Transparent"" BorderThickness=""0"">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType=""RepeatButton"">
+                        <Border Background=""Transparent"" />
+                      </ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb MinHeight=""28"">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType=""Thumb"">
+                        <Border x:Name=""ThumbPill"" Width=""4"" HorizontalAlignment=""Right"" Margin=""0,2,3,2"" CornerRadius=""2"" Background=""{thumbNormal}"" />
+                        <ControlTemplate.Triggers>
+                          <Trigger Property=""IsMouseOver"" Value=""True"">
+                            <Setter TargetName=""ThumbPill"" Property=""Width"" Value=""8"" />
+                            <Setter TargetName=""ThumbPill"" Property=""Margin"" Value=""0,2,1,2"" />
+                            <Setter TargetName=""ThumbPill"" Property=""CornerRadius"" Value=""4"" />
+                            <Setter TargetName=""ThumbPill"" Property=""Background"" Value=""{thumbHover}"" />
+                          </Trigger>
+                          <Trigger Property=""IsDragging"" Value=""True"">
+                            <Setter TargetName=""ThumbPill"" Property=""Width"" Value=""8"" />
+                            <Setter TargetName=""ThumbPill"" Property=""Margin"" Value=""0,2,1,2"" />
+                            <Setter TargetName=""ThumbPill"" Property=""CornerRadius"" Value=""4"" />
+                            <Setter TargetName=""ThumbPill"" Property=""Background"" Value=""{thumbDrag}"" />
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsMouseOver"" Value=""True"">
+                <Setter TargetName=""RailBg"" Property=""Background"" Value=""{railHover}"" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Trigger>
+    <Trigger Property=""Orientation"" Value=""Horizontal"">
+      <Setter Property=""Height"" Value=""12"" />
+      <Setter Property=""MinHeight"" Value=""12"" />
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""ScrollBar"">
+            <Grid Background=""Transparent"">
+              <Border x:Name=""RailBgH"" Height=""8"" VerticalAlignment=""Bottom"" Margin=""2,0,2,1"" CornerRadius=""4"" Background=""Transparent"" />
+              <Track x:Name=""PART_Track"" IsDirectionReversed=""False"">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command=""ScrollBar.PageLeftCommand"" Focusable=""False"" Background=""Transparent"" BorderThickness=""0"">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType=""RepeatButton"">
+                        <Border Background=""Transparent"" />
+                      </ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command=""ScrollBar.PageRightCommand"" Focusable=""False"" Background=""Transparent"" BorderThickness=""0"">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType=""RepeatButton"">
+                        <Border Background=""Transparent"" />
+                      </ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb MinWidth=""28"">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType=""Thumb"">
+                        <Border x:Name=""ThumbPillH"" Height=""4"" VerticalAlignment=""Bottom"" Margin=""2,0,2,3"" CornerRadius=""2"" Background=""{thumbNormal}"" />
+                        <ControlTemplate.Triggers>
+                          <Trigger Property=""IsMouseOver"" Value=""True"">
+                            <Setter TargetName=""ThumbPillH"" Property=""Height"" Value=""8"" />
+                            <Setter TargetName=""ThumbPillH"" Property=""Margin"" Value=""2,0,2,1"" />
+                            <Setter TargetName=""ThumbPillH"" Property=""CornerRadius"" Value=""4"" />
+                            <Setter TargetName=""ThumbPillH"" Property=""Background"" Value=""{thumbHover}"" />
+                          </Trigger>
+                          <Trigger Property=""IsDragging"" Value=""True"">
+                            <Setter TargetName=""ThumbPillH"" Property=""Height"" Value=""8"" />
+                            <Setter TargetName=""ThumbPillH"" Property=""Margin"" Value=""2,0,2,1"" />
+                            <Setter TargetName=""ThumbPillH"" Property=""CornerRadius"" Value=""4"" />
+                            <Setter TargetName=""ThumbPillH"" Property=""Background"" Value=""{thumbDrag}"" />
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsMouseOver"" Value=""True"">
+                <Setter TargetName=""RailBgH"" Property=""Background"" Value=""{railHover}"" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Trigger>
+  </Style.Triggers>
 </Style>";
         if (System.Windows.Markup.XamlReader.Parse(xaml) is Style sbStyle)
             dialog.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = sbStyle;

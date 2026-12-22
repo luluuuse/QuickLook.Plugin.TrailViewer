@@ -3,9 +3,27 @@
 // Full route geometry shards never leave the backend; clients send head/tail 250m-trimmed
 // shape-preserving fingerprints to POST /v1/match (batched up to 50) and cache matched names locally.
 
-import { findChinaProvince } from './recap-china-map.js';
 import { anonymizeRouteFingerprint } from './recap-fingerprint.js';
 import { extractCoreMountainName, isBannedAdminPlaceName, sanitizeCloudRouteName } from './recap-regions.js';
+
+/** @type {((lon: number, lat: number) => { id?: number | string } | null) | null} */
+let chinaProvinceFinder = null;
+/** @type {Promise<((lon: number, lat: number) => { id?: number | string } | null)> | null} */
+let chinaProvinceLoader = null;
+
+/**
+ * Lazily load China provincial polygon lookup so single-track previews never pull the 175 KB map bundle eagerly.
+ */
+export async function ensureChinaProvinceFinder() {
+  if (chinaProvinceFinder) return chinaProvinceFinder;
+  if (!chinaProvinceLoader) {
+    chinaProvinceLoader = import('./recap-china-map.js').then((mod) => {
+      chinaProvinceFinder = mod.findChinaProvince;
+      return mod.findChinaProvince;
+    });
+  }
+  return chinaProvinceLoader;
+}
 
 export const DEFAULT_CLOUD_API_BASE = 'https://routes.wtod.tech';
 const MATCH_CACHE_KEY = 'trailviewer.recap.cloudMatches.v2';
@@ -214,10 +232,19 @@ function loadMatchCache() {
 }
 
 function saveMatchCache(cache) {
-  const keys = Object.keys(cache);
+  const now = Date.now();
+  let keys = Object.keys(cache);
   if (keys.length > MAX_CACHED_MATCHES) {
-    for (let i = 0; i < keys.length - MAX_CACHED_MATCHES; i += 1) {
-      delete cache[keys[i]];
+    // Evict expired entries first, then oldest timestamps (LRU) rather than pure insertion order.
+    for (const k of keys) {
+      if (!isCacheFresh(cache[k], now)) delete cache[k];
+    }
+    keys = Object.keys(cache);
+    if (keys.length > MAX_CACHED_MATCHES) {
+      keys.sort((a, b) => (Number(cache[a]?.ts) || 0) - (Number(cache[b]?.ts) || 0));
+      for (let i = 0; i < keys.length - MAX_CACHED_MATCHES; i += 1) {
+        delete cache[keys[i]];
+      }
     }
   }
   const win = getWindow();
@@ -325,7 +352,7 @@ export function _setCloudMatchCacheForTests(data) {
 export function provinceCodeForTrack(tr) {
   const pt = tr?.peakPoint || tr?.centroid;
   if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return 'intl';
-  const prov = findChinaProvince(pt.lon, pt.lat);
+  const prov = chinaProvinceFinder ? chinaProvinceFinder(pt.lon, pt.lat) : null;
   return prov?.id ? `cn_${prov.id}` : 'intl';
 }
 
@@ -343,12 +370,19 @@ function isCacheFresh(entry, now) {
  * Full route geometry stays private on the server; only matched names, scores, and vote counts are returned.
  * Silently degrades on offline / network / timeout errors without throwing.
  * @param {any[]} tracks
- * @param {{ signal?: AbortSignal, baseUrl?: string }} [options]
+ * @param {{ signal?: AbortSignal, baseUrl?: string, forceOptIn?: boolean }} [options]
  * @returns {Promise<{ updatedProvinces: number, totalRoutes: number }>}
  */
 export async function syncCloudShardsForTracks(tracks, options = {}) {
   const signal = options.signal;
   if (signal?.aborted || !Array.isArray(tracks) || tracks.length === 0) {
+    return { updatedProvinces: 0, totalRoutes: 0 };
+  }
+  if (!options.forceOptIn && !isCloudShareEnabled()) {
+    return { updatedProvinces: 0, totalRoutes: 0 };
+  }
+  await ensureChinaProvinceFinder();
+  if (signal?.aborted) {
     return { updatedProvinces: 0, totalRoutes: 0 };
   }
   const baseUrl = (options.baseUrl || DEFAULT_CLOUD_API_BASE).replace(/\/+$/, '');
@@ -419,6 +453,9 @@ export async function syncCloudShardsForTracks(tracks, options = {}) {
       const matches = json.matches;
       const stamp = Date.now();
       for (const item of batch) {
+        if (!Object.prototype.hasOwnProperty.call(matches, item.id)) {
+          continue;
+        }
         const hit = matches[item.id];
         if (hit && typeof hit.name === 'string' && hit.name.trim().length >= 2 && !isBannedAdminPlaceName(hit.name)) {
           cache[item.id] = {
@@ -430,7 +467,7 @@ export async function syncCloudShardsForTracks(tracks, options = {}) {
             ts: stamp,
           };
           matchedCount += 1;
-        } else {
+        } else if (hit === null) {
           cache[item.id] = { miss: true, ts: stamp };
         }
       }
@@ -563,6 +600,7 @@ export async function contributeRouteNameIfOptedIn(rawName, trackMeta, options =
   }
 
   const core = extractCoreMountainName(name) || name;
+  await ensureChinaProvinceFinder();
   const province = provinceCodeForTrack(trackMeta);
   const voter = getOrCreateAnonymousVoterId();
   const baseUrl = (options.baseUrl || DEFAULT_CLOUD_API_BASE).replace(/\/+$/, '');

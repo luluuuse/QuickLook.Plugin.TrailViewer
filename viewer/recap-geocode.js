@@ -145,7 +145,7 @@ function normalizeRouteFingerprintEntries(list) {
   for (const item of list) {
     if (!item || typeof item !== 'object') continue;
     const name = String(item.name || '').trim();
-    if (name.length < 2 || name.length > 40 || isBlockedPlaceOrPoiName(name)) continue;
+    if (name.length < 2 || name.length > 60 || isBlockedPlaceOrPoiName(name)) continue;
     const norm = normalizeRouteFingerprint(item);
     if (!norm) continue;
     const rawCore = String(item.core || '').trim();
@@ -1344,7 +1344,7 @@ export function parseAndApplyAiBatchImport(rawText, tracks) {
       .replace(/^["'「【]|["'」】]$/g, '')
       .replace(/\s*[（(][^）)]{1,24}[）)]\s*$/, '')
       .trim();
-    if (idx < 0 || idx >= tracks.length || !label) continue;
+    if (idx < 0 || idx >= tracks.length || !label || isBlockedPlaceOrPoiName(label)) continue;
     const tr = tracks[idx];
     if (!tr?.fingerprint && !tr?.geoFingerprint) continue;
     if (tr.fingerprint) {

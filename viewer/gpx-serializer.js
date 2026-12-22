@@ -42,15 +42,30 @@ function formatTime(value) {
 }
 
 function cleanSegmentPoints(points, watchFriendly) {
-  const cleaned = [];
+  const valid = [];
   for (const pt of points || []) {
     if (!Number.isFinite(pt?.lat) || !Number.isFinite(pt?.lon)) continue;
-    if (watchFriendly && cleaned.length > 0) {
-      const prev = cleaned[cleaned.length - 1];
-      if (Math.abs(prev.lat - pt.lat) < 1e-8 && Math.abs(prev.lon - pt.lon) < 1e-8
-        && prev.ele === pt.ele) {
-        continue;
-      }
+    valid.push(pt);
+  }
+  if (!watchFriendly || valid.length <= 2) return valid;
+
+  const samePos = (a, b) => Math.abs(a.lat - b.lat) < 1e-8
+    && Math.abs(a.lon - b.lon) < 1e-8
+    && a.ele === b.ele;
+  const timeMs = (p) => (p.time instanceof Date && Number.isFinite(p.time.getTime()) ? p.time.getTime() : null);
+
+  const cleaned = [valid[0]];
+  for (let i = 1; i < valid.length; i += 1) {
+    const pt = valid[i];
+    const prev = cleaned[cleaned.length - 1];
+    if (samePos(prev, pt)) {
+      const next = valid[i + 1];
+      const hrChanged = prev.heartRate !== pt.heartRate;
+      const timeChanged = timeMs(prev) !== timeMs(pt);
+      const isRunEnd = !next || !samePos(pt, next);
+      // Drop exact duplicates (same pos + same time + same HR) and intermediate stationary points,
+      // while preserving heart-rate transitions and the tail timestamp of stationary rests.
+      if (!hrChanged && (!timeChanged || !isRunEnd)) continue;
     }
     cleaned.push(pt);
   }

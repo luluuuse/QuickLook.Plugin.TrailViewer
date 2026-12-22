@@ -2089,8 +2089,8 @@ async function main() {
   }
   const expectedLiveState = liveState;
   const initialFileName = currentLiveState?.fileName || fileName;
-  // Skip eager recap module loading on single-track preview when neither cloud sharing nor host rename is active.
-  if (readCloudShareOptIn() || hostBridge.hasHost) {
+  // Skip eager recap module loading on single-track preview unless cloud route sharing is explicitly enabled.
+  if (readCloudShareOptIn()) {
     singleTrackRecogTimer = setTimeout(() => {
     singleTrackRecogTimer = null;
     void (async () => {
@@ -3075,10 +3075,15 @@ async function main() {
   api.diagnostics = getDiagnostics;
   window.addEventListener('resize', onWindowResizeMotionGuard, { passive: true });
   window.trailViewer = api;
+  let startupUpdateCheckTimer = 0;
   window.addEventListener('pagehide', () => {
     if (singleTrackRecogTimer !== null) {
       clearTimeout(singleTrackRecogTimer);
       singleTrackRecogTimer = null;
+    }
+    if (startupUpdateCheckTimer) {
+      clearTimeout(startupUpdateCheckTimer);
+      startupUpdateCheckTimer = 0;
     }
     window.removeEventListener('resize', onWindowResizeMotionGuard);
     if (resizeMotionTimer) {
@@ -3116,7 +3121,10 @@ async function main() {
     revealFallbackTimer = setTimeout(revealViewer, 180);
   }
   if (hostBridge.hasHost) {
-    setTimeout(() => hostBridge.checkUpdate(false), 1200);
+    startupUpdateCheckTimer = setTimeout(() => {
+      startupUpdateCheckTimer = 0;
+      hostBridge.checkUpdate(false);
+    }, 1200);
   }
 }
 

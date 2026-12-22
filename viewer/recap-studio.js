@@ -4,7 +4,7 @@
 
 import { formatDistance, formatElevation, formatSpeed, getUnitSystem } from './format.js';
 import { iconElement } from './icons.js';
-import { buildRecapDataset, extractRecapTrack } from './recap-analysis.js';
+import { buildRecapDataset, ensureRecapGeoMaps, extractRecapTrack } from './recap-analysis.js';
 import { buildStandardTrackFileName, needsStandardRename } from './recap-regions.js';
 import {
   applySavedTrackNames,
@@ -163,13 +163,16 @@ function drawMiniTrackCanvas(polyline, accentColor) {
   const ctx = canvas.getContext('2d');
   if (!ctx || !Array.isArray(polyline) || polyline.length < 2) return canvas;
 
-  const unwrapped = [{ ...polyline[0] }];
+  const validPts = polyline.filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon));
+  if (validPts.length < 2) return canvas;
+
+  const unwrapped = [{ ...validPts[0] }];
   let lonOffset = 0;
-  for (let i = 1; i < polyline.length; i++) {
-    const diff = polyline[i].lon - polyline[i - 1].lon;
+  for (let i = 1; i < validPts.length; i++) {
+    const diff = validPts[i].lon - validPts[i - 1].lon;
     if (diff > 180) lonOffset -= 360;
     else if (diff < -180) lonOffset += 360;
-    unwrapped.push({ ...polyline[i], lon: polyline[i].lon + lonOffset });
+    unwrapped.push({ ...validPts[i], lon: validPts[i].lon + lonOffset });
   }
   let minLat = Infinity;
   let maxLat = -Infinity;
@@ -342,12 +345,14 @@ export async function openRecapStudio({
   const extracted = [];
   /** @type {Array<{ name: string }>} */
   const invalidTracks = [];
+  let sliceStart = performance.now();
   for (let idx = 0; idx < rawTracks.length; idx += 1) {
-    if (loadingBackdrop && (idx === 0 || idx % 4 === 0)) {
+    if (loadingBackdrop && (idx === 0 || (performance.now() - sliceStart) >= 12)) {
       if (loadingTextEl) {
         loadingTextEl.textContent = t('recap.preparingProgress', { current: idx + 1, total: rawTracks.length });
       }
       await yieldFrame();
+      sliceStart = performance.now();
       if (myToken !== openToken || loadingCancelled) {
         cleanupLoading();
         return;
@@ -393,6 +398,7 @@ export async function openRecapStudio({
   let onlyUnnamed = false;
   let batchOpen = false;
   let renameOpen = false;
+  let deferredCloudEditorRefresh = false;
   let lightboxOpen = false;
   let zoomScale = 1;
   let panX = 0;
@@ -402,6 +408,7 @@ export async function openRecapStudio({
   /** @type {Set<string>} */
   const keepVehicleIds = new Set();
 
+  await ensureRecapGeoMaps();
   let dataset = buildRecapDataset(extracted, { year: selectedYear, includeExcludedIds, keepVehicleIds });
   selectedYear = dataset.activeYear;
   let cards = buildRecapCards(dataset, zh);
@@ -1128,24 +1135,40 @@ export async function openRecapStudio({
     fullCache.clear();
   }
 
+  const MAX_FULL_CACHE_CANVASES = 4;
+
   function getFullCanvas(idx) {
     const card = cards[idx];
     if (!card) return null;
     const key = `${selectedYear}|${skinId}|${coverLabelMode}|${showRegions ? '1' : '0'}|${getUnitSystem()}|${card.id}|${idx}/${cards.length}`;
     let cached = fullCache.get(key);
-    if (!cached) {
-      cached = renderRecapCardCanvas({
-        dataset,
-        cardId: card.id,
-        pageIndex: idx,
-        totalPages: cards.length,
-        skinId,
-        zh,
-        showRegions,
-        coverLabelMode,
-        preview: false,
-      });
+    if (cached) {
+      // Refresh LRU recency
+      fullCache.delete(key);
       fullCache.set(key, cached);
+      return cached;
+    }
+    cached = renderRecapCardCanvas({
+      dataset,
+      cardId: card.id,
+      pageIndex: idx,
+      totalPages: cards.length,
+      skinId,
+      zh,
+      showRegions,
+      coverLabelMode,
+      preview: false,
+    });
+    fullCache.set(key, cached);
+    while (fullCache.size > MAX_FULL_CACHE_CANVASES) {
+      const oldestKey = fullCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldCanvas = fullCache.get(oldestKey);
+      if (oldCanvas) {
+        oldCanvas.width = 0;
+        oldCanvas.height = 0;
+      }
+      fullCache.delete(oldestKey);
     }
     return cached;
   }
@@ -1756,7 +1779,18 @@ export async function openRecapStudio({
       metricsCol.append(distEl, eleEl);
 
       input.dataset.fp = tr.fingerprint;
+      let skipNextChange = false;
+      input.addEventListener('blur', () => {
+        if (deferredCloudEditorRefresh && editorOpen && !nameEditorList.contains(document.activeElement)) {
+          deferredCloudEditorRefresh = false;
+          renderNameEditorList();
+        }
+      });
       input.addEventListener('change', () => {
+        if (skipNextChange || !input.isConnected) {
+          skipNextChange = false;
+          return;
+        }
         const val = input.value.trim();
         const prevActive = document.activeElement instanceof HTMLInputElement
           ? document.activeElement.dataset.fp
@@ -1783,6 +1817,7 @@ export async function openRecapStudio({
           const nextInput = inputs[rowPos + 1];
           const currentShown = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
           if (val !== currentShown) {
+            skipNextChange = true;
             saveCustomName(tr.fingerprint, val, tr);
             applySavedTrackNames(extracted);
             rebuildDataset();
@@ -2105,6 +2140,8 @@ export async function openRecapStudio({
       closeLightbox();
     } else if (batchOpen) {
       closeBatchBox();
+    } else if (renameOpen) {
+      closeRenameBox();
     } else if (cleanDrawerOpen) {
       cleanDrawerOpen = false;
       cleanDrawer.hidden = true;
@@ -2405,26 +2442,34 @@ export async function openRecapStudio({
   renderStage();
   scheduleHardestDemRefresh();
 
-  // Silently sync community provincial route shards in the background; refresh & notify lightly when cloud matches hit
-  void syncCloudShardsForTracks(extracted, { signal: cloudSyncController.signal }).then((res) => {
-    if (closed || cloudSyncController.signal.aborted || !res.updatedProvinces) return;
-    const before = extracted.map((x) => `${x.smartNameZh}|${x.nameSource}`);
-    applySavedTrackNames(extracted);
-    let newlyCloudMatched = 0;
-    const changed = extracted.some((x, i) => {
-      const diff = `${x.smartNameZh}|${x.nameSource}` !== before[i];
-      if (diff && x.nameSource === 'cloud') {
-        newlyCloudMatched += 1;
-        if (x.fingerprint) freshCloudFingerprints.add(x.fingerprint);
+  // Sync community provincial route shards only when the user explicitly opted in to route sharing
+  if (isCloudShareEnabled()) {
+    void syncCloudShardsForTracks(extracted, { signal: cloudSyncController.signal }).then((res) => {
+      if (closed || cloudSyncController.signal.aborted || !res.updatedProvinces) return;
+      const before = extracted.map((x) => `${x.smartNameZh}|${x.nameSource}`);
+      applySavedTrackNames(extracted);
+      let newlyCloudMatched = 0;
+      const changed = extracted.some((x, i) => {
+        const diff = `${x.smartNameZh}|${x.nameSource}` !== before[i];
+        if (diff && x.nameSource === 'cloud') {
+          newlyCloudMatched += 1;
+          if (x.fingerprint) freshCloudFingerprints.add(x.fingerprint);
+        }
+        return diff;
+      });
+      if (changed) {
+        rebuildDataset();
+        if (editorOpen) {
+          if (nameEditorList.contains(document.activeElement)) {
+            deferredCloudEditorRefresh = true;
+          } else {
+            renderNameEditorList();
+          }
+        }
+        if (newlyCloudMatched > 0) {
+          showRecapToast(t('recap.cloudMatchedToast', { count: newlyCloudMatched }), 3200);
+        }
       }
-      return diff;
     });
-    if (changed) {
-      rebuildDataset();
-      if (editorOpen) renderNameEditorList();
-      if (newlyCloudMatched > 0) {
-        showRecapToast(t('recap.cloudMatchedToast', { count: newlyCloudMatched }), 3200);
-      }
-    }
-  });
+  }
 }

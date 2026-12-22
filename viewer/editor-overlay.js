@@ -185,7 +185,7 @@ function nearestOnTrack(map, cache, latlng) {
   const lon = a.lon + (b.lon - a.lon) * t;
   const ele = Number.isFinite(a.ele) && Number.isFinite(b.ele)
     ? a.ele + (b.ele - a.ele) * t
-    : (Number.isFinite(a.ele) ? a.ele : undefined);
+    : (Number.isFinite(a.ele) ? a.ele : (Number.isFinite(b.ele) ? b.ele : undefined));
   return {
     distPx: Math.sqrt(bestDistSq),
     lat,

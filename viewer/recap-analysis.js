@@ -4,8 +4,6 @@
 import { FEET_PER_METER, METERS_PER_MILE, formatDistance, formatElevation, formatSpeed, isImperial } from './format.js';
 import { distanceMeters, estimateTimezoneHours } from './geo.js';
 import { computeSunTimes } from './sun-times.js';
-import { findChinaProvince } from './recap-china-map.js';
-import { findWorldCountry } from './recap-world-map.js';
 import {
   extractCoreMountainName,
   extractDescPeakHint,
@@ -14,6 +12,30 @@ import {
   resolveSmartTrackMeta,
 } from './recap-regions.js';
 import { extractRouteFingerprint, matchRouteFingerprints } from './recap-fingerprint.js';
+
+/** @type {((lon: number, lat: number) => { id: number | string, zh?: string, en?: string } | null) | null} */
+let chinaProvinceFinder = null;
+/** @type {((lon: number, lat: number) => { id: number | string, zh?: string, en?: string } | null) | null} */
+let worldCountryFinder = null;
+/** @type {Promise<void> | null} */
+let geoMapsLoader = null;
+
+/**
+ * Lazily load China province and world country polygon datasets before building Annual Recap datasets.
+ */
+export async function ensureRecapGeoMaps() {
+  if (chinaProvinceFinder && worldCountryFinder) return;
+  if (!geoMapsLoader) {
+    geoMapsLoader = Promise.all([
+      import('./recap-china-map.js'),
+      import('./recap-world-map.js'),
+    ]).then(([cnMod, worldMod]) => {
+      chinaProvinceFinder = cnMod.findChinaProvince;
+      worldCountryFinder = worldMod.findWorldCountry;
+    });
+  }
+  await geoMapsLoader;
+}
 
 export const RECAP_MIN_OVERLAY_TRACKS = 2;
 
@@ -2126,7 +2148,7 @@ export function buildRecapDataset(allExtracted, {
     if (!biggestAscentTrack || tr.ascent > biggestAscentTrack.ascent) {
       biggestAscentTrack = tr;
     }
-    const prov = findChinaProvince(tr.centroid.lon, tr.centroid.lat);
+    const prov = chinaProvinceFinder ? chinaProvinceFinder(tr.centroid.lon, tr.centroid.lat) : null;
     if (prov) visitedProvinceIds.add(prov.id);
     const score = (tr.distanceMeters / 1000) + (tr.ascent / 100) * 1.35 + (tr.maxGrade * 20);
     if (score > hardestScore) {
@@ -2222,7 +2244,7 @@ export function buildRecapDataset(allExtracted, {
 
     const regionEntry = tr.region || (() => {
       if (!tr.centroid) return null;
-      const prov = findChinaProvince(tr.centroid.lon, tr.centroid.lat);
+      const prov = chinaProvinceFinder ? chinaProvinceFinder(tr.centroid.lon, tr.centroid.lat) : null;
       if (!prov || (!prov.zh && !prov.en)) return null;
       const zhName = prov.zh || prov.en;
       const enName = prov.en || prov.zh;
@@ -2312,8 +2334,8 @@ export function buildRecapDataset(allExtracted, {
   const provinces = new Set(regions.map((r) => r.provinceEn));
   const foreignCountries = new Set();
   for (const tr of tracks) {
-    if (!tr.centroid || findChinaProvince(tr.centroid.lon, tr.centroid.lat)) continue;
-    const country = findWorldCountry(tr.centroid.lon, tr.centroid.lat);
+    if (!tr.centroid || (chinaProvinceFinder && chinaProvinceFinder(tr.centroid.lon, tr.centroid.lat))) continue;
+    const country = worldCountryFinder ? worldCountryFinder(tr.centroid.lon, tr.centroid.lat) : null;
     if (country && country.id !== 'CN' && country.id !== 'TW') {
       foreignCountries.add(country.id);
     }

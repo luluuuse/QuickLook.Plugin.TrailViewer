@@ -642,18 +642,27 @@ internal sealed partial class TrailViewerPanel
         _ = CacheResponseBodyAsync(args.Response, key, contentType, options);
     }
 
+    private static readonly System.Threading.SemaphoreSlim TileCacheBufferGate = new(6, 6);
+
     private async Task CacheResponseBodyAsync(
         CoreWebView2WebResourceResponseView response,
         string key,
         string? contentType,
         TileCacheOptions options)
     {
+        var entered = false;
         try
         {
-            using var stream = await response.GetContentAsync();
-            if (stream == null || _disposed) return;
-            // Read the WebView2 COM stream asynchronously on the UI/STA thread before offloading disk I/O.
-            var bytes = await ReadBoundedBytesAsync(stream, TileCache.MaxTileBytes, _lifecycle.Token);
+            if (!await TileCacheBufferGate.WaitAsync(0, _lifecycle.Token))
+                return;
+            entered = true;
+            byte[]? bytes;
+            using (var stream = await response.GetContentAsync())
+            {
+                if (stream == null || _disposed) return;
+                // Read the WebView2 COM stream asynchronously on the UI/STA thread before offloading disk I/O.
+                bytes = await ReadBoundedBytesAsync(stream, TileCache.MaxTileBytes, _lifecycle.Token);
+            }
             if (bytes == null || _disposed) return;
             await Task.Run(() =>
             {
@@ -661,16 +670,31 @@ internal sealed partial class TrailViewerPanel
                 TileCache.Shared.Store(key, bytes, contentType, options, DateTime.UtcNow);
             }).ConfigureAwait(false);
         }
-        catch (Exception ex) when (IsViewerShutdown(ex) || ex is IOException or ArgumentException)
+        catch (Exception ex) when (IsViewerShutdown(ex) || ex is IOException or ArgumentException or OperationCanceledException)
         {
             // Cache misses or shutdown races never fail tile rendering.
+        }
+        finally
+        {
+            if (entered)
+                TileCacheBufferGate.Release();
         }
     }
 
     private static async Task<byte[]?> ReadBoundedBytesAsync(
         Stream stream, int maxBytes, System.Threading.CancellationToken cancel)
     {
-        using var buffer = new MemoryStream();
+        var initialCapacity = 32 * 1024;
+        try
+        {
+            if (stream.CanSeek && stream.Length > 0 && stream.Length <= maxBytes)
+                initialCapacity = (int)stream.Length;
+        }
+        catch
+        {
+            // Some COM streams do not support Length even when CanSeek reports true.
+        }
+        using var buffer = new MemoryStream(initialCapacity);
         var chunk = new byte[16 * 1024];
         var total = 0;
         int read;
@@ -1095,8 +1119,13 @@ internal sealed partial class TrailViewerPanel
                     () => TrackSaveService.WriteWithBackup(resolvedPath, payload.Bytes, createBackup),
                     System.Threading.CancellationToken.None);
             }
-            SetEditorDirty(false);
             var didOverwrite = isSameOverwritableFormat && (payload.Overwrite || createBackup);
+            var savedSameAsSource = !string.IsNullOrEmpty(_sourcePath)
+                && string.Equals(resolvedPath, _sourcePath, StringComparison.OrdinalIgnoreCase);
+            if (didOverwrite || savedSameAsSource)
+            {
+                SetEditorDirty(false);
+            }
             _ = PostToViewerMessageAsync(ViewerMessages.TrackSaveResult(
                 payload.Id, 0, resolvedPath, didOverwrite ? "overwrote" : ""));
         }
@@ -1281,7 +1310,7 @@ internal sealed partial class TrailViewerPanel
                     var maxOuterBytes = isKmz ? MaxKmzInputBytes : MaxInputBytes;
                     string? itemError = null;
                     string? sourceId = null;
-                    const int streamRawChunkBytes = 384 * 1024; // divisible by 3 -> exact 512 KB Base64 chunks
+                    const int streamRawChunkBytes = 24 * 1024; // divisible by 3 -> 32,768 chars (~65.5 KB UTF-16, below 85 KB LOH)
 
                     try
                     {
@@ -1480,10 +1509,10 @@ internal sealed partial class TrailViewerPanel
             if (info.Length > MaxImportTrackBytes)
                 throw new InvalidDataException("file exceeds 16 MB limit");
 
-            // Stream 384 KB binary chunks (divisible by 3 -> 512 KB Base64 chunks) without whole-file LOH allocation.
+            // Stream 24 KB binary chunks (divisible by 3 -> 32,768 chars / ~65.5 KB UTF-16, strictly below .NET 85 KB LOH).
             using var fs = new FileStream(
                 resolved, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
-            await StreamBase64ChunksToViewerAsync(id, fs, info.Length, MaxImportTrackBytes, 384 * 1024, _lifecycle.Token)
+            await StreamBase64ChunksToViewerAsync(id, fs, info.Length, MaxImportTrackBytes, 24 * 1024, _lifecycle.Token)
                 .ConfigureAwait(false);
 
             if (!_disposed)
@@ -1753,16 +1782,25 @@ internal sealed partial class TrailViewerPanel
                 return;
             }
 
+            // Snapshot source paths on the UI thread before performing File.Move on a background worker.
+            var plannedMoves = new List<Tuple<string, string, string?>>(rawItems.Length);
+            foreach (var entryObj in rawItems)
+            {
+                if (entryObj is not IDictionary<string, object> entry) continue;
+                var sourceId = entry.TryGetValue("sourceId", out var sid) ? Convert.ToString(sid) ?? string.Empty : string.Empty;
+                var rawBase = entry.TryGetValue("newBaseName", out var nb) ? Convert.ToString(nb) ?? string.Empty : string.Empty;
+                if (string.IsNullOrWhiteSpace(sourceId)) continue;
+                plannedMoves.Add(Tuple.Create(sourceId, rawBase, ResolveLoadedTrackPath(sourceId)));
+            }
+
+            var succeededRenames = new List<KeyValuePair<string, string>>();
             await System.Threading.Tasks.Task.Run(() =>
             {
-                foreach (var entryObj in rawItems)
+                foreach (var move in plannedMoves)
                 {
-                    if (entryObj is not IDictionary<string, object> entry) continue;
-                    var sourceId = entry.TryGetValue("sourceId", out var sid) ? Convert.ToString(sid) ?? string.Empty : string.Empty;
-                    var rawBase = entry.TryGetValue("newBaseName", out var nb) ? Convert.ToString(nb) : string.Empty;
-                    if (string.IsNullOrWhiteSpace(sourceId)) continue;
-
-                    var srcPath = ResolveLoadedTrackPath(sourceId);
+                    var sourceId = move.Item1;
+                    var rawBase = move.Item2;
+                    var srcPath = move.Item3;
                     if (string.IsNullOrWhiteSpace(srcPath) || !File.Exists(srcPath))
                     {
                         results.Add(new Dictionary<string, object> { ["sourceId"] = sourceId, ["status"] = "missing" });
@@ -1796,7 +1834,7 @@ internal sealed partial class TrailViewerPanel
                     try
                     {
                         File.Move(srcPath, destPath);
-                        UpdateLoadedTrackPath(sourceId, destPath);
+                        succeededRenames.Add(new KeyValuePair<string, string>(sourceId, destPath));
                         results.Add(new Dictionary<string, object>
                         {
                             ["sourceId"] = sourceId,
@@ -1818,6 +1856,14 @@ internal sealed partial class TrailViewerPanel
                     }
                 }
             });
+
+            // Apply path state mutations and clear stale save approval on the UI thread.
+            foreach (var renamed in succeededRenames)
+            {
+                UpdateLoadedTrackPath(renamed.Key, renamed.Value);
+                if (string.Equals(renamed.Key, "primary", StringComparison.Ordinal))
+                    ClearApprovedSave();
+            }
         }
         catch (Exception ex)
         {

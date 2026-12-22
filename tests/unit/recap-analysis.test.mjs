@@ -4,6 +4,7 @@ import {
   RECAP_MIN_OVERLAY_TRACKS,
   extractRecapTrack,
   buildRecapDataset,
+  ensureRecapGeoMaps,
   getSeasonalRecapWindow,
   propagateClusterNames,
 } from '../../viewer/recap-analysis.js';
@@ -33,6 +34,7 @@ import {
   _setCloudMatchCacheForTests,
   computeCloudMatchKey,
   contributeRouteNameIfOptedIn,
+  ensureChinaProvinceFinder,
   getOrCreateAnonymousVoterId,
   hasPromptedCloudShare,
   hydrateCloudSentCache,
@@ -68,6 +70,8 @@ import {
   WORLD_COUNTRIES,
   findWorldCountry,
 } from '../../viewer/recap-world-map.js';
+
+await Promise.all([ensureRecapGeoMaps(), ensureChinaProvinceFinder()]);
 
 function makeTrack({
   id,
@@ -1322,12 +1326,17 @@ test('Phase 2 cloud consensus: client shard sync, offline fallback, and opt-in c
     assert.equal(optOutRes.sent, false);
     assert.equal(contributeCalls, 0);
 
-    // Fresh Tier 2 batch match populates local cache; second call hits local cache with 0 network calls
+    // Default opt-out: syncCloudShardsForTracks must NOT upload route fingerprints
     _resetCloudCacheForTests();
-    const sync1 = await syncCloudShardsForTracks([tr], { baseUrl: 'https://routes.wtod.tech' });
+    const syncOptOut = await syncCloudShardsForTracks([tr], { baseUrl: 'https://routes.wtod.tech' });
+    assert.equal(syncOptOut.updatedProvinces, 0);
+    assert.equal(matchCalls, 0);
+
+    // Fresh Tier 2 batch match populates local cache when opted in; second call hits local cache with 0 network calls
+    const sync1 = await syncCloudShardsForTracks([tr], { baseUrl: 'https://routes.wtod.tech', forceOptIn: true });
     assert.equal(sync1.updatedProvinces, 1);
     assert.equal(matchCalls, 1);
-    const sync2 = await syncCloudShardsForTracks([tr], { baseUrl: 'https://routes.wtod.tech' });
+    const sync2 = await syncCloudShardsForTracks([tr], { baseUrl: 'https://routes.wtod.tech', forceOptIn: true });
     assert.equal(sync2.updatedProvinces, 0);
     assert.equal(matchCalls, 1);
 
@@ -1752,7 +1761,7 @@ test('Cloud client guards malformed 200 responses, enforces 7d hit / 12h miss TT
         status: 200,
         json: async () => payload,
       });
-      await syncCloudShardsForTracks([sampleTrack], { baseUrl: 'https://example.test' });
+      await syncCloudShardsForTracks([sampleTrack], { baseUrl: 'https://example.test', forceOptIn: true });
       const rawCached = store.get('trailviewer.recap.cloudMatches.v2');
       assert.equal(rawCached, undefined, `malformed payload ${JSON.stringify(payload)} must not write miss cache`);
     }
@@ -1769,7 +1778,7 @@ test('Cloud client guards malformed 200 responses, enforces 7d hit / 12h miss TT
       routeFingerprint: { pts: fwdPts, distKm: 3500, asc: 8000, maxEle: 4500, loop: false },
       centroid: { lat: 30.13, lon: 114.23 },
     };
-    await syncCloudShardsForTracks([ultraLongTrack], { baseUrl: 'https://example.test' });
+    await syncCloudShardsForTracks([ultraLongTrack], { baseUrl: 'https://example.test', forceOptIn: true });
     assert.equal(fetchCalled, 0);
     assert.equal(store.get('trailviewer.recap.cloudMatches.v2'), undefined);
 

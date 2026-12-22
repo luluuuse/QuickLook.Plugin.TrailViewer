@@ -58,6 +58,7 @@ internal sealed class UpdateStateRecord
 /// </summary>
 internal static class UpdateChecker
 {
+    private static readonly object DownloadReplaceLock = new();
     internal const string RepoOwner = "luluuuse";
     internal const string RepoName = "QuickLook.Plugin.TrailViewer";
     internal const string LatestReleaseApiUrl =
@@ -703,7 +704,7 @@ internal static class UpdateChecker
         var folder = downloadDir ?? Path.Combine(Path.GetTempPath(), "TrailViewer-Updates");
         Directory.CreateDirectory(folder);
         var finalPath = Path.Combine(folder, safeName);
-        var tempPath = finalPath + ".downloading";
+        var tempPath = $"{finalPath}.{Guid.NewGuid():N}.downloading";
 
         try
         {
@@ -739,21 +740,36 @@ internal static class UpdateChecker
             }
 
             VerifyPluginPackage(tempPath, expectedSha256);
-            if (File.Exists(finalPath))
+            lock (DownloadReplaceLock)
             {
-                try
+                if (File.Exists(finalPath))
                 {
-                    File.Replace(tempPath, finalPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                    var backupPath = $"{finalPath}.{Guid.NewGuid():N}.bak";
+                    try
+                    {
+                        File.Replace(tempPath, finalPath, backupPath, ignoreMetadataErrors: true);
+                        try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
+                    }
+                    catch (IOException)
+                    {
+                        // Two-phase move with rollback so an interrupted replace never loses the existing package.
+                        File.Move(finalPath, backupPath);
+                        try
+                        {
+                            File.Move(tempPath, finalPath);
+                            try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
+                        }
+                        catch
+                        {
+                            try { if (!File.Exists(finalPath) && File.Exists(backupPath)) File.Move(backupPath, finalPath); } catch { }
+                            throw;
+                        }
+                    }
                 }
-                catch (IOException)
+                else
                 {
-                    File.Delete(finalPath);
                     File.Move(tempPath, finalPath);
                 }
-            }
-            else
-            {
-                File.Move(tempPath, finalPath);
             }
             onProgress?.Invoke(downloaded, downloaded);
             return finalPath;

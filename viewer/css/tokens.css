@@ -125,6 +125,7 @@
   --z-overlay: 1200;
   --z-tool-panel: 1400;
   --z-photo-modal: 3000;
+  --z-overlay-scrollbar: 5000;
   --editor-surface: rgba(250, 248, 243, 0.94);
   --editor-active-bg: rgba(28, 95, 147, 0.12);
   --editor-active-border: rgba(28, 95, 147, 0.42);
@@ -1364,13 +1365,13 @@ select option {
   color: var(--text);
 }
 
-/* Hide native layout-taking scrollbars; custom macOS-style overlay scrollbars render at 0px layout cost */
-* {
+/* Hide native layout-taking scrollbars (preserving native controls for form elements); custom overlay scrollbars render at 0px layout cost */
+*:not(textarea):not(select) {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
 
-::-webkit-scrollbar {
+*:not(textarea):not(select)::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
@@ -1380,7 +1381,7 @@ select option {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 5000;
+  z-index: var(--z-overlay-scrollbar);
 }
 
 .osb-track {

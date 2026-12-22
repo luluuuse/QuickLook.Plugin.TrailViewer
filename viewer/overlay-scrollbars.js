@@ -177,8 +177,16 @@ export function installOverlayScrollbars() {
   const entries = new Map();
   /** @type {{ entry: OverlayScrollEntry, axis: 'y' | 'x', startCoord: number, startScroll: number } | null} */
   let dragState = null;
-  let syncScheduled = false;
+  let syncRafId = 0;
+  let moveRafId = 0;
+  let lastMouseX = -1;
+  let lastMouseY = -1;
   let scanTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
+  /** @type {Set<HTMLElement> | null} */
+  let pendingScanRoots = null;
+  let pendingFullScan = false;
+  /** @type {Map<HTMLElement, DOMRect>} */
+  const cachedRects = new Map();
 
   /** @param {'y' | 'x'} axis */
   function createTrack(axis) {
@@ -207,6 +215,7 @@ export function installOverlayScrollbars() {
     if (entry.hideTimer) clearTimeout(entry.hideTimer);
     entry.yTrack.remove();
     entry.xTrack.remove();
+    cachedRects.delete(entry.el);
     entries.delete(entry.el);
   }
 
@@ -225,6 +234,18 @@ export function installOverlayScrollbars() {
     }
   }
 
+  function hasVisibleModalOverlay() {
+    const modals = document.querySelectorAll('.recap-backdrop, .cmd-palette-backdrop, .photo-modal, [role="dialog"]');
+    for (const m of modals) {
+      if (!(m instanceof HTMLElement) || m.hidden) continue;
+      const st = window.getComputedStyle(m);
+      if (st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * Check whether a visible container is currently occluded by a higher-z-index modal/backdrop
    * (so lower-layer scrollbars never bleed through full-screen overlays like Annual Recap or Command Palette).
@@ -236,6 +257,7 @@ export function installOverlayScrollbars() {
    */
   function isOccludedByHigherLayer(el, visLeft, visTop, visRight, visBottom) {
     if (typeof document.elementFromPoint !== 'function') return false;
+    if (!hasVisibleModalOverlay()) return false;
     const pts = [
       [(visLeft + visRight) * 0.5, (visTop + visBottom) * 0.5],
       [Math.max(visLeft + 4, visRight - 20), Math.min(visBottom - 4, visTop + 20)],
@@ -262,6 +284,7 @@ export function installOverlayScrollbars() {
       return;
     }
     const rect = el.getBoundingClientRect();
+    cachedRects.set(el, rect);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     let visLeft = Math.max(0, rect.left);
@@ -400,33 +423,70 @@ export function installOverlayScrollbars() {
   }
 
   function syncAll() {
-    syncScheduled = false;
+    syncRafId = 0;
     for (const entry of [...entries.values()]) {
       syncEntry(entry);
     }
   }
 
   function scheduleSync() {
-    if (syncScheduled) return;
-    syncScheduled = true;
-    requestAnimationFrame(syncAll);
+    if (syncRafId) return;
+    syncRafId = requestAnimationFrame(syncAll);
   }
 
-  function scanScrollables() {
-    const candidates = document.querySelectorAll('div, section, ul, nav, aside');
-    for (const node of candidates) {
+  /** @param {Iterable<HTMLElement> | null} [roots] */
+  function scanScrollables(roots = null) {
+    const selector = 'div, section, ul, nav, aside';
+    /** @type {Set<HTMLElement>} */
+    const visited = new Set();
+    const checkNode = (node) => {
+      if (!(node instanceof HTMLElement) || visited.has(node)) return;
+      if (node === layer || layer.contains(node)) return;
+      visited.add(node);
       if (isScrollableElement(node)) {
         const entry = ensureEntry(node);
         syncEntry(entry);
       }
+    };
+    if (roots) {
+      for (const root of roots) {
+        if (!root?.isConnected || root === layer || layer.contains(root)) continue;
+        checkNode(root);
+        for (const node of root.querySelectorAll(selector)) {
+          checkNode(node);
+        }
+      }
+      return;
+    }
+    for (const node of document.querySelectorAll(selector)) {
+      checkNode(node);
     }
   }
 
-  function scheduleScan() {
+  /** @param {Iterable<HTMLElement> | null} [roots] */
+  function scheduleScan(roots = null) {
+    if (!roots) {
+      pendingFullScan = true;
+      pendingScanRoots = null;
+    } else if (!pendingFullScan) {
+      if (!pendingScanRoots) pendingScanRoots = new Set();
+      for (const r of roots) {
+        if (r === document.body || r === document.documentElement) {
+          pendingFullScan = true;
+          pendingScanRoots = null;
+          break;
+        }
+        pendingScanRoots.add(r);
+      }
+    }
     if (scanTimer) clearTimeout(scanTimer);
     scanTimer = setTimeout(() => {
       scanTimer = null;
-      scanScrollables();
+      const runFull = pendingFullScan || !pendingScanRoots;
+      const batchRoots = pendingScanRoots;
+      pendingFullScan = false;
+      pendingScanRoots = null;
+      scanScrollables(runFull ? null : batchRoots);
       syncAll();
     }, 120);
   }
@@ -525,6 +585,21 @@ export function installOverlayScrollbars() {
     enqueueSmoothWheel(target, axis, deltaPx);
   };
 
+  const flushHoverProximity = () => {
+    moveRafId = 0;
+    if (dragState) return;
+    for (const entry of entries.values()) {
+      const rect = cachedRects.get(entry.el) || entry.el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const inVert = lastMouseY >= rect.top && lastMouseY <= rect.bottom;
+      const inHoriz = lastMouseX >= rect.left && lastMouseX <= rect.right;
+      const nearRight = inVert && lastMouseX >= rect.right - EDGE_PROXIMITY_PX && lastMouseX <= rect.right + 4;
+      const nearBottom = inHoriz && lastMouseY >= rect.bottom - EDGE_PROXIMITY_PX && lastMouseY <= rect.bottom + 4;
+      entry.yTrack.classList.toggle('is-edge', nearRight);
+      entry.xTrack.classList.toggle('is-edge', nearBottom);
+    }
+  };
+
   /** @param {MouseEvent} e */
   const onMouseMove = (e) => {
     if (dragState) {
@@ -547,16 +622,10 @@ export function installOverlayScrollbars() {
       return;
     }
 
-    // Edge proximity detection for all tracked visible containers
-    for (const entry of entries.values()) {
-      const rect = entry.el.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) continue;
-      const inVert = e.clientY >= rect.top && e.clientY <= rect.bottom;
-      const inHoriz = e.clientX >= rect.left && e.clientX <= rect.right;
-      const nearRight = inVert && e.clientX >= rect.right - EDGE_PROXIMITY_PX && e.clientX <= rect.right + 4;
-      const nearBottom = inHoriz && e.clientY >= rect.bottom - EDGE_PROXIMITY_PX && e.clientY <= rect.bottom + 4;
-      entry.yTrack.classList.toggle('is-edge', nearRight);
-      entry.xTrack.classList.toggle('is-edge', nearBottom);
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    if (!moveRafId) {
+      moveRafId = requestAnimationFrame(flushHoverProximity);
     }
   };
 
@@ -578,9 +647,12 @@ export function installOverlayScrollbars() {
     }
   };
 
-  const onMotionEnd = () => {
+  /** @param {Event} e */
+  const onMotionEnd = (e) => {
+    const target = e.target;
+    if (target instanceof Node && (target === layer || layer.contains(target))) return;
     scheduleSync();
-    scheduleScan();
+    scheduleScan(target instanceof HTMLElement ? [target] : null);
   };
 
   document.addEventListener('scroll', onCaptureScroll, { capture: true, passive: true });
@@ -589,11 +661,33 @@ export function installOverlayScrollbars() {
   document.addEventListener('animationend', onMotionEnd, { capture: true, passive: true });
   window.addEventListener('mousemove', onMouseMove, { passive: true });
   window.addEventListener('mouseup', onMouseUp);
+  window.addEventListener('blur', onMouseUp);
   document.addEventListener('mouseleave', onDocLeave);
   window.addEventListener('resize', scheduleSync, { passive: true });
 
   const mo = typeof MutationObserver === 'function'
-    ? new MutationObserver(scheduleScan)
+    ? new MutationObserver((mutations) => {
+      /** @type {Set<HTMLElement>} */
+      const roots = new Set();
+      let hasExternal = false;
+      for (const m of mutations) {
+        const target = m.target;
+        if (!target || target === layer || (target instanceof Node && layer.contains(target))) continue;
+        hasExternal = true;
+        if (m.type === 'childList') {
+          for (const added of m.addedNodes) {
+            if (added instanceof HTMLElement && added !== layer && !layer.contains(added)) {
+              roots.add(added);
+            }
+          }
+        }
+        if (target instanceof HTMLElement) {
+          roots.add(target);
+        }
+      }
+      if (!hasExternal) return;
+      scheduleScan(roots.size > 0 ? roots : null);
+    })
     : null;
   if (mo) {
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
@@ -608,6 +702,16 @@ export function installOverlayScrollbars() {
     },
     destroy() {
       if (scanTimer) clearTimeout(scanTimer);
+      if (syncRafId) {
+        cancelAnimationFrame(syncRafId);
+        syncRafId = 0;
+      }
+      if (moveRafId) {
+        cancelAnimationFrame(moveRafId);
+        moveRafId = 0;
+      }
+      dragState = null;
+      document.body.classList.remove('osb-dragging');
       mo?.disconnect();
       document.removeEventListener('scroll', onCaptureScroll, true);
       document.removeEventListener('wheel', onCaptureWheel, true);
@@ -615,9 +719,11 @@ export function installOverlayScrollbars() {
       document.removeEventListener('animationend', onMotionEnd, true);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('blur', onMouseUp);
       document.removeEventListener('mouseleave', onDocLeave);
       window.removeEventListener('resize', scheduleSync);
       for (const entry of [...entries.values()]) removeEntry(entry);
+      cachedRects.clear();
       layer.remove();
     },
   };

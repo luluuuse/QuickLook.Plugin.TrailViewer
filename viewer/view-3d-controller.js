@@ -236,10 +236,16 @@ export function create3DViewController(deps) {
     followHoldHandler = typeof fn === 'function' ? fn : null;
   }
 
+  let reveal3dFallbackTimer = 0;
+
   function clear3DFadeTimer() {
     if (map3dFadeTimer) {
       clearTimeout(map3dFadeTimer);
       map3dFadeTimer = 0;
+    }
+    if (reveal3dFallbackTimer) {
+      clearTimeout(reveal3dFallbackTimer);
+      reveal3dFallbackTimer = 0;
     }
     if (map3dClosingController) {
       map3dClosingController.destroy?.();
@@ -323,7 +329,11 @@ export function create3DViewController(deps) {
         });
       }
       const mod = await map3dModulePromise;
-      if (isStale()) return;
+      if (isStale()) {
+        const failed = failEnter3D(getViewMode(), session);
+        setViewMode(failed.state);
+        return;
+      }
 
       const controller = mod.createMap3D();
       pendingController = controller;
@@ -338,14 +348,13 @@ export function create3DViewController(deps) {
       attrib3d.update();
       const drawOptions = getTrackViewController?.()?.getDrawOptions?.() || {};
       let revealed3d = false;
-      let reveal3dFallback = 0;
       const reveal3D = () => {
         if (revealed3d) return;
         if (!is3DSessionActive(getViewMode(), session)) return;
         revealed3d = true;
-        if (reveal3dFallback) {
-          clearTimeout(reveal3dFallback);
-          reveal3dFallback = 0;
+        if (reveal3dFallbackTimer) {
+          clearTimeout(reveal3dFallbackTimer);
+          reveal3dFallbackTimer = 0;
         }
         hudLeft.node.hidden = false;
         attrib3d.node.hidden = false;
@@ -427,7 +436,7 @@ export function create3DViewController(deps) {
       getMap3dControl?.()?.setActive(true);
       const activeHighlightSegments = getActiveHighlightSegments?.();
       if (activeHighlightSegments) controller.setHighlightRange?.(activeHighlightSegments);
-      reveal3dFallback = setTimeout(reveal3D, 650);
+      reveal3dFallbackTimer = setTimeout(reveal3D, 650);
     } catch (err) {
       pendingController?.destroy?.();
       pendingController = null;

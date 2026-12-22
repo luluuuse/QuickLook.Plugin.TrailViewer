@@ -1097,11 +1097,12 @@ export function createEditorShell({
           }
         }
         if (result?.ok) {
-          if (allowOverwrite && (didOverwrite || result?.overwrote)) {
+          const overwroteOriginal = Boolean(allowOverwrite && (didOverwrite || result?.overwrote));
+          if (overwroteOriginal) {
             sessionOverwroteOriginal = true;
             lastOverwrittenTrack = cloneParsedTrack(current);
+            store.markSaved(savingVersion);
           }
-          store.markSaved(savingVersion);
           updateTopbar();
           const savedPath = result.path || fileName;
           if (lastProgress.total > 0) {

@@ -20,6 +20,7 @@ internal static class RecapPeakStore
     private const int MaxPeakCacheEntries = 2000;
     private const int MaxPersonalPeakEntries = 600;
     private const int MaxRouteFingerprintEntries = 400;
+    private const int MaxCloudSentEntries = 800;
     private const int MaxKeyLength = 240;
     private const int MaxNameLength = 80;
     private static readonly object Gate = new();
@@ -212,6 +213,20 @@ internal static class RecapPeakStore
             }
         }
 
+        var cloudSent = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (root.TryGetValue("cloudSent", out var rawCloudSent)
+            && rawCloudSent is IDictionary<string, object> cloudSentDict)
+        {
+            foreach (var kv in cloudSentDict)
+            {
+                if (cloudSent.Count >= MaxCloudSentEntries) break;
+                var k = CleanText(kv.Key, MaxKeyLength);
+                var v = CleanText(kv.Value as string, MaxNameLength);
+                if (k.Length > 0 && v.Length > 0)
+                    cloudSent[k] = v;
+            }
+        }
+
         var output = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["v"] = 1,
@@ -219,6 +234,7 @@ internal static class RecapPeakStore
             ["peakCache"] = peakCache,
             ["personalPeaks"] = personalPeaks,
             ["routeFingerprints"] = routeFingerprints,
+            ["cloudSent"] = cloudSent,
         };
 
         return serializer.Serialize(output)
