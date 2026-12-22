@@ -51,7 +51,7 @@ QuickLook
 | `viewer/toolbox-measure.js` | 测距总览、分段列表和操作按钮 |
 | `viewer/editor-shell.js`, `viewer/editor-drawers.js` | 四区无损轨迹编辑器的顶栏（含集成图层/航点图标）、工具轨、六类抽屉模块与快捷键 |
 | `viewer/editor-overlay.js` | 编辑态高精度轨迹、剖面裁剪预览、手绘补线、顶点微调、框选擦除与航点右键交互图层 |
-| `viewer/track-ops.js` | 纯函数轨迹裁剪、拆分删段、分段合并、外部拼接、漂移清洗、海拔平滑、抽稀、方向变换、时间轴与航点批量工具 |
+| `viewer/track-ops.js`, `viewer/activity-presets.js` | 纯函数轨迹裁剪、拆分删段、分段合并、外部拼接、漂移清洗、海拔平滑、抽稀、方向变换、时间轴、航点批量工具与运动类型预设 |
 | `viewer/track-editor-store.js` | 无损编辑状态栈（多步撤销/重做、复原与里程差值快照） |
 | `viewer/gpx-serializer.js`, `viewer/track-serializers.js` | UTF-8 GPX 1.1、KML/KMZ（含 `<gx:Track>` 时间与心率数组）、GeoJSON、TCX 与 CSV 多格式序列化 |
 | `viewer/toolbox-update.js` | 工具箱内置双源检查更新入口、双语日志子页与下载进度展示 |
@@ -62,7 +62,8 @@ QuickLook
 | `viewer/weather.js` | 起点、终点、顶点的目标点计算、海拔可用性判断、Windy 外链生成和外链打开 |
 | `viewer/icons.js` | 统一 UI 图标与地图数据符号注册表、Leaflet 原生控件图标适配 |
 | `viewer/export*.js` | 离屏画布、版式和 PNG 分块传输 |
-| `viewer/recap-*.js`, `viewer/css/recap.css`, `src/RecapPeakStore.cs` | 按需动态懒加载的个人年度轨迹总结工作室（≥7 条叠加轨迹触发）：全链路轨迹数据清洗引擎（坐标/高程抗毛刺、平滑与盘山夹心车程桥接截断、跨文件时空去重、非徒步/极短测试隔离与清洗日志抽屉）、多日行程归并与五维雷达/路线权重排序算法，500+ 离线分级半径山峰库、16/24/32 点自适应路线指纹匹配引擎（`recap-fingerprint.js`）、独立云端共识服务的批量匹配与 200 m 脱敏匿名上报（`recap-cloud.js`）、单轨自动认名引导与宿主会话句柄安全源文件重命名及持久化存储（`recap-peaks.json`），高精拓扑 34 省中国版图与离线 176 国世界国家矢量版图（`recap-world-map.js`），9:16（`1080×1920`）套图 Canvas 渲染（蓝调/暗夜/雪线三套程序化等高线主题、统一 4 档里程色阶、30m DEM 真山体渲染、45 环自适应 24H 轨迹星盘与 360° 极坐标山脊年轮），原图缩放灯箱、天地图/维基/OSM 按需识峰与可视化 AI 批量命名台 |
+| `viewer/overlay-scrollbars.js` | 全局零占位悬浮滚动条、鼠标阶梯滚轮平滑阻尼、观察者子树增量扫描与弹窗遮罩检测（保留原生 `<textarea>`/`<select>` 滚动条） |
+| `viewer/recap-*.js`, `viewer/css/recap.css`, `src/RecapPeakStore.cs` | 按需动态懒加载的个人年度轨迹回顾（叠入 ≥2 条参考轨迹、季节入口或选轨弹窗/命令面板触发）：全链路轨迹数据清洗引擎、多日行程归并与路线排序，500+ 离线分级半径山峰库、自适应路线指纹匹配引擎（`recap-fingerprint.js`）、受显式开关门控的云端批量匹配与 250 m 首尾脱敏匿名上报（`recap-cloud.js`）、单轨自动认名与宿主安全源文件重命名及跨版本持久化存储（`recap-peaks.json`，含 `cloudSent` 去重记录），按需动态加载的 34 省中国与 176 国世界矢量版图，9:16（`1080×1920`，4 张 LRU 上限）套图 Canvas 渲染与可视化 AI 批量命名台 |
 
 `viewer/index.html` 在开发与测试期并行加载 `viewer/css/` 下的 tokens、panels、profile、command-palette、toolbox、layers、layer-settings、map-data 与 photos 共 9 份样式文件
 样式文件，不再经过串行 `@import` 瀑布；Release 打包时由 `scripts/build-viewer.cjs`（`esbuild`）将首屏 9 份样式合并压缩为
@@ -72,7 +73,7 @@ QuickLook
 焦糖橙和暗绯红，并对密集航点做像素抽稀。剖面填充固定为一条 SVG 路径和一个横向渐变；静态 SVG 独立
 包含并提升为合成层，参考线、圆点和读数只更新 `translate3d`，鼠标移动不读取图表边界。
 
-模块通过显式参数注入依赖，不共享可变全局状态。`window.trailViewer` 仅用于浏览器测试和宿主诊断。
+模块通过显式参数注入依赖，不共享可变全局状态。`jsconfig.strict.json` 对解析器、几何分析、序列化、状态机、滚动条与航点控制器等核心前端模块启用 `strictNullChecks` 检查。`window.trailViewer` 仅用于浏览器测试和宿主诊断。
 
 轨迹天气不内嵌第三方地图，也不请求第三方接口：`weather.js` 根据所选点位计算坐标和缩放级别——起点/终点
 取首末记录点，顶点取海拔最大的记录点，三者统一固定 14 级——拼出 Windy 分享链接，
