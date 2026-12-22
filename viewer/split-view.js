@@ -170,6 +170,74 @@ export function createSplitsView({
   let sortColumn = null;
   let sortDirection = 'desc';
   let focusActivatedIndex = null;
+  let headerEl = null;
+  let toggleEl = null;
+  let titleTextEl = null;
+  let countEl = null;
+  let compactCountEl = null;
+  let modeToggleEl = null;
+  let bodyEl = null;
+  let bodyInnerEl = null;
+  let collapseTimer = null;
+
+  function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function clearCollapseTimer() {
+    if (collapseTimer !== null) {
+      clearTimeout(collapseTimer);
+      collapseTimer = null;
+    }
+  }
+
+  function unmountBody() {
+    clearCollapseTimer();
+    if (bodyEl) {
+      bodyEl.remove();
+      bodyEl = null;
+      bodyInnerEl = null;
+    }
+  }
+
+  function ensureHeader() {
+    if (headerEl && panel.contains(headerEl)) return;
+    headerEl = el('div', 'split-panel-header');
+    toggleEl = el('button', 'split-toggle');
+    toggleEl.type = 'button';
+    toggleEl.id = 'splits-toggle';
+    toggleEl.setAttribute('aria-controls', 'splits-content');
+
+    const label = el('span', 'split-toggle-label');
+    label.id = 'splits-title';
+    titleTextEl = el('span', null, '');
+    label.append(iconElement('route', { className: 'split-icon' }), titleTextEl);
+
+    countEl = el('span', 'split-toggle-count', '');
+    compactCountEl = el('span', 'split-toggle-count-compact', '');
+    toggleEl.append(label, countEl, compactCountEl, iconElement('chevron-down', { className: 'split-chevron' }));
+    toggleEl.addEventListener('click', () => setExpanded(!expanded));
+
+    modeToggleEl = el('button', 'split-mode-toggle', '');
+    modeToggleEl.type = 'button';
+    modeToggleEl.hidden = true;
+    modeToggleEl.addEventListener('click', () => setMode(mode === 'detailed' ? 'basic' : 'detailed'));
+
+    headerEl.append(toggleEl, modeToggleEl);
+    panel.setAttribute('aria-labelledby', 'splits-title');
+    panel.prepend(headerEl);
+  }
+
+  function ensureBody() {
+    if (bodyEl && panel.contains(bodyEl)) return false;
+    bodyEl = el('div', 'split-body');
+    bodyInnerEl = el('div', 'split-body-inner');
+    bodyEl.append(bodyInnerEl);
+    panel.append(bodyEl);
+    return true;
+  }
 
   function ensureData() {
     if (!data) data = loadData();
@@ -208,9 +276,14 @@ export function createSplitsView({
     const content = el('div', 'split-content');
     content.id = 'splits-content';
 
+    const frame = el('div', 'splits-frame');
+    const headerWrap = el('div', 'splits-header-wrap');
     const scroller = el('div', 'splits-scroll');
-    const table = el('table', 'splits-table');
-    table.classList.add(mode, data.hasHeartRate ? 'with-heart' : 'without-heart');
+    const headTable = el('table', 'splits-table splits-head-table');
+    const table = el('table', 'splits-table splits-body-table');
+    const modeClasses = [mode, data.hasHeartRate ? 'with-heart' : 'without-heart'];
+    headTable.classList.add(...modeClasses);
+    table.classList.add(...modeClasses);
     const caption = el('caption', 'visually-hidden', t('splits.caption'));
     const head = el('thead');
     const headRow = el('tr');
@@ -228,14 +301,31 @@ export function createSplitsView({
     const columns = mode === 'detailed'
       ? DETAIL_COLUMNS.filter((column) => column !== 'heartRate' || data.hasHeartRate)
       : BASIC_COLUMNS;
-    const colgroup = el('colgroup');
-    for (const column of columns) {
-      const col = el('col', `split-column-${column}`);
-      col.style.width = `${COLUMN_WIDTHS[column]}px`;
-      colgroup.append(col);
-    }
     const tableWidth = columns.reduce((sum, column) => sum + COLUMN_WIDTHS[column], 0);
-    table.style.width = `${tableWidth}px`;
+    const buildColgroup = () => {
+      const colgroup = el('colgroup');
+      for (const column of columns) {
+        const col = el('col', `split-column-${column}`);
+        if (mode === 'detailed') {
+          col.style.width = `${COLUMN_WIDTHS[column]}px`;
+        } else {
+          col.style.width = `${((COLUMN_WIDTHS[column] / Math.max(1, tableWidth)) * 100).toFixed(2)}%`;
+        }
+        colgroup.append(col);
+      }
+      return colgroup;
+    };
+    const headColgroup = buildColgroup();
+    const colgroup = buildColgroup();
+    if (mode === 'detailed') {
+      headTable.style.width = `${tableWidth}px`;
+      headTable.style.minWidth = '100%';
+      table.style.width = `${tableWidth}px`;
+      table.style.minWidth = '100%';
+    } else {
+      headTable.style.width = '100%';
+      table.style.width = '100%';
+    }
     panel.style.setProperty('--split-table-width', `${tableWidth}px`);
     for (const column of columns) {
       const cell = headerCell(el, column, labels[column]);
@@ -384,9 +474,18 @@ export function createSplitsView({
       body.append(row);
     }
 
-    table.append(caption, colgroup, head, body);
+    headTable.append(headColgroup, head);
+    headerWrap.append(headTable);
+    table.append(caption, colgroup, body);
     scroller.append(table);
-    content.append(scroller);
+    scroller.addEventListener('scroll', () => {
+      if (headerWrap.scrollLeft !== scroller.scrollLeft) {
+        headerWrap.scrollLeft = scroller.scrollLeft;
+      }
+      frame.classList.toggle('is-scrolled-x', scroller.scrollLeft > 1);
+    }, { passive: true });
+    frame.append(headerWrap, scroller);
+    content.append(frame);
 
     const totals = el('div', `splits-totals ${mode}`);
     const totalCell = el('div', 'split-total');
@@ -420,53 +519,86 @@ export function createSplitsView({
     return content;
   }
 
-  function draw() {
+  function draw({ immediate = false } = {}) {
     const loaded = expanded ? ensureData() : data;
     const available = loaded
       ? loaded.splits.length > 0 && loaded.splits.some((split) => split.elapsedSeconds !== null)
       : previewAvailable && expectedCount > 0;
     panel.hidden = !available;
-    panel.replaceChildren();
-    panel.classList.toggle('expanded', available && expanded);
     panel.dataset.mode = mode;
-    if (!available) return;
-
-    const header = el('div', 'split-panel-header');
-    const toggle = el('button', 'split-toggle');
-    toggle.type = 'button';
-    toggle.id = 'splits-toggle';
-    toggle.setAttribute('aria-expanded', String(expanded));
-    toggle.setAttribute('aria-controls', 'splits-content');
-    toggle.title = t(expanded ? 'splits.closeTitle' : 'splits.openTitle');
-    toggle.setAttribute('aria-label', toggle.title);
-
-    const label = el('span', 'split-toggle-label');
-    label.id = 'splits-title';
-    label.append(
-      iconElement('route', { className: 'split-icon' }),
-      el('span', null, t(isImperial() ? 'splits.titleImperial' : 'splits.title')),
-    );
-    const splitCountValue = loaded?.splits.length || expectedCount;
-    const count = el('span', 'split-toggle-count', t('splits.count', {
-      count: splitCountValue,
-    }));
-    const compactCount = el('span', 'split-toggle-count-compact', String(splitCountValue));
-    toggle.append(label, count, compactCount, iconElement('chevron-down', { className: 'split-chevron' }));
-    toggle.addEventListener('click', () => setExpanded(!expanded));
-    header.append(toggle);
-    if (expanded) {
-      const modeToggle = el('button', 'split-mode-toggle', t(mode === 'detailed' ? 'splits.basic' : 'splits.detailed'));
-      modeToggle.type = 'button';
-      modeToggle.setAttribute('aria-pressed', String(mode === 'detailed'));
-      modeToggle.title = t(mode === 'detailed' ? 'splits.basicTitle' : 'splits.detailedTitle');
-      modeToggle.setAttribute('aria-label', modeToggle.title);
-      modeToggle.addEventListener('click', () => setMode(mode === 'detailed' ? 'basic' : 'detailed'));
-      header.append(modeToggle);
+    if (!available) {
+      unmountBody();
+      panel.classList.remove('expanded');
+      panel.replaceChildren();
+      headerEl = null;
+      toggleEl = null;
+      titleTextEl = null;
+      countEl = null;
+      compactCountEl = null;
+      modeToggleEl = null;
+      return;
     }
-    panel.setAttribute('aria-labelledby', 'splits-title');
-    panel.append(header);
-    if (expanded) panel.append(renderTable());
-    updateSelectionRows();
+
+    ensureHeader();
+    toggleEl.setAttribute('aria-expanded', String(expanded));
+    toggleEl.title = t(expanded ? 'splits.closeTitle' : 'splits.openTitle');
+    toggleEl.setAttribute('aria-label', toggleEl.title);
+    titleTextEl.textContent = t(isImperial() ? 'splits.titleImperial' : 'splits.title');
+    const splitCountValue = loaded?.splits.length || expectedCount;
+    countEl.textContent = t('splits.count', { count: splitCountValue });
+    compactCountEl.textContent = String(splitCountValue);
+
+    modeToggleEl.hidden = !expanded;
+    if (expanded) {
+      modeToggleEl.textContent = t(mode === 'detailed' ? 'splits.basic' : 'splits.detailed');
+      modeToggleEl.setAttribute('aria-pressed', String(mode === 'detailed'));
+      modeToggleEl.title = t(mode === 'detailed' ? 'splits.basicTitle' : 'splits.detailedTitle');
+      modeToggleEl.setAttribute('aria-label', modeToggleEl.title);
+    }
+
+    if (expanded) {
+      clearCollapseTimer();
+      const wasExpanded = panel.classList.contains('expanded');
+      const newlyMounted = ensureBody();
+      bodyEl.inert = false;
+      bodyEl.removeAttribute('aria-hidden');
+      bodyInnerEl.replaceChildren(renderTable());
+      if (!wasExpanded && newlyMounted && !immediate && !prefersReducedMotion()) {
+        // Flush 0fr starting state before adding .expanded so grid-template-rows animates smoothly.
+        void bodyEl.offsetHeight;
+      }
+      panel.classList.add('expanded');
+      updateSelectionRows();
+      return;
+    }
+
+    const wasExpanded = panel.classList.contains('expanded');
+    panel.classList.remove('expanded');
+    if (bodyEl) {
+      if (immediate || !wasExpanded || prefersReducedMotion()) {
+        unmountBody();
+      } else {
+        const targetBody = bodyEl;
+        targetBody.inert = true;
+        targetBody.setAttribute('aria-hidden', 'true');
+        clearCollapseTimer();
+        const finalize = () => {
+          if (expanded || bodyEl !== targetBody) return;
+          unmountBody();
+          onLayoutChange?.();
+        };
+        const onEnd = (event) => {
+          if (event.target !== targetBody || event.propertyName !== 'grid-template-rows') return;
+          targetBody.removeEventListener('transitionend', onEnd);
+          finalize();
+        };
+        targetBody.addEventListener('transitionend', onEnd);
+        collapseTimer = setTimeout(() => {
+          targetBody.removeEventListener('transitionend', onEnd);
+          finalize();
+        }, 210);
+      }
+    }
   }
 
   function setExpanded(next) {
@@ -501,7 +633,7 @@ export function createSplitsView({
       summary = nextSummary;
       expectedCount = count;
       previewAvailable = available;
-      draw();
+      draw({ immediate: reset });
       if (reset) onSelect?.(null);
     },
     open: () => setExpanded(true),

@@ -463,7 +463,7 @@ export function createHostBridge() {
   function importExternalTrack({ mode = 'dialog', name = '', onItem = null } = {}) {
     if (!hasHost) return Promise.resolve(null);
     const id = `${Date.now().toString(36)}-${(importSequence += 1).toString(36)}`;
-    const timeoutMs = (mode === 'dialog' || mode === 'compare') ? 300000 : 15000;
+    const timeoutMs = (mode === 'dialog' || mode === 'compare' || mode === 'recap') ? 300000 : 15000;
     return new Promise((resolve) => {
       const pending = { resolve, timer: null, timeoutMs, mode, onItem };
       pendingTrackImports.set(id, pending);

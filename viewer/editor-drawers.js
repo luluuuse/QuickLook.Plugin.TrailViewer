@@ -179,7 +179,7 @@ export function createEditorDrawers(ctx) {
     const current = store.getCurrent();
     setCropStatEls(null, null);
     if (isAppend) {
-      const appendBox = el('div', 'editor-stat-box');
+      const appendBox = el('div', 'editor-stat-box editor-append-box');
       const mergeRow = el('label', 'editor-list-row');
       const mergeChk = el('input');
       mergeChk.type = 'checkbox';

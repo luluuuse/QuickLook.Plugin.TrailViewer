@@ -76,6 +76,7 @@ import { createMapView } from './map-view.js';
 import { createUiFeedback } from './ui-feedback.js';
 import { createMeasurement } from './measure.js';
 import { createToolbox } from './toolbox.js';
+import { installOverlayScrollbars } from './overlay-scrollbars.js';
 import {
   TERRAIN_PROVIDERS,
   WEATHER_CATEGORIES,
@@ -446,11 +447,14 @@ const renderInfo = createSummaryView({
       const hit = results?.[0];
       if (!hit) return false;
       if (hit.status === 'renamed' && hit.newName) {
-        renderInfo.setFileName(hit.newName);
-        if (currentLiveState) currentLiveState.fileName = hit.newName;
-        if (currentEditedGpx && (!currentEditedGpx.name || currentEditedGpx.name === hit.oldName || currentEditedGpx.name === fileName)) {
-          currentEditedGpx.name = hit.newName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+        const nextBase = hit.newName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+        if (currentLiveState) {
+          currentLiveState.fileName = hit.newName;
+          if (currentLiveState.gpx) currentLiveState.gpx.name = nextBase;
         }
+        if (currentEditedGpx) currentEditedGpx.name = nextBase;
+        renderInfo.setFileName(hit.newName, { updateTitle: true });
+        document.title = nextBase;
         if (primaryRecapTrack && cleanRouteName.length >= 2) {
           geocodeMod.saveCustomName(primaryRecapTrack.fingerprint, cleanRouteName, primaryRecapTrack);
           if (!readCloudShareOptIn() && !cloudMod.hasPromptedCloudShare()) {
@@ -860,9 +864,112 @@ function comparisonMetricsText(item) {
   return parts.join(' · ');
 }
 
-const RECAP_MIN_OVERLAY_TRACKS = 7;
+const RECAP_MIN_OVERLAY_TRACKS = 2;
+const RECAP_PROMO_DISMISSED_KEY = 'trailviewer.recap.promoDismissed.v1';
 /** @type {{ isRecapStudioOpen: () => boolean, handleRecapEscape: () => boolean, refreshRecapStudio?: (opts?: { zh?: boolean }) => void } | null} */
 let recapModuleRef = null;
+/** @type {{ relabel: () => void, refreshVisibility: () => void } | null} */
+let seasonalRecapCtrl = null;
+
+function getSeasonalRecapInfo(now = new Date()) {
+  const month = now.getMonth();
+  const year = now.getFullYear();
+  if (month === 11) return { active: true, year };
+  if (month === 0) return { active: true, year: year - 1 };
+  return { active: false, year };
+}
+
+function isSeasonalRecapDismissed(year) {
+  try {
+    return window.localStorage?.getItem(RECAP_PROMO_DISMISSED_KEY) === String(year);
+  } catch {
+    return false;
+  }
+}
+
+function dismissSeasonalRecap(year) {
+  try {
+    window.localStorage?.setItem(RECAP_PROMO_DISMISSED_KEY, String(year));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+async function triggerAnnualRecapFlow() {
+  if (comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS) {
+    await openAnnualRecap();
+    return;
+  }
+  const need = Math.max(1, RECAP_MIN_OVERLAY_TRACKS - comparisonTracks.length);
+  const res = await pickComparisonTrack({ mode: 'recap', minNeed: need });
+  if (comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS) {
+    if (!res?.openedRecap) await openAnnualRecap();
+  } else if (res && !res.cancelled) {
+    const stillNeed = Math.max(1, RECAP_MIN_OVERLAY_TRACKS - comparisonTracks.length);
+    showToast(t('recap.pickMoreHint', { need: stillNeed }), 3600);
+  }
+}
+
+function createSeasonalRecapControl(L, map) {
+  const info = getSeasonalRecapInfo();
+  if (!info.active || isSeasonalRecapDismissed(info.year)) {
+    return { relabel() {}, refreshVisibility() {} };
+  }
+  let wrap = null;
+  let labelEl = null;
+  let mainBtn = null;
+  let closeBtn = null;
+
+  const updateLabels = () => {
+    if (!mainBtn || !labelEl || !closeBtn) return;
+    labelEl.textContent = t('recap.promoLabel');
+    const title = t('recap.promoTitle', { year: info.year });
+    mainBtn.title = title;
+    mainBtn.setAttribute('aria-label', title);
+    const dismissText = t('recap.promoDismiss');
+    closeBtn.title = dismissText;
+    closeBtn.setAttribute('aria-label', dismissText);
+  };
+
+  const refreshVisibility = () => {
+    if (!wrap) return;
+    const hide = isSeasonalRecapDismissed(info.year) || comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS;
+    wrap.hidden = hide;
+  };
+
+  const Control = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd() {
+      wrap = el('div', 'leaflet-control recap-promo-switch');
+      L.DomEvent.disableClickPropagation(wrap);
+      L.DomEvent.disableScrollPropagation(wrap);
+      mainBtn = el('button', 'recap-promo-btn');
+      mainBtn.type = 'button';
+      const star = el('span', 'recap-promo-star', '✦');
+      star.setAttribute('aria-hidden', 'true');
+      const yearEl = el('span', 'recap-promo-year', String(info.year));
+      labelEl = el('span', 'recap-promo-label', t('recap.promoLabel'));
+      mainBtn.append(star, yearEl, labelEl);
+      mainBtn.addEventListener('click', () => { void triggerAnnualRecapFlow(); });
+
+      closeBtn = el('button', 'recap-promo-close', '×');
+      closeBtn.type = 'button';
+      closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dismissSeasonalRecap(info.year);
+        if (wrap) wrap.hidden = true;
+        layoutCompareBanner();
+      });
+
+      wrap.append(mainBtn, closeBtn);
+      updateLabels();
+      refreshVisibility();
+      return wrap;
+    },
+  });
+  new Control().addTo(map);
+  return { relabel: updateLabels, refreshVisibility };
+}
 
 async function openAnnualRecap() {
   try {
@@ -904,15 +1011,23 @@ async function openAnnualRecap() {
       onPreferenceChange: () => syncPreferences(),
       renameTracks: hostBridge.hasHost ? hostBridge.renameTracks : null,
       onTrackRenamed: (sourceId, newName) => {
+        const nextBase = newName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
         if (sourceId === 'primary') {
-          renderInfo.setFileName(newName);
-          if (currentLiveState) currentLiveState.fileName = newName;
+          if (currentLiveState) {
+            currentLiveState.fileName = newName;
+            if (currentLiveState.gpx) currentLiveState.gpx.name = nextBase;
+          }
+          if (currentEditedGpx) currentEditedGpx.name = nextBase;
+          renderInfo.setRouteSuggestion(null);
+          renderInfo.setFileName(newName, { updateTitle: true });
+          document.title = nextBase;
           return;
         }
         const match = comparisonTracks.find((c) => c.sourceId === sourceId);
         if (match) {
           match.rawFileName = newName;
-          match.name = newName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+          match.name = nextBase;
+          renderCompareBanner();
         }
       },
     });
@@ -1078,6 +1193,7 @@ function layoutCompareBanner() {
 
 function syncComparisonLayer() {
   activeTrackLayer?.setComparisonTracks?.(comparisonTracks);
+  seasonalRecapCtrl?.refreshVisibility?.();
   renderCompareBanner();
   toolboxController?.render?.();
   const ctrl3d = active3D();
@@ -1275,7 +1391,9 @@ async function addComparisonItems(entries) {
   finalizeComparisonImport({ added, skipped, firstErrorDetail, lastName });
 }
 
-async function pickComparisonTrack() {
+/** @param {{ mode?: string, minNeed?: number }} [options] */
+async function pickComparisonTrack({ mode = 'compare', minNeed } = {}) {
+  const effectiveNeed = Math.max(1, Number(minNeed) || Math.max(1, RECAP_MIN_OVERLAY_TRACKS - comparisonTracks.length));
   try {
     if (hostBridge.hasHost) {
       let streamAdded = 0;
@@ -1285,7 +1403,8 @@ async function pickComparisonTrack() {
       let streamQueue = Promise.resolve();
 
       const res = await hostBridge.importExternalTrack({
-        mode: 'compare',
+        mode,
+        name: String(effectiveNeed),
         onItem: (item) => {
           streamQueue = streamQueue.then(async () => {
             const total = Number(item?.total) || 0;
@@ -1312,19 +1431,23 @@ async function pickComparisonTrack() {
         },
       });
       await streamQueue;
-      if (!res || res.cancelled) return;
+      if (!res || res.cancelled) return { cancelled: true, openedRecap: false };
       if (!res.ok) {
         showToast(t('compare.failed', { detail: formatCompareError(res.detail || res.error) }), 4000);
-        return;
+        return { cancelled: false, openedRecap: false };
       }
-      if (res.name === '__stream__') {
+      if (res.name === '__stream__' || res.name === '__stream_recap__') {
         finalizeComparisonImport({
           added: streamAdded,
           skipped: streamSkipped,
           firstErrorDetail: streamFirstError,
           lastName: streamLastName,
         });
-        return;
+        if (res.name === '__stream_recap__' && comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS) {
+          await openAnnualRecap();
+          return { cancelled: false, openedRecap: true };
+        }
+        return { cancelled: false, openedRecap: false };
       }
       if (res.name === '__multi__' && res.text) {
         const list = JSON.parse(res.text);
@@ -2128,6 +2251,7 @@ async function main() {
       open.marker.openPopup();
     }
     overlayExport?.relabel();
+    seasonalRecapCtrl?.relabel();
     recapModuleRef?.refreshRecapStudio?.({ zh: isChinese() });
     editorShell?.refresh?.();
     active3D()?.refreshScale?.();
@@ -2238,6 +2362,8 @@ async function main() {
   };
   measurement.subscribe(reportMeasurementState);
   reportMeasurementState();
+  // Seasonal limited-time Annual Trail Recap pill (Dec 1 - Jan 31), leftmost of all top-right controls.
+  seasonalRecapCtrl = createSeasonalRecapControl(L, map);
   if (!gpx.network && tracks.segments.length > 0) {
     trackColorControl = createTrackColorControl({
       L,
@@ -2717,6 +2843,7 @@ async function main() {
     }
     photoViewer.relabel();
     overlayExport?.relabel();
+    seasonalRecapCtrl?.relabel();
     recapModuleRef?.refreshRecapStudio?.({ zh: isChinese() });
     // The switch labels grew or shrank with the language, so whether the corner still holds them is a new
     // question -- and the card may not have changed width at all, leaving the observer silent.
@@ -2788,6 +2915,7 @@ async function main() {
       gpx: liveState.gpx,
       openTrackEditor,
       pickComparisonTrack,
+      openAnnualRecap: triggerAnnualRecapFlow,
       copySummary: () => copySummaryText(trackSummaryText(liveState.gpx, liveState.summary, liveState.elevations, fileName)),
       toggleChrome,
       isImperial: isImperial(),
@@ -2973,7 +3101,9 @@ async function main() {
     trackColorControl?.destroy();
     waypointController.destroy();
     photoViewer.destroy();
+    overlayScrollbars?.destroy?.();
   }, { once: true });
+  const overlayScrollbars = installOverlayScrollbars();
   installViewerMessages(api, clipboardResult);
   document.body.classList.add('loaded');
   timing.readyMs = performance.now() - started;

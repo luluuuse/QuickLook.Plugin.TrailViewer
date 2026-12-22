@@ -145,7 +145,6 @@ independent from the release number.
 
 ## Credits and license
 
-This project is a fork of
-[McBenac/QuickLook.Plugin.GpxViewer](https://github.com/McBenac/QuickLook.Plugin.GpxViewer), licensed under
-the MIT License. The upstream copyright notice is preserved verbatim in [LICENSE](LICENSE), alongside the
-copyright for changes made in this fork.
+This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE).
+
+It is a fork of [McBenac/QuickLook.Plugin.GpxViewer](https://github.com/McBenac/QuickLook.Plugin.GpxViewer) (originally licensed under the MIT License). Verbatim upstream and third-party copyright and license notices are preserved in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Prior releases published under the MIT License remain licensed under MIT.

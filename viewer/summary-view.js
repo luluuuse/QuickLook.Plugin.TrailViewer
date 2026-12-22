@@ -589,9 +589,20 @@ export function createSummaryView({
     }
   };
 
-  renderInfo.setFileName = (nextName) => {
-    if (typeof nextName === 'string' && nextName.trim()) {
-      fileName = nextName.trim();
+  renderInfo.setFileName = (nextName, { updateTitle = false } = {}) => {
+    if (typeof nextName !== 'string' || !nextName.trim()) return;
+    const trimmed = nextName.trim();
+    const prevFileName = fileName;
+    const prevBase = prevFileName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+    const nextBase = trimmed.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
+    fileName = trimmed;
+    if (lastRenderArgs) {
+      const gpx = lastRenderArgs[0];
+      if (gpx && (updateTitle || !gpx.name || gpx.name === prevFileName || gpx.name === prevBase)) {
+        gpx.name = nextBase;
+      }
+      renderInfo(...lastRenderArgs);
+      onLayoutChange?.();
     }
   };
 

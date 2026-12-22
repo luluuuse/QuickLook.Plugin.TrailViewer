@@ -654,16 +654,32 @@ body:not(.with-profile) .coordinate-pick-hint {
   gap: 1px;
 }
 
-/* A separate, collapsed-by-default split entry below the summary. Opening it reveals only the kilometre rows;
-   the column labels and the two totals stay in place while those rows scroll. */
-#splits {
+/* Shared left-column stack below the summary card so #track-selector glides in lockstep with #splits. */
+#left-panel-stack {
   position: absolute;
   z-index: var(--z-floating-panel);
   top: var(--splits-top, 100px);
   left: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: calc(100vw - 20px);
+  pointer-events: none;
+}
+
+body.info-compact #left-panel-stack {
+  gap: 6px;
+}
+
+/* A separate, collapsed-by-default split entry below the summary. Opening it reveals only the kilometre rows;
+   the column labels and the two totals stay in place while those rows scroll. */
+#splits {
+  position: relative;
+  pointer-events: auto;
   box-sizing: border-box;
   width: max-content;
-  max-width: min(288px, calc(100% - 20px));
+  max-width: min(288px, calc(100vw - 20px));
   overflow: hidden;
   border-radius: var(--panel-radius);
   background-color: var(--panel);
@@ -680,8 +696,8 @@ body:not(.with-profile) .coordinate-pick-hint {
 }
 
 #splits.expanded {
-  width: min(calc(var(--split-table-width, 178px) + 40px), calc(100% - 20px));
-  max-width: min(calc(var(--split-table-width, 178px) + 40px), calc(100% - 20px));
+  width: min(calc(var(--split-table-width, 178px) + 26px), calc(100vw - 20px));
+  max-width: min(calc(var(--split-table-width, 178px) + 26px), calc(100vw - 20px));
 }
 
 .split-panel-header {
@@ -689,6 +705,7 @@ body:not(.with-profile) .coordinate-pick-hint {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
 }
 
 .split-toggle {
@@ -842,7 +859,7 @@ body.is-editing .locate-switch svg {
   stroke-width: var(--icon-stroke);
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform 120ms ease;
+  transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .split-mode-toggle {
@@ -908,19 +925,50 @@ body.is-editing .locate-switch svg {
   transform: rotate(180deg);
 }
 
+.split-body,
+.track-selector-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
+}
+
+#splits:not(.expanded) .split-body,
+#track-selector:not(.expanded) .track-selector-body {
+  width: 0;
+  min-width: 100%;
+}
+
+body.info-compact #splits:not(.expanded) .split-body,
+body.info-compact #track-selector:not(.expanded) .track-selector-body {
+  display: none;
+}
+
+#splits.expanded .split-body,
+#track-selector.expanded .track-selector-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.split-body-inner,
+.track-selector-body-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
 .split-content {
   padding: 0 10px 10px;
 }
 
 /* Multi-track selector: mirrors #splits so multi-route files (e.g. 50/70/100 km packs) can isolate one track. */
 #track-selector {
-  position: absolute;
-  z-index: var(--z-floating-panel);
-  top: var(--track-selector-top, 144px);
-  left: 10px;
+  position: relative;
+  pointer-events: auto;
   box-sizing: border-box;
   width: max-content;
-  max-width: min(268px, calc(100% - 20px));
+  max-width: min(268px, calc(100vw - 20px));
   overflow: hidden;
   border-radius: var(--panel-radius);
   background-color: var(--panel);
@@ -932,7 +980,7 @@ body.is-editing .locate-switch svg {
 }
 
 #track-selector.expanded {
-  width: min(268px, calc(100% - 20px));
+  width: min(268px, calc(100vw - 20px));
   background-image: var(--swiss-corner-ticks);
   box-shadow: var(--hud-shadow-swiss-top);
 }
@@ -941,6 +989,7 @@ body.is-editing .locate-switch svg {
   display: flex;
   align-items: center;
   min-width: 0;
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
 }
 
 .track-selector-toggle {
@@ -1053,7 +1102,7 @@ body.is-editing .locate-switch svg {
 }
 
 .track-selector-chevron {
-  transition: transform 120ms ease;
+  transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 #track-selector.expanded .track-selector-chevron {
@@ -1171,15 +1220,24 @@ body.info-compact #track-selector:not(.expanded) .track-selector-chevron {
   opacity: 0.85;
 }
 
+.splits-frame {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  overflow: hidden;
+}
+
+.splits-header-wrap {
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
 .splits-scroll {
   max-height: clamp(108px, 22vh, 210px);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  background: var(--surface-inset);
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
 }
 
 #splits[data-mode="detailed"] .splits-scroll {
@@ -1187,11 +1245,16 @@ body.info-compact #track-selector:not(.expanded) .track-selector-chevron {
 }
 
 .splits-table {
-  width: auto;
+  width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
   font-variant-numeric: tabular-nums;
+}
+
+#splits[data-mode="detailed"] .splits-table {
+  width: max-content;
+  min-width: 100%;
 }
 
 .splits-table thead {
@@ -1247,6 +1310,18 @@ body.info-compact #track-selector:not(.expanded) .track-selector-chevron {
   background: var(--surface-hover);
 }
 
+/* Liquid Glass: keep first column pure translucent glass unless actively scrolled horizontally. */
+:root[data-theme="ios"] #splits[data-mode="detailed"] .splits-frame:not(.is-scrolled-x) .splits-table td:first-child,
+:root[data-theme="ios"] #splits[data-mode="detailed"] .splits-frame:not(.is-scrolled-x) .splits-table th:first-child {
+  background: transparent;
+}
+
+:root[data-theme="ios"] #splits[data-mode="detailed"] .splits-frame.is-scrolled-x .splits-table td:first-child {
+  background: color-mix(in srgb, var(--panel-solid) 78%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
 .split-column-label {
   display: block;
 }
@@ -1281,6 +1356,7 @@ body.info-compact #track-selector:not(.expanded) .track-selector-chevron {
 .splits-table th:last-child,
 .splits-table td:last-child {
   border-right: 0;
+  padding-right: 12px;
 }
 
 .splits-table th.sortable {
@@ -2377,6 +2453,139 @@ body:not(.with-profile) .map3d-hud-left {
 .compare-banner-recap:hover {
   border-color: var(--btn-primary-hover);
   background: var(--btn-primary-hover);
+}
+
+.compare-banner-recap.is-subtle {
+  border-color: var(--border-control);
+  background: var(--surface-control);
+  color: var(--text);
+}
+
+.compare-banner-recap.is-subtle:hover {
+  border-color: var(--accent-muted);
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+:root[data-theme="ios"] .compare-banner-recap:not(.is-subtle) {
+  border-color: var(--glass-selected-border);
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.24);
+}
+
+:root[data-theme="ios"] .compare-banner-recap:not(.is-subtle):hover {
+  border-color: var(--glass-selected-border);
+  background: color-mix(in srgb, var(--glass-selected-bg) 78%, var(--glass-selected-border) 22%);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .compare-banner-recap:not(.is-subtle) {
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.72);
+}
+
+/* Seasonal limited-time Annual Trail Recap pill (Dec 1 – Jan 31), matching native toolbar theme & map-tone tokens */
+.recap-promo-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: var(--toolbar-height);
+  border: 1px solid var(--toolbar-border);
+  border-radius: var(--toolbar-radius);
+  background: var(--toolbar-surface);
+  color: var(--text);
+  box-shadow: var(--toolbar-shadow);
+  backdrop-filter: var(--toolbar-blur);
+  -webkit-backdrop-filter: var(--toolbar-blur);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.recap-promo-switch[hidden] {
+  display: none;
+}
+
+.recap-promo-switch:hover {
+  background: var(--toolbar-surface-hover);
+  color: var(--text-bright);
+}
+
+.recap-promo-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 9px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.recap-promo-star {
+  margin-right: 4px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.recap-promo-year {
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-promo-label {
+  display: inline-block;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: max-width 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, margin-left 200ms ease;
+}
+
+.recap-promo-switch:hover .recap-promo-label,
+.recap-promo-switch:focus-within .recap-promo-label {
+  max-width: 72px;
+  opacity: 1;
+  margin-left: 4px;
+}
+
+.recap-promo-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  height: 20px;
+  padding: 0;
+  margin-right: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0;
+  overflow: hidden;
+  cursor: pointer;
+  transition: width 180ms ease, opacity 160ms ease, margin-right 180ms ease, background-color 140ms ease;
+}
+
+.recap-promo-switch:hover .recap-promo-close,
+.recap-promo-switch:focus-within .recap-promo-close {
+  width: 18px;
+  margin-right: 5px;
+  opacity: 0.72;
+}
+
+.recap-promo-close:hover {
+  opacity: 1;
+  background: var(--surface-inset);
 }
 
 .compare-banner-caret {

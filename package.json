@@ -2,6 +2,7 @@
   "name": "quicklook-plugin-trailviewer",
   "type": "module",
   "private": true,
+  "license": "GPL-3.0-only",
   "description": "Browser tests for QuickLook.Plugin.TrailViewer",
   "engines": {
     "node": ">=22"

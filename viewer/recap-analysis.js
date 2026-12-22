@@ -15,7 +15,21 @@ import {
 } from './recap-regions.js';
 import { extractRouteFingerprint, matchRouteFingerprints } from './recap-fingerprint.js';
 
-export const RECAP_MIN_OVERLAY_TRACKS = 7;
+export const RECAP_MIN_OVERLAY_TRACKS = 2;
+
+/**
+ * Determine whether the seasonal Annual Trail Recap promotional entry should be shown.
+ * Active from Dec 1 through Jan 31 each season (Dec shows current year; Jan shows previous year).
+ * @param {Date} [now]
+ * @returns {{ active: boolean, year: number }}
+ */
+export function getSeasonalRecapWindow(now = new Date()) {
+  const month = now.getMonth();
+  const y = now.getFullYear();
+  if (month === 11) return { active: true, year: y };
+  if (month === 0) return { active: true, year: y - 1 };
+  return { active: false, year: y };
+}
 const EVEREST_METERS = 8848.86;
 const MAX_POLYLINE_POINTS = 180;
 const MAX_PROFILE_SAMPLES = 150;

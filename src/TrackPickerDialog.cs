@@ -185,8 +185,20 @@ internal static class TrackPickerDialog
         string? titleOverride = null,
         Action<bool>? onTextComposing = null)
     {
-        var list = ShowCore(owner, initialDirectory, excludeFilePath, english, allowAllFormats, multiSelect: false, titleOverride, onTextComposing);
+        var list = ShowCore(owner, initialDirectory, excludeFilePath, english, allowAllFormats, multiSelect: false, titleOverride, onTextComposing, out _);
         return list.Count > 0 ? list[0] : null;
+    }
+
+    internal sealed class MultiPickResult
+    {
+        internal List<string> Paths { get; }
+        internal bool OpenRecap { get; }
+
+        internal MultiPickResult(List<string> paths, bool openRecap)
+        {
+            Paths = paths;
+            OpenRecap = openRecap;
+        }
     }
 
     internal static List<string> ShowMultiple(
@@ -198,7 +210,33 @@ internal static class TrackPickerDialog
         string? titleOverride = null,
         Action<bool>? onTextComposing = null)
     {
-        return ShowCore(owner, initialDirectory, excludeFilePath, english, allowAllFormats, multiSelect: true, titleOverride, onTextComposing);
+        return ShowCore(owner, initialDirectory, excludeFilePath, english, allowAllFormats, multiSelect: true, titleOverride, onTextComposing, out _);
+    }
+
+    internal static MultiPickResult ShowMultipleWithRecap(
+        Window? owner,
+        string? initialDirectory,
+        string? excludeFilePath,
+        bool english,
+        bool allowAllFormats = true,
+        string? titleOverride = null,
+        bool recapOnly = false,
+        int minRecapSelect = 2,
+        Action<bool>? onTextComposing = null)
+    {
+        var paths = ShowCore(
+            owner,
+            initialDirectory,
+            excludeFilePath,
+            english,
+            allowAllFormats,
+            multiSelect: true,
+            titleOverride,
+            onTextComposing,
+            out var openRecap,
+            recapOnly: recapOnly,
+            minRecapSelect: Math.Max(1, minRecapSelect));
+        return new MultiPickResult(paths, openRecap);
     }
 
     private static void AttachImeTracking(TextBox box, Action<bool>? onTextComposing)
@@ -417,6 +455,7 @@ internal static class TrackPickerDialog
         listBox.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = palette.SelectedRow;
         listBox.Resources[SystemColors.HighlightTextBrushKey] = palette.Text;
         listBox.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = palette.Text;
+        ApplyModernScrollBarStyle(dialog, isDark);
         ScrollViewer.SetHorizontalScrollBarVisibility(listBox, ScrollBarVisibility.Disabled);
 
         var emptyLabel = new TextBlock
@@ -861,8 +900,14 @@ internal static class TrackPickerDialog
         bool allowAllFormats,
         bool multiSelect,
         string? titleOverride,
-        Action<bool>? onTextComposing = null)
+        Action<bool>? onTextComposing,
+        out bool openRecap,
+        bool recapOnly = false,
+        int minRecapSelect = 2)
     {
+        openRecap = false;
+        var wantsRecap = recapOnly;
+        var minRecap = Math.Max(1, minRecapSelect);
         var startDir = ResolveInitialDirectory(initialDirectory);
         var excludeFull = !string.IsNullOrEmpty(excludeFilePath)
             ? SafeFullPath(excludeFilePath!)
@@ -1005,6 +1050,7 @@ internal static class TrackPickerDialog
         listBox.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = palette.SelectedRow;
         listBox.Resources[SystemColors.HighlightTextBrushKey] = palette.Text;
         listBox.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = palette.Text;
+        ApplyModernScrollBarStyle(dialog, isDark);
         ScrollViewer.SetHorizontalScrollBarVisibility(listBox, ScrollBarVisibility.Disabled);
 
         var emptyLabel = new TextBlock
@@ -1044,15 +1090,29 @@ internal static class TrackPickerDialog
             HorizontalAlignment = HorizontalAlignment.Right,
         };
         var cancelBtn = CreateButton(english ? "Cancel" : "取消", primary: false, palette);
+        Button? recapBtn = null;
+        if (multiSelect && !recapOnly)
+        {
+            recapBtn = CreateButton(english ? "✦ Year Recap" : "✦ 年度回顾", primary: false, palette);
+            recapBtn.Margin = new Thickness(8, 0, 0, 0);
+            recapBtn.IsEnabled = false;
+            recapBtn.ToolTip = english
+                ? $"Select at least {minRecap} track(s) to generate Annual Trail Recap"
+                : $"至少选择 {minRecap} 条轨迹即可直接生成年度回顾";
+        }
         var confirmBtn = CreateButton(
             multiSelect
-                ? (english ? "Overlay selected" : "叠入已选")
+                ? (recapOnly
+                    ? (english ? "✦ Generate Recap" : "✦ 生成年度回顾")
+                    : (english ? "Overlay selected" : "叠入已选"))
                 : (english ? "Append selected" : "选择拼接"),
             primary: true,
             palette);
         confirmBtn.Margin = new Thickness(8, 0, 0, 0);
         confirmBtn.IsEnabled = false;
         buttonPanel.Children.Add(cancelBtn);
+        if (recapBtn != null)
+            buttonPanel.Children.Add(recapBtn);
         buttonPanel.Children.Add(confirmBtn);
         Grid.SetColumn(buttonPanel, 1);
 
@@ -1086,25 +1146,42 @@ internal static class TrackPickerDialog
         void UpdateSelectionState()
         {
             var pickedFiles = SelectedFileEntries();
+            var enoughForRecap = pickedFiles.Count >= minRecap;
+            if (recapBtn != null)
+            {
+                recapBtn.IsEnabled = enoughForRecap;
+                recapBtn.Content = enoughForRecap
+                    ? (english ? $"✦ Recap ({pickedFiles.Count})" : $"✦ 年度回顾 ({pickedFiles.Count})")
+                    : (english ? "✦ Year Recap" : "✦ 年度回顾");
+            }
             if (pickedFiles.Count > 0)
             {
-                confirmBtn.IsEnabled = true;
+                confirmBtn.IsEnabled = recapOnly ? enoughForRecap : true;
                 if (multiSelect)
                 {
                     long totalBytes = 0;
                     foreach (var entry in pickedFiles)
                         totalBytes += entry.SizeBytes;
                     var totalSizeText = FormatBytes(totalBytes);
-                    confirmBtn.Content = english
-                        ? $"Overlay ({pickedFiles.Count})"
-                        : $"叠入已选 ({pickedFiles.Count})";
+                    if (recapOnly)
+                    {
+                        confirmBtn.Content = enoughForRecap
+                            ? (english ? $"✦ Generate Recap ({pickedFiles.Count})" : $"✦ 生成年度回顾 ({pickedFiles.Count})")
+                            : (english ? $"✦ Select {minRecap - pickedFiles.Count} more" : $"✦ 还需选 {minRecap - pickedFiles.Count} 条");
+                    }
+                    else
+                    {
+                        confirmBtn.Content = english
+                            ? $"Overlay ({pickedFiles.Count})"
+                            : $"叠入已选 ({pickedFiles.Count})";
+                    }
                     statusLabel.Text = pickedFiles.Count == 1
                         ? (english
                             ? $"Selected: {pickedFiles[0].Name} ({totalSizeText})"
                             : $"已选：{pickedFiles[0].Name}（{totalSizeText}）")
                         : (english
-                            ? $"Selected {pickedFiles.Count} tracks · {totalSizeText} total (Ctrl/Shift for multi-select)"
-                            : $"已选 {pickedFiles.Count} 条轨迹 · 共 {totalSizeText}（按住 Ctrl / Shift 多选）");
+                            ? $"Selected {pickedFiles.Count} tracks · {totalSizeText} total (Ctrl/Shift multi-select, Ctrl+A all)"
+                            : $"已选 {pickedFiles.Count} 条轨迹 · 共 {totalSizeText}（Ctrl / Shift 多选，Ctrl+A 全选）");
                 }
                 else
                 {
@@ -1117,13 +1194,15 @@ internal static class TrackPickerDialog
                 confirmBtn.IsEnabled = false;
                 if (multiSelect)
                 {
-                    confirmBtn.Content = english ? "Overlay selected" : "叠入已选";
+                    confirmBtn.Content = recapOnly
+                        ? (english ? "✦ Generate Recap" : "✦ 生成年度回顾")
+                        : (english ? "Overlay selected" : "叠入已选");
                 }
                 var fileCount = allEntries.Count(e => !e.IsDirectory);
                 statusLabel.Text = multiSelect
                     ? (english
-                        ? $"{fileCount} track file(s) · Ctrl/Shift to select multiple"
-                        : $"共 {fileCount} 个轨迹文件 · 按住 Ctrl / Shift 可多选")
+                        ? $"{fileCount} track file(s) · Ctrl/Shift multi-select, Ctrl+A all"
+                        : $"共 {fileCount} 个轨迹文件 · 按住 Ctrl / Shift 多选，Ctrl+A 全选")
                     : (english
                         ? $"{fileCount} track file(s) in folder"
                         : $"当前目录共 {fileCount} 个可拼接轨迹文件");
@@ -1280,20 +1359,127 @@ internal static class TrackPickerDialog
                 e.Handled = true;
                 dialog.DialogResult = false;
             }
+            else if (e.Key == Key.A && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && multiSelect && !filterBox.IsKeyboardFocused)
+            {
+                e.Handled = true;
+                listBox.SelectedItems.Clear();
+                foreach (var obj in listBox.Items)
+                {
+                    if (obj is ListBoxItem lbi && lbi.Tag is PickerEntry entry && !entry.IsDirectory)
+                        listBox.SelectedItems.Add(lbi);
+                }
+                UpdateSelectionState();
+            }
             else if (e.Key == Key.Enter)
             {
                 if (rootCombo.IsDropDownOpen) return;
                 e.Handled = true;
+                if (recapOnly && SelectedFileEntries().Count < minRecap) return;
                 CommitSelection();
             }
         };
 
         cancelBtn.Click += (_, _) => dialog.DialogResult = false;
-        confirmBtn.Click += (_, _) => CommitSelection();
+        if (recapBtn != null)
+        {
+            recapBtn.Click += (_, _) =>
+            {
+                if (SelectedFileEntries().Count < minRecap) return;
+                wantsRecap = true;
+                CommitSelection();
+            };
+        }
+        confirmBtn.Click += (_, _) =>
+        {
+            if (recapOnly && SelectedFileEntries().Count < minRecap) return;
+            wantsRecap = recapOnly;
+            CommitSelection();
+        };
 
         dialog.Closed += (_, _) => SetComposing(false);
         LoadDirectory(startDir);
-        return dialog.ShowDialog() == true ? selectedFilePaths : new List<string>();
+        if (dialog.ShowDialog() == true)
+        {
+            openRecap = wantsRecap;
+            return selectedFilePaths;
+        }
+        return new List<string>();
+    }
+
+    private static void ApplyModernScrollBarStyle(Window dialog, bool isDark)
+    {
+        var thumbNormal = isDark ? "#42FFFFFF" : "#3818222E";
+        var thumbHover = isDark ? "#6EFFFFFF" : "#6018222E";
+        var thumbDrag = isDark ? "#9EFFFFFF" : "#8C18222E";
+        var railHover = isDark ? "#14FFFFFF" : "#1218222E";
+
+        var xaml = $@"
+<Style xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
+       xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml""
+       TargetType=""ScrollBar"">
+  <Setter Property=""Width"" Value=""12"" />
+  <Setter Property=""MinWidth"" Value=""12"" />
+  <Setter Property=""Background"" Value=""Transparent"" />
+  <Setter Property=""Template"">
+    <Setter.Value>
+      <ControlTemplate TargetType=""ScrollBar"">
+        <Grid Background=""Transparent"">
+          <Border x:Name=""RailBg"" Width=""8"" HorizontalAlignment=""Right"" Margin=""0,2,1,2"" CornerRadius=""4"" Background=""Transparent"" />
+          <Track x:Name=""PART_Track"" IsDirectionReversed=""True"">
+            <Track.DecreaseRepeatButton>
+              <RepeatButton Command=""ScrollBar.PageUpCommand"" Focusable=""False"" Background=""Transparent"" BorderThickness=""0"">
+                <RepeatButton.Template>
+                  <ControlTemplate TargetType=""RepeatButton"">
+                    <Border Background=""Transparent"" />
+                  </ControlTemplate>
+                </RepeatButton.Template>
+              </RepeatButton>
+            </Track.DecreaseRepeatButton>
+            <Track.IncreaseRepeatButton>
+              <RepeatButton Command=""ScrollBar.PageDownCommand"" Focusable=""False"" Background=""Transparent"" BorderThickness=""0"">
+                <RepeatButton.Template>
+                  <ControlTemplate TargetType=""RepeatButton"">
+                    <Border Background=""Transparent"" />
+                  </ControlTemplate>
+                </RepeatButton.Template>
+              </RepeatButton>
+            </Track.IncreaseRepeatButton>
+            <Track.Thumb>
+              <Thumb MinHeight=""28"">
+                <Thumb.Template>
+                  <ControlTemplate TargetType=""Thumb"">
+                    <Border x:Name=""ThumbPill"" Width=""4"" HorizontalAlignment=""Right"" Margin=""0,2,3,2"" CornerRadius=""2"" Background=""{thumbNormal}"" />
+                    <ControlTemplate.Triggers>
+                      <Trigger Property=""IsMouseOver"" Value=""True"">
+                        <Setter TargetName=""ThumbPill"" Property=""Width"" Value=""8"" />
+                        <Setter TargetName=""ThumbPill"" Property=""Margin"" Value=""0,2,1,2"" />
+                        <Setter TargetName=""ThumbPill"" Property=""CornerRadius"" Value=""4"" />
+                        <Setter TargetName=""ThumbPill"" Property=""Background"" Value=""{thumbHover}"" />
+                      </Trigger>
+                      <Trigger Property=""IsDragging"" Value=""True"">
+                        <Setter TargetName=""ThumbPill"" Property=""Width"" Value=""8"" />
+                        <Setter TargetName=""ThumbPill"" Property=""Margin"" Value=""0,2,1,2"" />
+                        <Setter TargetName=""ThumbPill"" Property=""CornerRadius"" Value=""4"" />
+                        <Setter TargetName=""ThumbPill"" Property=""Background"" Value=""{thumbDrag}"" />
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Thumb.Template>
+              </Thumb>
+            </Track.Thumb>
+          </Track>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property=""IsMouseOver"" Value=""True"">
+            <Setter TargetName=""RailBg"" Property=""Background"" Value=""{railHover}"" />
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value>
+  </Setter>
+</Style>";
+        if (System.Windows.Markup.XamlReader.Parse(xaml) is Style sbStyle)
+            dialog.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = sbStyle;
     }
 
     private static bool IsTrackExtension(string? fileName)

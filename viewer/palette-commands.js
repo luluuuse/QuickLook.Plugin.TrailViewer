@@ -22,6 +22,7 @@ export function buildPaletteCommands(deps) {
     gpx = null,
     openTrackEditor = () => {},
     pickComparisonTrack = () => {},
+    openAnnualRecap = () => {},
     copySummary = () => {},
     toggleChrome = () => {},
     isImperial = false,
@@ -188,6 +189,13 @@ export function buildPaletteCommands(deps) {
         label: t('palette.action.compare'),
         keywords: 'compare reference overlay track',
         run: () => { void pickComparisonTrack(); },
+      },
+      {
+        id: 'action.recap',
+        group,
+        label: t('palette.action.recap'),
+        keywords: 'recap annual year summary poster 年度 总结 回顾 报告 海报',
+        run: () => { void openAnnualRecap(); },
       },
       {
         id: 'action.export',

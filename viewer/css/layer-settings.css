@@ -85,8 +85,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 .layer-settings-pane[hidden] {
@@ -1231,8 +1230,7 @@
   height: 92px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   align-content: flex-start;
   padding-right: 2px;
 }
@@ -1379,8 +1377,7 @@
   height: 192px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   padding-right: 2px;
 }
 

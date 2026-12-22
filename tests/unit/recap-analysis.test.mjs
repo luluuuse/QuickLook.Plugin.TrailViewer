@@ -4,6 +4,7 @@ import {
   RECAP_MIN_OVERLAY_TRACKS,
   extractRecapTrack,
   buildRecapDataset,
+  getSeasonalRecapWindow,
   propagateClusterNames,
 } from '../../viewer/recap-analysis.js';
 import {
@@ -111,8 +112,11 @@ function makeTrack({
   };
 }
 
-test('RECAP_MIN_OVERLAY_TRACKS enforces at least 7 overlaid tracks', () => {
-  assert.equal(RECAP_MIN_OVERLAY_TRACKS, 7);
+test('RECAP_MIN_OVERLAY_TRACKS enforces at least 2 overlaid tracks (3 total) and seasonal window activates Dec-Jan', () => {
+  assert.equal(RECAP_MIN_OVERLAY_TRACKS, 2);
+  assert.deepEqual(getSeasonalRecapWindow(new Date(2026, 11, 22)), { active: true, year: 2026 });
+  assert.deepEqual(getSeasonalRecapWindow(new Date(2027, 0, 15)), { active: true, year: 2026 });
+  assert.deepEqual(getSeasonalRecapWindow(new Date(2026, 6, 1)), { active: false, year: 2026 });
 });
 
 test('lookupOfflineRegion resolves Chinese mountain hubs and international peaks', () => {
@@ -1461,6 +1465,16 @@ test('Client route filename filtering blocks hashes, noisy symbols, commercial P
     '武功山补录',
     '双峰山草稿',
     '八分山11',
+    '武功山~~反穿',
+    '香山～～八大处',
+    '下撤版武功山',
+    '草稿-三峡龙脊',
+    '未完成的大鳌太',
+    '测试版_香山环线',
+    '风景区',
+    '林场',
+    '东湖风景区街道(洪山区)',
+    '🌨️🌨️🌨️',
   ];
   for (const bad of blockedSamples) {
     assert.equal(sanitizeCloudRouteName(bad), '', `client should block: ${bad}`);
@@ -1487,6 +1501,19 @@ test('Client route filename filtering blocks hashes, noisy symbols, commercial P
     ['Highline Trail', 'Highline Trail'],
     ['01_双峰山大环线（副本）', '双峰山大环线'],
     ['阿岭扎嘎', '阿岭扎嘎'],
+    ['东灵山~黄草梁', '东灵山~黄草梁'],
+    ['沈子村～金顶', '沈子村～金顶'],
+    ['武功山风景区', '武功山风景区'],
+    ['四姑娘山双桥沟景区', '四姑娘山双桥沟景区'],
+    ['神农架自然保护区', '神农架自然保护区'],
+    ['塞罕坝林场', '塞罕坝林场'],
+    ['美人谷赏雪🌨️🌨️🌨️', '美人谷赏雪'],
+    ['🏔️武功山反穿🔥', '武功山反穿'],
+    ['武汉九峰山环线 ()', '武汉九峰山环线'],
+    ['Mount Rainier Wonderland Trail', 'Mount Rainier Wonderland Trail'],
+    ['富士山ルート', '富士山ルート'],
+    ['한라산 백록담', '한라산 백록담'],
+    ['Zugspitze Süd Ridge', 'Zugspitze Süd Ridge'],
   ];
   for (const [input, expected] of validCases) {
     assert.equal(sanitizeCloudRouteName(input), expected, `client should preserve: ${input}`);
@@ -1644,7 +1671,7 @@ test('Cloud fingerprint upload quality gates reject junk while allowing 100km+ m
   assert.equal(sanitizeCloudRouteName('武功山反穿'), '武功山反穿');
 });
 
-test('Cloud client guards malformed 200 responses, enforces 30d lookup TTL, symmetric match keys, 2000km cap, and host cloudPrompted', async () => {
+test('Cloud client guards malformed 200 responses, enforces 7d hit / 12h miss TTL, symmetric match keys, 2000km cap, and host cloudPrompted', async () => {
   // #3: Even-point forward & reverse fingerprints produce identical computeCloudMatchKey
   const fwdPts = [
     30.1001, 114.2001,
@@ -1696,15 +1723,21 @@ test('Cloud client guards malformed 200 responses, enforces 30d lookup TTL, symm
   };
 
   try {
-    // #2: Expired (>30d) cached hit must return null from lookupCloudRouteFingerprint
+    // #2: Expired (>7d) cached hit must return null from lookupCloudRouteFingerprint, while fresh (<7d) returns hit
     _resetCloudCacheForTests();
-    const expiredTs = Date.now() - (31 * 24 * 3600 * 1000);
+    const expiredTs = Date.now() - (8 * 24 * 3600 * 1000);
     _setCloudMatchCacheForTests({
       [sampleKey]: { name: '木兰山环线', core: '木兰山', tier: 'exact', score: 92, votes: 5, ts: expiredTs },
     });
     assert.equal(lookupCloudRouteFingerprint(sampleTrack), null);
 
-    // #1: Malformed HTTP 200 payloads must NEVER poison the 3-day miss cache
+    const freshTs = Date.now() - (6 * 24 * 3600 * 1000);
+    _setCloudMatchCacheForTests({
+      [sampleKey]: { name: '木兰山环线', core: '木兰山', tier: 'exact', score: 92, votes: 5, ts: freshTs },
+    });
+    assert.equal(lookupCloudRouteFingerprint(sampleTrack)?.name, '木兰山环线');
+
+    // #1: Malformed HTTP 200 payloads must NEVER poison the 12-hour miss cache
     const malformedPayloads = [
       { ok: false, error: 'rate_limited' },
       {},

@@ -252,6 +252,7 @@ export function createMapView({ map, isChromeHidden }) {
     addObserved(container);
     for (const selector of [
       '#info',
+      '#left-panel-stack',
       '#splits',
       '#track-selector',
       '#profile',
@@ -319,7 +320,6 @@ export function createMapView({ map, isChromeHidden }) {
     const trackSelectorTop = splitsHeight > 0
       ? splitTop + splitsHeight + (infoCompact ? 6 : 8)
       : splitTop;
-    setVariable('--track-selector-top', cssPixels(trackSelectorTop || 10));
 
     const layoutClass = `layout-${next}`;
     if (next !== layoutState || !document.body.classList.contains(layoutClass)) {
@@ -510,7 +510,6 @@ export function createMapView({ map, isChromeHidden }) {
     const trackSelectorTop = splits
       ? splitTop + splits.height + (infoCompact ? 6 : 8)
       : splitTop;
-    setVariable('--track-selector-top', cssPixels(trackSelectorTop));
     if (infoCompact && zoom) {
       const leftStackBottom = trackSelector
         ? trackSelectorTop + trackSelector.height

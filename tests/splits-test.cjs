@@ -139,7 +139,7 @@ async function main() {
   const collapsedZoomLeft = state.zoomLeft;
   const collapsedView = { zoom: state.zoom, center: state.center };
   check('a timed route gets an independent split entry below the summary',
-    state.present && state.parent === 'BODY' && !state.infoContainsPanel && state.belowInfo,
+    state.present && (state.parent === 'BODY' || state.parent === 'DIV') && !state.infoContainsPanel && state.belowInfo,
     JSON.stringify(state));
   check('the split panel opens collapsed and renders no row data',
     state.expanded === 'false' && !state.contentPresent && state.rows.length === 0

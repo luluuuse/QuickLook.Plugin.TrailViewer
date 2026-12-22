@@ -215,7 +215,10 @@ async function packRelease(root, release, out, version, { dryRun = false, strict
     throw new Error(`build output is ${built[1]} but Directory.Build.props says ${version}`);
   }
 
-  entries.unshift({ name: 'LICENSE', data: fs.readFileSync(path.join(root, 'LICENSE')) });
+  entries.unshift(
+    { name: 'LICENSE', data: fs.readFileSync(path.join(root, 'LICENSE')) },
+    { name: 'THIRD_PARTY_NOTICES.md', data: fs.readFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md')) },
+  );
   const zip = buildZip(entries);
   if (!dryRun) {
     fs.writeFileSync(out, zip);

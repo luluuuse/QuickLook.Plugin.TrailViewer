@@ -1207,7 +1207,8 @@ internal sealed partial class TrailViewerPanel
             return;
 
         var isCompare = string.Equals(mode, "compare", StringComparison.Ordinal);
-        if (isCompare)
+        var isRecap = string.Equals(mode, "recap", StringComparison.Ordinal);
+        if (isCompare || isRecap)
         {
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Normal);
             if (_disposed)
@@ -1218,14 +1219,33 @@ internal sealed partial class TrailViewerPanel
                 : null;
             var owner = Window.GetWindow(this);
             var english = !ViewerPreferences.IsChinese();
-            System.Collections.Generic.List<string> pickedList;
+            var minRecapNeed = 2;
+            if (parts.Length >= 3 && int.TryParse(Uri.UnescapeDataString(parts[2]), out var parsedNeed) && parsedNeed >= 1 && parsedNeed <= 20)
+                minRecapNeed = parsedNeed;
+
+            TrackPickerDialog.MultiPickResult pickResult;
             using (BeginModalTextInput())
             {
-                var titleOverride = english
-                    ? "TrailViewer · Select reference tracks"
-                    : "选择要叠入对比的参考轨迹（可多选）";
-                pickedList = TrackPickerDialog.ShowMultiple(owner, initialDir, _sourcePath, english, allowAllFormats: true, titleOverride: titleOverride, onTextComposing: SetModalTextComposing);
+                var titleOverride = isRecap
+                    ? (english
+                        ? $"TrailViewer · Select tracks for Annual Recap (at least {minRecapNeed})"
+                        : $"选择用于年度回顾的轨迹（至少再选 {minRecapNeed} 条）")
+                    : (english
+                        ? "TrailViewer · Select reference tracks"
+                        : "选择要叠入对比的参考轨迹（可多选）");
+                pickResult = TrackPickerDialog.ShowMultipleWithRecap(
+                    owner,
+                    initialDir,
+                    _sourcePath,
+                    english,
+                    allowAllFormats: true,
+                    titleOverride: titleOverride,
+                    recapOnly: isRecap,
+                    minRecapSelect: minRecapNeed,
+                    onTextComposing: SetModalTextComposing);
             }
+            var pickedList = pickResult.Paths;
+            var shouldOpenRecap = pickResult.OpenRecap;
             if (pickedList.Count == 0)
             {
                 if (!_disposed)
@@ -1348,7 +1368,7 @@ internal sealed partial class TrailViewerPanel
                 }
 
                 if (!_disposed)
-                    _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 0, "__stream__", ""));
+                    _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 0, shouldOpenRecap ? "__stream_recap__" : "__stream__", ""));
             }
             catch (OperationCanceledException) when (_disposed || _lifecycle.IsCancellationRequested)
             {

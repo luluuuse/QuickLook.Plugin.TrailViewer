@@ -62,6 +62,7 @@ body.is-editing #info,
 body.is-editing #splits,
 body.is-editing #track-selector,
 body.is-editing .track-color-switch,
+body.is-editing .recap-promo-switch,
 body.is-editing .toolbox-switch,
 body.is-editing .waypoint-overview-switch,
 body.is-editing .pins-switch,
@@ -802,8 +803,7 @@ body.is-editing #map.editor-cursor-grabbing {
   max-height: min(460px, calc(100vh - var(--profile-height, 0px) - 76px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -929,9 +929,28 @@ body.is-editing #map.editor-cursor-grabbing {
   gap: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   padding-right: 2px;
+}
+
+.editor-drawer-section:has(> .editor-seg-list),
+.editor-drawer-section:has(> .editor-append-box) {
+  overflow-y: hidden;
+}
+
+.editor-drawer-section:has(> .editor-seg-list) > :not(.editor-seg-list),
+.editor-drawer-section:has(> .editor-append-box) > :not(.editor-append-box) {
+  flex: 0 0 auto;
+}
+
+.editor-append-box {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.editor-append-box > :not(.editor-sibling-list) {
+  flex: 0 0 auto;
 }
 
 .editor-drawer-hint {
@@ -1123,8 +1142,7 @@ body.is-editing #map.editor-cursor-grabbing {
   max-height: 120px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   padding-right: 2px;
 }
 
@@ -1638,18 +1656,23 @@ button.editor-wpt-meta-tag.is-clickable:hover {
 
 .editor-seg-list {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
   gap: 4px;
-  min-height: 96px;
+  min-height: 0;
   overflow-y: auto;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-right: 8px;
+}
+
+.editor-seg-list .editor-list-row {
+  flex: 0 0 auto;
 }
 
 .editor-seg-list.is-compact {
   gap: 2px;
-  min-height: 84px;
+  min-height: 0;
 }
 
 .editor-seg-list.is-compact .editor-seg-row {
@@ -1667,8 +1690,8 @@ button.editor-wpt-meta-tag.is-clickable:hover {
 }
 
 .editor-sibling-list {
-  flex: 1 1 auto;
-  min-height: 96px;
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 .editor-wpt-list {
@@ -1679,8 +1702,7 @@ button.editor-wpt-meta-tag.is-clickable:hover {
   min-height: 120px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-inset);

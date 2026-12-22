@@ -801,6 +801,7 @@ export function lookupOfflineRegion(lat, lon) {
 const MOUNTAIN_KEYWORD_RE = /[山峰岭顶尖巅脊谷峡垭坪寨洞湾岩崖梁关口道径线穿环沟措]|[Mm]ount|[Mm]t\.|[Pp]eak|[Tt]rail|[Rr]idge|[Ll]oop/;
 const GENERIC_ADMIN_ONLY_RE = /^[\u4e00-\u9fa5]{2,16}(?:省|市|区|县|州|自治区|自治州|盟|地区|旗|特别行政区|镇|乡|街道|社区)$/;
 const BANNED_ADMIN_PLACE_RE = /(?:街道|社区|居委会|村委会|办事处|乡镇|镇|乡|苏木|开发区|工业园|高新区|管理区|农场|林场)(?:\s*[（(].*[)）])?$/;
+const SCENIC_OUTDOOR_ADMIN_EXEMPT_RE = /[\u4e00-\u9fa5A-Za-z]{2,}(?:风景区|景区|自然保护区|保护区|度假区|森林公园|林场)(?:\s*[（(].*[)）])?$/u;
 const LEADING_ADMIN_PREFIX_RE = /^[\u4e00-\u9fa5]{2,12}(?:省|市|自治州|地区|盟)[\s_-]*(?=[\u4e00-\u9fa5]{2,})/;
 const ADMIN_WITH_SPORT_PREFIX_RE = /^[\u4e00-\u9fa5]{2,12}(?:省|市|区|县|州|自治州|盟|地区|镇|乡|街道)[\s_-]*/;
 const GENERIC_DEVICE_RE = /^(?:(?:morning|afternoon|evening|lunch|night|midday|weekend|outdoor|indoor|trail|mountain)[\s_-]+)?(?:track|activity|workout|hiking|running|cycling|walking|trekking|climbing|mountaineering|trail[\s_-]*run(?:ning)?|walk|hike|run|ride|trek|climb|route|gpx|fit|kml|tcx|untitled|unnamed)[\s_-]*\d*$|^(?:(?:上午|中午|下午|傍晚|晚上|夜间|周末|户外|山地|室内)[\s_-]*)?(?:(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|运动健康|户外助手)[\s_-]*)?(?:户外|徒步|登山|爬山|健行|步行|越野跑|跑步|骑行|穿越|运动|轨迹|记录|路线|未命名|无标题|两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米)[\s_-]*\d*$/i;
@@ -812,7 +813,9 @@ const METRIC_TOKEN_STRIP_RE = /[\s_+-]*\d+(?:\.\d+)?\s*(?:(?:km|mi|ft|m)(?![A-Za
 const DURATION_TOKEN_STRIP_RE = /[\s_-]*\d+\s*(?:(?:h|hr|hrs)(?=\s*\d|\b|[^A-Za-z])|小时)\s*(?:\d+\s*(?:(?:min|mins|m)(?![A-Za-z])|分钟|分)?)?/gi;
 const TRAILING_COPY_BRACKET_RE = /(?:\s*[（([【]\s*(?:\d+|副本|复制|备份|已修改|修改版|最终版|草稿|copy|v\d+(?:\.\d+)?)\s*[）)\]】])+$/iu;
 const EDGE_NOISE_PUNCT_RE = /^[\s~～_+\-—–·•#*!！?？=、,，.。:：;；/\\|｜]+|[\s~～_+\-—–·•#*!！?？=、,，.。:：;；/\\|｜]+$/gu;
-const LEADING_SEQ_PREFIX_RE = /^\d{1,4}[\s~～._\-·、]+(?=[\u4e00-\u9fa5A-Za-z])/u;
+const EMOJI_STRIP_RE = /(?:\p{Extended_Pictographic}|[\uFE0E\uFE0F]|\u200D|\u20E3|[\u{1F1E6}-\u{1F1FF}])/gu;
+const EMPTY_BRACKETS_RE = /\s*(?:\(\s*\)|（\s*）|\[\s*\]|【\s*】)/g;
+const LEADING_SEQ_PREFIX_RE = /^\d{1,4}[\s~～._\-·、]+(?=\p{L})/u;
 const HOLIDAY_PREFIX_RE = /^(?:20\d{2}年?[\s_-]*)?(?:清明|五一|端午|中秋|国庆|元旦|春节|周末)[\s_-]*/u;
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -822,8 +825,8 @@ const BANNED_COMMERCIAL_POI_RE = /(?:土菜馆|餐馆|餐厅|饭店|饭庄|酒�
 const CLOUD_TEMP_NOISE_RE = /^(?:测试|试走|拉练|打卡|随便走走|热身|溜达|散步|记录|未命名|无标题|徒步|登山|爬山|骑行|跑步|运动|轨迹|路线|官方|未知|下载|导入|新建|备份|副本|路书|规划|路网|合订|合集|test|demo|temp|track|hike|hiking|walk|run|ride|activity|official|unknown|untitled|draft|network|collection)[\s_-]*\d*$/iu;
 const CLOUD_ROAD_NETWORK_NAME_RE = /(?:路网|合订|合集|路线集|轨迹集|全集|汇总|总图|大全|导航图|road\s*network|trail\s*network|route\s*collection|combined\s*trails)/iu;
 const CLOUD_BAD_CONTENT_RE = /(?:https?:\/\/|www\.|微信|vx|v信|加群|广告|代购|色情|赌博|政治|fuck|shit|spam)/i;
-const CLOUD_PERSONAL_STATUS_RE = /(?:下撤版?|迷路|走错|补录|草稿|备份|副本|测试版?|试走版?|未完成)$/u;
-const REPEATED_DECOR_NOISE_RE = /[~～]{1,}|[—–_=*#!！?？]{2,}/u;
+const CLOUD_PERSONAL_STATUS_RE = /(?:^(?:下撤版?|迷路|走错|补录|草稿|备份|副本|测试版?|试走版?|未完成)(?:[\s_\-—–:：·]+|(?=[\u4e00-\u9fa5A-Za-z]))|(?:下撤版?|迷路|走错|补录|草稿|备份|副本|测试版?|试走版?|未完成)$)/u;
+const REPEATED_DECOR_NOISE_RE = /[~～—–_=*#!！?？]{2,}/u;
 const TRAILING_BARE_DIGITS_AFTER_CJK_RE = /[\u4e00-\u9fa5]\d{2,}$/u;
 const VALID_ROUTE_TAG_STRIP_RE = /(?:D\d+(?:[-–]\d+)?|Day\s*\d+|[GSX]\d{2,4}|\d{2,4}(?:国道|省道|县道|拐)|[OABC][环线]|K2|TMB|EBC)/gi;
 
@@ -855,9 +858,9 @@ export function isCommercialPoiName(name) {
 function hasExcessiveNoiseRatio(name) {
   const core = String(name || '').replace(VALID_ROUTE_TAG_STRIP_RE, '').replace(/\s+/g, '');
   if (!core) return false;
-  const letters = (core.match(/[\u4e00-\u9fa5A-Za-z]/g) || []).length;
+  const letters = (core.match(/\p{L}/gu) || []).length;
   if (letters < 2) {
-    const rawLetters = (String(name || '').match(/[\u4e00-\u9fa5A-Za-z]/g) || []).length;
+    const rawLetters = (String(name || '').match(/\p{L}/gu) || []).length;
     if (rawLetters < 2) return true;
   }
   const noise = (core.match(/[\d~～_+\-—–·•#*!！?？=、,，.。:：;；/\\|｜()（）[\]【】]/g) || []).length;
@@ -876,11 +879,12 @@ export function sanitizeCloudRouteName(raw) {
   if (isHashOrRandomId(original)) return '';
   if (REPEATED_DECOR_NOISE_RE.test(original)) return '';
 
-  let s = cleanTrackTitle(original);
-  s = s.replace(HOLIDAY_PREFIX_RE, '').replace(/^20\d{2}[\s_-]+/u, '').trim();
+  let s = cleanTrackTitle(original.replace(EMOJI_STRIP_RE, ''));
+  s = s.replace(HOLIDAY_PREFIX_RE, '').replace(/^20\d{2}[\s_-]+/u, '').replace(EMPTY_BRACKETS_RE, '').trim();
   s = s.replace(EDGE_NOISE_PUNCT_RE, '').replace(/\s{2,}/g, ' ').trim();
 
-  if (s.length < 2 || s.length > 24) return '';
+  const maxLen = /[\u4e00-\u9fa5]/.test(s) ? 24 : 60;
+  if (s.length < 2 || s.length > maxLen) return '';
   if (isBannedAdminPlaceName(s) || isCommercialPoiName(s)) return '';
   if (isHashOrRandomId(s) || isGenericTrackTitle(s) || CLOUD_TEMP_NOISE_RE.test(s)) return '';
   if (CLOUD_BAD_CONTENT_RE.test(s) || CLOUD_ROAD_NETWORK_NAME_RE.test(s) || CLOUD_PERSONAL_STATUS_RE.test(s)) return '';
@@ -916,6 +920,7 @@ function isGenericTrackTitle(cleaned) {
 export function isBannedAdminPlaceName(name) {
   const s = String(name || '').trim();
   if (!s) return true;
+  if (SCENIC_OUTDOOR_ADMIN_EXEMPT_RE.test(s)) return false;
   if (GENERIC_ADMIN_ONLY_RE.test(s)) return true;
   if (BANNED_ADMIN_PLACE_RE.test(s)) return true;
   return false;

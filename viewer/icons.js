@@ -94,6 +94,12 @@ const UI_ICONS = Object.freeze({
     + '<path d="m9 16 3-3 3 3"/>',
   'cloud-off': '<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.3-.19"/>'
     + '<path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 9.1 5.06"/>',
+  'route-share': '<path class="rs-base" d="M5.2 15.5A7.5 7.5 0 0 1 18.8 8.5"/>'
+    + '<path class="rs-base" d="M18.8 8.5A7.5 7.5 0 0 1 5.2 15.5"/>'
+    + '<path class="rs-flow-top" pathLength="100" d="M5.2 15.5A7.5 7.5 0 0 1 18.8 8.5"/>'
+    + '<path class="rs-flow-bot" pathLength="100" d="M18.8 8.5A7.5 7.5 0 0 1 5.2 15.5"/>'
+    + '<circle class="rs-dot-a" cx="5.2" cy="15.5" r="2.1" stroke="none"/>'
+    + '<circle class="rs-dot-b" cx="18.8" cy="8.5" r="2.1" stroke="none"/>',
   warning: '<path d="M12 3 2.8 20h18.4Z"/><path d="M12 9v5"/><path d="M12 17.5v.01"/>',
   activity: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1'

@@ -323,40 +323,98 @@ export function createTrackSelector({
   let currentChoices = [];
   let selected = null;
   let totalDistanceMeters = 0;
+  let headerEl = null;
+  let toggleEl = null;
+  let labelEl = null;
+  let countEl = null;
+  let compactCountEl = null;
+  let bodyEl = null;
+  let bodyInnerEl = null;
+  let collapseTimer = null;
+
+  function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function clearCollapseTimer() {
+    if (collapseTimer !== null) {
+      clearTimeout(collapseTimer);
+      collapseTimer = null;
+    }
+  }
+
+  function unmountBody() {
+    clearCollapseTimer();
+    if (bodyEl) {
+      bodyEl.remove();
+      bodyEl = null;
+      bodyInnerEl = null;
+    }
+  }
+
+  function ensureHeader() {
+    if (headerEl && node.contains(headerEl)) return;
+    headerEl = el('div', 'track-selector-header');
+    toggleEl = el('button', 'track-selector-toggle');
+    toggleEl.type = 'button';
+    labelEl = el('span', 'track-selector-label');
+    countEl = el('span', 'track-selector-count', '');
+    compactCountEl = el('span', 'track-selector-count-compact', '');
+    toggleEl.append(labelEl, countEl, compactCountEl, iconElement('chevron-down', { className: 'track-selector-chevron' }));
+    toggleEl.addEventListener('click', () => {
+      expanded = !expanded;
+      paint();
+    });
+    headerEl.append(toggleEl);
+    node.prepend(headerEl);
+  }
+
+  function ensureBody() {
+    if (bodyEl && node.contains(bodyEl)) return false;
+    bodyEl = el('div', 'track-selector-body');
+    bodyInnerEl = el('div', 'track-selector-body-inner');
+    bodyEl.append(bodyInnerEl);
+    node.append(bodyEl);
+    return true;
+  }
 
   function labelFor(choice) {
     return choice.name || t('tracks.unnamed', { n: choice.index + 1 });
   }
 
-  function paint() {
+  function paint({ immediate = false } = {}) {
     if (!node) return;
     if (!currentGpx || currentGpx.network || currentChoices.length < 2) {
+      unmountBody();
       node.hidden = true;
       node.classList.remove('expanded', 'filtered');
       node.textContent = '';
+      headerEl = null;
+      toggleEl = null;
+      labelEl = null;
+      countEl = null;
+      compactCountEl = null;
       onLayoutChange?.();
       return;
     }
 
     node.hidden = false;
-    node.classList.toggle('expanded', expanded);
     node.classList.toggle('filtered', selected !== null);
 
-    const activeChoice = selected !== null ? currentChoices[selected] : null;
-    const header = el('div', 'track-selector-header');
-    const toggle = el('button', 'track-selector-toggle');
-    toggle.type = 'button';
-    toggle.setAttribute('aria-expanded', String(expanded));
-    toggle.title = t('tracks.toggleTitle');
-    toggle.setAttribute('aria-label', t('tracks.toggleTitle'));
+    ensureHeader();
+    toggleEl.setAttribute('aria-expanded', String(expanded));
+    toggleEl.title = t('tracks.toggleTitle');
+    toggleEl.setAttribute('aria-label', t('tracks.toggleTitle'));
 
-    const label = el('span', 'track-selector-label');
+    const activeChoice = selected !== null ? currentChoices[selected] : null;
     if (activeChoice) {
       const dot = el('span', 'track-selector-dot');
       dot.style.backgroundColor = trackColorForIndex(activeChoice.colorIndex);
-      label.append(dot, el('span', 'track-selector-name', labelFor(activeChoice)));
+      labelEl.replaceChildren(dot, el('span', 'track-selector-name', labelFor(activeChoice)));
     } else {
-      label.append(
+      labelEl.replaceChildren(
         iconElement('multi-track', { className: 'track-selector-icon' }),
         el('span', 'track-selector-name', t('tracks.title')),
       );
@@ -365,17 +423,37 @@ export function createTrackSelector({
     const countText = activeChoice
       ? `${selected + 1}/${currentChoices.length}`
       : t('tracks.count', { n: currentChoices.length });
-    const count = el('span', 'track-selector-count', countText);
-    const compactCount = el('span', 'track-selector-count-compact', String(currentChoices.length));
-    toggle.append(label, count, compactCount, iconElement('chevron-down', { className: 'track-selector-chevron' }));
-    toggle.addEventListener('click', () => {
-      expanded = !expanded;
-      paint();
-    });
-    header.append(toggle);
+    countEl.textContent = countText;
+    compactCountEl.textContent = String(currentChoices.length);
 
     if (!expanded) {
-      node.replaceChildren(header);
+      const wasExpanded = node.classList.contains('expanded');
+      node.classList.remove('expanded');
+      if (bodyEl) {
+        if (immediate || !wasExpanded || prefersReducedMotion()) {
+          unmountBody();
+        } else {
+          const targetBody = bodyEl;
+          targetBody.inert = true;
+          targetBody.setAttribute('aria-hidden', 'true');
+          clearCollapseTimer();
+          const finalize = () => {
+            if (expanded || bodyEl !== targetBody) return;
+            unmountBody();
+            onLayoutChange?.();
+          };
+          const onEnd = (event) => {
+            if (event.target !== targetBody || event.propertyName !== 'grid-template-rows') return;
+            targetBody.removeEventListener('transitionend', onEnd);
+            finalize();
+          };
+          targetBody.addEventListener('transitionend', onEnd);
+          collapseTimer = setTimeout(() => {
+            targetBody.removeEventListener('transitionend', onEnd);
+            finalize();
+          }, 210);
+        }
+      }
       onLayoutChange?.();
       return;
     }
@@ -434,7 +512,17 @@ export function createTrackSelector({
 
     const content = el('div', 'track-selector-content');
     content.append(list);
-    node.replaceChildren(header, content);
+
+    clearCollapseTimer();
+    const wasExpanded = node.classList.contains('expanded');
+    const newlyMounted = ensureBody();
+    bodyEl.inert = false;
+    bodyEl.removeAttribute('aria-hidden');
+    bodyInnerEl.replaceChildren(content);
+    if (!wasExpanded && newlyMounted && !immediate && !prefersReducedMotion()) {
+      void bodyEl.offsetHeight;
+    }
+    node.classList.add('expanded');
     if (prevScrollTop > 0) list.scrollTop = prevScrollTop;
     if (prevFocusKey !== null) {
       const target = list.querySelector(`.track-selector-item[data-track-index="${prevFocusKey}"]`);
@@ -452,7 +540,7 @@ export function createTrackSelector({
         ? selectedIndex
         : null;
       if (currentChoices.length < 2) expanded = false;
-      paint();
+      paint({ immediate: true });
     },
     setSelected(selectedIndex) {
       selected = selectedIndex !== null && selectedIndex >= 0 && selectedIndex < currentChoices.length
