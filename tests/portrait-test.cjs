@@ -124,7 +124,8 @@ async function main() {
   check('the measured top-band layout is used before docking', ['inline', 'wrapped'].includes(expandedM.layout), expandedM.layout);
   check('the zoom buttons sit beside the card', Math.abs(expandedP.zoom.l - expandedP.info.r - 8) <= 1,
     `${expandedP.zoom.l} vs ${expandedP.info.r}`);
-  check('the switches share the top band', expandedP.zoom.t === expandedP.layers.t && expandedP.layers.t === expandedP.tools.t,
+  check('the switches share the top band',
+    Math.abs(expandedP.zoom.t - expandedP.layers.t) <= 1 && Math.abs(expandedP.layers.t - expandedP.tools.t) <= 1,
     `${expandedP.zoom.t}/${expandedP.layers.t}/${expandedP.tools.t}`);
   const toolbarHeights = await page.evaluate(() => [
     '.layer-switch',

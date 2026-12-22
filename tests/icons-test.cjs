@@ -257,6 +257,7 @@ async function main() {
   await openViewer(page, base, 'track-time-ele.gpx');
   await waitForLayout(page);
   await page.click('.split-toggle');
+  await page.waitForTimeout(260);
   const split = await page.evaluate(() => {
     return {
       route: window.__readIcon('.split-toggle-label svg'),

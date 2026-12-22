@@ -11,6 +11,12 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+### English
+
+## 1.70.0 — 2026-12-23
+
+### 中文
+
 #### 新增
 
 - **年度轨迹回顾**：
@@ -92,6 +98,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 - **Lower Import Memory & Faster Startup:** Greatly reduced peak memory during KMZ export and large multi-track imports (from hundreds of MB to single-digit MB); optimized tile cache reads and writes to prevent UI stutters and reduce disk scans; sped up startup and window shutdown.
 - **Faster First Paint & Reliable Large Imports:** Reduced initial loading overhead for faster first paint, and fixed transfer errors when importing large track batches or very long filenames.
+
 
 ## 1.54.0 — 2026-12-15
 

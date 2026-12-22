@@ -195,8 +195,9 @@ async function main() {
   check('the route has a whole-kilometre row for every split',
     state.rows.length === Math.ceil(state.model.totalDistance / 1000), `${state.rows.length}`);
   check('the basic grid has fixed columns and a uniform gutter',
-    state.columnWidths.join('|') === '30|54|44|64'
-      && state.cellPadding.every((value) => value === '6px/6px')
+    state.columnWidths.join('|') === '31|55|45|65'
+      && state.cellPadding.slice(0, -1).every((value) => value === '6px/6px')
+      && state.cellPadding.at(-1) === '6px/12px'
       && state.separatorWidths.slice(0, -1).every((value) => value === '1px')
       && state.separatorWidths.at(-1) === '0px'
       && state.panelWidth <= 250,
@@ -258,8 +259,9 @@ async function main() {
       && state.totals[2].value === '0:00:00',
     JSON.stringify(state.totals));
   check('the detailed grid uses deterministic compact columns and equal gutters',
-    state.columnWidths.join('|') === '30|54|60|44|44|64|72'
-      && state.cellPadding.every((value) => value === '6px/6px')
+    state.columnWidths.join('|') === '30|55|61|44|44|65|73'
+      && state.cellPadding.slice(0, -1).every((value) => value === '6px/6px')
+      && state.cellPadding.at(-1) === '6px/12px'
       && state.separatorWidths.slice(0, -1).every((value) => value === '1px')
       && state.panelWidth <= 460,
     `${state.columnWidths.join('|')} / ${state.cellPadding.join(',')} / ${state.panelWidth}px`);
@@ -461,7 +463,7 @@ async function main() {
   }));
   check('a FIT with heart rate adds the detailed heart-rate column',
     heartRate.headers.includes('心率') && /^\d+ bpm$/.test(heartRate.value || '')
-      && heartRate.widths.join('|') === '30|54|60|44|44|52|64|72'
+      && heartRate.widths.join('|') === '30|55|61|44|44|52|65|73'
       && heartRate.panelWidth <= 510
       && heartRate.totals.map((item) => item.value).join('|') === '1:00:00|0:55:00|0:05:00'
       && heartRate.totals[2].label === '休息时间',

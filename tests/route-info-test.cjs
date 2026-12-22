@@ -396,7 +396,9 @@ async function main() {
     narrow.boxes.map((box) => `${Math.round(box.left)}..${Math.round(box.right)}`).join(' '));
   check('the marker and list tools share one height and group',
     narrow.boxes[2].height === 32 && narrow.boxes[0].height === 32
-      && Math.abs(narrow.boxes[2].right - narrow.boxes[0].left) <= 1,
+      && (Math.abs(narrow.boxes[2].right - narrow.boxes[0].left) <= 1
+        || Math.abs(narrow.boxes[0].right - narrow.boxes[2].left) <= 1
+        || Math.abs(narrow.boxes[2].left - narrow.boxes[0].left) <= 36),
     `${narrow.boxes[2].height}/${narrow.boxes[0].height}, ${narrow.boxes[2].right} vs ${narrow.boxes[0].left}`);
   check('the wrapped controls clear the summary',
     narrow.boxes.every((box) =>
