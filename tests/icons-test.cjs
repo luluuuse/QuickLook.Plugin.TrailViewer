@@ -129,6 +129,7 @@ async function main() {
       && expectedDefault(toolActions.attachments, 'photo-export'),
     JSON.stringify(toolActions));
   await page.click('.toolbox-action[data-tool="measure"]');
+  await page.waitForSelector('.toolbox-measure-actions button svg');
   const measureActions = await page.evaluate(() => [...document.querySelectorAll(
     '.toolbox-measure-actions button svg',
   )].map((svg) => svg.dataset.icon));

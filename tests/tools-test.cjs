@@ -394,6 +394,7 @@ async function main() {
 
   await page.click('.toolbox-coordinate .toolbox-back');
   await page.click('.toolbox-action[data-tool="attachments"]');
+  await page.waitForSelector('.toolbox-attachment-export.all');
   const attachmentActions = await page.evaluate(() => ({
     all: document.querySelector('.toolbox-attachment-export.all')?.textContent,
     local: document.querySelector('.toolbox-attachment-export.local')?.textContent,
