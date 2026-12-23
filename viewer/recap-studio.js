@@ -3,6 +3,7 @@
 // visual "看图识线" naming workbench with AI batch copy/paste, and PNG export.
 
 import { formatDistance, formatElevation, formatSpeed, getUnitSystem } from './format.js';
+import { ensureStylesheet } from './lazy-css.js';
 import { iconElement } from './icons.js';
 import { buildRecapDataset, ensureRecapGeoMaps, extractRecapTrack } from './recap-analysis.js';
 import { buildStandardTrackFileName, needsStandardRename } from './recap-regions.js';
@@ -69,19 +70,6 @@ export function handleRecapEscape() {
 
 export function refreshRecapStudio(opts = {}) {
   activeRefreshHandler?.(opts);
-}
-
-function ensureRecapCss() {
-  if (document.getElementById(RECAP_CSS_ID)) return Promise.resolve();
-  return new Promise((resolve) => {
-    const link = document.createElement('link');
-    link.id = RECAP_CSS_ID;
-    link.rel = 'stylesheet';
-    link.href = 'css/recap.css';
-    link.addEventListener('load', () => resolve(undefined), { once: true });
-    link.addEventListener('error', () => resolve(undefined), { once: true });
-    document.head.append(link);
-  });
 }
 
 function base64Of(bytes) {
@@ -333,7 +321,7 @@ export async function openRecapStudio({
     activeEscapeHandler = escapeLoading;
   }
 
-  await Promise.all([ensureRecapCss(), loadHostPeakStore()]);
+  await Promise.all([ensureStylesheet('css/recap.css', { id: RECAP_CSS_ID }), loadHostPeakStore()]);
   if (myToken !== openToken || loadingCancelled) {
     cleanupLoading();
     return;

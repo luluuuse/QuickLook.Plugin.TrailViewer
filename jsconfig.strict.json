@@ -63,6 +63,18 @@
     "viewer/coordinates.js",
     "viewer/single-track-recog.js",
     "viewer/compare-session.js",
-    "viewer/profile-chart.js"
+    "viewer/editor-session.js",
+    "viewer/lazy-tools.js",
+    "viewer/profile-chart.js",
+    "viewer/recap-analysis.js",
+    "viewer/recap-render-core.js",
+    "viewer/recap-render-atlas.js",
+    "viewer/recap-render-terrain.js",
+    "viewer/recap-render-bio.js",
+    "viewer/recap-studio.js",
+    "viewer/ui-feedback.js",
+    "viewer/focus.js",
+    "viewer/regional-presets.js",
+    "viewer/swiss-scale.js"
   ]
 }

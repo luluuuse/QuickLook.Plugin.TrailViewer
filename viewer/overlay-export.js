@@ -57,6 +57,22 @@ function base64Of(bytes) {
   return btoa(text);
 }
 
+/**
+ * @param {{
+ *   el: any,
+ *   t: any,
+ *   post: any,
+ *   showToast: any,
+ *   params: any,
+ *   gpx: any,
+ *   summary: any,
+ *   elevations: any,
+ *   routeModel: any,
+ *   fileName: any,
+ *   onSettingsChange: any,
+ *   waitOverlayClipboard?: ((clipId: string, timeoutMs?: number) => Promise<any>) | null,
+ * }} opts
+ */
 export function createOverlayExport({
   el,
   t,
@@ -194,6 +210,12 @@ export function createOverlayExport({
     });
   }
 
+  /**
+   * @param {Uint8Array} bytes
+   * @param {string} name
+   * @param {string} doneCommand
+   * @param {string | null} [explicitId]
+   */
   function postChunked(bytes, name, doneCommand, explicitId = null) {
     const data = base64Of(bytes);
     const chunk = 1 << 18;

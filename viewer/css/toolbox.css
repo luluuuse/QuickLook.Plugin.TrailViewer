@@ -546,37 +546,23 @@
 
 .toolbox-weather-sun-trigger:hover:not(:disabled) .toolbox-weather-sun-dot,
 .toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot {
-  border-color: color-mix(in srgb, #fbbf24 80%, var(--accent-muted));
-  background: color-mix(in srgb, #f59e0b 20%, var(--panel));
-  color: #fbbf24;
-  box-shadow: 0 0 6px rgba(251, 191, 36, 0.42);
+  border-color: var(--sun-dot-active-border);
+  background: var(--sun-dot-active-bg);
+  color: var(--sun-dot-active-fg);
+  box-shadow: var(--sun-dot-active-shadow);
 }
 
 .toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot {
   transform: scale(1.08);
 }
 
-:root[data-theme="swiss"] .toolbox-weather-sun-trigger:hover:not(:disabled) .toolbox-weather-sun-dot,
-:root[data-theme="nordic"] .toolbox-weather-sun-trigger:hover:not(:disabled) .toolbox-weather-sun-dot,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-sun-trigger:hover:not(:disabled) .toolbox-weather-sun-dot,
-:root[data-theme="swiss"] .toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot,
-:root[data-theme="nordic"] .toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-sun-trigger.is-active .toolbox-weather-sun-dot {
-  border-color: rgba(180, 83, 9, 0.65);
-  background: #fef3c7;
-  color: #b45309;
-  box-shadow: 0 0 6px rgba(245, 158, 11, 0.28);
-}
-
 .toolbox-weather-sun-dot[hidden] {
   display: none;
 }
 
-:root[data-theme="swiss"] .toolbox-weather-sun-trigger.is-active,
-:root[data-theme="nordic"] .toolbox-weather-sun-trigger.is-active,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-sun-trigger.is-active {
-  border-color: rgba(180, 83, 9, 0.52);
-  box-shadow: 0 0 8px rgba(245, 158, 11, 0.26);
+.toolbox-weather-sun-trigger.is-active {
+  border-color: var(--sun-trigger-active-border);
+  box-shadow: var(--sun-trigger-active-shadow);
 }
 
 .toolbox-sun-drawer {
@@ -637,27 +623,15 @@
 }
 
 .toolbox-sun-icon.is-sunrise {
-  color: #f6b756;
+  color: var(--sun-icon-sunrise);
 }
 
 .toolbox-sun-icon.is-sunset {
-  color: #ef8256;
+  color: var(--sun-icon-sunset);
 }
 
 .toolbox-sun-icon.is-dusk {
-  color: #8ea9e6;
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-sun-icon.is-sunrise {
-  color: #b45309;
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-sun-icon.is-sunset {
-  color: #c2410c;
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-sun-icon.is-dusk {
-  color: #3730a3;
+  color: var(--sun-icon-dusk);
 }
 
 .toolbox-sun-date {
@@ -689,14 +663,7 @@
 
 .toolbox-weather-card:has(.toolbox-weather-link:hover:not(:disabled)) {
   border-color: var(--border-control);
-  box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.045);
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card:has(.toolbox-weather-link:hover:not(:disabled)),
-:root[data-theme="nordic"] .toolbox-weather-card:has(.toolbox-weather-link:hover:not(:disabled)),
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card:has(.toolbox-weather-link:hover:not(:disabled)) {
-  border-color: var(--border-control);
-  box-shadow: inset 0 0 0 999px rgba(24, 34, 46, 0.035);
+  box-shadow: inset 0 0 0 999px var(--weather-card-hover-wash);
 }
 
 .toolbox-weather-head .toolbox-weather-link {
@@ -769,16 +736,16 @@
   transform: none;
 }
 
-/* Provider-specific atmospheric tints & hover micro-animations (dark themes default, Swiss parchment below). */
+/* Provider-specific atmospheric tints & hover micro-animations (calibrated via tokens.css). */
 .toolbox-weather-card[data-active-provider="windy"]::before {
-  background: radial-gradient(125% 110% at 88% 12%, rgba(56, 189, 248, 0.22), rgba(56, 189, 248, 0.04) 58%, transparent 82%);
+  background: radial-gradient(125% 110% at 88% 12%, var(--weather-windy-glow), var(--weather-windy-glow-mid) 58%, transparent 82%);
 }
 
 .toolbox-weather-card[data-active-provider="windy"]::after {
   background-image: repeating-linear-gradient(
     -14deg,
     transparent 0 10px,
-    rgba(125, 211, 252, 0.22) 10px 11.5px,
+    var(--weather-windy-line) 10px 11.5px,
     transparent 11.5px 22px
   );
   background-size: 64px 64px;
@@ -789,19 +756,19 @@
 }
 
 .toolbox-weather-card[data-active-provider="windy"] .toolbox-action-icon {
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.14);
+  color: var(--weather-windy-fg);
+  background: var(--weather-windy-bg);
 }
 
 .toolbox-weather-card[data-active-provider="ventusky"]::before {
-  background: radial-gradient(125% 110% at 86% 12%, rgba(99, 132, 241, 0.24), rgba(99, 132, 241, 0.05) 58%, transparent 82%);
+  background: radial-gradient(125% 110% at 86% 12%, var(--weather-ventusky-glow), var(--weather-ventusky-glow-mid) 58%, transparent 82%);
 }
 
 .toolbox-weather-card[data-active-provider="ventusky"]::after {
   background-image: repeating-linear-gradient(
     112deg,
     transparent 0 9px,
-    rgba(165, 180, 252, 0.16) 9px 10px,
+    var(--weather-ventusky-line) 9px 10px,
     transparent 10px 18px
   );
   background-size: 28px 36px;
@@ -812,14 +779,14 @@
 }
 
 .toolbox-weather-card[data-active-provider="ventusky"] .toolbox-action-icon {
-  color: #818cf8;
-  background: rgba(129, 140, 248, 0.15);
+  color: var(--weather-ventusky-fg);
+  background: var(--weather-ventusky-bg);
 }
 
 .toolbox-weather-card[data-active-provider="zoomearth"]::before {
   background:
-    radial-gradient(95% 110% at 88% 15%, rgba(139, 92, 246, 0.22), transparent 64%),
-    radial-gradient(85% 95% at 18% 90%, rgba(56, 189, 248, 0.14), transparent 68%);
+    radial-gradient(95% 110% at 88% 15%, var(--weather-zoomearth-glow-a), transparent 64%),
+    radial-gradient(85% 95% at 18% 90%, var(--weather-zoomearth-glow-b), transparent 68%);
 }
 
 .toolbox-weather-card[data-active-provider="zoomearth"]::after {
@@ -836,16 +803,16 @@
 }
 
 .toolbox-weather-card[data-active-provider="zoomearth"] .toolbox-action-icon {
-  color: #a78bfa;
-  background: rgba(167, 139, 250, 0.15);
+  color: var(--weather-zoomearth-fg);
+  background: var(--weather-zoomearth-bg);
 }
 
 .toolbox-weather-card[data-active-provider="peakfinder"]::before {
-  background: radial-gradient(115% 120% at 84% 12%, rgba(245, 158, 11, 0.25), rgba(251, 146, 60, 0.06) 56%, transparent 82%);
+  background: radial-gradient(115% 120% at 84% 12%, var(--weather-peakfinder-glow), var(--weather-peakfinder-glow-mid) 56%, transparent 82%);
 }
 
 .toolbox-weather-card[data-active-provider="peakfinder"]::after {
-  background: linear-gradient(180deg, rgba(251, 191, 36, 0.16), rgba(245, 158, 11, 0.05));
+  background: linear-gradient(180deg, var(--weather-peakfinder-ridge-a), var(--weather-peakfinder-ridge-b));
   clip-path: polygon(0% 100%, 0% 84%, 16% 62%, 31% 78%, 48% 48%, 63% 72%, 79% 54%, 93% 74%, 100% 66%, 100% 100%);
 }
 
@@ -854,17 +821,17 @@
 }
 
 .toolbox-weather-card[data-active-provider="peakfinder"] .toolbox-action-icon {
-  color: #f59e0b;
-  background: rgba(245, 158, 11, 0.15);
+  color: var(--weather-peakfinder-fg);
+  background: var(--weather-peakfinder-bg);
 }
 
 .toolbox-weather-card[data-active-provider="shademap"]::before {
   background: linear-gradient(
     128deg,
-    rgba(251, 191, 36, 0.22) 0%,
-    rgba(251, 191, 36, 0.06) 45%,
-    rgba(15, 23, 42, 0.26) 54%,
-    rgba(51, 65, 85, 0.18) 100%
+    var(--weather-shademap-sun-a) 0%,
+    var(--weather-shademap-sun-b) 45%,
+    var(--weather-shademap-shade-a) 54%,
+    var(--weather-shademap-shade-b) 100%
   );
 }
 
@@ -884,110 +851,8 @@
 }
 
 .toolbox-weather-card[data-active-provider="shademap"] .toolbox-action-icon {
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.15);
-}
-
-/* Light-theme (Swiss, Nordic, iOS light) ink & wash calibration. */
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="windy"]::before,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="windy"]::before,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="windy"]::before {
-  background: radial-gradient(125% 110% at 88% 12%, rgba(2, 132, 199, 0.15), rgba(2, 132, 199, 0.03) 58%, transparent 82%);
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="windy"]::after,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="windy"]::after,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="windy"]::after {
-  background-image: repeating-linear-gradient(
-    -14deg,
-    transparent 0 11px,
-    rgba(2, 132, 199, 0.13) 11px 12px,
-    transparent 12px 22px
-  );
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="windy"] .toolbox-action-icon,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="windy"] .toolbox-action-icon,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="windy"] .toolbox-action-icon {
-  color: #0369a1;
-  background: rgba(2, 132, 199, 0.12);
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="ventusky"]::before,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="ventusky"]::before,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="ventusky"]::before {
-  background: radial-gradient(125% 110% at 86% 12%, rgba(79, 70, 229, 0.14), rgba(79, 70, 229, 0.03) 58%, transparent 82%);
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="ventusky"]::after,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="ventusky"]::after,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="ventusky"]::after {
-  background-image: repeating-linear-gradient(
-    112deg,
-    transparent 0 9px,
-    rgba(79, 70, 229, 0.14) 9px 10px,
-    transparent 10px 18px
-  );
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="ventusky"] .toolbox-action-icon,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="ventusky"] .toolbox-action-icon,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="ventusky"] .toolbox-action-icon {
-  color: #4338ca;
-  background: rgba(79, 70, 229, 0.11);
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="zoomearth"]::before,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="zoomearth"]::before,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="zoomearth"]::before {
-  background:
-    radial-gradient(95% 110% at 88% 15%, rgba(109, 40, 217, 0.14), transparent 64%),
-    radial-gradient(85% 95% at 18% 90%, rgba(2, 132, 199, 0.10), transparent 68%);
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="zoomearth"] .toolbox-action-icon,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="zoomearth"] .toolbox-action-icon,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="zoomearth"] .toolbox-action-icon {
-  color: #6d28d9;
-  background: rgba(109, 40, 217, 0.11);
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="peakfinder"]::before,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="peakfinder"]::before,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="peakfinder"]::before {
-  background: radial-gradient(115% 120% at 84% 12%, rgba(217, 119, 6, 0.17), rgba(234, 88, 12, 0.04) 56%, transparent 82%);
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="peakfinder"]::after,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="peakfinder"]::after,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="peakfinder"]::after {
-  background: linear-gradient(180deg, rgba(217, 119, 6, 0.16), rgba(217, 119, 6, 0.04));
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="peakfinder"] .toolbox-action-icon,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="peakfinder"] .toolbox-action-icon,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="peakfinder"] .toolbox-action-icon {
-  color: #b45309;
-  background: rgba(217, 119, 6, 0.12);
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="shademap"]::before,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="shademap"]::before,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="shademap"]::before {
-  background: linear-gradient(
-    128deg,
-    rgba(217, 119, 6, 0.16) 0%,
-    rgba(217, 119, 6, 0.05) 45%,
-    rgba(30, 41, 59, 0.13) 54%,
-    rgba(51, 65, 85, 0.09) 100%
-  );
-}
-
-:root[data-theme="swiss"] .toolbox-weather-card[data-active-provider="shademap"] .toolbox-action-icon,
-:root[data-theme="nordic"] .toolbox-weather-card[data-active-provider="shademap"] .toolbox-action-icon,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-weather-card[data-active-provider="shademap"] .toolbox-action-icon {
-  color: #b45309;
-  background: rgba(217, 119, 6, 0.12);
+  color: var(--weather-shademap-fg);
+  background: var(--weather-shademap-bg);
 }
 
 @keyframes weather-wind-drift {
@@ -2553,78 +2418,42 @@
 
 /* Edit track: cobalt blueprint diagonal glow */
 .toolbox-quick-action[data-tool="edit"] .toolbox-action-icon {
-  color: #60a5fa;
-  background: rgba(59, 130, 246, 0.16);
+  color: var(--tool-edit-fg);
+  background: var(--tool-edit-bg);
 }
 
 .toolbox-quick-action[data-tool="edit"]::before {
-  background: radial-gradient(125% 115% at 90% 82%, rgba(59, 130, 246, 0.22), transparent 72%);
+  background: radial-gradient(125% 115% at 90% 82%, var(--tool-edit-glow), transparent 72%);
 }
 
 .toolbox-quick-action[data-tool="edit"]::after {
   background: repeating-linear-gradient(
     -35deg,
-    rgba(96, 165, 250, 0.14) 0 1px,
+    var(--tool-edit-stripe) 0 1px,
     transparent 1px 10px
   );
   -webkit-mask-image: linear-gradient(110deg, transparent 36%, #000 100%);
   mask-image: linear-gradient(110deg, transparent 36%, #000 100%);
 }
 
-:root[data-theme="swiss"] .toolbox-quick-action[data-tool="edit"] .toolbox-action-icon,
-:root[data-theme="nordic"] .toolbox-quick-action[data-tool="edit"] .toolbox-action-icon,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-quick-action[data-tool="edit"] .toolbox-action-icon {
-  color: #1d4ed8;
-  background: rgba(37, 99, 235, 0.11);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="edit"]::before {
-  background: radial-gradient(125% 115% at 90% 82%, rgba(37, 99, 235, 0.12), transparent 72%);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="edit"]::after {
-  background: repeating-linear-gradient(
-    -35deg,
-    rgba(29, 78, 216, 0.14) 0 1px,
-    transparent 1px 10px
-  );
-}
-
 /* Compare reference tracks: coral-rose dual trail glow (distinct from measure emerald) */
 .toolbox-quick-action[data-tool="compare"] .toolbox-action-icon {
   position: relative;
   overflow: visible;
-  color: #fb7185;
-  background: rgba(251, 113, 133, 0.16);
+  color: var(--tool-compare-fg);
+  background: var(--tool-compare-bg);
 }
 
 .toolbox-quick-action[data-tool="compare"]::before {
-  background: radial-gradient(125% 115% at 90% 24%, rgba(251, 113, 133, 0.22), transparent 72%);
+  background: radial-gradient(125% 115% at 90% 24%, var(--tool-compare-glow), transparent 72%);
 }
 
 .toolbox-quick-action[data-tool="compare"]::after {
   background:
-    repeating-linear-gradient(90deg, rgba(251, 113, 133, 0.38) 0 5px, transparent 5px 10px) left 72% / 100% 2px no-repeat,
-    repeating-linear-gradient(90deg, rgba(253, 186, 116, 0.30) 0 4px, transparent 4px 9px) left 86% / 100% 1.5px no-repeat;
+    repeating-linear-gradient(90deg, var(--tool-compare-dash-a) 0 5px, transparent 5px 10px) left 72% / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, var(--tool-compare-dash-b) 0 4px, transparent 4px 9px) left 86% / 100% 1.5px no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 30%, #000 100%);
   mask-image: linear-gradient(90deg, transparent 30%, #000 100%);
-}
-
-:root[data-theme="swiss"] .toolbox-quick-action[data-tool="compare"] .toolbox-action-icon,
-:root[data-theme="nordic"] .toolbox-quick-action[data-tool="compare"] .toolbox-action-icon,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-quick-action[data-tool="compare"] .toolbox-action-icon {
-  color: #be123c;
-  background: rgba(225, 29, 72, 0.11);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="compare"]::before {
-  background: radial-gradient(125% 115% at 90% 24%, rgba(225, 29, 72, 0.12), transparent 72%);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .toolbox-quick-action[data-tool="compare"]::after {
-  background:
-    repeating-linear-gradient(90deg, rgba(190, 18, 60, 0.28) 0 5px, transparent 5px 10px) left 72% / 100% 2px no-repeat,
-    repeating-linear-gradient(90deg, rgba(217, 119, 6, 0.24) 0 4px, transparent 4px 9px) left 86% / 100% 1.5px no-repeat;
 }
 
 .toolbox-compare-badge {

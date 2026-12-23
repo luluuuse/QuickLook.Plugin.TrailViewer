@@ -85,31 +85,31 @@ export function createUiFeedback({ t, toolbox, afterShow }) {
       node.append(msg);
       const actions = document.createElement('span');
       actions.className = 'toast-actions';
-      if (hasPrimary) {
+      if (hasPrimary && options) {
         const actionBtn = document.createElement('button');
         actionBtn.type = 'button';
         actionBtn.className = 'toast-action-btn';
         actionBtn.dataset.toastAction = 'primary';
-        actionBtn.textContent = options.actionLabel;
+        actionBtn.textContent = options.actionLabel || '';
+        const primaryCb = options.onAction;
         actionBtn.addEventListener('click', (event) => {
           event.stopPropagation();
-          const cb = options.onAction;
           dismissToast();
-          cb?.();
+          primaryCb?.();
         });
         actions.append(actionBtn);
       }
-      if (hasSecondary) {
+      if (hasSecondary && options) {
         const secondaryBtn = document.createElement('button');
         secondaryBtn.type = 'button';
         secondaryBtn.className = 'toast-secondary-btn';
         secondaryBtn.dataset.toastAction = 'secondary';
-        secondaryBtn.textContent = options.secondaryLabel;
+        secondaryBtn.textContent = options.secondaryLabel || '';
+        const secondaryCb = options.onSecondary;
         secondaryBtn.addEventListener('click', (event) => {
           event.stopPropagation();
-          const cb = options.onSecondary;
           dismissToast();
-          cb?.();
+          secondaryCb?.();
         });
         actions.append(secondaryBtn);
       }

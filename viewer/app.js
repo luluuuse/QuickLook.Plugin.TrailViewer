@@ -8,6 +8,8 @@ import { ensureI18nDomain, getLang, isChinese, onLangChange, setLang, t, units }
 import { ensureStylesheet } from './lazy-css.js';
 import { createSingleTrackRecog } from './single-track-recog.js';
 import { createCompareSession } from './compare-session.js';
+import { createEditorSession } from './editor-session.js';
+import { createLazyMeasurement, createLazyOverlayExport, createLazyPlaybackBinding } from './lazy-tools.js';
 import { THEMES, getTheme, initTheme, onThemeChange, setTheme } from './theme.js';
 import { attachSwissScaleRatio } from './swiss-scale.js';
 import { installSpaceGuard } from './focus.js';
@@ -42,14 +44,9 @@ import {
 } from './format.js';
 import { createWaypointContent, renderPointPopup } from './waypoint-content.js';
 import {
-  abortEnterEditor,
-  beginEnterEditor,
-  commitEnterEditor,
   createViewModeState,
-  exitEditor,
   get3DController,
   is3DActive,
-  isEditorBusy,
 } from './view-mode.js';
 import { create3DViewController } from './view-3d-controller.js';
 import { getDiagnostics, recordDiagnostic } from './diagnostics.js';
@@ -62,7 +59,7 @@ import { createTrackViewController } from './track-view-controller.js';
 import { createTrackColorControl, savedTrackColor } from './track-color-control.js';
 import { createWaypointController } from './waypoint-controller.js';
 import { createKeyboardController } from './keyboard-controller.js';
-import { getSavedPlaybackMarkerStyle, savePlaybackMarkerStyle } from './playback-marker-meta.js';
+import { getSavedPlaybackMarkerStyle } from './playback-marker-meta.js';
 import { MAP_OVERLAYS } from './layer-registry.js';
 import { customEntryDisplayName } from './custom-layers.js';
 import {
@@ -507,10 +504,10 @@ const waypointController = createWaypointController({
   params,
   onPreferenceChange: () => syncPreferences(),
   onVisibilityChange: (visible) => {
-    if (!editorStore?.isActive()) {
+    if (!editorSession?.isActive()) {
       activeTrackLayer?.setAnnotationMarkersVisible(visible);
     }
-    editorOverlay?.setWaypointsVisible?.(visible);
+    editorSession?.getOverlay()?.setWaypointsVisible?.(visible);
     active3D()?.setWaypointsVisible?.(visible);
   },
   onFocus: (stop, popup) => {
@@ -550,7 +547,7 @@ const profileController = createProfileController({
   setProfilePins: (pins) => { profilePins = pins; },
   getStops: () => waypointController.stops(),
   focusStop: (index) => {
-    if (!editorStore?.isActive()) waypointController.focus(index);
+    if (!editorSession?.isActive()) waypointController.focus(index);
   },
   revealPoint: (latlng, options) => {
     if (!is3DActive(viewMode)) mapViewController?.revealPoint(latlng, options);
@@ -565,7 +562,7 @@ const profileController = createProfileController({
   },
   onRangeSelect: (range) => focusProfileRange(range),
   onCropRange: (fromMeters, toMeters) => openTrackEditor({ initialTool: 'crop', cropRange: [fromMeters, toMeters] }),
-  isEditingSuspended: () => Boolean(editorStore?.isActive()),
+  isEditingSuspended: () => Boolean(editorSession?.isActive()),
 });
 let overlayExport = null;
 let toolboxController = null;
@@ -591,191 +588,27 @@ function bindPlaybackToProfile(prof, scrub) {
   playbackController = null;
   hostBridge.setPlaybackState(false);
   if (!prof || !Array.isArray(prof.samples) || prof.samples.length < 2) return;
-  userDisabled3DFollow = false;
-  let lastPlaybackStatus = 'idle';
-  let realPlayback = null;
-  let playbackPromise = null;
-  let playbackDestroyed = false;
-  const lastSample = prof.samples[prof.samples.length - 1];
-  const totalDist = Number.isFinite(lastSample?.distanceMeters)
-    ? lastSample.distanceMeters
-    : (Number.isFinite(lastSample?.along) ? lastSample.along : 0);
-  const idleState = () => ({
-    status: 'idle',
-    speed: 1,
-    direction: 1,
-    signedSpeed: 1,
-    loop: false,
-    follow: false,
-    distanceMeters: 0,
-    totalDistanceMeters: totalDist,
-    canPlay: prof.samples.length >= 2 && totalDist > 0,
-    followHolding: false,
-  });
-  const ensurePlayback = () => {
-    if (realPlayback) return Promise.resolve(realPlayback);
-    if (!playbackPromise) {
-      playbackPromise = import('./playback-controller.js').then(({ createPlaybackController }) => {
-        if (playbackDestroyed) return null;
-        realPlayback = createPlaybackController({
-          samples: prof.samples,
-          onFrame: (frame) => {
-            activeProfile?.setPlaybackFrame?.(frame);
-            const in3D = Boolean(active3D());
-            activeScrub?.showPlaybackAt?.(frame.distanceMeters, {
-              lat: frame.lat,
-              lon: frame.lon,
-              ele: frame.ele,
-              bearingDeg: frame.bearingDeg,
-              speed: frame.speed,
-              follow: frame.follow,
-              active2D: !in3D,
-              isPlaying: frame.status === 'playing',
-              profileHidden: Boolean(activeProfile?.isCollapsed?.()),
-            });
-            if (in3D) {
-              const pose = {
-                lat: frame.lat,
-                lon: frame.lon,
-                camLat: frame.camLat,
-                camLon: frame.camLon,
-                bearing: frame.camBearingDeg,
-                iconBearing: frame.bearingDeg,
-                grade: frame.grade,
-                speed: frame.speed,
-                totalDistanceMeters: frame.totalDistanceMeters,
-                follow: frame.follow,
-                isPlaying: frame.status === 'playing',
-                direction: frame.direction,
-              };
-              if (isWindowResizing) {
-                pending3DPlaybackPose = pose;
-              } else {
-                pending3DPlaybackPose = null;
-                set3DPlaybackPose(pose);
-              }
-            }
-          },
-          onStateChange: (state) => {
-            const prevStatus = lastPlaybackStatus;
-            lastPlaybackStatus = state.status;
-            hostBridge.setPlaybackState(state.status !== 'idle');
-            if (state.status === 'idle') {
-              userDisabled3DFollow = false;
-              activeProfile?.setPlaybackState?.({ ...state, followHolding: false });
-              pending3DPlaybackPose = null;
-              activeScrub?.clearPlayback?.();
-              active3D()?.clearPlaybackPose?.();
-              active3D()?.setHighlightPoint?.(null, null);
-            } else {
-              // Default follow ON when starting playback in 3D mode (unless user explicitly disabled it this session)
-              if (prevStatus === 'idle' && state.status === 'playing' && active3D() && !userDisabled3DFollow && !state.follow) {
-                realPlayback?.setFollow?.(true);
-                return;
-              }
-              activeProfile?.setPlaybackState?.(state);
-              activeScrub?.setPlaybackPlaying?.(state.status === 'playing');
-              active3D()?.setPlaybackPlaying?.(state.status === 'playing');
-            }
-          },
-        });
-        return realPlayback;
-      }).catch((err) => {
-        playbackPromise = null;
-        throw err;
-      });
-    }
-    return playbackPromise;
-  };
-  const callPlayback = (fn) => {
-    if (realPlayback) return fn(realPlayback);
-    return ensurePlayback().then((ctrl) => (ctrl ? fn(ctrl) : undefined)).catch(() => {});
-  };
-  playbackController = {
-    getState: () => (realPlayback ? realPlayback.getState() : idleState()),
-    toggle: () => callPlayback((c) => c.toggle()),
-    play: () => callPlayback((c) => c.play()),
-    pause: () => { realPlayback?.pause(); },
-    stop: () => { realPlayback?.stop(); },
-    restart: () => callPlayback((c) => c.restart()),
-    shuttleReverse: () => callPlayback((c) => c.shuttleReverse()),
-    shuttleForward: () => callPlayback((c) => c.shuttleForward()),
-    seek: (m) => callPlayback((c) => c.seek(m)),
-    cycleSpeed: () => callPlayback((c) => c.cycleSpeed()),
-    toggleLoop: () => callPlayback((c) => c.toggleLoop()),
-    toggleFollow: () => (realPlayback ? realPlayback.toggleFollow() : (callPlayback((c) => c.toggleFollow()), false)),
-    setFollow: (v) => { realPlayback?.setFollow(v); },
-    destroy: () => {
-      playbackDestroyed = true;
-      realPlayback?.destroy();
-    },
-  };
-  let resumeAfterScrub = false;
-  let resumeAfterSlider = false;
-  prof.setPlaybackHandlers?.({
-    onToggle: () => playbackController?.toggle(),
-    onPause: () => playbackController?.pause(),
-    onRestart: () => playbackController?.restart(),
-    onShuttleReverse: () => playbackController?.shuttleReverse(),
-    onShuttleForward: () => playbackController?.shuttleForward(),
-    onScrubStart: () => {
-      resumeAfterSlider = playbackController?.getState().status === 'playing';
-      if (resumeAfterSlider) playbackController?.pause();
-    },
-    onScrub: (ratio) => {
-      const st = playbackController?.getState();
-      if (!st || !(st.totalDistanceMeters > 0)) return;
-      playbackController?.seek(st.totalDistanceMeters * ratio);
-    },
-    onScrubEnd: () => {
-      if (resumeAfterSlider) {
-        resumeAfterSlider = false;
-        playbackController?.play();
-      }
-    },
-    onCycleSpeed: () => playbackController?.cycleSpeed(),
-    onToggleLoop: () => playbackController?.toggleLoop(),
-    onToggleFollow: () => {
-      const nextFollow = playbackController?.toggleFollow?.();
-      if (active3D()) userDisabled3DFollow = !nextFollow;
-    },
-    onSelectMarkerStyle: (styleId) => {
-      const safe = savePlaybackMarkerStyle(styleId);
-      currentPlaybackMarker = safe;
-      activeScrub?.setPlaybackMarkerStyle?.(safe);
-      active3D()?.setPlaybackMarkerStyle?.(safe);
-      syncPreferences();
-    },
-    onStop: () => playbackController?.stop(),
-  });
-  prof.setPlaybackState?.(playbackController.getState());
-  scrub?.setUserCameraHandler?.(() => playbackController?.setFollow(false));
-  scrub?.setPlaybackScrubHandlers?.({
-    isActive: () => Boolean(playbackController && playbackController.getState().status !== 'idle'),
-    onSeekStart: () => {
-      resumeAfterScrub = playbackController?.getState().status === 'playing';
-      if (resumeAfterScrub) playbackController?.pause();
-    },
-    onSeek: (meters) => playbackController?.seek(meters),
-    onSeekEnd: () => {
-      if (resumeAfterScrub) {
-        resumeAfterScrub = false;
-        playbackController?.play();
-      }
-    },
-  });
-  set3DUserInteractHandler(null);
-  set3DFollowHoldHandler((holding) => {
-    activeProfile?.setPlaybackState?.({ followHolding: Boolean(holding) });
+  playbackController = createLazyPlaybackBinding({
+    prof,
+    scrub,
+    hostBridge,
+    getActiveProfile: () => activeProfile,
+    getActiveScrub: () => activeScrub,
+    getActive3D: () => active3D(),
+    getIsWindowResizing: () => isWindowResizing,
+    setPending3DPlaybackPose: (pose) => { pending3DPlaybackPose = pose; },
+    set3DPlaybackPose: (pose) => set3DPlaybackPose(pose),
+    set3DUserInteractHandler: (fn) => set3DUserInteractHandler(fn),
+    set3DFollowHoldHandler: (fn) => set3DFollowHoldHandler(fn),
+    getUserDisabled3DFollow: () => userDisabled3DFollow,
+    setUserDisabled3DFollow: (v) => { userDisabled3DFollow = v; },
+    setCurrentPlaybackMarker: (safe) => { currentPlaybackMarker = safe; },
+    syncPreferences: () => syncPreferences(),
   });
 }
 let mapInstance = null;
-let editorStore = null;
-let editorOverlay = null;
-let editorShell = null;
-let editorLoadPromise = null;
+let editorSession = null;
 let editorContext = null;
-let savedColorModeBeforeEdit = null;
 let currentCoordSystem = (params.get('coordSystem') || readStored('coordSystem')) === 'gcj02' ? 'gcj02' : 'wgs84';
 
 function formatTrackParseError(err) {
@@ -821,7 +654,7 @@ const compareSession = createCompareSession({
   getTrackViewController: () => trackViewController,
   getTrackColorControl: () => trackColorControl,
   getActive3D: () => active3D(),
-  getEditorStore: () => editorStore,
+  getEditorStore: () => editorSession?.getStore(),
   renderInfo,
   syncPreferences: () => syncPreferences(),
 });
@@ -841,339 +674,56 @@ let toggle3DView = () => {};
 let sync3DTracks = () => {};
 let open3DWaypointCard = (/** @type {any} */ _point, /** @type {{ focus?: boolean }} */ _opts = {}) => {};
 
-function ensureEditorCss() {
-  if (document.getElementById('editor-stylesheet')) return Promise.resolve();
-  return new Promise((resolve) => {
-    const link = document.createElement('link');
-    link.id = 'editor-stylesheet';
-    link.rel = 'stylesheet';
-    link.href = 'css/editor.css';
-    link.addEventListener('load', () => resolve(), { once: true });
-    link.addEventListener('error', () => resolve(), { once: true });
-    document.head.append(link);
-  });
-}
-
-async function ensureEditorLoaded() {
-  if (editorShell && editorStore && editorOverlay) return;
-  if (!editorLoadPromise) {
-    editorLoadPromise = (async () => {
-      try {
-        const [
-          storeMod,
-          overlayMod,
-          shellMod,
-          opsMod,
-        ] = await Promise.all([
-          import('./track-editor-store.js'),
-          import('./editor-overlay.js'),
-          import('./editor-shell.js'),
-          import('./track-ops.js'),
-          ensureEditorCss(),
-          ensureI18nDomain('editor'),
-        ]);
-        const ctx = editorContext;
-        if (!ctx) return;
-        editorStore = storeMod.createTrackEditorStore({
-          onChange: (nextParsed) => {
-            currentEditedGpx = nextParsed;
-            const nextModel = createRouteModel(nextParsed);
-            const nextProfile = profileController.read(nextParsed, nextModel);
-            const profileBox = document.getElementById('profile');
-            if (profileBox) profileBox.textContent = '';
-            activeScrub?.destroy?.();
-            activeScrub = null;
-            activeProfile?.destroy?.();
-            activeProfile = null;
-            if (nextProfile) {
-              if (profileBox) profileBox.hidden = false;
-              document.body.classList.add('with-profile');
-              activeProfile = profileController.render(nextParsed, nextProfile);
-              if (mapInstance) activeScrub = profileController.attach(mapInstance, activeProfile);
-            } else {
-              activeProfile = null;
-              if (profileBox) profileBox.hidden = true;
-              document.body.classList.remove('with-profile');
-              document.documentElement.style.setProperty('--profile-height', '0px');
-            }
-            activeTrackLayer?.updateDistancePaths?.(nextParsed);
-            editorShell?.refresh();
-          },
-          onStateChange: (state) => {
-            if (state.active) playbackController?.stop();
-            hostBridge.setEditorState(state.active);
-            hostBridge.setEditorDirty(state.dirty);
-          },
-        });
-        editorOverlay = overlayMod.createEditorOverlay({
-          L,
-          map: ctx.map,
-          el,
-          t,
-          formatDistance,
-          onSplitAt: (splitMeters) => {
-            const current = editorStore.getCurrent();
-            if (!current) return;
-            editorStore.apply('split', opsMod.splitTrackAt(current, splitMeters));
-          },
-          onSplitHover: (meters) => editorShell?.setSplitHover?.(meters),
-          onPickWaypointLocation: (loc, opts) => editorShell?.pickWaypointLocation(loc, opts),
-          onSelectWaypoint: (idx) => editorShell?.selectWaypoint(idx),
-          onMoveWaypoint: (idx, lat, lon) => {
-            const current = editorStore.getCurrent();
-            if (!current) return;
-            editorStore.apply('move-waypoint', opsMod.moveWaypoint(current, idx, lat, lon));
-          },
-          onRotateLoopStart: (alongMeters) => {
-            const current = editorStore.getCurrent();
-            if (!current) return;
-            const { track, rotated, timestampsCleared } = opsMod.rotateLoopStart(current, alongMeters);
-            if (rotated) {
-              editorStore.apply('rotate-loop', track);
-              showToast?.(t(timestampsCleared ? 'editor.topology.loopStartCleared' : 'editor.topology.loopStartDone'));
-            }
-          },
-          onBoxErase: (bounds) => {
-            const current = editorStore.getCurrent();
-            if (!current) return;
-            const { track, removedCount, removedWaypointCount } = opsMod.eraseTrackPointsInBounds(current, bounds);
-            if (removedCount > 0 || removedWaypointCount > 0) {
-              editorStore.apply('box-erase', track);
-              if (removedCount > 0 && removedWaypointCount > 0) {
-                showToast?.(t('editor.clean.boxDoneWithWpts', { count: removedCount, wptCount: removedWaypointCount }));
-              } else if (removedCount > 0) {
-                showToast?.(t('editor.clean.boxDone', { count: removedCount }));
-              } else {
-                showToast?.(t('editor.clean.boxDoneWptsOnly', { wptCount: removedWaypointCount }));
-              }
-            } else {
-              showToast?.(t('editor.clean.boxNone'));
-            }
-          },
-          onMoveVertex: (flatSegIndex, ptIndex, lat, lon) => {
-            const current = editorStore.getCurrent();
-            if (!current) return;
-            editorStore.apply('move-vertex', opsMod.moveTrackVertex(current, flatSegIndex, ptIndex, lat, lon));
-          },
-          onInsertVertex: (flatSegIndex, afterIndex, lat, lon, ele) => {
-            const current = editorStore.getCurrent();
-            if (!current) return;
-            editorStore.apply('insert-vertex', opsMod.insertTrackVertex(current, flatSegIndex, afterIndex, lat, lon, ele));
-          },
-          onViewportChange: () => editorShell?.refreshVertexStatus?.(),
-          onDrawChange: () => editorShell?.refreshDrawStatus?.(),
-          onContextMenu: (info) => editorShell?.showContextMenu(info),
-          onFocusBounds: (bounds, options) => mapViewController?.focusBounds(bounds, options),
-        });
-        editorShell = shellMod.createEditorShell({
-          el,
-          t,
-          formatDistance,
-          store: editorStore,
-          overlay: editorOverlay,
-          getTrackName: () => ctx.fileName,
-          getProfileState: () => activeProfile,
-          getSourceFormat: () => {
-            const clean = (ctx.fileName || ctx.src || '').split(/[?#]/)[0];
-            const match = clean.match(/\.(gpx|kml|kmz)$/i);
-            return match ? match[1].toLowerCase() : '';
-          },
-          isGpxSource: () => /\.gpx$/i.test((ctx.fileName || ctx.src || '').split(/[?#]/)[0]),
-          onSaveTrack: ({ id, fileName: outName, xml, content, format, overwrite, packRemoteImages, onProgress }) =>
-            hostBridge.saveTrackGpx({
-              id,
-              fileName: outName,
-              xml,
-              content: content ?? xml,
-              format,
-              overwrite,
-              packRemoteImages,
-              onProgress,
-            }),
-          onListSiblingTracks: hasQuickLookHost ? () => hostBridge.listSiblingTracks() : null,
-          onImportExternalTrack: hasQuickLookHost ? (opts) => hostBridge.importExternalTrack(opts) : null,
-          onToggleLayers: () => layerSwitch?.toggle?.(),
-          isLayersOpen: () => Boolean(layerSwitch?.isOpen?.()),
-          onTogglePins: () => waypointController?.toggle?.(),
-          onShowPins: () => waypointController?.show?.(),
-          isPinsVisible: () => Boolean(waypointController?.visible?.()),
-          getWaypointPhotos: (wpt) => waypointContent.photosOf(wpt),
-          onOpenWaypointPhotos: (wpt, index = 0, sourceEl = null) => {
-            const urls = waypointContent.photosOf(wpt);
-            if (urls.length > 0) {
-              photoViewer.show(urls, wpt?.name || t('label.photo'), wpt, index, { sourceEl });
-            }
-          },
-          onExit: ({ overwroteOriginal = false, committed = null } = {}) => {
-            viewMode = exitEditor(viewMode);
-            let routeUpdated = false;
-            if (overwroteOriginal && committed) {
-              ctx.gpx = committed;
-              currentEditedGpx = committed;
-              const nextModel = createRouteModel(committed);
-              const nextSummary = summarize(committed, nextModel);
-              const nextElevations = nextSummary.elevation ? profileController.read(committed, nextModel) : null;
-              ctx.elevations = nextElevations;
-              const nextHikeEstimate = nextElevations ? gradeAwareHikeSeconds({
-                distance: nextSummary.distanceMeters,
-                ascent: nextElevations.ascent,
-                descent: nextElevations.descent,
-                bins: nextElevations.slopeBins,
-              }) : null;
-              const committedTargets = coordinateTargets(committed);
-              const committedAnchor = committedTargets.start || committedTargets.center;
-              setTrackTimezoneByLongitude(committedAnchor?.lon, committedAnchor?.lat);
-              renderInfo(committed, nextSummary, nextElevations, nextHikeEstimate);
-              splitData = null;
-              const nextSplitPreview = {
-                count: splitCount(nextSummary.distanceMeters, distanceStepMeters()),
-                available: nextSummary.points > 0 && nextSummary.start !== null && nextSummary.end !== null,
-              };
-              if (editorContext?.liveState) {
-                Object.assign(editorContext.liveState, {
-                  gpx: committed,
-                  routeModel: nextModel,
-                  summary: nextSummary,
-                  elevations: nextElevations,
-                  hikeEstimate: nextHikeEstimate,
-                  splitPreview: nextSplitPreview,
-                });
-              }
-              splitController.render(nextSummary, { reset: true, ...nextSplitPreview });
-              trackViewController?.syncSource(committed, nextModel);
-              updatePhotoAttachments?.(committed);
-              syncHostTitleMeta(nextSummary, nextElevations);
-              clearActiveHighlight();
-              activeTrackLayer?.destroy?.();
-              waypointController.destroy();
-              const newTracks = trackLayer.draw(ctx.map, committed, nextModel);
-              activeTrackLayer = newTracks;
-              const wpBounds = waypointController.draw(
-                ctx.map, committed, newTracks.segments, newTracks.navigationMarks, nextModel, newTracks.annotationCount,
-              );
-              newTracks.bounds.extend(wpBounds);
-              newTracks.refreshDistanceMarks();
-              waypointController.createControl(ctx.map);
-              waypointController.setEditingSuspended?.(false);
-              waypointController.refreshMapMarks();
-              newTracks.setAnnotationMarkersVisible(waypointController.visible());
-              measurementController?.updateData?.({ gpx: committed, segments: newTracks.segments });
-              overlayExport?.updateData?.({
-                gpx: committed,
-                summary: nextSummary,
-                elevations: nextElevations,
-                routeModel: nextModel,
-              });
-              if (trackColorControl) {
-                trackColorControl.setTracks?.(newTracks);
-              } else if (!committed.network && newTracks.segments.length > 0) {
-                trackColorControl = createTrackColorControl({
-                  L,
-                  map: ctx.map,
-                  el,
-                  t,
-                  tracks: newTracks,
-                  initialMode: savedTrackColor(params),
-                  showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
-                  onChange: () => {
-                    syncPreferences();
-                    sync3DTracks();
-                  },
-                });
-                trackColorControl.mount();
-              }
-              savedColorModeBeforeEdit = null;
-              mapViewController?.setRoute(newTracks.bounds);
-              routeUpdated = Boolean(newTracks.bounds?.isValid());
-            } else {
-              currentEditedGpx = ctx.gpx;
-              if (savedColorModeBeforeEdit) {
-                activeTrackLayer?.setColorMode?.(savedColorModeBeforeEdit);
-                savedColorModeBeforeEdit = null;
-              }
-              activeTrackLayer?.updateDistancePaths?.(ctx.gpx);
-              activeTrackLayer?.setBaseVisible?.(true);
-              activeTrackLayer?.setAnnotationMarkersVisible?.(waypointController.visible());
-              waypointController?.setEditingSuspended?.(false);
-            }
-            const profileBox = document.getElementById('profile');
-            if (profileBox) profileBox.textContent = '';
-            activeScrub?.destroy?.();
-            activeScrub = null;
-            activeProfile?.destroy?.();
-            activeProfile = null;
-            if (ctx.elevations) {
-              if (profileBox) profileBox.hidden = false;
-              document.body.classList.add('with-profile');
-              activeProfile = profileController.render(ctx.gpx, ctx.elevations);
-              activeScrub = profileController.attach(ctx.map, activeProfile);
-              bindPlaybackToProfile(activeProfile, activeScrub);
-            } else {
-              activeProfile = null;
-              bindPlaybackToProfile(null, null);
-              if (profileBox) profileBox.hidden = true;
-              document.body.classList.remove('with-profile');
-            }
-            if (routeUpdated) {
-              mapViewController?.fit({ animate: true });
-            }
-            mapViewController?.refreshControls({ refitHome: routeUpdated, revealFocus: false });
-          },
-          onLayoutChange: () => mapViewController?.refreshControls({ refitHome: false, revealFocus: false }),
-          showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
-        });
-      } catch (err) {
-        editorLoadPromise = null;
-        throw err;
-      }
-    })();
-  }
-  await editorLoadPromise;
-}
-
-async function openTrackEditor({ initialTool = 'crop', initialSubMode = null, cropRange = null } = {}) {
-  clearComparisonTrack({ silent: true });
-  const source = currentEditedGpx;
-  if (!source || source.network || isEditorBusy(viewMode) || editorStore?.isActive()) return;
-  exit3DView({ syncCamera: true });
-  const entering = beginEnterEditor(viewMode);
-  if (!entering) return;
-  viewMode = entering.state;
-  const { session } = entering;
-  let committed = false;
-  try {
-    await ensureEditorLoaded();
-    if (!editorShell || !editorOverlay || editorStore?.isActive()) return;
-    if (measurementController?.active()) measurementController.stop();
-    trackViewController?.reset();
-    activeScrub?.clearRange?.();
-    activeScrub?.unpin?.();
-    activeProfile?.clearSplitFocus?.();
-    clearActiveHighlight();
-    toolboxController?.close();
-    layerSwitch?.close();
-    savedColorModeBeforeEdit = trackColorControl?.mode() || null;
-    if (savedColorModeBeforeEdit && savedColorModeBeforeEdit !== 'single') {
-      activeTrackLayer?.setColorMode?.('single');
-    }
-    activeTrackLayer?.setBaseVisible?.(false);
-    activeTrackLayer?.setAnnotationMarkersVisible?.(false);
-    waypointController?.setEditingSuspended?.(true);
-    editorOverlay.setWaypointsVisible(waypointController?.visible?.() ?? true);
-    const nextMode = commitEnterEditor(viewMode, session);
-    if (!nextMode) return;
-    viewMode = nextMode;
-    committed = true;
-    editorShell.open({ parsed: source, initialTool, initialSubMode, cropRange });
-    requestAnimationFrame(() => {
-      mapViewController?.refreshControls({ refitHome: true, revealFocus: false });
-    });
-  } finally {
-    if (!committed) {
-      viewMode = abortEnterEditor(viewMode, session);
-    }
-  }
-}
+editorSession = createEditorSession({
+  L,
+  el,
+  t,
+  params,
+  formatDistance,
+  distanceStepMeters,
+  hasQuickLookHost,
+  hostBridge,
+  profileController,
+  trackLayer,
+  waypointController,
+  waypointContent,
+  photoViewer,
+  splitController,
+  renderInfo,
+  syncHostTitleMeta,
+  setTrackTimezoneByLongitude,
+  clearActiveHighlight,
+  bindPlaybackToProfile,
+  clearComparisonTrack,
+  syncPreferences: () => syncPreferences(),
+  showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
+  getContext: () => editorContext,
+  getCurrentEditedGpx: () => currentEditedGpx,
+  setCurrentEditedGpx: (next) => { currentEditedGpx = next; },
+  getViewMode: () => viewMode,
+  setViewMode: (next) => { viewMode = next; },
+  getMapInstance: () => mapInstance,
+  getActiveProfile: () => activeProfile,
+  setActiveProfile: (next) => { activeProfile = next; },
+  getActiveScrub: () => activeScrub,
+  setActiveScrub: (next) => { activeScrub = next; },
+  getActiveTrackLayer: () => activeTrackLayer,
+  setActiveTrackLayer: (next) => { activeTrackLayer = next; },
+  getTrackColorControl: () => trackColorControl,
+  setTrackColorControl: (next) => { trackColorControl = next; },
+  getMapViewController: () => mapViewController,
+  getTrackViewController: () => trackViewController,
+  getMeasurementController: () => measurementController,
+  getOverlayExport: () => overlayExport,
+  getToolboxController: () => toolboxController,
+  getLayerSwitch: () => layerSwitch,
+  getPlaybackController: () => playbackController,
+  getUpdatePhotoAttachments: () => updatePhotoAttachments,
+  resetSplitData: () => { splitData = null; },
+  exit3DView: (opts) => exit3DView(opts),
+  sync3DTracks: () => sync3DTracks(),
+});
+const openTrackEditor = (opts) => editorSession.openTrackEditor(opts);
 const uiFeedback = createUiFeedback({
   t,
   toolbox: () => toolboxController,
@@ -1205,13 +755,13 @@ const keyboardController = createKeyboardController({
     handleEscape: () => compareSession.handleRecapEscape(),
   }),
   editor: () => ({
-    isActive: () => Boolean(editorStore?.isActive()),
-    undo: () => editorStore?.undo(),
-    redo: () => editorStore?.redo(),
-    save: () => editorShell?.triggerSave(),
-    selectToolByIndex: (index) => editorShell?.selectToolByIndex?.(index),
-    toggleDrawer: () => editorShell?.toggleDrawer?.(),
-    requestExit: () => editorShell?.requestExit?.(),
+    isActive: () => Boolean(editorSession?.isActive()),
+    undo: () => editorSession?.getStore()?.undo(),
+    redo: () => editorSession?.getStore()?.redo(),
+    save: () => editorSession?.getShell()?.triggerSave(),
+    selectToolByIndex: (index) => editorSession?.getShell()?.selectToolByIndex?.(index),
+    toggleDrawer: () => editorSession?.getShell()?.toggleDrawer?.(),
+    requestExit: () => editorSession?.getShell()?.requestExit?.(),
   }),
   fit: () => {
     const ctrl3d = active3D();
@@ -1223,7 +773,7 @@ const keyboardController = createKeyboardController({
   },
   toggleChrome,
   toggle3d: () => {
-    if (editorStore?.isActive()) return;
+    if (editorSession?.isActive()) return;
     void toggle3DView();
   },
   onReloadBlocked: () => showToast(t('host.reloadBlocked'), 3000),
@@ -1523,7 +1073,7 @@ async function main() {
     overlayExport?.relabel();
     compareSession.relabelSeasonalRecap();
     compareSession.refreshRecapStudio({ zh: isChinese() });
-    editorShell?.refresh?.();
+    editorSession?.getShell()?.refresh?.();
     active3D()?.refreshScale?.();
     requestAnimationFrame(() => mapViewController.refreshControls());
   }
@@ -1537,182 +1087,30 @@ async function main() {
   mapViewController.setRoute(bounds);
   if (bounds?.isValid?.()) mapViewController.fit();
   tracks.setAnnotationMarkersVisible(waypointController.visible());
-  let overlayInstance = null;
-  let overlayPromise = null;
-  let overlayConfig = { gpx, summary, elevations, routeModel };
-  let overlayMountNode = null;
-  let overlayPanelHandle = null;
-  const pickExportChoice = (param, key, choices, fallback) => {
-    const raw = params.get(param) || readStored(key);
-    return choices.includes(raw) ? raw : fallback;
-  };
-  const fallbackOverlaySettings = () => ({
-    size: pickExportChoice('exportSize', 'exportSize', ['1:1', '9:16', '4:3'], '4:3'),
-    ink: pickExportChoice('exportInk', 'exportInk', ['black', 'white', 'swiss'], 'black'),
-    scrim: pickExportChoice('exportScrim', 'exportScrim', ['none', 'soft'], 'none'),
-    content: pickExportChoice('exportContent', 'exportContent', ['full', 'track'], 'full'),
-    profile: pickExportChoice('exportProfile', 'exportProfile', ['ele', 'off'], 'off'),
-    format: pickExportChoice('exportFormat', 'exportFormat', ['png', 'svg'], 'png'),
-    side: pickExportChoice('exportSide', 'exportSide', ['right', 'left'], 'right'),
+  overlayExport = createLazyOverlayExport({
+    el,
+    t,
+    post,
+    showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
+    params,
+    gpx,
+    summary,
+    elevations,
+    routeModel,
+    fileName,
+    onSettingsChange: syncPreferences,
+    waitOverlayClipboard: hostBridge.waitOverlayClipboard,
   });
-  const ensureOverlayExport = () => {
-    if (overlayInstance) return Promise.resolve(overlayInstance);
-    if (!overlayPromise) {
-      overlayPromise = import('./overlay-export.js').then(({ createOverlayExport }) => {
-        overlayInstance = createOverlayExport({
-          el,
-          t,
-          post,
-          showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
-          params,
-          gpx: overlayConfig.gpx,
-          summary: overlayConfig.summary,
-          elevations: overlayConfig.elevations,
-          routeModel: overlayConfig.routeModel,
-          fileName,
-          onSettingsChange: syncPreferences,
-          waitOverlayClipboard: hostBridge.waitOverlayClipboard,
-        });
-        if (overlayMountNode) {
-          overlayPanelHandle = overlayInstance.mount(overlayMountNode);
-        }
-        return overlayInstance;
-      }).catch((err) => {
-        overlayPromise = null;
-        throw err;
-      });
-    }
-    return overlayPromise;
-  };
-  overlayExport = {
-    available: () => Boolean(overlayConfig.routeModel?.lines?.length > 0),
-    settings: () => (overlayInstance ? overlayInstance.settings() : fallbackOverlaySettings()),
-    save: () => ensureOverlayExport().then((exp) => exp.save()),
-    build: (options) => ensureOverlayExport().then((exp) => exp.build(options)),
-    mount(node) {
-      overlayMountNode = node;
-      if (overlayInstance) {
-        overlayPanelHandle = overlayInstance.mount(node);
-      } else {
-        void ensureOverlayExport();
-      }
-      return {
-        focus: () => {
-          if (overlayPanelHandle) overlayPanelHandle.focus();
-          else void ensureOverlayExport().then(() => overlayPanelHandle?.focus());
-        },
-        relabel: () => overlayPanelHandle?.relabel(),
-      };
-    },
-    focus: () => overlayPanelHandle?.focus(),
-    relabel: () => overlayInstance?.relabel(),
-    updateData(next = {}) {
-      overlayConfig = { ...overlayConfig, ...next };
-      overlayInstance?.updateData(next);
-    },
-  };
-  let realMeasurement = null;
-  let measurementPromise = null;
-  let pendingMeasureActive = false;
-  const measureSubscribers = new Set();
-  const pendingMeasureOps = [];
-  const emptyMeasureSummary = () => ({
-    active: pendingMeasureActive,
-    pointCount: 0,
-    sectionCount: 0,
-    totalMeters: 0,
-    activeSectionMeters: 0,
-    segments: [],
+  const measurement = createLazyMeasurement({
+    L,
+    map,
+    t,
+    formatDistance,
+    gpx,
+    segments: tracks.segments,
+    waypointIndex: () => waypointController.waypointIndex(),
+    onLayoutChange: () => mapViewController?.refreshControls({ refitHome: false, revealFocus: false }),
   });
-  const notifyMeasureSubscribers = () => {
-    for (const fn of measureSubscribers) fn();
-  };
-  const ensureMeasurement = () => {
-    if (realMeasurement) return Promise.resolve(realMeasurement);
-    if (!measurementPromise) {
-      measurementPromise = import('./measure.js').then(({ createMeasurement }) => {
-        realMeasurement = createMeasurement({
-          L,
-          map,
-          t,
-          formatDistance,
-          gpx,
-          segments: tracks.segments,
-          waypointIndex: () => waypointController.waypointIndex(),
-          onLayoutChange: () => mapViewController?.refreshControls({ refitHome: false, revealFocus: false }),
-        });
-        for (const fn of measureSubscribers) realMeasurement.subscribe(fn);
-        if (pendingMeasureActive) {
-          pendingMeasureActive = false;
-          realMeasurement.start();
-        }
-        while (pendingMeasureOps.length > 0) {
-          const op = pendingMeasureOps.shift();
-          op(realMeasurement);
-        }
-        return realMeasurement;
-      }).catch((err) => {
-        measurementPromise = null;
-        throw err;
-      });
-    }
-    return measurementPromise;
-  };
-  const measurement = {
-    active: () => (realMeasurement ? realMeasurement.active() : pendingMeasureActive),
-    indexed: () => (realMeasurement ? realMeasurement.indexed() : false),
-    summary: () => (realMeasurement ? realMeasurement.summary() : emptyMeasureSummary()),
-    sections: () => (realMeasurement ? realMeasurement.sections() : []),
-    canEndSection: () => (realMeasurement ? realMeasurement.canEndSection() : false),
-    canUndo: () => (realMeasurement ? realMeasurement.canUndo() : false),
-    canRedo: () => (realMeasurement ? realMeasurement.canRedo() : false),
-    start() {
-      if (realMeasurement) {
-        realMeasurement.start();
-        return;
-      }
-      pendingMeasureActive = true;
-      notifyMeasureSubscribers();
-      return ensureMeasurement().then(() => undefined).catch(() => undefined);
-    },
-    stop() {
-      if (realMeasurement) {
-        realMeasurement.stop();
-        return;
-      }
-      pendingMeasureActive = false;
-      pendingMeasureOps.length = 0;
-      notifyMeasureSubscribers();
-    },
-    addAt(latlng) {
-      if (realMeasurement) return realMeasurement.addAt(latlng);
-      pendingMeasureOps.push((m) => m.addAt(latlng));
-      ensureMeasurement().catch(() => {});
-      return undefined;
-    },
-    endSection() {
-      if (realMeasurement) return realMeasurement.endSection();
-      pendingMeasureOps.push((m) => m.endSection());
-      ensureMeasurement().catch(() => {});
-      return false;
-    },
-    undo() { return realMeasurement ? realMeasurement.undo() : false; },
-    redo() { return realMeasurement ? realMeasurement.redo() : false; },
-    clear() { return realMeasurement ? realMeasurement.clear() : false; },
-    relabel() { realMeasurement?.relabel(); },
-    snapAt(latlng) { return realMeasurement ? realMeasurement.snapAt(latlng) : null; },
-    ensureLoaded: () => ensureMeasurement().then(() => true),
-    snapCoordinate(latlng) {
-      if (realMeasurement) return realMeasurement.snapCoordinate(latlng);
-      ensureMeasurement().catch(() => {});
-      return null;
-    },
-    subscribe(fn) {
-      measureSubscribers.add(fn);
-      if (realMeasurement) return realMeasurement.subscribe(fn);
-      return () => { measureSubscribers.delete(fn); };
-    },
-  };
   measurementController = measurement;
   let reportedMeasurementActive = null;
   const reportMeasurementState = () => {
@@ -1907,7 +1305,7 @@ async function main() {
     },
     editAvailable: () => Boolean(liveState.gpx && !liveState.gpx.network),
     onEdit: () => openTrackEditor({ initialTool: 'crop' }),
-    compareAvailable: () => Boolean(liveState.gpx && !editorStore?.isActive()),
+    compareAvailable: () => Boolean(liveState.gpx && !editorSession?.isActive()),
     compareCount: () => compareSession.getCount(),
     compareLabel: () => compareSession.getFirstTrackName(),
     onCompareTrack: () => { void pickComparisonTrack(); },
@@ -1929,7 +1327,7 @@ async function main() {
       showToast(t('weather.opened', { provider: t(`weather.provider.${activeProvider}`) }), 3500);
     },
     onOpen: () => {
-      ensureMeasurement().catch(() => {});
+      measurement.ensureLoaded().catch(() => {});
       waypointController.closeOverview(false);
       layerSwitch?.close();
     },
@@ -2058,7 +1456,7 @@ async function main() {
       }
     },
     getMap3dControl: () => map3dControl,
-    getEditorStore: () => editorStore,
+    getEditorStore: () => editorSession?.getStore(),
     getToolboxController: () => toolboxController,
     getLayerSwitch: () => layerSwitch,
     getTrackViewController: () => trackViewController,
@@ -2143,20 +1541,22 @@ async function main() {
       }
       return;
     }
-    if (editorStore?.isActive()) {
-      if (!textFieldOf(event.target) && editorShell?.handleKeyDown?.(event)) {
+    if (editorSession?.isActive()) {
+      const activeEditorStore = editorSession.getStore();
+      const activeEditorShell = editorSession.getShell();
+      if (!textFieldOf(event.target) && activeEditorShell?.handleKeyDown?.(event)) {
         return;
       }
       if (mod && key === 'z') {
         if (textFieldOf(event.target)) return;
         event.preventDefault();
-        if (event.shiftKey) editorStore.redo();
-        else editorStore.undo();
+        if (event.shiftKey) activeEditorStore?.redo();
+        else activeEditorStore?.undo();
         return;
       }
       if (mod && key === 's') {
         event.preventDefault();
-        editorShell?.triggerSave();
+        activeEditorShell?.triggerSave();
         return;
       }
       if (event.key === 'Escape') {
@@ -2166,7 +1566,7 @@ async function main() {
           return;
         }
         event.preventDefault();
-        editorShell?.requestExit();
+        activeEditorShell?.requestExit();
         return;
       }
     }
@@ -2220,7 +1620,7 @@ async function main() {
     trackViewController?.refreshTheme?.();
     activeScrub?.refreshTheme?.();
     measurement?.refreshTheme?.();
-    editorOverlay?.refreshTheme?.();
+    editorSession?.getOverlay()?.refreshTheme?.();
     sync3DBaseLayer();
     sync3DTracks();
   });
@@ -2273,9 +1673,9 @@ async function main() {
           },
           getCommands: () => buildPaletteCommands({
             t,
-            isEditing: Boolean(editorStore?.isActive()),
-            editorShell,
-            editorStore,
+            isEditing: Boolean(editorSession?.isActive()),
+            editorShell: editorSession?.getShell(),
+            editorStore: editorSession?.getStore(),
             is3DActive: is3DActive(viewMode),
             toggle3DView,
             switcher,
@@ -2359,7 +1759,7 @@ async function main() {
 
   function resolveRegionalSuggestion() {
     if (params.get('suggestRegion') === '0') return null;
-    if (switcher.current() === 'none' || editorStore?.isActive()) return null;
+    if (switcher.current() === 'none' || editorSession?.isActive()) return null;
     const center = trackCentroid(liveState.gpx);
     if (!center) return null;
     const match = matchRegionalPreset(center.lat, center.lon);
@@ -2413,7 +1813,7 @@ async function main() {
 
   api.revealViewer = revealViewer;
   api.hostAction = (action) => {
-    if (editorStore?.isActive?.()) {
+    if (editorSession?.isActive?.()) {
       showToast(t('host.exitEditFirst'), 2500);
       return;
     }

@@ -144,14 +144,14 @@
 
 .layer-source-menu[data-active-category="road"]::before {
   background-image:
-    linear-gradient(rgba(56, 189, 248, 0.13) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(56, 189, 248, 0.13) 1px, transparent 1px),
-    repeating-linear-gradient(-32deg, transparent 0 38px, rgba(56, 189, 248, 0.14) 38px 39.5px, transparent 39.5px 76px);
+    linear-gradient(var(--layer-menu-road-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--layer-menu-road-grid) 1px, transparent 1px),
+    repeating-linear-gradient(-32deg, transparent 0 38px, var(--layer-menu-road-diag) 38px 39.5px, transparent 39.5px 76px);
   background-size: 24px 24px, 24px 24px, 100% 100%;
 }
 
 .layer-source-menu[data-active-category="terrain"]::before {
-  opacity: 0.42;
+  opacity: var(--layer-menu-terrain-opacity);
   background-image: url('../assets/topo-contours.svg');
   background-size: cover;
   background-position: right bottom;
@@ -163,63 +163,24 @@
     repeating-radial-gradient(
       circle at 90% 90%,
       transparent 0 26px,
-      rgba(129, 140, 248, 0.16) 26px 27px,
+      var(--layer-menu-sat-ring) 26px 27px,
       transparent 27px 54px
     ),
-    linear-gradient(135deg, transparent 48%, rgba(56, 189, 248, 0.14) 49.5%, transparent 51%),
-    linear-gradient(45deg, transparent 48%, rgba(129, 140, 248, 0.12) 49.5%, transparent 51%);
+    linear-gradient(135deg, transparent 48%, var(--layer-menu-sat-line-a) 49.5%, transparent 51%),
+    linear-gradient(45deg, transparent 48%, var(--layer-menu-sat-line-b) 49.5%, transparent 51%);
 }
 
 .layer-source-menu[data-active-category="custom"]::before {
   background-image:
-    repeating-linear-gradient(45deg, transparent 0 18px, rgba(245, 158, 11, 0.13) 18px 19px, transparent 19px 36px),
-    repeating-linear-gradient(-45deg, transparent 0 18px, rgba(245, 158, 11, 0.09) 18px 19px, transparent 19px 36px);
+    repeating-linear-gradient(45deg, transparent 0 18px, var(--layer-menu-custom-a) 18px 19px, transparent 19px 36px),
+    repeating-linear-gradient(-45deg, transparent 0 18px, var(--layer-menu-custom-b) 18px 19px, transparent 19px 36px);
 }
 
 .layer-source-menu[data-active-category="none"]::before {
   background-image:
-    linear-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+    linear-gradient(var(--layer-menu-none-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--layer-menu-none-line) 1px, transparent 1px);
   background-size: 18px 18px;
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-source-menu[data-active-category="road"]::before {
-  background-image:
-    linear-gradient(rgba(2, 132, 199, 0.12) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(2, 132, 199, 0.12) 1px, transparent 1px),
-    repeating-linear-gradient(-32deg, transparent 0 38px, rgba(2, 132, 199, 0.12) 38px 39.5px, transparent 39.5px 76px);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-source-menu[data-active-category="terrain"]::before {
-  opacity: 0.36;
-  background-image: url('../assets/topo-contours.svg');
-  background-size: cover;
-  background-position: right bottom;
-  background-repeat: no-repeat;
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-source-menu[data-active-category="satellite"]::before {
-  background-image:
-    repeating-radial-gradient(
-      circle at 90% 90%,
-      transparent 0 26px,
-      rgba(67, 56, 202, 0.12) 26px 27px,
-      transparent 27px 54px
-    ),
-    linear-gradient(135deg, transparent 48%, rgba(2, 132, 199, 0.11) 49.5%, transparent 51%),
-    linear-gradient(45deg, transparent 48%, rgba(67, 56, 202, 0.09) 49.5%, transparent 51%);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-source-menu[data-active-category="custom"]::before {
-  background-image:
-    repeating-linear-gradient(45deg, transparent 0 18px, rgba(180, 83, 9, 0.11) 18px 19px, transparent 19px 36px),
-    repeating-linear-gradient(-45deg, transparent 0 18px, rgba(180, 83, 9, 0.08) 18px 19px, transparent 19px 36px);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-source-menu[data-active-category="none"]::before {
-  background-image:
-    linear-gradient(rgba(71, 85, 105, 0.12) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(71, 85, 105, 0.12) 1px, transparent 1px);
 }
 
 .layer-source-menu[hidden] {
@@ -594,7 +555,7 @@
 }
 
 .layer-provider-option[data-category="road"]::before {
-  background: linear-gradient(90deg, transparent 22%, rgba(56, 189, 248, 0.14) 100%);
+  background: linear-gradient(90deg, transparent 22%, var(--layer-opt-road-wash) 100%);
 }
 
 .layer-provider-option[data-category="road"]::after {
@@ -607,7 +568,7 @@
 }
 
 .layer-provider-option[data-category="terrain"]::before {
-  background: linear-gradient(90deg, transparent 22%, rgba(217, 160, 91, 0.16) 100%);
+  background: linear-gradient(90deg, transparent 22%, var(--layer-opt-terrain-wash) 100%);
 }
 
 .layer-provider-option[data-category="terrain"]::after {
@@ -622,7 +583,7 @@
 }
 
 .layer-provider-option[data-category="satellite"]::before {
-  background: linear-gradient(90deg, transparent 20%, rgba(56, 189, 248, 0.13) 65%, rgba(129, 140, 248, 0.16) 100%);
+  background: linear-gradient(90deg, transparent 20%, var(--layer-opt-sat-wash-a) 65%, var(--layer-opt-sat-wash-b) 100%);
 }
 
 .layer-provider-option[data-category="satellite"]::after {
@@ -633,7 +594,7 @@
 }
 
 .layer-provider-option[data-category="custom"]::before {
-  background: linear-gradient(90deg, transparent 22%, rgba(245, 158, 11, 0.16) 100%);
+  background: linear-gradient(90deg, transparent 22%, var(--layer-opt-custom-wash) 100%);
 }
 
 .layer-provider-option[data-category="custom"]::after {
@@ -669,22 +630,6 @@
     rgba(255, 255, 255, 0.22) 8px 9px,
     transparent 9px 17px
   );
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-provider-option[data-category="road"]::before {
-  background: linear-gradient(90deg, transparent 22%, rgba(2, 132, 199, 0.11) 100%);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-provider-option[data-category="terrain"]::before {
-  background: linear-gradient(90deg, transparent 22%, rgba(180, 83, 9, 0.11) 100%);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-provider-option[data-category="satellite"]::before {
-  background: linear-gradient(90deg, transparent 20%, rgba(3, 105, 161, 0.10) 65%, rgba(79, 70, 229, 0.10) 100%);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-provider-option[data-category="custom"]::before {
-  background: linear-gradient(90deg, transparent 22%, rgba(217, 119, 6, 0.12) 100%);
 }
 
 .layer-provider-option[hidden] {

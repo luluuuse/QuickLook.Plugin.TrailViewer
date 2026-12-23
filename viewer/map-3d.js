@@ -1,4 +1,5 @@
 import { distanceMeters } from './geo.js';
+import { ensureStylesheet } from './lazy-css.js';
 import { formatScaleDenominator, roundScaleDenominator } from './swiss-scale.js';
 import { isImperial, FEET_PER_METER, METERS_PER_MILE } from './format.js';
 import { computeColorSegments, normalizeTrackColorMode } from './track-color.js';
@@ -357,26 +358,16 @@ export function isWebGL2Supported() {
   }
 }
 
-function ensureMapLibreCss() {
-  if (typeof document === 'undefined') return;
-  if (document.querySelector('link[data-maplibre-css]')) return;
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = 'vendor/maplibre/maplibre-gl.css';
-  link.dataset.maplibreCss = '1';
-  document.head.appendChild(link);
-}
-
 /** Lazily load local MapLibre GL JS and CSS on first 3D activation. Resets cache on failure. */
 export function loadMapLibre() {
   const win = /** @type {any} */ (typeof window !== 'undefined' ? window : null);
   if (win?.maplibregl) {
-    ensureMapLibreCss();
+    void ensureStylesheet('vendor/maplibre/maplibre-gl.css', { dataAttr: 'maplibreCss' });
     return Promise.resolve(win.maplibregl);
   }
   if (!maplibreLoadPromise) {
     maplibreLoadPromise = new Promise((resolve, reject) => {
-      ensureMapLibreCss();
+      void ensureStylesheet('vendor/maplibre/maplibre-gl.css', { dataAttr: 'maplibreCss' });
       const existing = document.querySelector('script[data-maplibre-js]');
       if (existing) existing.remove();
       const script = document.createElement('script');

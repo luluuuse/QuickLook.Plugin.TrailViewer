@@ -721,19 +721,21 @@ export function createCompareSession(deps) {
     if (!info.active || isSeasonalRecapDismissed(info.year)) return null;
     /** @type {HTMLElement | null} */
     let wrap = null;
+    /** @type {HTMLElement | null} */
+    let labelEl = null;
     /** @type {HTMLButtonElement | null} */
     let mainBtn = null;
     /** @type {HTMLButtonElement | null} */
     let closeBtn = null;
     const updateLabels = () => {
-      if (!mainBtn || !closeBtn) return;
-      const label = t('recap.promoLabel', { year: info.year });
+      if (!mainBtn || !labelEl || !closeBtn) return;
+      labelEl.textContent = t('recap.promoLabel');
       const title = t('recap.promoTitle', { year: info.year });
-      mainBtn.innerHTML = `<span class="recap-promo-spark" aria-hidden="true">✦</span><span>${label}</span>`;
       mainBtn.title = title;
       mainBtn.setAttribute('aria-label', title);
-      closeBtn.title = t('recap.promoDismiss');
-      closeBtn.setAttribute('aria-label', t('recap.promoDismiss'));
+      const dismissText = t('recap.promoDismiss');
+      closeBtn.title = dismissText;
+      closeBtn.setAttribute('aria-label', dismissText);
     };
     const refreshVisibility = () => {
       if (!wrap) return;
@@ -742,26 +744,31 @@ export function createCompareSession(deps) {
     const Control = L.Control.extend({
       options: { position: 'topright' },
       onAdd() {
-        wrap = el('div', 'recap-promo-switch leaflet-bar');
+        const container = /** @type {HTMLElement} */ (el('div', 'leaflet-control recap-promo-switch'));
+        wrap = container;
+        L.DomEvent.disableClickPropagation(container);
+        L.DomEvent.disableScrollPropagation(container);
         mainBtn = /** @type {HTMLButtonElement} */ (el('button', 'recap-promo-btn'));
         mainBtn.type = 'button';
+        const star = el('span', 'recap-promo-star', '✦');
+        star.setAttribute('aria-hidden', 'true');
+        const yearEl = el('span', 'recap-promo-year', String(info.year));
+        const labelSpan = /** @type {HTMLElement} */ (el('span', 'recap-promo-label', t('recap.promoLabel')));
+        labelEl = labelSpan;
+        mainBtn.append(star, yearEl, labelSpan);
         mainBtn.addEventListener('click', () => { void triggerAnnualRecapFlow(); });
-        closeBtn = /** @type {HTMLButtonElement} */ (el('button', 'recap-promo-close'));
+        closeBtn = /** @type {HTMLButtonElement} */ (el('button', 'recap-promo-close', '×'));
         closeBtn.type = 'button';
-        closeBtn.innerHTML = COMPARE_CLOSE_ICON;
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           dismissSeasonalRecap(info.year);
           if (wrap) wrap.hidden = true;
+          layoutCompareBanner();
         });
-        if (wrap) {
-          wrap.append(mainBtn, closeBtn);
-          L.DomEvent.disableClickPropagation(wrap);
-          L.DomEvent.disableScrollPropagation(wrap);
-        }
+        container.append(mainBtn, closeBtn);
         updateLabels();
         refreshVisibility();
-        return wrap;
+        return container;
       },
     });
     new Control().addTo(map);

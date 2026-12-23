@@ -2261,6 +2261,73 @@ body.no-map #map {
   --overlay-pistes-border: rgba(56, 189, 248, 0.52);
   --overlay-pistes-bg: rgba(14, 165, 233, 0.15);
   --overlay-pistes-fg: #38bdf8;
+
+  --sun-dot-active-border: color-mix(in srgb, #fbbf24 80%, var(--accent-muted));
+  --sun-dot-active-bg: color-mix(in srgb, #f59e0b 20%, var(--panel));
+  --sun-dot-active-fg: #fbbf24;
+  --sun-dot-active-shadow: 0 0 6px rgba(251, 191, 36, 0.42);
+  --sun-trigger-active-border: var(--border-control);
+  --sun-trigger-active-shadow: none;
+  --sun-icon-sunrise: #f6b756;
+  --sun-icon-sunset: #ef8256;
+  --sun-icon-dusk: #8ea9e6;
+  --weather-card-hover-wash: rgba(255, 255, 255, 0.045);
+
+  --weather-windy-glow: rgba(56, 189, 248, 0.22);
+  --weather-windy-glow-mid: rgba(56, 189, 248, 0.04);
+  --weather-windy-line: rgba(125, 211, 252, 0.22);
+  --weather-windy-fg: #38bdf8;
+  --weather-windy-bg: rgba(56, 189, 248, 0.14);
+
+  --weather-ventusky-glow: rgba(99, 132, 241, 0.24);
+  --weather-ventusky-glow-mid: rgba(99, 132, 241, 0.05);
+  --weather-ventusky-line: rgba(165, 180, 252, 0.16);
+  --weather-ventusky-fg: #818cf8;
+  --weather-ventusky-bg: rgba(129, 140, 248, 0.15);
+
+  --weather-zoomearth-glow-a: rgba(139, 92, 246, 0.22);
+  --weather-zoomearth-glow-b: rgba(56, 189, 248, 0.14);
+  --weather-zoomearth-fg: #a78bfa;
+  --weather-zoomearth-bg: rgba(167, 139, 250, 0.15);
+
+  --weather-peakfinder-glow: rgba(245, 158, 11, 0.25);
+  --weather-peakfinder-glow-mid: rgba(251, 146, 60, 0.06);
+  --weather-peakfinder-ridge-a: rgba(251, 191, 36, 0.16);
+  --weather-peakfinder-ridge-b: rgba(245, 158, 11, 0.05);
+  --weather-peakfinder-fg: #f59e0b;
+  --weather-peakfinder-bg: rgba(245, 158, 11, 0.15);
+
+  --weather-shademap-sun-a: rgba(251, 191, 36, 0.22);
+  --weather-shademap-sun-b: rgba(251, 191, 36, 0.06);
+  --weather-shademap-shade-a: rgba(15, 23, 42, 0.26);
+  --weather-shademap-shade-b: rgba(51, 65, 85, 0.18);
+  --weather-shademap-fg: #fbbf24;
+  --weather-shademap-bg: rgba(251, 191, 36, 0.15);
+
+  --tool-edit-fg: #60a5fa;
+  --tool-edit-bg: rgba(59, 130, 246, 0.16);
+  --tool-edit-glow: rgba(59, 130, 246, 0.22);
+  --tool-edit-stripe: rgba(96, 165, 250, 0.14);
+  --tool-compare-fg: #fb7185;
+  --tool-compare-bg: rgba(251, 113, 133, 0.16);
+  --tool-compare-glow: rgba(251, 113, 133, 0.22);
+  --tool-compare-dash-a: rgba(251, 113, 133, 0.38);
+  --tool-compare-dash-b: rgba(253, 186, 116, 0.30);
+
+  --layer-menu-road-grid: rgba(56, 189, 248, 0.13);
+  --layer-menu-road-diag: rgba(56, 189, 248, 0.14);
+  --layer-menu-terrain-opacity: 0.42;
+  --layer-menu-sat-ring: rgba(129, 140, 248, 0.16);
+  --layer-menu-sat-line-a: rgba(56, 189, 248, 0.14);
+  --layer-menu-sat-line-b: rgba(129, 140, 248, 0.12);
+  --layer-menu-custom-a: rgba(245, 158, 11, 0.13);
+  --layer-menu-custom-b: rgba(245, 158, 11, 0.09);
+  --layer-menu-none-line: rgba(148, 163, 184, 0.14);
+  --layer-opt-road-wash: rgba(56, 189, 248, 0.14);
+  --layer-opt-terrain-wash: rgba(217, 160, 91, 0.16);
+  --layer-opt-sat-wash-a: rgba(56, 189, 248, 0.13);
+  --layer-opt-sat-wash-b: rgba(129, 140, 248, 0.16);
+  --layer-opt-custom-wash: rgba(245, 158, 11, 0.16);
 }
 
 :root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) {
@@ -2319,4 +2386,71 @@ body.no-map #map {
   --overlay-pistes-border: rgba(3, 105, 161, 0.48);
   --overlay-pistes-bg: rgba(2, 132, 199, 0.10);
   --overlay-pistes-fg: #0369a1;
+
+  --sun-dot-active-border: rgba(180, 83, 9, 0.65);
+  --sun-dot-active-bg: #fef3c7;
+  --sun-dot-active-fg: #b45309;
+  --sun-dot-active-shadow: 0 0 6px rgba(245, 158, 11, 0.28);
+  --sun-trigger-active-border: rgba(180, 83, 9, 0.52);
+  --sun-trigger-active-shadow: 0 0 8px rgba(245, 158, 11, 0.26);
+  --sun-icon-sunrise: #b45309;
+  --sun-icon-sunset: #c2410c;
+  --sun-icon-dusk: #3730a3;
+  --weather-card-hover-wash: rgba(24, 34, 46, 0.035);
+
+  --weather-windy-glow: rgba(2, 132, 199, 0.15);
+  --weather-windy-glow-mid: rgba(2, 132, 199, 0.03);
+  --weather-windy-line: rgba(2, 132, 199, 0.13);
+  --weather-windy-fg: #0369a1;
+  --weather-windy-bg: rgba(2, 132, 199, 0.12);
+
+  --weather-ventusky-glow: rgba(79, 70, 229, 0.14);
+  --weather-ventusky-glow-mid: rgba(79, 70, 229, 0.03);
+  --weather-ventusky-line: rgba(79, 70, 229, 0.14);
+  --weather-ventusky-fg: #4338ca;
+  --weather-ventusky-bg: rgba(79, 70, 229, 0.11);
+
+  --weather-zoomearth-glow-a: rgba(109, 40, 217, 0.14);
+  --weather-zoomearth-glow-b: rgba(2, 132, 199, 0.10);
+  --weather-zoomearth-fg: #6d28d9;
+  --weather-zoomearth-bg: rgba(109, 40, 217, 0.11);
+
+  --weather-peakfinder-glow: rgba(217, 119, 6, 0.17);
+  --weather-peakfinder-glow-mid: rgba(234, 88, 12, 0.04);
+  --weather-peakfinder-ridge-a: rgba(217, 119, 6, 0.16);
+  --weather-peakfinder-ridge-b: rgba(217, 119, 6, 0.04);
+  --weather-peakfinder-fg: #b45309;
+  --weather-peakfinder-bg: rgba(217, 119, 6, 0.12);
+
+  --weather-shademap-sun-a: rgba(217, 119, 6, 0.16);
+  --weather-shademap-sun-b: rgba(217, 119, 6, 0.05);
+  --weather-shademap-shade-a: rgba(30, 41, 59, 0.13);
+  --weather-shademap-shade-b: rgba(51, 65, 85, 0.09);
+  --weather-shademap-fg: #b45309;
+  --weather-shademap-bg: rgba(217, 119, 6, 0.12);
+
+  --tool-edit-fg: #1d4ed8;
+  --tool-edit-bg: rgba(37, 99, 235, 0.11);
+  --tool-edit-glow: rgba(37, 99, 235, 0.12);
+  --tool-edit-stripe: rgba(29, 78, 216, 0.14);
+  --tool-compare-fg: #be123c;
+  --tool-compare-bg: rgba(225, 29, 72, 0.11);
+  --tool-compare-glow: rgba(225, 29, 72, 0.12);
+  --tool-compare-dash-a: rgba(190, 18, 60, 0.28);
+  --tool-compare-dash-b: rgba(217, 119, 6, 0.24);
+
+  --layer-menu-road-grid: rgba(2, 132, 199, 0.12);
+  --layer-menu-road-diag: rgba(2, 132, 199, 0.12);
+  --layer-menu-terrain-opacity: 0.36;
+  --layer-menu-sat-ring: rgba(67, 56, 202, 0.12);
+  --layer-menu-sat-line-a: rgba(2, 132, 199, 0.11);
+  --layer-menu-sat-line-b: rgba(67, 56, 202, 0.09);
+  --layer-menu-custom-a: rgba(180, 83, 9, 0.11);
+  --layer-menu-custom-b: rgba(180, 83, 9, 0.08);
+  --layer-menu-none-line: rgba(71, 85, 105, 0.12);
+  --layer-opt-road-wash: rgba(2, 132, 199, 0.11);
+  --layer-opt-terrain-wash: rgba(180, 83, 9, 0.11);
+  --layer-opt-sat-wash-a: rgba(3, 105, 161, 0.10);
+  --layer-opt-sat-wash-b: rgba(79, 70, 229, 0.10);
+  --layer-opt-custom-wash: rgba(217, 119, 6, 0.12);
 }
