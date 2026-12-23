@@ -448,7 +448,7 @@
 }
 
 .layer-category-button[data-layer="road"]::before {
-  background: radial-gradient(110% 100% at 85% 90%, rgba(56, 189, 248, 0.16), transparent 72%);
+  background: radial-gradient(110% 100% at 85% 90%, var(--layer-cat-road-glow), transparent 72%);
 }
 
 .layer-category-button[data-layer="road"]::after {
@@ -461,7 +461,7 @@
 }
 
 .layer-category-button[data-layer="terrain"]::before {
-  background: radial-gradient(110% 100% at 85% 90%, rgba(217, 160, 91, 0.18), transparent 72%);
+  background: radial-gradient(110% 100% at 85% 90%, var(--layer-cat-terrain-glow), transparent 72%);
 }
 
 .layer-category-button[data-layer="terrain"]::after {
@@ -476,7 +476,7 @@
 }
 
 .layer-category-button[data-layer="satellite"]::before {
-  background: radial-gradient(110% 100% at 85% 90%, rgba(56, 189, 248, 0.16), rgba(99, 102, 241, 0.12) 55%, transparent 80%);
+  background: radial-gradient(110% 100% at 85% 90%, var(--layer-cat-sat-glow-a), var(--layer-cat-sat-glow-b) 55%, transparent 80%);
 }
 
 .layer-category-button[data-layer="satellite"]::after {
@@ -485,7 +485,7 @@
 }
 
 .layer-category-button[data-layer="custom"]::before {
-  background: radial-gradient(110% 100% at 85% 90%, rgba(245, 158, 11, 0.18), transparent 72%);
+  background: radial-gradient(110% 100% at 85% 90%, var(--layer-cat-custom-glow), transparent 72%);
 }
 
 .layer-category-button[data-layer="custom"]::after {
@@ -497,22 +497,6 @@
   );
   -webkit-mask-image: linear-gradient(150deg, transparent 25%, #000 100%);
   mask-image: linear-gradient(150deg, transparent 25%, #000 100%);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-category-button[data-layer="road"]::before {
-  background: radial-gradient(110% 100% at 85% 90%, rgba(2, 132, 199, 0.12), transparent 72%);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-category-button[data-layer="terrain"]::before {
-  background: radial-gradient(110% 100% at 85% 90%, rgba(180, 83, 9, 0.12), transparent 72%);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-category-button[data-layer="satellite"]::before {
-  background: radial-gradient(110% 100% at 85% 90%, rgba(3, 105, 161, 0.12), rgba(79, 70, 229, 0.08) 55%, transparent 80%);
-}
-
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-category-button[data-layer="custom"]::before {
-  background: radial-gradient(110% 100% at 85% 90%, rgba(217, 119, 6, 0.13), transparent 72%);
 }
 
 .layer-category-button svg {
@@ -812,17 +796,17 @@
   padding: 0 7px;
   border: 1px solid rgba(226, 232, 240, 0.24);
   border-radius: var(--radius-sm);
-  background-color: rgba(255, 255, 255, 0.03);
+  background-color: var(--overlay-op-bg);
   background-image:
     linear-gradient(
       90deg,
-      rgba(226, 232, 240, 0.20) 0%,
-      rgba(226, 232, 240, 0.14) var(--overlay-opacity-pct, 55%),
+      var(--overlay-op-fill-a) 0%,
+      var(--overlay-op-fill-b) var(--overlay-opacity-pct, 55%),
       transparent var(--overlay-opacity-pct, 55%)
     ),
-    repeating-conic-gradient(rgba(255, 255, 255, 0.07) 0% 25%, transparent 0% 50%);
+    repeating-conic-gradient(var(--overlay-op-check) 0% 25%, transparent 0% 50%);
   background-size: 100% 100%, 7px 7px;
-  color: #e2e8f0;
+  color: var(--overlay-op-fg);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -838,61 +822,21 @@
 }
 
 .layer-switch .layer-source-menu .layer-overlay-opacity-toggle:hover:not(:disabled) {
-  border-color: rgba(226, 232, 240, 0.42);
-  background-color: rgba(255, 255, 255, 0.07);
-  color: #f8fafc;
+  border-color: var(--overlay-op-hover-border);
+  background-color: var(--overlay-op-hover-bg);
+  color: var(--overlay-op-hover-fg);
 }
 
 .layer-switch .layer-source-menu .layer-overlay-opacity-toggle.active {
-  border-color: rgba(226, 232, 240, 0.52);
-  background-color: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  border-color: var(--overlay-op-active-border);
+  background-color: var(--overlay-op-active-bg);
+  color: var(--overlay-op-active-fg);
 }
 
 .layer-switch .layer-source-menu .layer-overlay-opacity-toggle.active:hover:not(:disabled) {
-  border-color: rgba(226, 232, 240, 0.68);
-  background-color: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-}
-
-:root[data-theme="swiss"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle,
-:root[data-theme="nordic"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle,
-:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle {
-  border-color: rgba(15, 23, 42, 0.18);
-  background-color: rgba(15, 23, 42, 0.02);
-  background-image:
-    linear-gradient(
-      90deg,
-      rgba(15, 23, 42, 0.14) 0%,
-      rgba(15, 23, 42, 0.10) var(--overlay-opacity-pct, 55%),
-      transparent var(--overlay-opacity-pct, 55%)
-    ),
-    repeating-conic-gradient(rgba(15, 23, 42, 0.06) 0% 25%, transparent 0% 50%);
-  color: #1e293b;
-}
-
-:root[data-theme="swiss"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle:hover:not(:disabled),
-:root[data-theme="nordic"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle:hover:not(:disabled),
-:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle:hover:not(:disabled) {
-  border-color: rgba(15, 23, 42, 0.32);
-  background-color: rgba(15, 23, 42, 0.05);
-  color: #0f172a;
-}
-
-:root[data-theme="swiss"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle.active,
-:root[data-theme="nordic"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle.active,
-:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle.active {
-  border-color: var(--accent);
-  background-color: var(--icon-active-background);
-  color: var(--icon-active);
-}
-
-:root[data-theme="swiss"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle.active:hover:not(:disabled),
-:root[data-theme="nordic"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle.active:hover:not(:disabled),
-:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-overlay-opacity-toggle.active:hover:not(:disabled) {
-  border-color: var(--accent-hover);
-  background-color: color-mix(in srgb, var(--icon-active-background) 80%, var(--accent) 20%);
-  color: var(--icon-active);
+  border-color: var(--overlay-op-active-hover-border);
+  background-color: var(--overlay-op-active-hover-bg);
+  color: var(--overlay-op-active-fg);
 }
 
 .layer-overlay-opacity-pct {
@@ -964,91 +908,41 @@
 /* Hiking: emerald topographic contour arcs */
 .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="hiking"]::before {
   background-image:
-    radial-gradient(120% 110% at 85% 95%, rgba(52, 211, 153, 0.28), transparent 68%),
-    repeating-radial-gradient(circle at 88% 115%, transparent 0 5px, rgba(52, 211, 153, 0.24) 5px 6px, transparent 6px 11px);
+    radial-gradient(120% 110% at 85% 95%, var(--overlay-hiking-glow), transparent 68%),
+    repeating-radial-gradient(circle at 88% 115%, transparent 0 5px, var(--overlay-hiking-ring) 5px 6px, transparent 6px 11px);
 }
 
 .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="hiking"].active {
-  border-color: rgba(52, 211, 153, 0.52);
-  background: rgba(16, 185, 129, 0.14);
-  color: #4ade80;
+  border-color: var(--overlay-hiking-border);
+  background: var(--overlay-hiking-bg);
+  color: var(--overlay-hiking-fg);
 }
 
 /* Cycling: amber-orange aerodynamic speed streaks */
 .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"]::before {
   background-image:
-    linear-gradient(120deg, rgba(251, 146, 60, 0.24), transparent 65%),
-    repeating-linear-gradient(-28deg, transparent 0 6px, rgba(251, 146, 60, 0.22) 6px 7.2px, transparent 7.2px 13px);
+    linear-gradient(120deg, var(--overlay-cycling-glow), transparent 65%),
+    repeating-linear-gradient(-28deg, transparent 0 6px, var(--overlay-cycling-line) 6px 7.2px, transparent 7.2px 13px);
 }
 
 .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"].active {
-  border-color: rgba(251, 146, 60, 0.52);
-  background: rgba(249, 115, 22, 0.14);
-  color: #fb923c;
+  border-color: var(--overlay-cycling-border);
+  background: var(--overlay-cycling-bg);
+  color: var(--overlay-cycling-fg);
 }
 
 /* Ski pistes: glacier-blue crystalline cross-hatch */
 .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="pistes"]::before {
   background-image:
-    radial-gradient(110% 120% at 15% 10%, rgba(56, 189, 248, 0.28), transparent 68%),
-    repeating-linear-gradient(60deg, transparent 0 7px, rgba(125, 211, 252, 0.18) 7px 8px, transparent 8px 14px),
-    repeating-linear-gradient(-60deg, transparent 0 7px, rgba(125, 211, 252, 0.14) 7px 8px, transparent 8px 14px);
+    radial-gradient(110% 120% at 15% 10%, var(--overlay-pistes-glow), transparent 68%),
+    repeating-linear-gradient(60deg, transparent 0 7px, var(--overlay-pistes-line-a) 7px 8px, transparent 8px 14px),
+    repeating-linear-gradient(-60deg, transparent 0 7px, var(--overlay-pistes-line-b) 7px 8px, transparent 8px 14px);
 }
 
 .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="pistes"].active {
-  border-color: rgba(56, 189, 248, 0.52);
-  background: rgba(14, 165, 233, 0.15);
-  color: #38bdf8;
-}
-
-/* Light theme calibration (Swiss, Nordic, iOS light) */
-:root[data-theme="swiss"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="hiking"]::before,
-:root[data-theme="nordic"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="hiking"]::before,
-:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="hiking"]::before {
-  background-image:
-    radial-gradient(120% 110% at 85% 95%, rgba(5, 150, 105, 0.18), transparent 68%),
-    repeating-radial-gradient(circle at 88% 115%, transparent 0 5px, rgba(5, 150, 105, 0.22) 5px 6px, transparent 6px 11px);
-}
-
-:root[data-theme="swiss"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="hiking"].active,
-:root[data-theme="nordic"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="hiking"].active,
-:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="hiking"].active {
-  border-color: rgba(4, 120, 87, 0.48);
-  background: rgba(5, 150, 105, 0.11);
-  color: #047857;
-}
-
-:root[data-theme="swiss"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"]::before,
-:root[data-theme="nordic"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"]::before,
-:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"]::before {
-  background-image:
-    linear-gradient(120deg, rgba(234, 88, 12, 0.16), transparent 65%),
-    repeating-linear-gradient(-28deg, transparent 0 6px, rgba(234, 88, 12, 0.20) 6px 7.2px, transparent 7.2px 13px);
-}
-
-:root[data-theme="swiss"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"].active,
-:root[data-theme="nordic"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"].active,
-:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"].active {
-  border-color: rgba(194, 65, 12, 0.48);
-  background: rgba(234, 88, 12, 0.10);
-  color: #c2410c;
-}
-
-:root[data-theme="swiss"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="pistes"]::before,
-:root[data-theme="nordic"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="pistes"]::before,
-:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="pistes"]::before {
-  background-image:
-    radial-gradient(110% 120% at 15% 10%, rgba(2, 132, 199, 0.17), transparent 68%),
-    repeating-linear-gradient(60deg, transparent 0 7px, rgba(2, 132, 199, 0.17) 7px 8px, transparent 8px 14px),
-    repeating-linear-gradient(-60deg, transparent 0 7px, rgba(2, 132, 199, 0.13) 7px 8px, transparent 8px 14px);
-}
-
-:root[data-theme="swiss"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="pistes"].active,
-:root[data-theme="nordic"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="pistes"].active,
-:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="pistes"].active {
-  border-color: rgba(3, 105, 161, 0.48);
-  background: rgba(2, 132, 199, 0.10);
-  color: #0369a1;
+  border-color: var(--overlay-pistes-border);
+  background: var(--overlay-pistes-bg);
+  color: var(--overlay-pistes-fg);
 }
 
 .leaflet-layer.map-overlay-tile {

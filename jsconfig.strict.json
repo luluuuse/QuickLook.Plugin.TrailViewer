@@ -22,6 +22,7 @@
     "viewer/gpx-serializer.js",
     "viewer/track-serializers.js",
     "viewer/activity-presets.js",
+    "viewer/playback-marker-meta.js",
     "viewer/playback-marker.js",
     "viewer/track-editor-store.js",
     "viewer/layer-registry.js",
@@ -59,6 +60,9 @@
     "viewer/map-3d.js",
     "viewer/theme.js",
     "viewer/storage.js",
-    "viewer/coordinates.js"
+    "viewer/coordinates.js",
+    "viewer/single-track-recog.js",
+    "viewer/compare-session.js",
+    "viewer/profile-chart.js"
   ]
 }

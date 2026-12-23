@@ -20,8 +20,7 @@ import {
   PLAYBACK_MARKER_STYLES,
   getSavedPlaybackMarkerStyle,
   normalizePlaybackMarkerStyle,
-  playbackMarkerHtml,
-} from './playback-marker.js';
+} from './playback-marker-meta.js';
 
 function niceDistanceTicks(totalMeters, imperial) {
   if (!Number.isFinite(totalMeters) || totalMeters <= 0) return [];
@@ -849,14 +848,35 @@ export function createProfileChart({
     const pbMarkerMenu = el('div', 'playback-marker-menu');
     pbMarkerMenu.hidden = true;
     pbMarkerMenu.setAttribute('role', 'menu');
+    /** @type {((styleId: string, opts?: any) => string) | null} */
+    let renderMarkerHtml = null;
+    let markerModulePromise = null;
+    const pbMarkerPreviews = new Map();
     const pbMarkerOptions = new Map();
+    function ensureMarkerRenderer() {
+      if (renderMarkerHtml) return Promise.resolve(renderMarkerHtml);
+      if (!markerModulePromise) {
+        markerModulePromise = import('./playback-marker.js').then((mod) => {
+          renderMarkerHtml = mod.playbackMarkerHtml;
+          for (const [id, previewEl] of pbMarkerPreviews.entries()) {
+            previewEl.innerHTML = renderMarkerHtml(id, { size: 24, staticPreview: true });
+          }
+          pbMarkerBtn.innerHTML = renderMarkerHtml(playbackMarkerStyle, { size: 17, staticPreview: true });
+          return renderMarkerHtml;
+        }).catch(() => {
+          markerModulePromise = null;
+          return null;
+        });
+      }
+      return markerModulePromise;
+    }
     for (const styleItem of PLAYBACK_MARKER_STYLES) {
       const opt = el('button', 'playback-marker-option');
       opt.type = 'button';
       opt.setAttribute('role', 'menuitemradio');
       opt.dataset.markerStyle = styleItem.id;
       const preview = el('span', 'playback-marker-preview');
-      preview.innerHTML = playbackMarkerHtml(styleItem.id, { size: 24, staticPreview: true });
+      pbMarkerPreviews.set(styleItem.id, preview);
       const optLabel = localized(el('span', 'playback-marker-name'), () => t(styleItem.labelKey));
       opt.append(preview, optLabel);
       opt.addEventListener('click', () => {
@@ -870,7 +890,11 @@ export function createProfileChart({
 
     function setMarkerStyleUi(styleId) {
       playbackMarkerStyle = normalizePlaybackMarkerStyle(styleId);
-      pbMarkerBtn.innerHTML = playbackMarkerHtml(playbackMarkerStyle, { size: 17, staticPreview: true });
+      if (renderMarkerHtml) {
+        pbMarkerBtn.innerHTML = renderMarkerHtml(playbackMarkerStyle, { size: 17, staticPreview: true });
+      } else if (playbackOpen) {
+        ensureMarkerRenderer();
+      }
       for (const [id, opt] of pbMarkerOptions.entries()) {
         const active = id === playbackMarkerStyle;
         opt.classList.toggle('selected', active);
@@ -1066,6 +1090,7 @@ export function createProfileChart({
       if (target && climbsOpen) setClimbsOpen?.(false, { notify: false });
       if (target && daysVisible) setDaysOpen?.(false, { notify: false });
       playbackOpen = target;
+      if (playbackOpen) ensureMarkerRenderer();
       if (!playbackOpen) closeMarkerMenu();
       playbackDrawer.hidden = !playbackOpen;
       playbackToggle.classList.toggle('active', playbackOpen);

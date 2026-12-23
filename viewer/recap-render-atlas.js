@@ -360,6 +360,12 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
 // ---------------------------------------------------------------------------
 // Card 2: Distance & National Footprint — Offline China/World Map + Beacons
 // ---------------------------------------------------------------------------
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {any} coords
+ * @param {(lon: number, lat: number) => { x: number, y: number }} project
+ * @param {{ fill?: string | null, stroke?: string | null, lineWidth?: number, close?: boolean }} [opts]
+ */
 function drawMapPoly(ctx, coords, project, { fill = null, stroke = null, lineWidth = 2, close = true } = {}) {
   if (!coords || coords.length < 2) return;
   ctx.beginPath();
@@ -2134,6 +2140,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.restore();
 
   // Group individual tracks by month (chronological bottom-to-top)
+  /** @type {any[][]} */
   const monthlyTracks = Array.from({ length: 12 }, () => []);
   const orderedTracks = ds.chronologicalTracks?.length ? ds.chronologicalTracks : (ds.tracks || []);
   for (const tr of orderedTracks) {

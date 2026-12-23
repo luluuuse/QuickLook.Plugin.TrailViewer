@@ -8,9 +8,8 @@ import {
   getSavedPlaybackMarkerStyle,
   mapPlaybackAnimSpeed,
   normalizePlaybackMarkerStyle,
-  playbackMarkerHtml,
   updatePlaybackMarkerBearing,
-} from './playback-marker.js';
+} from './playback-marker-meta.js';
 
 function trackPoints(model) {
   const points = [];
@@ -568,10 +567,37 @@ function attachScrub({
   let lastPlaybackSpeed = 1;
   let lastPlaybackPlaying = false;
 
+  /** @type {((styleId: string, opts?: any) => string) | null} */
+  let renderMarkerHtml = null;
+  let markerModulePromise = null;
+  function ensureMarkerRenderer() {
+    if (renderMarkerHtml) return Promise.resolve(renderMarkerHtml);
+    if (!markerModulePromise) {
+      markerModulePromise = import('./playback-marker.js').then((mod) => {
+        renderMarkerHtml = mod.playbackMarkerHtml;
+        if (playbackArrow && playbackArrowOnMap) {
+          playbackArrow.setIcon(buildPlaybackDivIcon(playbackMarkerStyle));
+          const elNode = playbackArrow.getElement();
+          updatePlaybackMarkerBearing(elNode, lastPlaybackBearing);
+          if (elNode) {
+            elNode.style.setProperty('--pb-speed', String(mapPlaybackAnimSpeed(lastPlaybackSpeed)));
+            elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
+          }
+        }
+        return renderMarkerHtml;
+      }).catch(() => {
+        markerModulePromise = null;
+        return null;
+      });
+    }
+    return markerModulePromise;
+  }
+
   function buildPlaybackDivIcon(styleId) {
+    if (!renderMarkerHtml) ensureMarkerRenderer();
     return L.divIcon({
       className: 'playback-map-arrow',
-      html: playbackMarkerHtml(styleId, { size: 36 }),
+      html: renderMarkerHtml ? renderMarkerHtml(styleId, { size: 36 }) : '<span class="playback-marker-loading"></span>',
       iconSize: [36, 36],
       iconAnchor: [18, 18],
     });

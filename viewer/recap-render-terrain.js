@@ -1669,6 +1669,15 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   ctx.fill();
 
   // Astronomical Sunrise & Sunset Smooth Conic-Gradient Wedges + Summer/Winter boundary icons
+  /**
+   * @param {number} hStart
+   * @param {number} hEnd
+   * @param {string} rgb
+   * @param {number} alphaStart
+   * @param {number} alphaEnd
+   * @param {string} lineCol
+   * @param {string[] | null} [edgeLabels]
+   */
   const drawSunWedge = (hStart, hEnd, rgb, alphaStart, alphaEnd, lineCol, edgeLabels = null) => {
     ctx.save();
     const aStart = hourAngle(hStart);
@@ -1857,11 +1866,11 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   const arcGap = totalRingCount > 1 ? (arcMaxR - arcMinR) / (totalRingCount - 1) : 0;
   const arcWidth = Math.max(2.6, Math.min(8.0, totalRingCount > 1 ? arcGap * 0.62 : 8));
 
-  /** @type {{ x: number, y: number, r: number, ang: number, color: string } | null} */
+  /** @type {any} */
   let earlyDot = null;
-  /** @type {{ x: number, y: number, r: number, ang: number, color: string } | null} */
+  /** @type {any} */
   let lateDot = null;
-  /** @type {{ x: number, y: number, r: number, ang: number, color: string } | null} */
+  /** @type {any} */
   let overnightDot = null;
 
   const [sL0, sL1, sL2, sL3] = tierLabels();

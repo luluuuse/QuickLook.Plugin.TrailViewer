@@ -2203,3 +2203,120 @@ body.no-map #map {
   fill: var(--accent);
   filter: none;
 }
+
+/* Shared semantic accent/surface tokens for toolbox quick-cards and layer/overlay chips */
+:root {
+  --tool-measure-fg: #34d399;
+  --tool-measure-bg: rgba(52, 211, 153, 0.14);
+  --tool-measure-glow: rgba(52, 211, 153, 0.18);
+  --tool-measure-tick: rgba(52, 211, 153, 0.28);
+  --tool-measure-tick-strong: rgba(52, 211, 153, 0.42);
+  --tool-coord-fg: #38bdf8;
+  --tool-coord-bg: rgba(56, 189, 248, 0.14);
+  --tool-coord-glow: rgba(56, 189, 248, 0.18);
+  --tool-coord-grid: rgba(56, 189, 248, 0.16);
+  --tool-export-fg: #f59e0b;
+  --tool-export-bg: rgba(245, 158, 11, 0.14);
+  --tool-export-glow: rgba(245, 158, 11, 0.18);
+  --tool-export-grid: rgba(245, 158, 11, 0.16);
+  --tool-attach-fg: #a78bfa;
+  --tool-attach-bg: rgba(167, 139, 250, 0.14);
+  --tool-attach-glow: rgba(167, 139, 250, 0.18);
+  --tool-attach-corner: rgba(167, 139, 250, 0.36);
+
+  --layer-cat-road-glow: rgba(56, 189, 248, 0.18);
+  --layer-cat-terrain-glow: rgba(217, 160, 91, 0.18);
+  --layer-cat-sat-glow-a: rgba(56, 189, 248, 0.16);
+  --layer-cat-sat-glow-b: rgba(99, 102, 241, 0.12);
+  --layer-cat-custom-glow: rgba(245, 158, 11, 0.18);
+
+  --overlay-op-border: rgba(226, 232, 240, 0.22);
+  --overlay-op-bg: rgba(255, 255, 255, 0.04);
+  --overlay-op-fill-a: rgba(255, 255, 255, 0.18);
+  --overlay-op-fill-b: rgba(255, 255, 255, 0.12);
+  --overlay-op-check: rgba(255, 255, 255, 0.08);
+  --overlay-op-fg: rgba(241, 245, 249, 0.9);
+  --overlay-op-hover-border: rgba(226, 232, 240, 0.42);
+  --overlay-op-hover-bg: rgba(255, 255, 255, 0.08);
+  --overlay-op-hover-fg: #ffffff;
+  --overlay-op-active-border: rgba(226, 232, 240, 0.52);
+  --overlay-op-active-bg: rgba(255, 255, 255, 0.12);
+  --overlay-op-active-fg: #ffffff;
+  --overlay-op-active-hover-border: rgba(226, 232, 240, 0.68);
+  --overlay-op-active-hover-bg: rgba(255, 255, 255, 0.16);
+
+  --overlay-hiking-glow: rgba(52, 211, 153, 0.20);
+  --overlay-hiking-ring: rgba(52, 211, 153, 0.24);
+  --overlay-hiking-border: rgba(52, 211, 153, 0.52);
+  --overlay-hiking-bg: rgba(16, 185, 129, 0.16);
+  --overlay-hiking-fg: #34d399;
+  --overlay-cycling-glow: rgba(251, 146, 60, 0.20);
+  --overlay-cycling-line: rgba(251, 146, 60, 0.22);
+  --overlay-cycling-border: rgba(251, 146, 60, 0.52);
+  --overlay-cycling-bg: rgba(249, 115, 22, 0.15);
+  --overlay-cycling-fg: #fb923c;
+  --overlay-pistes-glow: rgba(56, 189, 248, 0.20);
+  --overlay-pistes-line-a: rgba(125, 211, 252, 0.20);
+  --overlay-pistes-line-b: rgba(125, 211, 252, 0.14);
+  --overlay-pistes-border: rgba(56, 189, 248, 0.52);
+  --overlay-pistes-bg: rgba(14, 165, 233, 0.15);
+  --overlay-pistes-fg: #38bdf8;
+}
+
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) {
+  --tool-measure-fg: #047857;
+  --tool-measure-bg: rgba(5, 150, 105, 0.11);
+  --tool-measure-glow: rgba(5, 150, 105, 0.13);
+  --tool-measure-tick: rgba(4, 120, 87, 0.24);
+  --tool-measure-tick-strong: rgba(4, 120, 87, 0.38);
+  --tool-coord-fg: #0369a1;
+  --tool-coord-bg: rgba(2, 132, 199, 0.11);
+  --tool-coord-glow: rgba(2, 132, 199, 0.13);
+  --tool-coord-grid: rgba(3, 105, 161, 0.16);
+  --tool-export-fg: #b45309;
+  --tool-export-bg: rgba(217, 119, 6, 0.11);
+  --tool-export-glow: rgba(217, 119, 6, 0.13);
+  --tool-export-grid: rgba(180, 83, 9, 0.14);
+  --tool-attach-fg: #6d28d9;
+  --tool-attach-bg: rgba(109, 40, 217, 0.11);
+  --tool-attach-glow: rgba(109, 40, 217, 0.13);
+  --tool-attach-corner: rgba(109, 40, 217, 0.32);
+
+  --layer-cat-road-glow: rgba(2, 132, 199, 0.12);
+  --layer-cat-terrain-glow: rgba(180, 83, 9, 0.12);
+  --layer-cat-sat-glow-a: rgba(3, 105, 161, 0.12);
+  --layer-cat-sat-glow-b: rgba(79, 70, 229, 0.08);
+  --layer-cat-custom-glow: rgba(217, 119, 6, 0.13);
+
+  --overlay-op-border: rgba(15, 23, 42, 0.18);
+  --overlay-op-bg: rgba(15, 23, 42, 0.02);
+  --overlay-op-fill-a: rgba(15, 23, 42, 0.14);
+  --overlay-op-fill-b: rgba(15, 23, 42, 0.10);
+  --overlay-op-check: rgba(15, 23, 42, 0.06);
+  --overlay-op-fg: #1e293b;
+  --overlay-op-hover-border: rgba(15, 23, 42, 0.32);
+  --overlay-op-hover-bg: rgba(15, 23, 42, 0.05);
+  --overlay-op-hover-fg: #0f172a;
+  --overlay-op-active-border: var(--accent);
+  --overlay-op-active-bg: var(--icon-active-background);
+  --overlay-op-active-fg: var(--icon-active);
+  --overlay-op-active-hover-border: var(--accent-hover);
+  --overlay-op-active-hover-bg: color-mix(in srgb, var(--icon-active-background) 80%, var(--accent) 20%);
+
+  --overlay-hiking-glow: rgba(5, 150, 105, 0.18);
+  --overlay-hiking-ring: rgba(5, 150, 105, 0.22);
+  --overlay-hiking-border: rgba(4, 120, 87, 0.48);
+  --overlay-hiking-bg: rgba(5, 150, 105, 0.11);
+  --overlay-hiking-fg: #047857;
+  --overlay-cycling-glow: rgba(234, 88, 12, 0.16);
+  --overlay-cycling-line: rgba(234, 88, 12, 0.20);
+  --overlay-cycling-border: rgba(194, 65, 12, 0.48);
+  --overlay-cycling-bg: rgba(234, 88, 12, 0.10);
+  --overlay-cycling-fg: #c2410c;
+  --overlay-pistes-glow: rgba(2, 132, 199, 0.17);
+  --overlay-pistes-line-a: rgba(2, 132, 199, 0.17);
+  --overlay-pistes-line-b: rgba(2, 132, 199, 0.13);
+  --overlay-pistes-border: rgba(3, 105, 161, 0.48);
+  --overlay-pistes-bg: rgba(2, 132, 199, 0.10);
+  --overlay-pistes-fg: #0369a1;
+}

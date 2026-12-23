@@ -16,12 +16,20 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **路线名称提取与过滤优化**：单条预览优先保留有效的磁盘文件名，避免被文件内部默认文档名或“轨迹片段1”等导出分段名覆盖；同步拦截中英文通用分段默认名，支持清洗运动类别括号前缀（如 `【步行】`）、`YYYY-MM` 日期、日期时间粘连前缀与尾部年份，并放行常见 3 位数字户外代号（如 `穿888`）。
 - **岔路线匹配精细化**：新增中段连续分叉护栏并收紧高精度轨迹的偏离评分，避免仅共用部分路段的相邻岔路环线被误判为同一条路线。
 
+#### 性能与稳定性
+
+- **首屏加载提速**：界面文案、轨迹解析器、二级面板样式以及回放、测距、坐标与命令面板等按需功能改为按需加载，缩小首屏加载体积并加快单轨迹打开速度。
+
 ### English
 
 #### Fixed
 
 - **Route Naming & Filtering:** Prefer valid disk filenames during single-track preview instead of letting generic internal document or segment names (such as `轨迹片段1` / `Segment 1` / `Active Log`) override them; block default segment names, strip leading sport-tag brackets (e.g. `【步行】`), `YYYY-MM` prefixes, glued date-time prefixes, and trailing years, while allowing 3-digit outdoor route codes (e.g. `穿888`).
 - **Branch-Route Matching Guard:** Added a contiguous mid-route divergence guard and tightened high-resolution distance scoring so distinct branch loops sharing only part of a ridge are no longer merged as the same exact route.
+
+#### Performance & Stability
+
+- **Faster Startup:** Deferred secondary interface dictionaries, track format parsers, secondary panel stylesheets, and on-demand tools (playback, measurement, coordinates, and command palette) until first use, reducing initial load size and opening tracks faster.
 
 ## 1.71.0 — 2026-12-23
 

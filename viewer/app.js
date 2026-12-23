@@ -6,6 +6,8 @@ import { summarize } from './track-summary.js';
 import { createRouteModel } from './route-model.js';
 import { ensureI18nDomain, getLang, isChinese, onLangChange, setLang, t, units } from './i18n.js';
 import { ensureStylesheet } from './lazy-css.js';
+import { createSingleTrackRecog } from './single-track-recog.js';
+import { createCompareSession } from './compare-session.js';
 import { THEMES, getTheme, initTheme, onThemeChange, setTheme } from './theme.js';
 import { attachSwissScaleRatio } from './swiss-scale.js';
 import { installSpaceGuard } from './focus.js';
@@ -60,7 +62,7 @@ import { createTrackViewController } from './track-view-controller.js';
 import { createTrackColorControl, savedTrackColor } from './track-color-control.js';
 import { createWaypointController } from './waypoint-controller.js';
 import { createKeyboardController } from './keyboard-controller.js';
-import { getSavedPlaybackMarkerStyle, savePlaybackMarkerStyle } from './playback-marker.js';
+import { getSavedPlaybackMarkerStyle, savePlaybackMarkerStyle } from './playback-marker-meta.js';
 import { MAP_OVERLAYS } from './layer-registry.js';
 import { customEntryDisplayName } from './custom-layers.js';
 import {
@@ -372,8 +374,10 @@ function syncHostTitleMeta(summary, elevations) {
   post(`title-meta\t${parts.length > 0 ? encodeURIComponent(parts.join(' \u00b7 ')) : ''}`);
 }
 
-let primaryRecapTrack = null;
-let singleTrackRecogTimer = null;
+let currentLiveState = null;
+let currentEditedGpx = null;
+/** @type {ReturnType<typeof createSingleTrackRecog> | null} */
+let singleTrackRecog = null;
 
 function readCloudShareOptIn() {
   try {
@@ -418,72 +422,19 @@ const renderInfo = createSummaryView({
       void openTrackEditor({ initialTool: 'time', initialSubMode: '' });
     }
   },
-  onRenamePrimary: async (rawInput, mode = 'match') => {
-    if (!hostBridge.hasHost) return false;
-    try {
-      const currentFile = currentLiveState?.fileName || fileName;
-      let newBaseName = rawInput;
-      let cleanRouteName = rawInput;
-      const [regionsMod, geocodeMod, cloudMod] = await Promise.all([
-        import('./recap-regions.js'),
-        import('./recap-geocode.js'),
-        import('./recap-cloud.js'),
-      ]);
-      if (mode === 'guide') {
-        const std = regionsMod.buildStandardTrackFileName(currentFile, rawInput, {
-          dayKey: primaryRecapTrack?.dayKey || null,
-          distanceMeters: primaryRecapTrack?.distanceMeters || currentLiveState?.summary?.distanceMeters || null,
-        });
-        if (!std.baseName) return false;
-        newBaseName = std.baseName;
-        cleanRouteName = rawInput.trim();
-      } else {
-        cleanRouteName = regionsMod.cleanTrackTitle(rawInput) || rawInput;
-      }
-
-      const results = await hostBridge.renameTracks([{ sourceId: 'primary', newBaseName }]);
-      const hit = results?.[0];
-      if (!hit) return false;
-      if (hit.status === 'renamed' && hit.newName) {
-        const nextBase = hit.newName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
-        if (currentLiveState) {
-          currentLiveState.fileName = hit.newName;
-          if (currentLiveState.gpx) currentLiveState.gpx.name = nextBase;
-        }
-        if (currentEditedGpx) currentEditedGpx.name = nextBase;
-        renderInfo.setFileName(hit.newName, { updateTitle: true });
-        document.title = nextBase;
-        if (primaryRecapTrack && cleanRouteName.length >= 2) {
-          geocodeMod.saveCustomName(primaryRecapTrack.fingerprint, cleanRouteName, primaryRecapTrack);
-          if (!readCloudShareOptIn() && !cloudMod.hasPromptedCloudShare()) {
-            renderInfo.showShareInvite({
-              onEnable: () => {
-                cloudMod.markCloudSharePrompted();
-                writeCloudShareOptIn(true);
-                void cloudMod.contributeRouteNameIfOptedIn(cleanRouteName, primaryRecapTrack, { forceOptIn: true });
-                showToast(t('recap.cloudShareOnToast'), 3200);
-              },
-              onDismiss: () => {
-                cloudMod.markCloudSharePrompted();
-              },
-            });
-          }
-        }
-        showToast(t('route.renameSuccess', { name: hit.newName }), 3200);
-        return true;
-      }
-      if (hit.status === 'exists') {
-        showToast(t('route.renameExists', { name: hit.newName || newBaseName }), 3400);
-        return false;
-      }
-      if (hit.status === 'unchanged') return true;
-      showToast(t('route.renameError'), 3200);
-      return false;
-    } catch {
-      showToast(t('route.renameError'), 3200);
-      return false;
-    }
-  },
+  onRenamePrimary: (rawInput, mode = 'match') => singleTrackRecog?.renamePrimary(rawInput, mode) ?? Promise.resolve(false),
+});
+singleTrackRecog = createSingleTrackRecog({
+  hostBridge,
+  t,
+  isChinese,
+  showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
+  getFileName: () => fileName,
+  getLiveState: () => currentLiveState,
+  getEditedGpx: () => currentEditedGpx,
+  renderInfo,
+  readCloudShareOptIn,
+  writeCloudShareOptIn,
 });
 
 // There used to be a bar of key hints across the top of the map. It took the widest part of the window and
@@ -824,495 +775,8 @@ let editorOverlay = null;
 let editorShell = null;
 let editorLoadPromise = null;
 let editorContext = null;
-let currentEditedGpx = null;
 let savedColorModeBeforeEdit = null;
 let currentCoordSystem = (params.get('coordSystem') || readStored('coordSystem')) === 'gcj02' ? 'gcj02' : 'wgs84';
-const COMPARISON_PALETTE = Object.freeze([
-  '#f59e0b',
-  '#14b8a6',
-  '#ec4899',
-  '#a855f7',
-  '#eab308',
-  '#38bdf8',
-]);
-/** @type {Array<{ id: string, sourceId?: string | null, rawFileName?: string, name: string, color: string, parsed: any, summary: any, ascent: number | null }>} */
-let comparisonTracks = [];
-let compareBannerExpanded = false;
-let compareBanner = null;
-let currentLiveState = null;
-let compareSequence = 0;
-
-function decodeBase64Bytes(base64) {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function nextComparisonColor() {
-  const used = new Set(comparisonTracks.map((item) => item.color));
-  for (const color of COMPARISON_PALETTE) {
-    if (!used.has(color)) return color;
-  }
-  return COMPARISON_PALETTE[comparisonTracks.length % COMPARISON_PALETTE.length];
-}
-
-function comparisonRefEntries() {
-  if (comparisonTracks.length === 0) return [];
-  const entries = [];
-  const maxPts = comparisonTracks.length >= 8
-    ? Math.max(120, Math.min(400, Math.floor(18000 / comparisonTracks.length)))
-    : 1200;
-  const simplifySeg = (pts) => {
-    if (!Array.isArray(pts) || pts.length <= maxPts) return pts;
-    const step = (pts.length - 1) / (maxPts - 1);
-    const out = new Array(maxPts);
-    for (let i = 0; i < maxPts - 1; i += 1) {
-      out[i] = pts[Math.round(i * step)];
-    }
-    out[maxPts - 1] = pts[pts.length - 1];
-    return out;
-  };
-  for (const item of comparisonTracks) {
-    for (const trk of item.parsed?.tracks || []) {
-      if (trk?.segments?.length) {
-        entries.push({
-          track: { ...trk, segments: trk.segments.map(simplifySeg) },
-          color: item.color,
-        });
-      }
-    }
-    for (const route of item.parsed?.routes || []) {
-      if (route?.points?.length >= 2) {
-        entries.push({ track: { name: route.name, segments: [simplifySeg(route.points)] }, color: item.color });
-      }
-    }
-  }
-  return entries;
-}
-
-function formatSignedDistanceDelta(deltaMeters) {
-  const sign = deltaMeters >= 0 ? '+' : '-';
-  return `${sign}${formatDistance(Math.abs(deltaMeters))}`;
-}
-
-function formatSignedElevationDelta(deltaMeters) {
-  const sign = deltaMeters >= 0 ? '+' : '-';
-  return `${sign}${formatElevation(Math.abs(deltaMeters))}`;
-}
-
-function comparisonMetricsText(item) {
-  const mainDist = Number(currentLiveState?.summary?.distanceMeters) || 0;
-  const refDist = Number(item.summary?.distanceMeters) || 0;
-  const parts = [
-    t('compare.distanceDelta', { delta: formatSignedDistanceDelta(mainDist - refDist) }),
-  ];
-  const mainAsc = currentLiveState?.elevations?.ascent;
-  const refAsc = item.ascent;
-  if (Number.isFinite(mainAsc) && Number.isFinite(refAsc)) {
-    parts.push(t('compare.ascentDelta', { delta: formatSignedElevationDelta(mainAsc - refAsc) }));
-  }
-  return parts.join(' · ');
-}
-
-const RECAP_MIN_OVERLAY_TRACKS = 2;
-const RECAP_PROMO_DISMISSED_KEY = 'trailviewer.recap.promoDismissed.v1';
-/** @type {{ isRecapStudioOpen: () => boolean, handleRecapEscape: () => boolean, refreshRecapStudio?: (opts?: { zh?: boolean }) => void } | null} */
-let recapModuleRef = null;
-/** @type {{ relabel: () => void, refreshVisibility: () => void } | null} */
-let seasonalRecapCtrl = null;
-
-function getSeasonalRecapInfo(now = new Date()) {
-  const month = now.getMonth();
-  const year = now.getFullYear();
-  if (month === 11) return { active: true, year };
-  if (month === 0) return { active: true, year: year - 1 };
-  return { active: false, year };
-}
-
-function isSeasonalRecapDismissed(year) {
-  try {
-    return window.localStorage?.getItem(RECAP_PROMO_DISMISSED_KEY) === String(year);
-  } catch {
-    return false;
-  }
-}
-
-function dismissSeasonalRecap(year) {
-  try {
-    window.localStorage?.setItem(RECAP_PROMO_DISMISSED_KEY, String(year));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-async function triggerAnnualRecapFlow() {
-  if (comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS) {
-    await openAnnualRecap();
-    return;
-  }
-  const need = Math.max(1, RECAP_MIN_OVERLAY_TRACKS - comparisonTracks.length);
-  const res = await pickComparisonTrack({ mode: 'recap', minNeed: need });
-  if (comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS) {
-    if (!res?.openedRecap) await openAnnualRecap();
-  } else if (res && !res.cancelled) {
-    const stillNeed = Math.max(1, RECAP_MIN_OVERLAY_TRACKS - comparisonTracks.length);
-    showToast(t('recap.pickMoreHint', { need: stillNeed }), 3600);
-  }
-}
-
-function createSeasonalRecapControl(L, map) {
-  const info = getSeasonalRecapInfo();
-  if (!info.active || isSeasonalRecapDismissed(info.year)) {
-    return { relabel() {}, refreshVisibility() {} };
-  }
-  let wrap = null;
-  let labelEl = null;
-  let mainBtn = null;
-  let closeBtn = null;
-
-  const updateLabels = () => {
-    if (!mainBtn || !labelEl || !closeBtn) return;
-    labelEl.textContent = t('recap.promoLabel');
-    const title = t('recap.promoTitle', { year: info.year });
-    mainBtn.title = title;
-    mainBtn.setAttribute('aria-label', title);
-    const dismissText = t('recap.promoDismiss');
-    closeBtn.title = dismissText;
-    closeBtn.setAttribute('aria-label', dismissText);
-  };
-
-  const refreshVisibility = () => {
-    if (!wrap) return;
-    const hide = isSeasonalRecapDismissed(info.year) || comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS;
-    wrap.hidden = hide;
-  };
-
-  const Control = L.Control.extend({
-    options: { position: 'topright' },
-    onAdd() {
-      wrap = el('div', 'leaflet-control recap-promo-switch');
-      L.DomEvent.disableClickPropagation(wrap);
-      L.DomEvent.disableScrollPropagation(wrap);
-      mainBtn = el('button', 'recap-promo-btn');
-      mainBtn.type = 'button';
-      const star = el('span', 'recap-promo-star', '✦');
-      star.setAttribute('aria-hidden', 'true');
-      const yearEl = el('span', 'recap-promo-year', String(info.year));
-      labelEl = el('span', 'recap-promo-label', t('recap.promoLabel'));
-      mainBtn.append(star, yearEl, labelEl);
-      mainBtn.addEventListener('click', () => { void triggerAnnualRecapFlow(); });
-
-      closeBtn = el('button', 'recap-promo-close', '×');
-      closeBtn.type = 'button';
-      closeBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        dismissSeasonalRecap(info.year);
-        if (wrap) wrap.hidden = true;
-        layoutCompareBanner();
-      });
-
-      wrap.append(mainBtn, closeBtn);
-      updateLabels();
-      refreshVisibility();
-      return wrap;
-    },
-  });
-  new Control().addTo(map);
-  return { relabel: updateLabels, refreshVisibility };
-}
-
-async function openAnnualRecap() {
-  try {
-    const [mod] = await Promise.all([
-      import('./recap-studio.js'),
-      ensureI18nDomain('recap'),
-    ]);
-    recapModuleRef = mod;
-    const primaryGpx = currentEditedGpx || currentLiveState?.gpx;
-    const allTracks = [];
-    if (primaryGpx) {
-      allTracks.push({
-        id: 'primary',
-        sourceId: 'primary',
-        rawFileName: currentLiveState?.fileName || fileName,
-        name: primaryGpx.name || currentLiveState?.fileName || 'Track',
-        parsed: primaryGpx,
-        summary: currentLiveState?.summary || null,
-        isPrimary: true,
-      });
-    }
-    for (const item of comparisonTracks) {
-      allTracks.push({
-        id: item.id,
-        sourceId: item.sourceId || null,
-        rawFileName: item.rawFileName || item.name,
-        name: item.name,
-        parsed: item.parsed,
-        summary: item.summary,
-        isPrimary: false,
-      });
-    }
-    await mod.openRecapStudio({
-      tracks: allTracks,
-      zh: isChinese(),
-      t,
-      post,
-      showToast,
-      copyText: hostBridge.copyText,
-      awaitOverlayExport: hostBridge.awaitOverlayExport,
-      syncTextInput: hostBridge.syncTextInput,
-      onPreferenceChange: () => syncPreferences(),
-      renameTracks: hostBridge.hasHost ? hostBridge.renameTracks : null,
-      onTrackRenamed: (sourceId, newName) => {
-        const nextBase = newName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
-        if (sourceId === 'primary') {
-          if (currentLiveState) {
-            currentLiveState.fileName = newName;
-            if (currentLiveState.gpx) currentLiveState.gpx.name = nextBase;
-          }
-          if (currentEditedGpx) currentEditedGpx.name = nextBase;
-          renderInfo.setRouteSuggestion(null);
-          renderInfo.setFileName(newName, { updateTitle: true });
-          document.title = nextBase;
-          return;
-        }
-        const match = comparisonTracks.find((c) => c.sourceId === sourceId);
-        if (match) {
-          match.rawFileName = newName;
-          match.name = nextBase;
-          renderCompareBanner();
-        }
-      },
-    });
-  } catch (err) {
-    showToast(t('recap.openFailed', { detail: err?.message || String(err) }), 4000);
-  }
-}
-
-const COMPARE_CLOSE_ICON = '<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
-
-function renderCompareBanner() {
-  if (!compareBanner) {
-    compareBanner = el('div', 'compare-banner');
-    compareBanner.hidden = true;
-    document.body.append(compareBanner);
-  }
-  if (comparisonTracks.length === 0) {
-    compareBanner.hidden = true;
-    compareBanner.replaceChildren();
-    compareBannerExpanded = false;
-    return;
-  }
-
-  if (comparisonTracks.length === 1) {
-    const item = comparisonTracks[0];
-    const metrics = comparisonMetricsText(item);
-    const head = el('div', 'compare-banner-head');
-    const swatch = el('span', 'compare-banner-swatch');
-    swatch.style.setProperty('--compare-color', item.color);
-    swatch.setAttribute('aria-hidden', 'true');
-    const nameEl = el('span', 'compare-banner-name', t('compare.label', { name: item.name }));
-    nameEl.title = metrics ? `${item.name} · ${metrics}` : item.name;
-    const metricsEl = el('span', 'compare-banner-metrics', metrics);
-    const clearBtn = el('button', 'compare-banner-clear');
-    clearBtn.type = 'button';
-    clearBtn.innerHTML = COMPARE_CLOSE_ICON;
-    clearBtn.title = t('compare.clear');
-    clearBtn.setAttribute('aria-label', t('compare.clear'));
-    clearBtn.addEventListener('click', () => clearComparisonTrack());
-    head.append(swatch, nameEl, metricsEl, clearBtn);
-    compareBanner.replaceChildren(head);
-    compareBanner.hidden = false;
-    layoutCompareBanner();
-    return;
-  }
-
-  const head = el('div', 'compare-banner-head');
-  const swatches = el('span', 'compare-banner-swatches');
-  swatches.setAttribute('aria-hidden', 'true');
-  for (const item of comparisonTracks.slice(0, 5)) {
-    const dot = el('span', 'compare-banner-dot');
-    dot.style.setProperty('--compare-color', item.color);
-    swatches.append(dot);
-  }
-  const fullLabel = t('compare.multiLabel', { count: comparisonTracks.length });
-  const titleEl = el('span', 'compare-banner-name', fullLabel);
-  titleEl.title = fullLabel;
-  const compactCountEl = el('span', 'compare-banner-count', String(comparisonTracks.length));
-  compactCountEl.title = fullLabel;
-  const sep = el('span', 'compare-banner-sep');
-  sep.setAttribute('aria-hidden', 'true');
-  const toggleBtn = el('button', 'compare-banner-toggle');
-  toggleBtn.type = 'button';
-  toggleBtn.setAttribute('aria-expanded', String(compareBannerExpanded));
-  toggleBtn.title = t(compareBannerExpanded ? 'compare.collapse' : 'compare.expand');
-  toggleBtn.innerHTML = `<span class="compare-banner-toggle-label">${t(compareBannerExpanded ? 'compare.collapse' : 'compare.expand')}</span>`
-    + `<span class="compare-banner-caret" aria-hidden="true">${compareBannerExpanded ? '▴' : '▾'}</span>`;
-  toggleBtn.addEventListener('click', () => {
-    compareBannerExpanded = !compareBannerExpanded;
-    renderCompareBanner();
-  });
-  const clearAllBtn = el('button', 'compare-banner-clear');
-  clearAllBtn.type = 'button';
-  clearAllBtn.innerHTML = COMPARE_CLOSE_ICON;
-  clearAllBtn.title = t('compare.clearAll');
-  clearAllBtn.setAttribute('aria-label', t('compare.clearAll'));
-  clearAllBtn.addEventListener('click', () => clearComparisonTrack());
-  if (comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS) {
-    const recapBtn = el('button', 'compare-banner-recap', `✦ ${t('recap.entry')}`);
-    recapBtn.type = 'button';
-    recapBtn.title = t('recap.entryTitle');
-    recapBtn.setAttribute('aria-label', t('recap.entryTitle'));
-    recapBtn.addEventListener('click', () => { void openAnnualRecap(); });
-    head.append(swatches, titleEl, compactCountEl, sep, recapBtn, toggleBtn, clearAllBtn);
-  } else {
-    head.append(swatches, titleEl, compactCountEl, sep, toggleBtn, clearAllBtn);
-  }
-
-  const listEl = el('div', 'compare-banner-list');
-  listEl.hidden = !compareBannerExpanded;
-  for (const item of comparisonTracks) {
-    const row = el('div', 'compare-banner-row');
-    const swatch = el('span', 'compare-banner-swatch');
-    swatch.style.setProperty('--compare-color', item.color);
-    swatch.setAttribute('aria-hidden', 'true');
-    const nameEl = el('span', 'compare-banner-name', item.name);
-    nameEl.title = item.name;
-    const metricsEl = el('span', 'compare-banner-metrics', comparisonMetricsText(item));
-    const removeBtn = el('button', 'compare-banner-clear');
-    removeBtn.type = 'button';
-    removeBtn.innerHTML = COMPARE_CLOSE_ICON;
-    removeBtn.title = t('compare.removeOne', { name: item.name });
-    removeBtn.setAttribute('aria-label', removeBtn.title);
-    removeBtn.addEventListener('click', () => removeComparisonTrack(item.id));
-    row.append(swatch, nameEl, metricsEl, removeBtn);
-    listEl.append(row);
-  }
-
-  compareBanner.replaceChildren(head, listEl);
-  compareBanner.hidden = false;
-  layoutCompareBanner();
-}
-
-function layoutCompareBanner() {
-  if (!compareBanner || compareBanner.hidden) return;
-  const vw = window.innerWidth;
-  if (!vw) return;
-  const infoEl = document.getElementById('info');
-  const rightBar = document.querySelector('.leaflet-top.leaflet-right');
-  const infoRect = infoEl && !infoEl.hidden ? infoEl.getBoundingClientRect() : null;
-  let rightMinLeft = vw - 12;
-  let rightMaxBottom = 46;
-  if (rightBar) {
-    for (const child of rightBar.children) {
-      const r = child.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) continue;
-      if (r.top < 56) {
-        if (r.left < rightMinLeft) rightMinLeft = r.left;
-        if (r.bottom > rightMaxBottom) rightMaxBottom = r.bottom;
-      }
-    }
-  }
-  const leftEdge = infoRect && infoRect.width > 0 ? infoRect.right + 10 : 12;
-  const rightEdge = rightMinLeft - 10;
-  const centeredAvail = Math.max(0, 2 * Math.min(vw / 2 - leftEdge, rightEdge - vw / 2));
-
-  compareBanner.classList.remove('is-compact', 'is-stacked');
-  const fullWidth = compareBanner.getBoundingClientRect().width;
-  if (fullWidth <= centeredAvail) {
-    compareBanner.style.removeProperty('--compare-stacked-top');
-    return;
-  }
-
-  // Stage 2: first collapse to minimal pill on the top row when space is tight.
-  if (!compareBannerExpanded) {
-    compareBanner.classList.add('is-compact');
-    const compactWidth = compareBanner.getBoundingClientRect().width;
-    if (compactWidth <= centeredAvail) {
-      compareBanner.style.removeProperty('--compare-stacked-top');
-      return;
-    }
-    compareBanner.classList.remove('is-compact');
-  }
-
-  // Stage 3: even minimal pill collides with left/right chrome -> drop cleanly below top controls.
-  const topRowBottom = Math.max(
-    rightMaxBottom,
-    infoRect && infoRect.height <= 56 ? infoRect.bottom : 44,
-  );
-  compareBanner.style.setProperty('--compare-stacked-top', `${Math.round(topRowBottom + 8)}px`);
-  compareBanner.classList.add('is-stacked');
-}
-
-function syncComparisonLayer() {
-  activeTrackLayer?.setComparisonTracks?.(comparisonTracks);
-  seasonalRecapCtrl?.refreshVisibility?.();
-  renderCompareBanner();
-  toolboxController?.render?.();
-  const ctrl3d = active3D();
-  if (ctrl3d && currentLiveState?.gpx) {
-    const drawOptions = trackViewController?.getDrawOptions?.() || {};
-    ctrl3d.updateTracks?.(currentLiveState.gpx, {
-      theme: getTheme(),
-      colorMode: trackColorControl?.activeMode?.() || 'single',
-      trackColorStartIndex: drawOptions.trackColorStartIndex || 0,
-      referenceTracks: [...(drawOptions.referenceTracks || []), ...comparisonRefEntries()],
-    });
-  }
-}
-
-function clearComparisonTrack({ silent = false } = {}) {
-  if (comparisonTracks.length === 0) return;
-  const snapshot = comparisonTracks.slice();
-  const prevExpanded = compareBannerExpanded;
-  comparisonTracks = [];
-  compareBannerExpanded = false;
-  syncComparisonLayer();
-  if (!silent) {
-    const label = snapshot.length === 1
-      ? t('toast.compareRemoved', { name: snapshot[0].name })
-      : t('toast.compareCleared', { count: snapshot.length });
-    showToast(label, 5000, 'info', {
-      actionLabel: t('toast.undo'),
-      onAction: () => {
-        if (editorStore?.isActive()) return;
-        comparisonTracks = snapshot;
-        compareBannerExpanded = prevExpanded;
-        syncComparisonLayer();
-      },
-    });
-  }
-}
-
-function removeComparisonTrack(id) {
-  const index = comparisonTracks.findIndex((item) => item.id === id);
-  if (index < 0) return;
-  const removed = comparisonTracks[index];
-  comparisonTracks = comparisonTracks.filter((item) => item.id !== id);
-  if (comparisonTracks.length <= 1) compareBannerExpanded = false;
-  syncComparisonLayer();
-  showToast(t('toast.compareRemoved', { name: removed.name }), 5000, 'info', {
-    actionLabel: t('toast.undo'),
-    onAction: () => {
-      if (editorStore?.isActive()) return;
-      if (comparisonTracks.some((item) => item.id === removed.id)) return;
-      const next = comparisonTracks.slice();
-      next.splice(Math.max(0, Math.min(index, next.length)), 0, removed);
-      comparisonTracks = next;
-      syncComparisonLayer();
-    },
-  });
-}
-
-function yieldToFrame() {
-  return new Promise((resolve) => {
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
-    else setTimeout(resolve, 0);
-  });
-}
 
 function formatTrackParseError(err) {
   if (err?.name === 'FitError') {
@@ -1335,229 +799,40 @@ function formatTrackParseError(err) {
   return known ? err.message : t('error.unexpected', { detail: err?.message || String(err) });
 }
 
-function formatCompareError(rawDetail) {
-  const text = typeof rawDetail === 'string' ? rawDetail.trim() : '';
-  if (!text) return t('compare.err.unknown');
-  const largeMatch = /^code:file_too_large:(\d+)$/.exec(text);
-  if (largeMatch) return t('compare.err.fileTooLarge', { limitMb: Number(largeMatch[1]) });
-  if (text === 'code:unsupported_format') return t('compare.err.unsupportedFormat');
-  if (text === 'code:file_not_found') return t('compare.err.fileNotFound');
-  if (text === 'code:kmz_no_kml') return t('compare.err.kmzNoKml');
-  if (text === 'code:no_supported_files' || text === 'no supported track files selected' || text === 'no valid track files') {
-    return t('compare.err.noSupportedFiles');
-  }
-  if (text === 'code:read_failed') return t('compare.err.readFailed');
-  if (text === 'selected compare tracks exceed size limit' || text === 'track file exceeds size limit') {
-    return t('compare.err.sizeLimit');
-  }
-  if (text === 'import timed out') return t('compare.err.timedOut');
-  if (text === 'decode failed') return t('compare.err.decodeFailed');
-  if (text === 'unknown error') return t('compare.err.unknown');
-  return text;
-}
-
-async function ingestComparisonEntry(entry) {
-  const parsed = await parseTrackBytes(entry.bytes);
-  const model = createRouteModel(parsed);
-  const refSummary = summarize(parsed, model);
-  const refAscent = refSummary.elevation ? (profileController.read(parsed, model)?.ascent ?? null) : null;
-  const displayName = (entry.name || parsed.name || 'Reference').replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
-  const existingIdx = comparisonTracks.findIndex((item) => item.name === displayName);
-  if (existingIdx >= 0) {
-    comparisonTracks[existingIdx] = {
-      ...comparisonTracks[existingIdx],
-      sourceId: entry.sourceId || comparisonTracks[existingIdx].sourceId || null,
-      rawFileName: entry.name || comparisonTracks[existingIdx].rawFileName || displayName,
-      parsed,
-      summary: refSummary,
-      ascent: refAscent,
-    };
-  } else {
-    comparisonTracks.push({
-      id: `cmp-${++compareSequence}`,
-      sourceId: entry.sourceId || null,
-      rawFileName: entry.name || displayName,
-      name: displayName,
-      color: nextComparisonColor(),
-      parsed,
-      summary: refSummary,
-      ascent: refAscent,
-    });
-  }
-  return displayName;
-}
-
-function finalizeComparisonImport({ added, skipped, firstErrorDetail, lastName }) {
-  if (added === 0) {
-    if (skipped > 0) {
-      const detail = firstErrorDetail || t('compare.err.unknown');
-      showToast(
-        skipped > 1
-          ? t('compare.failedAll', { skipped, detail })
-          : t('compare.failed', { detail }),
-        4500,
-      );
-    } else {
-      showToast(t('compare.failed', { detail: t('compare.err.noSupportedFiles') }), 4000);
-    }
-    return;
-  }
-  // Keep multi-track banner collapsed by default so overlaying dozens of tracks stays lightweight
-  if (comparisonTracks.length > 1) compareBannerExpanded = false;
-  syncComparisonLayer();
-  if (skipped > 0) {
-    const detail = (firstErrorDetail || t('compare.err.unknown')).replace(/[。.]$/, '');
-    showToast(
-      added > 1
-        ? t('compare.loadedPartial', { count: added, skipped, detail })
-        : t('compare.loadedPartialSingle', { name: lastName, skipped, detail }),
-      4500,
-    );
-  } else {
-    showToast(
-      added > 1
-        ? t('compare.loadedMulti', { count: added })
-        : t('compare.loaded', { name: lastName }),
-      3000,
-    );
-  }
-}
-
-async function addComparisonItems(entries) {
-  let added = 0;
-  let skipped = 0;
-  let firstErrorDetail = '';
-  let lastName = '';
-  const total = Array.isArray(entries) ? entries.length : 0;
-  const showProgress = total > 2;
-  for (let i = 0; i < total; i += 1) {
-    const entry = entries[i];
-    if (showProgress) {
-      showToast(t('compare.importingProgress', { current: i + 1, total }), 0, 'info', { replaceInPlace: true });
-      if (i === 0 || i % 3 === 0) await yieldToFrame();
-    }
-    try {
-      lastName = await ingestComparisonEntry(entry);
-      added += 1;
-    } catch (err) {
-      skipped += 1;
-      if (!firstErrorDetail) firstErrorDetail = formatTrackParseError(err);
-    }
-  }
-  finalizeComparisonImport({ added, skipped, firstErrorDetail, lastName });
-}
-
-/** @param {{ mode?: string, minNeed?: number }} [options] */
-async function pickComparisonTrack({ mode = 'compare', minNeed } = {}) {
-  const effectiveNeed = Math.max(1, Number(minNeed) || Math.max(1, RECAP_MIN_OVERLAY_TRACKS - comparisonTracks.length));
-  try {
-    if (hostBridge.hasHost) {
-      let streamAdded = 0;
-      let streamSkipped = 0;
-      let streamFirstError = '';
-      let streamLastName = '';
-      let streamQueue = Promise.resolve();
-
-      const res = await hostBridge.importExternalTrack({
-        mode,
-        name: String(effectiveNeed),
-        onItem: (item) => {
-          streamQueue = streamQueue.then(async () => {
-            const total = Number(item?.total) || 0;
-            const idx = Number(item?.index) || 0;
-            if (total > 2) {
-              showToast(t('compare.importingProgress', { current: idx + 1, total }), 0, 'info', { replaceInPlace: true });
-              if (idx === 0 || idx % 3 === 0) await yieldToFrame();
-            }
-            if (!item || !item.ok || !(item.bytes instanceof Uint8Array) || item.bytes.length === 0) {
-              streamSkipped += 1;
-              if (!streamFirstError) streamFirstError = formatCompareError(item?.detail);
-              return;
-            }
-            try {
-              streamLastName = await ingestComparisonEntry(item);
-              streamAdded += 1;
-            } catch (err) {
-              streamSkipped += 1;
-              if (!streamFirstError) streamFirstError = formatTrackParseError(err);
-            } finally {
-              item.bytes = null;
-            }
-          });
-        },
-      });
-      await streamQueue;
-      if (!res || res.cancelled) return { cancelled: true, openedRecap: false };
-      if (!res.ok) {
-        showToast(t('compare.failed', { detail: formatCompareError(res.detail || res.error) }), 4000);
-        return { cancelled: false, openedRecap: false };
-      }
-      if (res.name === '__stream__' || res.name === '__stream_recap__') {
-        finalizeComparisonImport({
-          added: streamAdded,
-          skipped: streamSkipped,
-          firstErrorDetail: streamFirstError,
-          lastName: streamLastName,
-        });
-        if (res.name === '__stream_recap__' && comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS) {
-          await openAnnualRecap();
-          return { cancelled: false, openedRecap: true };
-        }
-        return { cancelled: false, openedRecap: false };
-      }
-      if (res.name === '__multi__' && res.text) {
-        const list = JSON.parse(res.text);
-        const entries = (Array.isArray(list) ? list : [])
-          .filter((item) => item && typeof item.base64 === 'string' && item.base64.length > 0)
-          .map((item) => ({
-            name: item.name || 'Reference',
-            sourceId: item.sourceId || null,
-            bytes: decodeBase64Bytes(item.base64),
-          }));
-        if (entries.length === 0) {
-          showToast(t('compare.failed', { detail: formatCompareError('no valid track files') }), 4000);
-          return;
-        }
-        await addComparisonItems(entries);
-        return;
-      }
-      const bytes = res.bytes instanceof Uint8Array && res.bytes.length > 0
-        ? res.bytes
-        : (res.base64
-          ? decodeBase64Bytes(res.base64)
-          : (res.text ? new TextEncoder().encode(res.text) : null));
-      if (!bytes || bytes.length === 0) {
-        showToast(t('compare.failed', { detail: formatCompareError(res.detail || res.error) }), 4000);
-        return;
-      }
-      await addComparisonItems([{ name: res.name || 'Reference', bytes }]);
-      return;
-    }
-    // Browser / dev harness fallback (supports multi-file selection)
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    input.accept = '.gpx,.kml,.fit,.tcx,.geojson';
-    input.addEventListener('change', async () => {
-      const files = Array.from(input.files || []);
-      if (files.length === 0) return;
-      try {
-        const entries = await Promise.all(files.map(async (file) => ({
-          name: file.name,
-          bytes: new Uint8Array(await file.arrayBuffer()),
-        })));
-        await addComparisonItems(entries);
-      } catch (err) {
-        const detail = err?.name === 'FitError' ? formatTrackParseError(err) : (err?.message || String(err));
-        showToast(t('compare.failed', { detail }), 4000);
-      }
-    });
-    input.click();
-  } catch (err) {
-    const detail = err?.name === 'FitError' ? formatTrackParseError(err) : (err?.message || String(err));
-    showToast(t('compare.failed', { detail }), 4000);
-  }
-}
+const compareSession = createCompareSession({
+  el,
+  t,
+  isChinese,
+  ensureI18nDomain,
+  formatDistance,
+  formatElevation,
+  showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
+  post,
+  hostBridge,
+  parseTrackBytes,
+  formatTrackParseError,
+  profileController,
+  getTheme,
+  getFileName: () => fileName,
+  getLiveState: () => currentLiveState,
+  getEditedGpx: () => currentEditedGpx,
+  getActiveTrackLayer: () => activeTrackLayer,
+  getToolboxController: () => toolboxController,
+  getTrackViewController: () => trackViewController,
+  getTrackColorControl: () => trackColorControl,
+  getActive3D: () => active3D(),
+  getEditorStore: () => editorStore,
+  renderInfo,
+  syncPreferences: () => syncPreferences(),
+});
+const {
+  comparisonRefEntries,
+  renderCompareBanner,
+  layoutCompareBanner,
+  clearComparisonTrack,
+  pickComparisonTrack,
+  triggerAnnualRecapFlow,
+} = compareSession;
 let viewMode = createViewModeState();
 const active3D = () => get3DController(viewMode);
 let map3dControl = null;
@@ -1799,7 +1074,7 @@ async function ensureEditorLoaded() {
                   t,
                   tracks: newTracks,
                   initialMode: savedTrackColor(params),
-                  showToast,
+                  showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
                   onChange: () => {
                     syncPreferences();
                     sync3DTracks();
@@ -1845,7 +1120,7 @@ async function ensureEditorLoaded() {
             mapViewController?.refreshControls({ refitHome: routeUpdated, revealFocus: false });
           },
           onLayoutChange: () => mapViewController?.refreshControls({ refitHome: false, revealFocus: false }),
-          showToast,
+          showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
         });
       } catch (err) {
         editorLoadPromise = null;
@@ -1926,8 +1201,8 @@ const keyboardController = createKeyboardController({
   }),
   commandPalette: () => commandPalette,
   recap: () => ({
-    isOpen: () => Boolean(recapModuleRef?.isRecapStudioOpen?.()),
-    handleEscape: () => Boolean(recapModuleRef?.handleRecapEscape?.()),
+    isOpen: () => compareSession.isRecapStudioOpen(),
+    handleEscape: () => compareSession.handleRecapEscape(),
   }),
   editor: () => ({
     isActive: () => Boolean(editorStore?.isActive()),
@@ -2181,112 +1456,7 @@ async function main() {
     return splitData;
   };
   renderInfo(gpx, summary, elevations, hikeEstimate);
-  // Deferred single-track route recognition (zero startup cost, lazy-loaded after first paint)
-  if (singleTrackRecogTimer !== null) {
-    clearTimeout(singleTrackRecogTimer);
-    singleTrackRecogTimer = null;
-  }
-  const expectedLiveState = liveState;
-  const initialFileName = currentLiveState?.fileName || fileName;
-  // Skip eager recap module loading on single-track preview unless cloud route sharing is explicitly enabled.
-  if (readCloudShareOptIn()) {
-    singleTrackRecogTimer = setTimeout(() => {
-    singleTrackRecogTimer = null;
-    void (async () => {
-      try {
-        const isStaleTrack = () => currentLiveState !== expectedLiveState
-          || (currentLiveState?.fileName || fileName) !== initialFileName;
-        if (isStaleTrack()) return;
-        const [analysisMod, geocodeMod, cloudMod, regionsMod] = await Promise.all([
-          import('./recap-analysis.js'),
-          import('./recap-geocode.js'),
-          import('./recap-cloud.js'),
-          import('./recap-regions.js'),
-        ]);
-        await geocodeMod.loadHostPeakStore();
-        if (isStaleTrack()) return;
-        const liveFileAtExtract = currentLiveState?.fileName || fileName;
-        const tr = analysisMod.extractRecapTrack({
-          id: 'primary',
-          name: liveFileAtExtract || gpx.name,
-          rawFileName: liveFileAtExtract,
-          parsed: gpx,
-          summary,
-          ascent: elevations?.ascent ?? null,
-          isPrimary: true,
-        }, 0);
-        if (!tr || isStaleTrack()) return;
-        primaryRecapTrack = tr;
-
-        // If user opted in to anonymous sharing and this file already has a clean route name, contribute once
-        if (readCloudShareOptIn() && tr.baseNameSource === 'title' && tr.smartNameZh) {
-          void cloudMod.contributeRouteNameIfOptedIn(tr.smartNameZh, tr);
-        }
-
-        const applyAndShow = (allowGuide = false) => {
-          if (isStaleTrack()) return false;
-          const currentFile = currentLiveState?.fileName || fileName;
-          // If the filename already contains a clean, valid route name (e.g. 明堂山环线), never nag to rename it.
-          if (tr.baseNameSource === 'title' || Boolean(regionsMod.sanitizeCloudRouteName(currentFile))) {
-            return false;
-          }
-          geocodeMod.applySavedTrackNames([tr]);
-          const matchedName = isChinese() ? tr.smartNameZh : tr.smartNameEn;
-          // Single-track auto-rename only trusts full-track geometry fingerprint exact matches (cloud or personal),
-          // never single-point coordinate guesses or stale nearby POI caches.
-          const isExactFingerprint = tr.fingerprintMatch?.tier === 'exact'
-            && (tr.fingerprintMatch.origin === 'cloud' || tr.fingerprintMatch.origin === 'personal');
-          if (isExactFingerprint && matchedName && regionsMod.needsStandardRename(currentFile, matchedName)) {
-            const std = regionsMod.buildStandardTrackFileName(currentFile, matchedName, {
-              dayKey: tr.dayKey,
-              distanceMeters: tr.distanceMeters,
-            });
-            if (!std.baseName) return false;
-            const hint = tr.fingerprintMatch.origin === 'cloud'
-              ? t('route.matchCloud', { score: tr.fingerprintMatch.score, votes: tr.fingerprintMatch.votes || 3 })
-              : t('route.matchPersonal', { score: tr.fingerprintMatch.score });
-            renderInfo.setRouteSuggestion({
-              mode: 'match',
-              name: matchedName,
-              hint,
-              suggestedBaseName: std.baseName,
-              suggestedFileName: std.fileName,
-              ext: std.ext,
-              canRename: hostBridge.hasHost,
-            });
-            return true;
-          }
-          if (allowGuide && hostBridge.hasHost && tr.nameSource === 'fallback') {
-            renderInfo.setRouteSuggestion({
-              mode: 'guide',
-              name: t('route.nameThisTrack'),
-              hint: t('route.nameGuideHint'),
-              suggestedBaseName: '',
-              suggestedFileName: '',
-              ext: '',
-              canRename: true,
-            });
-            return true;
-          }
-          return false;
-        };
-
-        const shownLocally = applyAndShow(false);
-        const syncRes = readCloudShareOptIn()
-          ? await cloudMod.syncCloudShardsForTracks([tr])
-          : { updatedProvinces: 0, totalRoutes: 0 };
-        if (isStaleTrack()) return;
-        if (syncRes.updatedProvinces > 0) {
-          applyAndShow(true);
-        } else if (!shownLocally) {
-          applyAndShow(true);
-        }
-      } catch {
-        // Silent background degradation
-      }
-    })();
-  }, 450);
-  }
+  singleTrackRecog?.schedule({ gpx, summary, elevations, liveState });
   splitController.render(summary, { reset: true, ...splitPreview });
   // Drawn before the map: the fit below needs to know whether the panel is there, and the panel's own height
   // is fixed in CSS, so the map never has to be told its size changed.
@@ -2351,8 +1521,8 @@ async function main() {
       open.marker.openPopup();
     }
     overlayExport?.relabel();
-    seasonalRecapCtrl?.relabel();
-    recapModuleRef?.refreshRecapStudio?.({ zh: isChinese() });
+    compareSession.relabelSeasonalRecap();
+    compareSession.refreshRecapStudio({ zh: isChinese() });
     editorShell?.refresh?.();
     active3D()?.refreshScale?.();
     requestAnimationFrame(() => mapViewController.refreshControls());
@@ -2393,7 +1563,7 @@ async function main() {
           el,
           t,
           post,
-          showToast,
+          showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
           params,
           gpx: overlayConfig.gpx,
           summary: overlayConfig.summary,
@@ -2503,7 +1673,7 @@ async function main() {
       }
       pendingMeasureActive = true;
       notifyMeasureSubscribers();
-      ensureMeasurement().catch(() => {});
+      return ensureMeasurement().then(() => undefined).catch(() => undefined);
     },
     stop() {
       if (realMeasurement) {
@@ -2555,7 +1725,7 @@ async function main() {
   measurement.subscribe(reportMeasurementState);
   reportMeasurementState();
   // Seasonal limited-time Annual Trail Recap pill (Dec 1 - Jan 31), leftmost of all top-right controls.
-  seasonalRecapCtrl = createSeasonalRecapControl(L, map);
+  compareSession.mountSeasonalRecapControl(L, map);
   if (!gpx.network && tracks.segments.length > 0) {
     trackColorControl = createTrackColorControl({
       L,
@@ -2564,7 +1734,7 @@ async function main() {
       t,
       tracks,
       initialMode: savedTrackColor(params),
-      showToast,
+      showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
       onChange: () => {
         syncPreferences();
         sync3DTracks();
@@ -2621,8 +1791,8 @@ async function main() {
       syncHostTitleMeta(viewSummary, viewElevations);
     },
     onTrackViewChanged: ({ bounds: nextBounds, fit }) => {
-      if (comparisonTracks.length > 0) {
-        activeTrackLayer?.setComparisonTracks?.(comparisonTracks);
+      if (compareSession.getCount() > 0) {
+        activeTrackLayer?.setComparisonTracks?.(compareSession.getTracks());
       }
       const ctrl3d = active3D();
       if (!ctrl3d) return;
@@ -2642,7 +1812,7 @@ async function main() {
     formatDistance,
     measurement,
     copyText,
-    showToast,
+    showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
     coordinatePoints: () => coordinateTargets(liveState.gpx),
     focusCoordinate: (point) => {
       const latlng = [point.lat, point.lon];
@@ -2724,8 +1894,9 @@ async function main() {
       const next = !readCloudShareOptIn();
       writeCloudShareOptIn(next);
       showToast(t(next ? 'recap.cloudShareOnToast' : 'recap.cloudShareOffToast'), 3200);
-      if (next && primaryRecapTrack?.baseNameSource === 'title' && primaryRecapTrack?.smartNameZh) {
-        void import('./recap-cloud.js').then((m) => m.contributeRouteNameIfOptedIn(primaryRecapTrack.smartNameZh, primaryRecapTrack, { forceOptIn: true }));
+      const primaryRecap = singleTrackRecog?.getPrimaryRecapTrack();
+      if (next && primaryRecap?.baseNameSource === 'title' && primaryRecap?.smartNameZh) {
+        void import('./recap-cloud.js').then((m) => m.contributeRouteNameIfOptedIn(primaryRecap.smartNameZh, primaryRecap, { forceOptIn: true }));
       }
     },
     onToggleUnitSystem: () => {
@@ -2737,8 +1908,8 @@ async function main() {
     editAvailable: () => Boolean(liveState.gpx && !liveState.gpx.network),
     onEdit: () => openTrackEditor({ initialTool: 'crop' }),
     compareAvailable: () => Boolean(liveState.gpx && !editorStore?.isActive()),
-    compareCount: () => comparisonTracks.length,
-    compareLabel: () => comparisonTracks[0]?.name || '',
+    compareCount: () => compareSession.getCount(),
+    compareLabel: () => compareSession.getFirstTrackName(),
     onCompareTrack: () => { void pickComparisonTrack(); },
     currentVersion: appVersion,
     hasHost: hostBridge.hasHost,
@@ -2848,7 +2019,7 @@ async function main() {
       else showToast(t('layer.cacheHostOnlyToast'), 4000);
     },
     onProbeNode: hasQuickLookHost ? hostBridge.probeNode : null,
-    showToast,
+    showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
     onFirstTileLoad: () => maybeSuggestRegionalPreset(),
     onTileErrorAlert: () => { regionalSuggestSuppressed = true; },
     getRegionalSuggestion: () => resolveRegionalSuggestion(),
@@ -2869,7 +2040,7 @@ async function main() {
     photoPreview,
     renderPointPopup,
     createCollapsibleAttribution,
-    showToast,
+    showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
     getViewMode: () => viewMode,
     setViewMode: (next) => {
       const was3D = is3DActive(viewMode);
@@ -2955,7 +2126,7 @@ async function main() {
     return true;
   };
   document.addEventListener('keydown', (event) => {
-    if (recapModuleRef?.isRecapStudioOpen?.()) {
+    if (compareSession.isRecapStudioOpen()) {
       return;
     }
     const mod = event.ctrlKey || event.metaKey;
@@ -3036,8 +2207,8 @@ async function main() {
     }
     photoViewer.relabel();
     overlayExport?.relabel();
-    seasonalRecapCtrl?.relabel();
-    recapModuleRef?.refreshRecapStudio?.({ zh: isChinese() });
+    compareSession.relabelSeasonalRecap();
+    compareSession.refreshRecapStudio({ zh: isChinese() });
     // The switch labels grew or shrank with the language, so whether the corner still holds them is a new
     // question -- and the card may not have changed width at all, leaving the observer silent.
     requestAnimationFrame(() => mapViewController.refreshControls());
@@ -3302,10 +2473,7 @@ async function main() {
   window.trailViewer = api;
   let startupUpdateCheckTimer = 0;
   window.addEventListener('pagehide', () => {
-    if (singleTrackRecogTimer !== null) {
-      clearTimeout(singleTrackRecogTimer);
-      singleTrackRecogTimer = null;
-    }
+    singleTrackRecog?.cancel();
     if (startupUpdateCheckTimer) {
       clearTimeout(startupUpdateCheckTimer);
       startupUpdateCheckTimer = 0;

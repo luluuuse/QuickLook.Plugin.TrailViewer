@@ -41,8 +41,8 @@ const extractedTrackCache = new WeakMap();
 
 function yieldFrame() {
   return new Promise((resolve) => {
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
-    else setTimeout(resolve, 0);
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve(undefined));
+    else setTimeout(() => resolve(undefined), 0);
   });
 }
 
@@ -78,8 +78,8 @@ function ensureRecapCss() {
     link.id = RECAP_CSS_ID;
     link.rel = 'stylesheet';
     link.href = 'css/recap.css';
-    link.addEventListener('load', () => resolve(), { once: true });
-    link.addEventListener('error', () => resolve(), { once: true });
+    link.addEventListener('load', () => resolve(undefined), { once: true });
+    link.addEventListener('error', () => resolve(undefined), { once: true });
     document.head.append(link);
   });
 }
@@ -261,7 +261,7 @@ function createEl(tag, className, text) {
 
 /**
  * Open the fullscreen Annual Trail Recap studio modal.
- * @param {{ tracks: any[], zh: boolean, t: (key: string, vars?: any) => string, post?: (msg: string) => void, showToast?: (msg: string, ms?: number) => void, copyText?: (text: string) => Promise<void>, awaitOverlayExport?: (timeoutMs?: number) => Promise<string>, syncTextInput?: () => void, onPreferenceChange?: () => void, renameTracks?: ((items: Array<{ sourceId: string, newBaseName: string }>) => Promise<any[]>) | null, onTrackRenamed?: ((sourceId: string, newName: string) => void) | null }} opts
+ * @param {{ tracks: any[], zh: boolean, t: (key: string, vars?: any) => string, post?: ((msg: string) => void) | null, showToast?: ((msg: string, ms?: number) => void) | null, copyText?: ((text: string) => Promise<void>) | null, awaitOverlayExport?: ((timeoutMs?: number) => Promise<string>) | null, syncTextInput?: (() => void) | null, onPreferenceChange?: (() => void) | null, renameTracks?: ((items: Array<{ sourceId: string, newBaseName: string }>) => Promise<any[]>) | null, onTrackRenamed?: ((sourceId: string, newName: string) => void) | null }} opts
  */
 export async function openRecapStudio({
   tracks,
@@ -315,9 +315,10 @@ export async function openRecapStudio({
   };
 
   if (uncachedCount > 8) {
-    loadingBackdrop = createEl('div', 'recap-backdrop');
-    loadingBackdrop.setAttribute('role', 'dialog');
-    loadingBackdrop.setAttribute('aria-modal', 'true');
+    const backdrop = /** @type {HTMLDivElement} */ (createEl('div', 'recap-backdrop'));
+    loadingBackdrop = backdrop;
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
     const card = createEl('div', 'recap-loading-card');
     const spinner = createEl('div', 'recap-loading-spinner');
     loadingTextEl = createEl('div', 'recap-loading-text', t('recap.preparingProgress', { current: 0, total: rawTracks.length }));
@@ -325,8 +326,8 @@ export async function openRecapStudio({
     cancelBtn.type = 'button';
     cancelBtn.addEventListener('click', cancelLoading);
     card.append(spinner, loadingTextEl, cancelBtn);
-    loadingBackdrop.append(card);
-    document.body.append(loadingBackdrop);
+    backdrop.append(card);
+    document.body.append(backdrop);
     post?.('recap-state\t1');
     activeClose = cancelLoading;
     activeEscapeHandler = escapeLoading;

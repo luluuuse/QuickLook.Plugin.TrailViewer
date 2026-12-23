@@ -833,7 +833,7 @@ export function extractRecapTrack(item, index = 0) {
   // Prefer summary distance/ascent ONLY when no vehicle segment was trimmed
   const summaryDist = Number(item?.summary?.distanceMeters);
   const effectiveRawDist = Number.isFinite(summaryDist) && summaryDist > 0 ? summaryDist : rawDistTotal;
-  const effectiveRawAscent = Number.isFinite(item?.ascent) && item.ascent >= 0
+  const effectiveRawAscent = Number.isFinite(item?.ascent) && Number(item?.ascent) >= 0
     ? Number(item.ascent)
     : Math.round(rawAscent);
 
@@ -1720,7 +1720,7 @@ function toNightOrderHour(h) {
  * Supports transparent data cleaning (spatiotemporal dedup, non-hiking isolation, short-test filtering,
  * and vehicle-tail trimming) with per-track override sets.
  * @param {readonly any[]} allExtracted
- * @param {{ year?: number | 'all', includeExcludedIds?: Set<string> | string[], keepVehicleIds?: Set<string> | string[] }} [options]
+ * @param {{ year?: number | 'all', includeExcludedIds?: Set<string> | string[] | null, keepVehicleIds?: Set<string> | string[] | null }} [options]
  */
 export function buildRecapDataset(allExtracted, {
   year = 'all',
@@ -1829,7 +1829,7 @@ export function buildRecapDataset(allExtracted, {
       if (restored) {
         const newIdx = keptAfterDedup.length;
         keptAfterDedup.push(dropped);
-        bucket.push(newIdx);
+        if (bucket) bucket.push(newIdx);
       }
     }
   }

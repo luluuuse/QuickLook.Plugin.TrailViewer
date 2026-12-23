@@ -19,7 +19,11 @@ export function ensureStylesheet(href) {
     link.rel = 'stylesheet';
     link.href = href;
     link.onload = () => resolve();
-    link.onerror = () => resolve();
+    link.onerror = () => {
+      loadedHrefs.delete(href);
+      link.remove();
+      resolve();
+    };
     document.head.append(link);
   });
   loadedHrefs.set(href, promise);
