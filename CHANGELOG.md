@@ -11,6 +11,16 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+_暂无。_
+
+### English
+
+_None yet._
+
+## 1.72.0 — 2026-12-23
+
+### 中文
+
 #### 修复
 
 - **路线名称提取与过滤优化**：单条预览优先保留有效的磁盘文件名，避免被文件内部默认文档名或“轨迹片段1”等导出分段名覆盖；同步拦截中英文通用分段默认名，支持清洗运动类别括号前缀（如 `【步行】`）、`YYYY-MM` 日期、日期时间粘连前缀与尾部年份，并放行常见 3 位数字户外代号（如 `穿888`）。
@@ -18,7 +28,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 性能与稳定性
 
-- **首屏加载提速**：界面文案、轨迹解析器、二级面板样式以及回放、测距、坐标与命令面板等按需功能改为按需加载，缩小首屏加载体积并加快单轨迹打开速度。
+- **首屏加载提速**：界面文案、轨迹解析器、二级面板样式以及回放、测距、坐标与命令面板等按需功能改为按需加载，样式加载失败时自动清理重试，缩小首屏加载体积并加快单轨迹打开速度。
 
 ### English
 
@@ -29,7 +39,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Performance & Stability
 
-- **Faster Startup:** Deferred secondary interface dictionaries, track format parsers, secondary panel stylesheets, and on-demand tools (playback, measurement, coordinates, and command palette) until first use, reducing initial load size and opening tracks faster.
+- **Faster Startup:** Deferred secondary interface dictionaries, track format parsers, secondary panel stylesheets (with automatic retry on load failure), and on-demand tools (playback, measurement, coordinates, and command palette) until first use, reducing initial load size and opening tracks faster.
 
 ## 1.71.0 — 2026-12-23
 

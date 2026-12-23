@@ -234,6 +234,7 @@ async function main() {
     attachmentTitle === '4 photos \u00b7 3 embedded \u00b7 1 external', attachmentTitle);
 
   await page.click('.toolbox-action[data-tool="coordinates"]');
+  await page.waitForSelector('.toolbox-coordinate-button');
   const coordinateLabels = await page.$$eval('.toolbox-coordinate-button span',
     (nodes) => nodes.map((node) => node.textContent));
   const coordinateRow = await page.$$eval('.toolbox-coordinate-button', (nodes) => nodes.map((node) => {
@@ -442,6 +443,7 @@ async function main() {
       && await page.locator('.toolbox-quick-grid').getAttribute('aria-label') === '快捷工具');
   await page.click('.toolbox-attachments .toolbox-back');
   await page.click('.toolbox-action[data-tool="coordinates"]');
+  await page.waitForSelector('.toolbox-coordinate-button');
   check('the short centre label and copied-point weather action follow Chinese',
     await page.locator('[data-coordinate="center"] span').textContent() === '中心'
       && /^中心：\d+\.\d{6},\s+\d+\.\d{6}$|^中心:\s+\d+\.\d{6},\s+\d+\.\d{6}$/.test(
@@ -491,6 +493,7 @@ async function main() {
 
   // Coordinate picking on a track without waypoints snaps to track points and copies exact coordinates + elevation.
   await page.click('.toolbox-action[data-tool="coordinates"]');
+  await page.waitForSelector('.toolbox-coordinate-button');
   const trackTarget = await page.evaluate(() => {
     const api = window.trailViewer;
     for (const seg of api.gpx.tracks.flatMap((trk) => trk.segments)) {
