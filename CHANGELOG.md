@@ -11,7 +11,15 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+#### 修复
+
+- **路线名称提取与过滤优化**：单条预览优先保留有效的磁盘文件名，避免被文件内部默认文档名或“轨迹片段1”等导出分段名覆盖；同步拦截中英文通用分段默认名，并支持清洗日期与时间无分隔符粘连的前缀。
+
 ### English
+
+#### Fixed
+
+- **Route Naming & Filtering:** Prefer valid disk filenames during single-track preview instead of letting generic internal document or segment names (such as `轨迹片段1` / `Segment 1` / `Active Log`) override them, block default segment names from being treated as route titles, and strip date-time prefixes written without a separator.
 
 ## 1.71.0 — 2026-12-23
 

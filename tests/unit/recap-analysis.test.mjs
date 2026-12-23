@@ -1673,11 +1673,74 @@ test('Cloud fingerprint upload quality gates reject junk while allowing 100km+ m
   // Implausible speed rejected
   assert.equal(validateCloudTrackQuality({ ...baseTrack, avgSpeedKmh: 18 }), 'implausible_speed');
 
-  // Expanded cloud name blacklist rejects generic & road-network titles
+  // Expanded cloud name blacklist rejects generic, segment-default & road-network titles
   assert.equal(sanitizeCloudRouteName('官方'), '');
   assert.equal(sanitizeCloudRouteName('西湖群山路网'), '');
   assert.equal(sanitizeCloudRouteName('冬季西湖群山夜爬合订版本1.2'), '');
+  assert.equal(sanitizeCloudRouteName('轨迹片段1'), '');
+  assert.equal(sanitizeCloudRouteName('轨迹片段一'), '');
+  assert.equal(sanitizeCloudRouteName('路线片段2'), '');
+  assert.equal(sanitizeCloudRouteName('Active Log 001'), '');
+  assert.equal(sanitizeCloudRouteName('Segment 1'), '');
+  assert.equal(sanitizeCloudRouteName('2025-11-2310_35黄陂清凉寨武汉之巅.kml'), '黄陂清凉寨武汉之巅');
   assert.equal(sanitizeCloudRouteName('武功山反穿'), '武功山反穿');
+
+  // Segment default track names are never promoted as route titles when disk filename & doc name are generic
+  const segFallbackTrack = extractRecapTrack({
+    id: 'seg-fallback',
+    name: '2023-01-10 11:11武汉黄陂区.kml',
+    parsed: {
+      name: '2023-01-10 11:11武汉黄陂区',
+      tracks: [{
+        name: '轨迹片段1',
+        segments: [[
+          { lat: 31.120, lon: 114.340, ele: 210 },
+          { lat: 31.128, lon: 114.348, ele: 360 },
+          { lat: 31.136, lon: 114.355, ele: 480 },
+        ]],
+      }],
+    },
+  }, 0);
+  assert.ok(segFallbackTrack);
+  assert.notEqual(segFallbackTrack.smartNameZh, '轨迹片段1');
+  assert.notEqual(segFallbackTrack.baseNameSource, 'title');
+
+  // Disk filename is preferred over internal doc name when valid, and falls back to doc name when generic
+  const namedDiskTrack = extractRecapTrack({
+    id: 'disk-first',
+    name: '2023-01-10木兰古门小环线.kml',
+    parsed: {
+      name: '2023-01-10 11:11武汉黄陂区',
+      tracks: [{
+        name: '轨迹片段1',
+        segments: [[
+          { lat: 31.120, lon: 114.340, ele: 210 },
+          { lat: 31.128, lon: 114.348, ele: 360 },
+          { lat: 31.136, lon: 114.355, ele: 480 },
+        ]],
+      }],
+    },
+  }, 0);
+  assert.equal(namedDiskTrack.smartNameZh, '木兰古门小环线');
+  assert.equal(namedDiskTrack.baseNameSource, 'title');
+
+  const genericDiskTrack = extractRecapTrack({
+    id: 'doc-fallback',
+    name: '2026-04-01_1734567890.kml',
+    parsed: {
+      name: '2025-11-23 10:35黄陂清凉寨武汉之巅',
+      tracks: [{
+        name: '轨迹片段1',
+        segments: [[
+          { lat: 31.120, lon: 114.340, ele: 210 },
+          { lat: 31.128, lon: 114.348, ele: 360 },
+          { lat: 31.136, lon: 114.355, ele: 480 },
+        ]],
+      }],
+    },
+  }, 0);
+  assert.equal(genericDiskTrack.smartNameZh, '黄陂清凉寨武汉之巅');
+  assert.equal(genericDiskTrack.baseNameSource, 'title');
 });
 
 test('Cloud client guards malformed 200 responses, enforces 7d hit / 12h miss TTL, symmetric match keys, 2000km cap, and host cloudPrompted', async () => {

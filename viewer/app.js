@@ -2109,7 +2109,8 @@ async function main() {
         const liveFileAtExtract = currentLiveState?.fileName || fileName;
         const tr = analysisMod.extractRecapTrack({
           id: 'primary',
-          name: gpx.name || liveFileAtExtract,
+          name: liveFileAtExtract || gpx.name,
+          rawFileName: liveFileAtExtract,
           parsed: gpx,
           summary,
           ascent: elevations?.ascent ?? null,
