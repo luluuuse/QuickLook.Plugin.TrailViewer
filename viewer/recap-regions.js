@@ -806,7 +806,7 @@ const LEADING_ADMIN_PREFIX_RE = /^[\u4e00-\u9fa5]{2,12}(?:省|市|自治州|地�
 const ADMIN_WITH_SPORT_PREFIX_RE = /^[\u4e00-\u9fa5]{2,12}(?:省|市|区|县|州|自治州|盟|地区|镇|乡|街道)[\s_-]*/;
 const GENERIC_DEVICE_RE = /^(?:(?:morning|afternoon|evening|lunch|night|midday|weekend|outdoor|indoor|trail|mountain)[\s_-]+)?(?:track|activity|workout|hiking|running|cycling|walking|trekking|climbing|mountaineering|trail[\s_-]*run(?:ning)?|walk|hike|run|ride|trek|climb|route|gpx|fit|kml|tcx|untitled|unnamed)[\s_-]*\d*$|^(?:(?:上午|中午|下午|傍晚|晚上|夜间|周末|户外|山地|室内)[\s_-]*)?(?:(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|运动健康|户外助手)[\s_-]*)?(?:户外|徒步|登山|爬山|健行|步行|越野跑|跑步|骑行|穿越|运动|轨迹|记录|路线|未命名|无标题|两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米)[\s_-]*\d*$/i;
 const GENERIC_SEGMENT_RE = /^(?:(?:轨迹|路线|行程|路径|活动)[\s_-]*(?:片段|分段|分片|段落|段|点|记录)|(?:片段|分段|段落|子轨迹|主轨迹|默认轨迹)|第[\s_-]*(?:[一二三四五六七八九十百\d]+)[\s_-]*(?:段|片段|条轨迹|条路线)|(?:track|route|gps)[\s_-]*(?:segment|log|part|fragment|line)|active[\s_-]*log|line[\s_-]*string|segment|path|fragment|part)[\s_-]*(?:#?\d+|[一二三四五六七八九十]+)?$/iu;
-const LEADING_PLATFORM_BRACKET_RE = /^[[【（(]\s*(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|Keep|Strava|Garmin|Coros|AllTrails|户外助手|运动健康|轨迹)\s*[\]】）)][\s_-]*/iu;
+const LEADING_PLATFORM_BRACKET_RE = /^[[【（(]\s*(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|Keep|Strava|Garmin|Coros|AllTrails|户外助手|运动健康|轨迹|步行|徒步|登山|爬山|穿越|越野|越野跑|健行|户外|登山徒步)\s*[\]】）)][\s_-]*/iu;
 const LEADING_PLATFORM_PREFIX_RE = /^(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|户外助手|运动健康|Garmin|Coros|Strava|Suunto|Polar|HUAWEI|COROS|Watch|Apple[\s_-]*Watch)[\s_-]+/iu;
 const TRAILING_PLATFORM_NOISE_RE = /[\s_-]*(?:(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|户外助手|运动健康)(?:轨迹|记录|户外)?|(?:的)?(?:户外|徒步|登山|爬山)?(?:轨迹|记录))$/u;
 
@@ -829,6 +829,7 @@ const CLOUD_BAD_CONTENT_RE = /(?:https?:\/\/|www\.|微信|vx|v信|加群|广告|
 const CLOUD_PERSONAL_STATUS_RE = /(?:^(?:下撤版?|迷路|走错|补录|草稿|备份|副本|测试版?|试走版?|未完成)(?:[\s_\-—–:：·]+|(?=[\u4e00-\u9fa5A-Za-z]))|(?:下撤版?|迷路|走错|补录|草稿|备份|副本|测试版?|试走版?|未完成)$)/u;
 const REPEATED_DECOR_NOISE_RE = /[~～—–_=*#!！?？]{2,}/u;
 const TRAILING_BARE_DIGITS_AFTER_CJK_RE = /[\u4e00-\u9fa5]\d{2,}$/u;
+const TRAILING_OUTDOOR_CODE_EXEMPT_RE = /(?:穿|登|爬|环|线|野|跑|山|峰|岭|顶|尖|坡|道|谷|沟|营|号)\d{3}$/u;
 const VALID_ROUTE_TAG_STRIP_RE = /(?:D\d+(?:[-–]\d+)?|Day\s*\d+|[GSX]\d{2,4}|\d{2,4}(?:国道|省道|县道|拐)|[OABC][环线]|K2|TMB|EBC)/gi;
 
 export function isHashOrRandomId(text) {
@@ -889,7 +890,7 @@ export function sanitizeCloudRouteName(raw) {
   if (isBannedAdminPlaceName(s) || isCommercialPoiName(s)) return '';
   if (isHashOrRandomId(s) || isGenericTrackTitle(s) || GENERIC_SEGMENT_RE.test(s) || CLOUD_TEMP_NOISE_RE.test(s)) return '';
   if (CLOUD_BAD_CONTENT_RE.test(s) || CLOUD_ROAD_NETWORK_NAME_RE.test(s) || CLOUD_PERSONAL_STATUS_RE.test(s)) return '';
-  if (TRAILING_BARE_DIGITS_AFTER_CJK_RE.test(s)) return '';
+  if (TRAILING_BARE_DIGITS_AFTER_CJK_RE.test(s) && !TRAILING_OUTDOOR_CODE_EXEMPT_RE.test(s)) return '';
   if (hasExcessiveNoiseRatio(s)) return '';
   return s;
 }
@@ -984,6 +985,7 @@ export function cleanTrackTitle(raw) {
   s = s.replace(LEADING_PLATFORM_BRACKET_RE, '');
   s = s.replace(LEADING_PLATFORM_PREFIX_RE, '');
   s = s.replace(/^\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?(?:[\s_T-]+\d{1,2}[:时点_-]\d{2}(?:[:分_-]\d{2})?|(?:[01]\d|2[0-3])[:时点_-][0-5]\d(?:[:分_-][0-5]\d)?)?[\s_-]*/u, '');
+  s = s.replace(/^\d{4}[-/.年]\d{1,2}月?[\s_-]*/u, '');
   s = s.replace(/^\d{8}(?:[-_T\s]\d{4,6})?[\s_-]*/u, '');
   s = s.replace(/^\d{1,2}月\d{1,2}日[\s_-]*/u, '');
   s = s.replace(/^\d{4}年[\s_-]*/u, '');
@@ -991,6 +993,7 @@ export function cleanTrackTitle(raw) {
   s = s.replace(METRIC_TOKEN_STRIP_RE, '');
   s = s.replace(/[\s_-]*\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[\s_T-]\d{1,2}[:_-]\d{2}(?:[:_-]\d{2})?)?$/u, '');
   s = s.replace(/[\s_-]*\d{8}(?:[-_T]\d{4,6})?$/u, '');
+  s = s.replace(/[\s_-]*20\d{2}年?$/u, '');
   s = s.replace(/[\s_-]*\d{10,}$/u, '');
   s = s.replace(/^(?:竖向|横向|环)[_\-\s]+/u, '');
   s = s.replace(TRAILING_PLATFORM_NOISE_RE, '');

@@ -1683,6 +1683,11 @@ test('Cloud fingerprint upload quality gates reject junk while allowing 100km+ m
   assert.equal(sanitizeCloudRouteName('Active Log 001'), '');
   assert.equal(sanitizeCloudRouteName('Segment 1'), '');
   assert.equal(sanitizeCloudRouteName('2025-11-2310_35黄陂清凉寨武汉之巅.kml'), '黄陂清凉寨武汉之巅');
+  assert.equal(sanitizeCloudRouteName('【步行】 2020-12-20 武汉黄陂木兰古门牛脊岭环线.gpx'), '武汉黄陂木兰古门牛脊岭环线');
+  assert.equal(sanitizeCloudRouteName('【步行】 2025-03黄袍山.gpx'), '黄袍山');
+  assert.equal(sanitizeCloudRouteName('【步行】 嵩阳寺（嵩阳山）精华环线2025.gpx'), '嵩阳寺（嵩阳山）精华环线');
+  assert.equal(sanitizeCloudRouteName('【步行】 双峰山凤凰魔道穿888.gpx'), '双峰山凤凰魔道穿888');
+  assert.equal(sanitizeCloudRouteName('八分山11'), '');
   assert.equal(sanitizeCloudRouteName('武功山反穿'), '武功山反穿');
 
   // Segment default track names are never promoted as route titles when disk filename & doc name are generic
