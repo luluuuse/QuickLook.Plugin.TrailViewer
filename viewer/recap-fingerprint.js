@@ -12,8 +12,12 @@ const DP_BASE_TOLERANCE_M = 15;
 const MAX_STEP_METERS = 1500; // isolate vehicle/transit gaps (>1.5 km jump)
 const MIN_ROUTE_METERS = 300;
 const BBOX_PAD_DEG = 0.025; // ~2.8 km fast bounding-box filter
-export const FULL_MATCH_DIST_M = 200; // aligned with trail-viewer-cloud/src/matcher.js
+export const FULL_MATCH_DIST_M = 200; // legacy <=24pt equidistant fingerprints
 export const ZERO_MATCH_DIST_M = 740;
+const HIRES_FULL_MATCH_DIST_M = 120; // shape-preserving >24pt (~10m precision) fingerprints
+const HIRES_ZERO_MATCH_DIST_M = 450;
+const HIRES_BRANCH_DIVERGE_M = 280;
+const LEGACY_BRANCH_DIVERGE_M = 340;
 const ENDPOINT_FORK_SPLIT_M = 1200; // bidirectional endpoint divergence threshold to separate distinct trailhead branches
 
 /**
@@ -374,16 +378,19 @@ function pointToSegmentDistM(pLat, pLon, aLat, aLon, bLat, bLon, cosLat) {
   return Math.hypot(px - projX, py - projY);
 }
 
-function distToSoftScore(distM) {
-  if (distM <= FULL_MATCH_DIST_M) return 1;
-  if (distM >= ZERO_MATCH_DIST_M) return 0;
-  return (ZERO_MATCH_DIST_M - distM) / (ZERO_MATCH_DIST_M - FULL_MATCH_DIST_M);
+function distToSoftScore(distM, fullDistM = FULL_MATCH_DIST_M, zeroDistM = ZERO_MATCH_DIST_M) {
+  if (distM <= fullDistM) return 1;
+  if (distM >= zeroDistM) return 0;
+  return (zeroDistM - distM) / (zeroDistM - fullDistM);
 }
 
 /**
  * Compute point-to-polyline coverage of srcPts against dstPts (skipping transit gap chords).
  */
-function coverageScores(srcPts, dstPts, dstDistKm, cosLat) {
+function coverageScores(srcPts, dstPts, dstDistKm, cosLat, opts = {}) {
+  const fullDistM = opts.fullDistM ?? FULL_MATCH_DIST_M;
+  const zeroDistM = opts.zeroDistM ?? ZERO_MATCH_DIST_M;
+  const branchDistM = opts.branchDistM ?? LEGACY_BRANCH_DIVERGE_M;
   const nSrc = srcPts.length / 2;
   const nDst = dstPts.length / 2;
   const nominalStepM = ((dstDistKm || 1) * 1000) / Math.max(1, nDst - 1);
@@ -399,6 +406,34 @@ function coverageScores(srcPts, dstPts, dstDistKm, cosLat) {
   /** @type {number[]} */
   const scores = new Array(nSrc);
   let sum = 0;
+  let offCount = 0;
+  let intOffCount = 0;
+  let maxDistM = 0;
+  let maxIntDistM = 0;
+  let curRunPts = 0;
+  let curRunDistM = 0;
+  let curRunMaxDistM = 0;
+  let curRunTouchesEdge = false;
+  let maxRunPts = 0;
+  let maxRunDistM = 0;
+  let maxIntRunPts = 0;
+  let maxIntRunDistM = 0;
+  const finishRun = () => {
+    if (curRunPts > 0) {
+      if (curRunPts > maxRunPts) maxRunPts = curRunPts;
+      if (curRunDistM > maxRunDistM) maxRunDistM = curRunDistM;
+      if (!curRunTouchesEdge) {
+        intOffCount += curRunPts;
+        if (curRunMaxDistM > maxIntDistM) maxIntDistM = curRunMaxDistM;
+        if (curRunPts > maxIntRunPts) maxIntRunPts = curRunPts;
+        if (curRunDistM > maxIntRunDistM) maxIntRunDistM = curRunDistM;
+      }
+      curRunPts = 0;
+      curRunDistM = 0;
+      curRunMaxDistM = 0;
+      curRunTouchesEdge = false;
+    }
+  };
   for (let i = 0; i < nSrc; i += 1) {
     const lat = srcPts[i * 2];
     const lon = srcPts[i * 2 + 1];
@@ -419,10 +454,25 @@ function coverageScores(srcPts, dstPts, dstDistKm, cosLat) {
         if (ds < minD) minD = ds;
       }
     }
-    const sc = distToSoftScore(minD);
+    if (minD > maxDistM) maxDistM = minD;
+    const isEdge = i === 0 || i === nSrc - 1;
+    if (minD > branchDistM) {
+      offCount += 1;
+      if (curRunPts > 0 && i > 0) {
+        const stepM = fastDistM(srcPts[(i - 1) * 2], srcPts[(i - 1) * 2 + 1], lat, lon, cosLat);
+        if (stepM <= 3000) curRunDistM += stepM;
+      }
+      if (isEdge) curRunTouchesEdge = true;
+      if (minD > curRunMaxDistM) curRunMaxDistM = minD;
+      curRunPts += 1;
+    } else {
+      finishRun();
+    }
+    const sc = distToSoftScore(minD, fullDistM, zeroDistM);
     scores[i] = sc;
     sum += sc;
   }
+  finishRun();
 
   scores.sort((a, b) => b - a);
   const coreCount = Math.max(1, Math.round(nSrc * 0.82));
@@ -456,6 +506,14 @@ function coverageScores(srcPts, dstPts, dstDistKm, cosLat) {
     all: sum / nSrc,
     core: coreSum / coreCount,
     maxEndOffM,
+    offRatio: offCount / nSrc,
+    intOffRatio: intOffCount / nSrc,
+    maxDistM,
+    maxIntDistM,
+    maxRunRatio: maxRunPts / nSrc,
+    maxRunDistM,
+    maxIntRunRatio: maxIntRunPts / nSrc,
+    maxIntRunDistM,
   };
 }
 
@@ -574,8 +632,14 @@ export function matchRouteFingerprints(fpA, fpB) {
     return { score: 0, tier: 'none', direction: 'none', avgErrorM: Infinity };
   }
 
-  const covA = coverageScores(fpA.pts, fpB.pts, fpB.distKm, cosLat);
-  const covB = coverageScores(fpB.pts, fpA.pts, fpA.distKm, cosLat);
+  const bothHiRes = (fpA.pts.length / 2) > 24 && (fpB.pts.length / 2) > 24;
+  const covOpts = {
+    fullDistM: bothHiRes ? HIRES_FULL_MATCH_DIST_M : FULL_MATCH_DIST_M,
+    zeroDistM: bothHiRes ? HIRES_ZERO_MATCH_DIST_M : ZERO_MATCH_DIST_M,
+    branchDistM: bothHiRes ? HIRES_BRANCH_DIVERGE_M : LEGACY_BRANCH_DIVERGE_M,
+  };
+  const covA = coverageScores(fpA.pts, fpB.pts, fpB.distKm, cosLat, covOpts);
+  const covB = coverageScores(fpB.pts, fpA.pts, fpA.distKm, cosLat, covOpts);
   const symOverlap = Math.min(covA.all, covB.all);
   const coreSymOverlap = Math.min(covA.core, covB.core);
   const subOverlap = Math.max(covA.all, covB.all);
@@ -610,11 +674,21 @@ export function matchRouteFingerprints(fpA, fpB) {
     Math.min(1, coreSymOverlap * 0.55 + symOverlap * 0.30 + distScore * 0.15 - loopPenalty - elePenalty - ascPenalty),
   );
 
-  // Bidirectional endpoint fork guard: if BOTH routes have an endpoint far off the other's polyline
-  // (e.g. two distinct trailhead valleys converging onto the same ridge), keep them as 'core' rather than 'exact'.
+  // Bidirectional endpoint & mid-route fork guards: distinct trailhead valleys or contiguous divergent loops
+  // stay in 'core' (same mountain) rather than collapsing into 'exact' (same route).
   const endpointForked = Math.min(covA.maxEndOffM, covB.maxEndOffM) > ENDPOINT_FORK_SPLIT_M;
+  const bothDiverge = Math.min(covA.maxDistM, covB.maxDistM) >= 350
+    && Math.max(covA.offRatio, covB.offRatio) >= 0.15;
+  const hasForkBranch = (cov, isLoop) => {
+    const runRatio = isLoop ? cov.maxRunRatio : cov.maxIntRunRatio;
+    const runDistM = isLoop ? cov.maxRunDistM : cov.maxIntRunDistM;
+    const peakM = isLoop ? cov.maxDistM : cov.maxIntDistM;
+    const offR = isLoop ? cov.offRatio : cov.intOffRatio;
+    return (runRatio >= 0.15 && runDistM >= 1000) || (peakM >= 500 && offR >= 0.15);
+  };
+  const midForked = bothDiverge || hasForkBranch(covA, Boolean(fpA.loop)) || hasForkBranch(covB, Boolean(fpB.loop));
 
-  if (exactRaw >= 0.75 && distRatio >= 0.795 && symOverlap >= 0.60 && !ascMismatch && !endpointForked) {
+  if (exactRaw >= 0.75 && distRatio >= 0.795 && symOverlap >= 0.60 && !ascMismatch && !endpointForked && !midForked) {
     return {
       score: Math.round(exactRaw * 100),
       tier: 'exact',

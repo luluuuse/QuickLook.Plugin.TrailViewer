@@ -2076,3 +2076,20 @@ test('hrStats filters isolated optical HR spikes and ranks topTracks by composit
   assert.ok(ds.hrStats.maxHrMoment.grade > 0.05);
   assert.ok(Number.isFinite(ds.hrStats.maxHrMoment.localHour));
 });
+
+test('mid-route fork branch guard degrades half-shared divergent loops from exact to core', () => {
+  const ptsA = [];
+  const ptsB = [];
+  for (let i = 0; i < 40; i += 1) {
+    const t = i / 39;
+    const lat = 31.27 + Math.sin(t * Math.PI) * 0.025;
+    const lonA = i < 24 ? (114.34 + t * 0.01) : (114.34 - Math.sin(((i - 23) / 16) * Math.PI) * 0.008);
+    const lonB = i < 24 ? (114.34 + t * 0.01) : (114.34 - Math.sin(((i - 23) / 16) * Math.PI) * 0.001);
+    ptsA.push(Number(lat.toFixed(4)), Number(lonA.toFixed(4)));
+    ptsB.push(Number(lat.toFixed(4)), Number(lonB.toFixed(4)));
+  }
+  const fpA = { pts: ptsA, distKm: 8.2, asc: 535, maxEle: 350, loop: true };
+  const fpB = { pts: ptsB, distKm: 7.4, asc: 460, maxEle: 340, loop: true };
+  const res = matchRouteFingerprints(fpA, fpB);
+  assert.equal(res.tier, 'core');
+});
