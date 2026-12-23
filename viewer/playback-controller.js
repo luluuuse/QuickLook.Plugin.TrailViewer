@@ -51,9 +51,11 @@ export function samplePositionAtDistance(samples, targetMeters) {
   const b = samples[hi];
   const span = b.distanceMeters - a.distanceMeters;
   const ratio = span > 0 ? Math.max(0, Math.min(1, (targetMeters - a.distanceMeters) / span)) : 0;
-  const ele = Number.isFinite(a.ele) && Number.isFinite(b.ele)
-    ? a.ele + (b.ele - a.ele) * ratio
-    : (Number.isFinite(a.ele) ? a.ele : (Number.isFinite(b.ele) ? b.ele : null));
+  const aEle = typeof a.ele === 'number' && Number.isFinite(a.ele) ? a.ele : null;
+  const bEle = typeof b.ele === 'number' && Number.isFinite(b.ele) ? b.ele : null;
+  const ele = aEle !== null && bEle !== null
+    ? aEle + (bEle - aEle) * ratio
+    : (aEle !== null ? aEle : bEle);
   const time = a.time instanceof Date && b.time instanceof Date
     ? new Date(a.time.getTime() + (b.time.getTime() - a.time.getTime()) * ratio)
     : (a.time instanceof Date ? a.time : (b.time instanceof Date ? b.time : null));
@@ -134,7 +136,7 @@ export function createPlaybackController(options = {}) {
     if (!(run > 1)) return null;
     const pA = samplePositionAtDistance(samples, dA);
     const pB = samplePositionAtDistance(samples, dB);
-    if (!pA || !pB || !Number.isFinite(pA.ele) || !Number.isFinite(pB.ele)) return null;
+    if (!pA || !pB || typeof pA.ele !== 'number' || !Number.isFinite(pA.ele) || typeof pB.ele !== 'number' || !Number.isFinite(pB.ele)) return null;
     return Math.max(-0.99, Math.min(0.99, (pB.ele - pA.ele) / run));
   }
 

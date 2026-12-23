@@ -258,10 +258,12 @@ export function createMeasurement({
   }
 
   function snapAt(latlng) {
-    const marker = nearest(getWaypointIndex(), latlng, 'marker');
-    const measured = nearestMeasured(latlng);
-    const track = nearest(getTrackIndex(), latlng, 'track');
-    return chooseSnap([marker, measured, track].filter(Boolean)) || {
+    const candidates = [
+      nearest(getWaypointIndex(), latlng, 'marker'),
+      nearestMeasured(latlng),
+      nearest(getTrackIndex(), latlng, 'track'),
+    ].filter((c) => c !== null);
+    return chooseSnap(candidates) || {
       lat: Number(latlng.lat),
       lon: Number(latlng.lng ?? latlng.lon),
       kind: 'free',
@@ -271,7 +273,7 @@ export function createMeasurement({
 
   function snapMarkerAt(latlng) {
     const marker = nearest(getWaypointIndex(), latlng, 'marker');
-    return chooseSnap([marker].filter(Boolean)) || {
+    return chooseSnap(marker ? [marker] : []) || {
       lat: Number(latlng.lat),
       lon: Number(latlng.lng ?? latlng.lon),
       kind: 'free',
@@ -280,9 +282,11 @@ export function createMeasurement({
   }
 
   function snapCoordinateAt(latlng) {
-    const marker = nearest(getWaypointIndex(), latlng, 'marker');
-    const track = nearest(getTrackIndex(), latlng, 'track');
-    return chooseSnap([marker, track].filter(Boolean)) || {
+    const candidates = [
+      nearest(getWaypointIndex(), latlng, 'marker'),
+      nearest(getTrackIndex(), latlng, 'track'),
+    ].filter((c) => c !== null);
+    return chooseSnap(candidates) || {
       lat: Number(latlng.lat),
       lon: Number(latlng.lng ?? latlng.lon),
       kind: 'free',

@@ -164,7 +164,7 @@ export function installOverlayScrollbars() {
     return { refresh() {}, destroy() {} };
   }
 
-  const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+  const isMac = /Mac|iPhone|iPad/i.test(globalThis.navigator?.platform || globalThis.navigator?.userAgent || '');
   const finePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
   let trackpadMode = isMac || !finePointer;
 

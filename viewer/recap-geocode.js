@@ -354,7 +354,7 @@ function detachLateHostListener(win) {
 export function loadHostPeakStore() {
   if (hostHydrated) return Promise.resolve();
   const win = getWindow();
-  if (!hasHostBridge(win)) {
+  if (!win || !hasHostBridge(win)) {
     hostHydrated = true;
     return Promise.resolve();
   }
@@ -397,7 +397,7 @@ export function loadHostPeakStore() {
     detachLateHostListener(win);
     win.addEventListener('trailviewer-recap-peaks', onData, { once: true });
     try {
-      win.chrome.webview.postMessage('recap-peaks-load');
+      win.chrome?.webview?.postMessage('recap-peaks-load');
     } catch {
       finish(null, false);
     }

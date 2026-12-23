@@ -204,7 +204,7 @@ function nearestOnTrack(map, cache, latlng) {
  * @param {{
  *   L: any,
  *   map: any,
- *   el?: Function,
+ *   el?: Function | null,
  *   t?: Function,
  *   formatDistance?: (meters: number) => string,
  *   onSplitAt?: (meters: number) => void,
@@ -1027,8 +1027,9 @@ export function createEditorOverlay({
       const pi = Number(parts[2]);
       if (!Number.isInteger(ti) || !Number.isInteger(si) || !Number.isInteger(pi)) continue;
       const segKey = `${ti}:${si}`;
-      if (!bySegment.has(segKey)) bySegment.set(segKey, []);
-      bySegment.get(segKey).push({ pi, spike, excluded: excludedAnomalyKeys.has(spike.key) });
+      const list = bySegment.get(segKey) || [];
+      if (!bySegment.has(segKey)) bySegment.set(segKey, list);
+      list.push({ pi, spike, excluded: excludedAnomalyKeys.has(spike.key) });
     }
 
     for (const [segKey, entries] of bySegment.entries()) {

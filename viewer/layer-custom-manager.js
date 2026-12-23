@@ -2,7 +2,10 @@ import { CUSTOM_LIMITS, createCustomLayer, customEntryDisplayName, normalizeEntr
 import { iconElement, setIcon } from './icons.js';
 import { writeStored } from './storage.js';
 
-/** Owns custom-source entries, form state, persistence and status rendering. */
+/**
+ * Owns custom-source entries, form state, persistence and status rendering.
+ * @param {any} opts
+ */
 export function createCustomSourceManager({
   L, el, t, map, LAYERS, PROVIDERS, layers, initialEntries,
   registerProvider, unregisterProvider, getCurrent, getCurrentCategory,
@@ -10,6 +13,8 @@ export function createCustomSourceManager({
   updateMenuButton, showCustomView, onCustomSave, onCustomError,
   showToast = null,
 }) {
+  /** @type {((msg: string, ms?: number, kind?: string, opts?: any) => void) | null} */
+  const notifyToast = typeof showToast === 'function' ? showToast : null;
   let entries = initialEntries || [];
   const errors = new Set();
   const states = new Map();
@@ -74,7 +79,7 @@ export function createCustomSourceManager({
   function persist(previousId = null) {
     const current = getCurrent();
     const wasCurrent = Boolean(previousId && current === previousId);
-    if (wasCurrent && layers[previousId]) map.removeLayer(layers[previousId]);
+    if (wasCurrent && previousId && layers[previousId]) map.removeLayer(layers[previousId]);
     if (previousId) {
       delete layers[previousId];
       errors.delete(previousId);
@@ -176,9 +181,9 @@ export function createCustomSourceManager({
     persist();
     renderList();
     if (getMenuOpen()) renderMenu();
-    if (!silent && removedEntry && typeof showToast === 'function') {
+    if (!silent && removedEntry && notifyToast) {
       const displayName = customEntryDisplayName(removedEntry, t);
-      showToast(t('toast.customRemoved', { name: displayName }), 5000, 'info', {
+      notifyToast(t('toast.customRemoved', { name: displayName }), 5000, 'info', {
         actionLabel: t('toast.undo'),
         onAction: () => restoreEntry(removedEntry, removedIndex, wasCurrent),
       });

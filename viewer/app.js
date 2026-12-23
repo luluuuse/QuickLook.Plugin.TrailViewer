@@ -2,11 +2,10 @@
 // "error:<text>" to the plugin (window.chrome.webview). Works in any browser through a local web server.
 // FIT is recognised by its binary signature. GPX and KML are recognised by their root element, so a
 // mis-named text track still opens.
-import { GpxError, parseGpxDocument, parseXml, summarize, tryFastParseGpx } from './gpx.js';
-import { KmlError, parseKmlDocument } from './kml.js';
-import { FitError, isFit, parseFit } from './fit.js';
+import { summarize } from './track-summary.js';
 import { createRouteModel } from './route-model.js';
-import { getLang, isChinese, onLangChange, setLang, t, units } from './i18n.js';
+import { ensureI18nDomain, getLang, isChinese, onLangChange, setLang, t, units } from './i18n.js';
+import { ensureStylesheet } from './lazy-css.js';
 import { THEMES, getTheme, initTheme, onThemeChange, setTheme } from './theme.js';
 import { attachSwissScaleRatio } from './swiss-scale.js';
 import { installSpaceGuard } from './focus.js';
@@ -61,10 +60,7 @@ import { createTrackViewController } from './track-view-controller.js';
 import { createTrackColorControl, savedTrackColor } from './track-color-control.js';
 import { createWaypointController } from './waypoint-controller.js';
 import { createKeyboardController } from './keyboard-controller.js';
-import { createPlaybackController } from './playback-controller.js';
 import { getSavedPlaybackMarkerStyle, savePlaybackMarkerStyle } from './playback-marker.js';
-import { createCommandPalette } from './command-palette.js';
-import { buildPaletteCommands } from './palette-commands.js';
 import { MAP_OVERLAYS } from './layer-registry.js';
 import { customEntryDisplayName } from './custom-layers.js';
 import {
@@ -74,7 +70,6 @@ import {
 } from './regional-presets.js';
 import { createMapView } from './map-view.js';
 import { createUiFeedback } from './ui-feedback.js';
-import { createMeasurement } from './measure.js';
 import { createToolbox } from './toolbox.js';
 import { installOverlayScrollbars } from './overlay-scrollbars.js';
 import {
@@ -266,7 +261,10 @@ let photoViewerPromise = null;
 function ensurePhotoViewer() {
   if (photoViewerInstance) return Promise.resolve(photoViewerInstance);
   if (!photoViewerPromise) {
-    photoViewerPromise = import('./photo-viewer.js').then(({ createPhotoViewer }) => {
+    photoViewerPromise = Promise.all([
+      import('./photo-viewer.js'),
+      ensureStylesheet('css/photos.css'),
+    ]).then(([{ createPhotoViewer }]) => {
       photoViewerInstance = createPhotoViewer({
         el,
         formatters,
@@ -644,68 +642,123 @@ function bindPlaybackToProfile(prof, scrub) {
   if (!prof || !Array.isArray(prof.samples) || prof.samples.length < 2) return;
   userDisabled3DFollow = false;
   let lastPlaybackStatus = 'idle';
-  playbackController = createPlaybackController({
-    samples: prof.samples,
-    onFrame: (frame) => {
-      activeProfile?.setPlaybackFrame?.(frame);
-      const in3D = Boolean(active3D());
-      activeScrub?.showPlaybackAt?.(frame.distanceMeters, {
-        lat: frame.lat,
-        lon: frame.lon,
-        ele: frame.ele,
-        bearingDeg: frame.bearingDeg,
-        speed: frame.speed,
-        follow: frame.follow,
-        active2D: !in3D,
-        isPlaying: frame.status === 'playing',
-        profileHidden: Boolean(activeProfile?.isCollapsed?.()),
-      });
-      if (in3D) {
-        const pose = {
-          lat: frame.lat,
-          lon: frame.lon,
-          camLat: frame.camLat,
-          camLon: frame.camLon,
-          bearing: frame.camBearingDeg,
-          iconBearing: frame.bearingDeg,
-          grade: frame.grade,
-          speed: frame.speed,
-          totalDistanceMeters: frame.totalDistanceMeters,
-          follow: frame.follow,
-          isPlaying: frame.status === 'playing',
-          direction: frame.direction,
-        };
-        if (isWindowResizing) {
-          pending3DPlaybackPose = pose;
-        } else {
-          pending3DPlaybackPose = null;
-          set3DPlaybackPose(pose);
-        }
-      }
-    },
-    onStateChange: (state) => {
-      const prevStatus = lastPlaybackStatus;
-      lastPlaybackStatus = state.status;
-      hostBridge.setPlaybackState(state.status !== 'idle');
-      if (state.status === 'idle') {
-        userDisabled3DFollow = false;
-        activeProfile?.setPlaybackState?.({ ...state, followHolding: false });
-        pending3DPlaybackPose = null;
-        activeScrub?.clearPlayback?.();
-        active3D()?.clearPlaybackPose?.();
-        active3D()?.setHighlightPoint?.(null, null);
-      } else {
-        // Default follow ON when starting playback in 3D mode (unless user explicitly disabled it this session)
-        if (prevStatus === 'idle' && state.status === 'playing' && active3D() && !userDisabled3DFollow && !state.follow) {
-          playbackController?.setFollow?.(true);
-          return;
-        }
-        activeProfile?.setPlaybackState?.(state);
-        activeScrub?.setPlaybackPlaying?.(state.status === 'playing');
-        active3D()?.setPlaybackPlaying?.(state.status === 'playing');
-      }
-    },
+  let realPlayback = null;
+  let playbackPromise = null;
+  let playbackDestroyed = false;
+  const lastSample = prof.samples[prof.samples.length - 1];
+  const totalDist = Number.isFinite(lastSample?.distanceMeters)
+    ? lastSample.distanceMeters
+    : (Number.isFinite(lastSample?.along) ? lastSample.along : 0);
+  const idleState = () => ({
+    status: 'idle',
+    speed: 1,
+    direction: 1,
+    signedSpeed: 1,
+    loop: false,
+    follow: false,
+    distanceMeters: 0,
+    totalDistanceMeters: totalDist,
+    canPlay: prof.samples.length >= 2 && totalDist > 0,
+    followHolding: false,
   });
+  const ensurePlayback = () => {
+    if (realPlayback) return Promise.resolve(realPlayback);
+    if (!playbackPromise) {
+      playbackPromise = import('./playback-controller.js').then(({ createPlaybackController }) => {
+        if (playbackDestroyed) return null;
+        realPlayback = createPlaybackController({
+          samples: prof.samples,
+          onFrame: (frame) => {
+            activeProfile?.setPlaybackFrame?.(frame);
+            const in3D = Boolean(active3D());
+            activeScrub?.showPlaybackAt?.(frame.distanceMeters, {
+              lat: frame.lat,
+              lon: frame.lon,
+              ele: frame.ele,
+              bearingDeg: frame.bearingDeg,
+              speed: frame.speed,
+              follow: frame.follow,
+              active2D: !in3D,
+              isPlaying: frame.status === 'playing',
+              profileHidden: Boolean(activeProfile?.isCollapsed?.()),
+            });
+            if (in3D) {
+              const pose = {
+                lat: frame.lat,
+                lon: frame.lon,
+                camLat: frame.camLat,
+                camLon: frame.camLon,
+                bearing: frame.camBearingDeg,
+                iconBearing: frame.bearingDeg,
+                grade: frame.grade,
+                speed: frame.speed,
+                totalDistanceMeters: frame.totalDistanceMeters,
+                follow: frame.follow,
+                isPlaying: frame.status === 'playing',
+                direction: frame.direction,
+              };
+              if (isWindowResizing) {
+                pending3DPlaybackPose = pose;
+              } else {
+                pending3DPlaybackPose = null;
+                set3DPlaybackPose(pose);
+              }
+            }
+          },
+          onStateChange: (state) => {
+            const prevStatus = lastPlaybackStatus;
+            lastPlaybackStatus = state.status;
+            hostBridge.setPlaybackState(state.status !== 'idle');
+            if (state.status === 'idle') {
+              userDisabled3DFollow = false;
+              activeProfile?.setPlaybackState?.({ ...state, followHolding: false });
+              pending3DPlaybackPose = null;
+              activeScrub?.clearPlayback?.();
+              active3D()?.clearPlaybackPose?.();
+              active3D()?.setHighlightPoint?.(null, null);
+            } else {
+              // Default follow ON when starting playback in 3D mode (unless user explicitly disabled it this session)
+              if (prevStatus === 'idle' && state.status === 'playing' && active3D() && !userDisabled3DFollow && !state.follow) {
+                realPlayback?.setFollow?.(true);
+                return;
+              }
+              activeProfile?.setPlaybackState?.(state);
+              activeScrub?.setPlaybackPlaying?.(state.status === 'playing');
+              active3D()?.setPlaybackPlaying?.(state.status === 'playing');
+            }
+          },
+        });
+        return realPlayback;
+      }).catch((err) => {
+        playbackPromise = null;
+        throw err;
+      });
+    }
+    return playbackPromise;
+  };
+  const callPlayback = (fn) => {
+    if (realPlayback) return fn(realPlayback);
+    return ensurePlayback().then((ctrl) => (ctrl ? fn(ctrl) : undefined)).catch(() => {});
+  };
+  playbackController = {
+    getState: () => (realPlayback ? realPlayback.getState() : idleState()),
+    toggle: () => callPlayback((c) => c.toggle()),
+    play: () => callPlayback((c) => c.play()),
+    pause: () => { realPlayback?.pause(); },
+    stop: () => { realPlayback?.stop(); },
+    restart: () => callPlayback((c) => c.restart()),
+    shuttleReverse: () => callPlayback((c) => c.shuttleReverse()),
+    shuttleForward: () => callPlayback((c) => c.shuttleForward()),
+    seek: (m) => callPlayback((c) => c.seek(m)),
+    cycleSpeed: () => callPlayback((c) => c.cycleSpeed()),
+    toggleLoop: () => callPlayback((c) => c.toggleLoop()),
+    toggleFollow: () => (realPlayback ? realPlayback.toggleFollow() : (callPlayback((c) => c.toggleFollow()), false)),
+    setFollow: (v) => { realPlayback?.setFollow(v); },
+    destroy: () => {
+      playbackDestroyed = true;
+      realPlayback?.destroy();
+    },
+  };
   let resumeAfterScrub = false;
   let resumeAfterSlider = false;
   prof.setPlaybackHandlers?.({
@@ -973,7 +1026,10 @@ function createSeasonalRecapControl(L, map) {
 
 async function openAnnualRecap() {
   try {
-    const mod = await import('./recap-studio.js');
+    const [mod] = await Promise.all([
+      import('./recap-studio.js'),
+      ensureI18nDomain('recap'),
+    ]);
     recapModuleRef = mod;
     const primaryGpx = currentEditedGpx || currentLiveState?.gpx;
     const allTracks = [];
@@ -1259,7 +1315,7 @@ function yieldToFrame() {
 }
 
 function formatTrackParseError(err) {
-  if (err instanceof FitError) {
+  if (err?.name === 'FitError') {
     if (err.code === 'noGps' && err.details) {
       return t('error.fitIndoorNoGps');
     }
@@ -1274,7 +1330,7 @@ function formatTrackParseError(err) {
     }[err.code] || 'error.fitCorrupt';
     return t(key);
   }
-  const known = err instanceof GpxError || err instanceof KmlError
+  const known = err?.name === 'GpxError' || err?.name === 'KmlError'
     || err?.name === 'TcxError' || err?.name === 'GeoJsonError';
   return known ? err.message : t('error.unexpected', { detail: err?.message || String(err) });
 }
@@ -1492,13 +1548,13 @@ async function pickComparisonTrack({ mode = 'compare', minNeed } = {}) {
         })));
         await addComparisonItems(entries);
       } catch (err) {
-        const detail = err instanceof FitError ? formatTrackParseError(err) : (err?.message || String(err));
+        const detail = err?.name === 'FitError' ? formatTrackParseError(err) : (err?.message || String(err));
         showToast(t('compare.failed', { detail }), 4000);
       }
     });
     input.click();
   } catch (err) {
-    const detail = err instanceof FitError ? formatTrackParseError(err) : (err?.message || String(err));
+    const detail = err?.name === 'FitError' ? formatTrackParseError(err) : (err?.message || String(err));
     showToast(t('compare.failed', { detail }), 4000);
   }
 }
@@ -1539,6 +1595,7 @@ async function ensureEditorLoaded() {
           import('./editor-shell.js'),
           import('./track-ops.js'),
           ensureEditorCss(),
+          ensureI18nDomain('editor'),
         ]);
         const ctx = editorContext;
         if (!ctx) return;
@@ -1960,8 +2017,16 @@ function distanceLog(meters) {
   return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(2)} km`;
 }
 
+function looksLikeFitBytes(bytes) {
+  return Boolean(
+    bytes && bytes.length >= 14
+    && bytes[8] === 0x2e && bytes[9] === 0x46 && bytes[10] === 0x49 && bytes[11] === 0x54,
+  );
+}
+
 async function parseTrackBytes(bytes) {
-  if (isFit(bytes)) {
+  if (looksLikeFitBytes(bytes)) {
+    const { parseFit } = await import('./fit.js');
     return parseFit(bytes);
   }
   const text = new TextDecoder().decode(bytes);
@@ -1970,17 +2035,47 @@ async function parseTrackBytes(bytes) {
     const { parseGeoJson } = await import('./geojson.js');
     return parseGeoJson(text);
   }
-  const fastGpx = tryFastParseGpx(text);
-  if (fastGpx) return fastGpx;
-  const doc = parseXml(text);
-  const rootName = doc.documentElement?.localName;
-  if (rootName === 'kml') return parseKmlDocument(doc);
-  if (rootName === 'gpx') return parseGpxDocument(doc);
-  if (rootName === 'TrainingCenterDatabase') {
-    const { parseTcxDocument } = await import('./tcx.js');
-    return parseTcxDocument(doc);
+  const head = trimmed.slice(0, 1024);
+  if (/<gpx[\s>]/i.test(head)) {
+    const { parseGpxDocument, parseXml, tryFastParseGpx } = await import('./gpx.js');
+    const fastGpx = tryFastParseGpx(text);
+    if (fastGpx) return fastGpx;
+    const doc = parseXml(text);
+    const rootName = doc.documentElement?.localName;
+    if (rootName === 'gpx') return parseGpxDocument(doc);
+    if (rootName === 'kml') {
+      const { parseKmlDocument } = await import('./kml.js');
+      return parseKmlDocument(doc);
+    }
+    if (rootName === 'TrainingCenterDatabase') {
+      const { parseTcxDocument } = await import('./tcx.js');
+      return parseTcxDocument(doc);
+    }
+  } else {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    const parserError = doc.getElementsByTagName('parsererror')[0];
+    if (parserError) {
+      const err = new Error(t('error.notXml', { detail: parserError.textContent?.trim().slice(0, 120) || '' }));
+      err.name = 'GpxError';
+      throw err;
+    }
+    const rootName = doc.documentElement?.localName;
+    if (rootName === 'kml') {
+      const { parseKmlDocument } = await import('./kml.js');
+      return parseKmlDocument(doc);
+    }
+    if (rootName === 'gpx') {
+      const { parseGpxDocument } = await import('./gpx.js');
+      return parseGpxDocument(doc);
+    }
+    if (rootName === 'TrainingCenterDatabase') {
+      const { parseTcxDocument } = await import('./tcx.js');
+      return parseTcxDocument(doc);
+    }
   }
-  throw new KmlError(t('error.notTrack'));
+  const err = new Error(t('error.notTrack'));
+  err.name = 'KmlError';
+  throw err;
 }
 
 async function main() {
@@ -2010,7 +2105,11 @@ async function main() {
     gpx = await parseTrackBytes(bytes);
     routeModel = createRouteModel(gpx);
     summary = summarize(gpx, routeModel);
-    const hasWaypointPhotos = (gpx.waypoints || []).some((wpt) => photosOf(wpt).length > 0);
+    const hasWaypoints = (gpx.waypoints || []).length > 0;
+    const hasWaypointPhotos = hasWaypoints && (gpx.waypoints || []).some((wpt) => photosOf(wpt).length > 0);
+    if (hasWaypoints) {
+      ensureStylesheet('css/photos.css');
+    }
     if (hasWaypointPhotos) {
       const { attachmentItems, createAttachmentExporter } = await import('./attachments.js');
       buildAttachmentItems = attachmentItems;
@@ -2042,7 +2141,7 @@ async function main() {
     }
     timing.parseMs = performance.now() - started;
   } catch (e) {
-    const fitDetails = e instanceof FitError && e.code === 'noGps' ? e.details : null;
+    const fitDetails = e?.name === 'FitError' && e.code === 'noGps' ? e.details : null;
     showError(formatTrackParseError(e), fitDetails);
     return;
   }
@@ -2342,16 +2441,108 @@ async function main() {
       overlayInstance?.updateData(next);
     },
   };
-  const measurement = createMeasurement({
-    L,
-    map,
-    t,
-    formatDistance,
-    gpx,
-    segments: tracks.segments,
-    waypointIndex: () => waypointController.waypointIndex(),
-    onLayoutChange: () => mapViewController?.refreshControls({ refitHome: false, revealFocus: false }),
+  let realMeasurement = null;
+  let measurementPromise = null;
+  let pendingMeasureActive = false;
+  const measureSubscribers = new Set();
+  const pendingMeasureOps = [];
+  const emptyMeasureSummary = () => ({
+    active: pendingMeasureActive,
+    pointCount: 0,
+    sectionCount: 0,
+    totalMeters: 0,
+    activeSectionMeters: 0,
+    segments: [],
   });
+  const notifyMeasureSubscribers = () => {
+    for (const fn of measureSubscribers) fn();
+  };
+  const ensureMeasurement = () => {
+    if (realMeasurement) return Promise.resolve(realMeasurement);
+    if (!measurementPromise) {
+      measurementPromise = import('./measure.js').then(({ createMeasurement }) => {
+        realMeasurement = createMeasurement({
+          L,
+          map,
+          t,
+          formatDistance,
+          gpx,
+          segments: tracks.segments,
+          waypointIndex: () => waypointController.waypointIndex(),
+          onLayoutChange: () => mapViewController?.refreshControls({ refitHome: false, revealFocus: false }),
+        });
+        for (const fn of measureSubscribers) realMeasurement.subscribe(fn);
+        if (pendingMeasureActive) {
+          pendingMeasureActive = false;
+          realMeasurement.start();
+        }
+        while (pendingMeasureOps.length > 0) {
+          const op = pendingMeasureOps.shift();
+          op(realMeasurement);
+        }
+        return realMeasurement;
+      }).catch((err) => {
+        measurementPromise = null;
+        throw err;
+      });
+    }
+    return measurementPromise;
+  };
+  const measurement = {
+    active: () => (realMeasurement ? realMeasurement.active() : pendingMeasureActive),
+    indexed: () => (realMeasurement ? realMeasurement.indexed() : false),
+    summary: () => (realMeasurement ? realMeasurement.summary() : emptyMeasureSummary()),
+    sections: () => (realMeasurement ? realMeasurement.sections() : []),
+    canEndSection: () => (realMeasurement ? realMeasurement.canEndSection() : false),
+    canUndo: () => (realMeasurement ? realMeasurement.canUndo() : false),
+    canRedo: () => (realMeasurement ? realMeasurement.canRedo() : false),
+    start() {
+      if (realMeasurement) {
+        realMeasurement.start();
+        return;
+      }
+      pendingMeasureActive = true;
+      notifyMeasureSubscribers();
+      ensureMeasurement().catch(() => {});
+    },
+    stop() {
+      if (realMeasurement) {
+        realMeasurement.stop();
+        return;
+      }
+      pendingMeasureActive = false;
+      pendingMeasureOps.length = 0;
+      notifyMeasureSubscribers();
+    },
+    addAt(latlng) {
+      if (realMeasurement) return realMeasurement.addAt(latlng);
+      pendingMeasureOps.push((m) => m.addAt(latlng));
+      ensureMeasurement().catch(() => {});
+      return undefined;
+    },
+    endSection() {
+      if (realMeasurement) return realMeasurement.endSection();
+      pendingMeasureOps.push((m) => m.endSection());
+      ensureMeasurement().catch(() => {});
+      return false;
+    },
+    undo() { return realMeasurement ? realMeasurement.undo() : false; },
+    redo() { return realMeasurement ? realMeasurement.redo() : false; },
+    clear() { return realMeasurement ? realMeasurement.clear() : false; },
+    relabel() { realMeasurement?.relabel(); },
+    snapAt(latlng) { return realMeasurement ? realMeasurement.snapAt(latlng) : null; },
+    ensureLoaded: () => ensureMeasurement().then(() => true),
+    snapCoordinate(latlng) {
+      if (realMeasurement) return realMeasurement.snapCoordinate(latlng);
+      ensureMeasurement().catch(() => {});
+      return null;
+    },
+    subscribe(fn) {
+      measureSubscribers.add(fn);
+      if (realMeasurement) return realMeasurement.subscribe(fn);
+      return () => { measureSubscribers.delete(fn); };
+    },
+  };
   measurementController = measurement;
   let reportedMeasurementActive = null;
   const reportMeasurementState = () => {
@@ -2567,6 +2758,7 @@ async function main() {
       showToast(t('weather.opened', { provider: t(`weather.provider.${activeProvider}`) }), 3500);
     },
     onOpen: () => {
+      ensureMeasurement().catch(() => {});
       waypointController.closeOverview(false);
       layerSwitch?.close();
     },
@@ -2890,50 +3082,82 @@ async function main() {
     waypointController?.refreshMapMarks?.();
     document.body.classList.add('revealed');
   }
-  commandPalette = createCommandPalette({
-    el,
-    t,
-    onOpen: () => {
-      switcher.close();
-      toolboxController?.close?.();
-      waypointController.closeOverview(false);
+  let realCommandPalette = null;
+  let commandPalettePromise = null;
+  const ensureCommandPalette = () => {
+    if (realCommandPalette) return Promise.resolve(realCommandPalette);
+    if (!commandPalettePromise) {
+      commandPalettePromise = Promise.all([
+        import('./command-palette.js'),
+        import('./palette-commands.js'),
+        ensureStylesheet('css/command-palette.css'),
+      ]).then(([{ createCommandPalette }, { buildPaletteCommands }]) => {
+        realCommandPalette = createCommandPalette({
+          el,
+          t,
+          onOpen: () => {
+            switcher.close();
+            toolboxController?.close?.();
+            waypointController.closeOverview(false);
+          },
+          getCommands: () => buildPaletteCommands({
+            t,
+            isEditing: Boolean(editorStore?.isActive()),
+            editorShell,
+            editorStore,
+            is3DActive: is3DActive(viewMode),
+            toggle3DView,
+            switcher,
+            customEntryDisplayName,
+            mapOverlays: MAP_OVERLAYS,
+            trackColorControl,
+            activeProfile,
+            waypointController,
+            pressKey,
+            toolboxController,
+            gpx: liveState.gpx,
+            openTrackEditor,
+            pickComparisonTrack,
+            openAnnualRecap: triggerAnnualRecapFlow,
+            copySummary: () => copySummaryText(trackSummaryText(liveState.gpx, liveState.summary, liveState.elevations, fileName)),
+            toggleChrome,
+            isImperial: isImperial(),
+            toggleUnits: () => {
+              const next = isImperial() ? 'metric' : 'imperial';
+              setUnitSystem(next);
+              applyUnitSystemChange();
+              showToast(t('units.switched', { mode: t(`units.${next}`) }), 2500);
+            },
+            lang: getLang(),
+            toggleLang: () => { setLang(getLang() === 'zh' ? 'en' : 'zh'); },
+            themes: THEMES,
+            currentTheme: getTheme(),
+            setTheme,
+            formatDistance,
+          }),
+        });
+        return realCommandPalette;
+      }).catch((err) => {
+        commandPalettePromise = null;
+        throw err;
+      });
+    }
+    return commandPalettePromise;
+  };
+  commandPalette = {
+    isOpen: () => Boolean(realCommandPalette?.isOpen()),
+    open: () => { ensureCommandPalette().then((p) => p.open()).catch(() => {}); },
+    close: () => { realCommandPalette?.close(); },
+    toggle: () => {
+      if (realCommandPalette) {
+        realCommandPalette.toggle();
+      } else {
+        ensureCommandPalette().then((p) => p.open()).catch(() => {});
+      }
     },
-    getCommands: () => buildPaletteCommands({
-      t,
-      isEditing: Boolean(editorStore?.isActive()),
-      editorShell,
-      editorStore,
-      is3DActive: is3DActive(viewMode),
-      toggle3DView,
-      switcher,
-      customEntryDisplayName,
-      mapOverlays: MAP_OVERLAYS,
-      trackColorControl,
-      activeProfile,
-      waypointController,
-      pressKey,
-      toolboxController,
-      gpx: liveState.gpx,
-      openTrackEditor,
-      pickComparisonTrack,
-      openAnnualRecap: triggerAnnualRecapFlow,
-      copySummary: () => copySummaryText(trackSummaryText(liveState.gpx, liveState.summary, liveState.elevations, fileName)),
-      toggleChrome,
-      isImperial: isImperial(),
-      toggleUnits: () => {
-        const next = isImperial() ? 'metric' : 'imperial';
-        setUnitSystem(next);
-        applyUnitSystemChange();
-        showToast(t('units.switched', { mode: t(`units.${next}`) }), 2500);
-      },
-      lang: getLang(),
-      toggleLang: () => { setLang(getLang() === 'zh' ? 'en' : 'zh'); },
-      themes: THEMES,
-      currentTheme: getTheme(),
-      setTheme,
-      formatDistance,
-    }),
-  });
+    relabel: () => { realCommandPalette?.relabel(); },
+    destroy: () => { realCommandPalette?.destroy(); },
+  };
 
   function trackCentroid(parsed) {
     let latSum = 0;

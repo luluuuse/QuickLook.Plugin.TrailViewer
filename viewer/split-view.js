@@ -159,7 +159,8 @@ export function createSplitsView({
   onLayoutChange,
   onSelect,
 }) {
-  const panel = document.getElementById('splits');
+  const rawPanel = document.getElementById('splits');
+  const panel = /** @type {HTMLElement} */ (rawPanel || el('section'));
   let data = null;
   let summary = null;
   let expectedCount = 0;

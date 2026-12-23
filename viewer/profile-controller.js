@@ -492,6 +492,7 @@ function attachScrub({
   document.addEventListener('pointercancel', onDocumentPointerCancel);
   document.addEventListener('keydown', onDocumentKeyDown);
 
+  /** @type {{ isActive: () => boolean, onSeekStart: (() => void) | null, onSeek: ((dist: number) => void) | null, onSeekEnd: (() => void) | null }} */
   let playbackScrubHandlers = {
     isActive: () => false,
     onSeekStart: null,

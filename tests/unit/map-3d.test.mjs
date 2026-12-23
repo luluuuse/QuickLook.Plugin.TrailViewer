@@ -269,11 +269,11 @@ test('buildColorReliefLayer toggles visibility for no-map 3D terrain', () => {
 test('host TileCache whitelists AWS Terrarium DEM and sets CORS header for WebGL fetches', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const tileCacheCs = fs.readFileSync(path.join(root, 'src', 'TileCache.cs'), 'utf8');
-  const messagesCs = fs.readFileSync(path.join(root, 'src', 'TrailViewerPanel.Messages.cs'), 'utf8');
+  const tilesCs = fs.readFileSync(path.join(root, 'src', 'TrailViewerPanel.Tiles.cs'), 'utf8');
   assert.ok(tileCacheCs.includes('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/*'));
   assert.ok(tileCacheCs.includes('/elevation-tiles-prod/terrarium/'));
-  assert.ok(messagesCs.includes('CoreWebView2WebResourceContext.All'));
-  assert.ok(messagesCs.includes('Access-Control-Allow-Origin: *'));
+  assert.ok(tilesCs.includes('CoreWebView2WebResourceContext.All'));
+  assert.ok(tilesCs.includes('Access-Control-Allow-Origin: *'));
 });
 
 test('3D range highlight dims actual track layers and updateTracks refreshes highlight theme paints', () => {

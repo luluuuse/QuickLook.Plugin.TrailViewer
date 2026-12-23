@@ -110,6 +110,11 @@ function estimatedTzHours(lon, lat = null) {
  * @param {Date} [date]
  * @param {number | null | undefined} [lat]
  */
+/**
+ * @param {number | null | undefined} lon
+ * @param {Date | number} [date]
+ * @param {number | null | undefined} [lat]
+ */
 export function formatSunTzLabel(lon, date = new Date(), lat = null) {
   if (!Number.isFinite(lon)) return '';
   const ref = date instanceof Date && Number.isFinite(date.getTime()) ? date : new Date();
@@ -140,6 +145,11 @@ export function computeSunTimes(lat, lon, date = new Date()) {
 }
 
 /** Formats a Date as HH:mm (24-hour) in the trail's estimated local timezone (or host timezone if lon is omitted). */
+/**
+ * @param {Date | number} date
+ * @param {number | null | undefined} [lon]
+ * @param {number | null | undefined} [lat]
+ */
 export function formatSunClock(date, lon = null, lat = null) {
   if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return '—';
   if (Number.isFinite(lon)) {

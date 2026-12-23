@@ -185,13 +185,18 @@ export function trackColorRange(tracks, mode) {
   return { min, max, valid: true };
 }
 
+/**
+ * @param {any[]} points
+ * @param {string} mode
+ * @param {{ min?: number | null, max?: number | null } | null} [range]
+ */
 export function computeColorSegments(points, mode, range = null) {
   if (!points || points.length < 2 || !COLOR_STOPS[mode]) {
     return { segments: [], min: null, max: null, valid: false };
   }
   const smoothed = smoothSeries(rawValues(points, mode));
-  let min = range?.min;
-  let max = range?.max;
+  let min = typeof range?.min === 'number' && Number.isFinite(range.min) ? range.min : Infinity;
+  let max = typeof range?.max === 'number' && Number.isFinite(range.max) ? range.max : -Infinity;
   if (!Number.isFinite(min) || !Number.isFinite(max)) {
     min = Infinity;
     max = -Infinity;

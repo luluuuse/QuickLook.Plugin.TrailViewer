@@ -166,8 +166,9 @@ async function main() {
   // A pure track has no waypoint that could win the nearest-target comparison.
   await openViewer(page, base, 'gpx10.gpx');
   await waitForLayout(page);
-  const trackSnaps = await page.evaluate(() => {
+  const trackSnaps = await page.evaluate(async () => {
     const api = window.trailViewer;
+    await api.measure.ensureLoaded?.();
     const map = api.map;
     const track = api.gpx.tracks[0].segments[0][7];
     const at = (dx) => map.containerPointToLatLng(

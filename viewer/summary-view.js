@@ -68,6 +68,13 @@ export function trackSummaryText(gpx, summary, elevations, fileName) {
   return lines.join('\n');
 }
 
+/**
+ * @param {{
+ *   el: any, fileName: string, photosOf: any, onCopySummary: any, onLayoutChange: any,
+ *   onRepairIntent?: ((intent: string) => void) | null,
+ *   onRenamePrimary?: ((name: string, mode: string) => Promise<boolean> | boolean) | null,
+ * }} opts
+ */
 export function createSummaryView({
   el, fileName: initialFileName, photosOf, onCopySummary, onLayoutChange, onRepairIntent = null, onRenamePrimary = null,
 }) {
@@ -100,7 +107,9 @@ export function createSummaryView({
 
   function renderInfo(gpx, summary, elevations, estimateSeconds) {
     lastRenderArgs = [gpx, summary, elevations, estimateSeconds];
-    const box = document.getElementById('info');
+    const rawBox = document.getElementById('info');
+    if (!rawBox) return;
+    const box = rawBox;
     box.replaceChildren();
     box.dataset.details = detailsMode;
     box.classList.toggle('narrow-expanded', narrowExpanded);

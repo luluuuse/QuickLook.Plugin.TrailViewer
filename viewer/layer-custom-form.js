@@ -382,7 +382,14 @@ export const KEYED_PRESETS = Object.freeze([
   },
 ]);
 
-/** Custom tile-source form. Keeps field normalisation and validation separate from layer selection state. */
+/**
+ * Custom tile-source form. Keeps field normalisation and validation separate from layer selection state.
+ * @param {{
+ *   el: any, t: any, onCancel: any, onSubmit: any,
+ *   onQuickAdd?: ((preset: any) => boolean | void) | null,
+ *   getSavedPresetIds?: (() => Set<string>) | null,
+ * }} opts
+ */
 export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd = null, getSavedPresetIds = null }) {
   const form = el('form', 'layer-custom-form');
   form.hidden = true;
@@ -609,7 +616,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
       return null;
     }
     const result = validateTemplate(raw);
-    if (result.ok) {
+    if (result.ok && result.url) {
       urlStatus.hidden = true;
       urlField.input.removeAttribute('data-invalid');
       if (result.url !== raw) urlField.input.value = result.url;

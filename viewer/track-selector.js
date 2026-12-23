@@ -166,6 +166,12 @@ function getTrackSpatialIndex(track) {
   return index;
 }
 
+/**
+ * @param {any} waypoint
+ * @param {any} track
+ * @param {number} [maxMeters]
+ * @param {{ minLat: number, maxLat: number, minLon: number, maxLon: number } | null} [bounds]
+ */
 export function waypointDistanceToTrack(waypoint, track, maxMeters = WAYPOINT_MATCH_METERS, bounds = null) {
   if (!waypoint || !track?.segments?.length) return Infinity;
   const index = getTrackSpatialIndex(track);

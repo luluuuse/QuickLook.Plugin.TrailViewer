@@ -138,6 +138,7 @@ export function createTestApi({
       summary: measurement.summary,
       sections: measurement.sections,
       snapAt: measurement.snapAt,
+      ensureLoaded: measurement.ensureLoaded,
       toolboxOpen: toolboxController.isOpen,
       openToolbox: toolboxController.open,
     },

@@ -65,15 +65,12 @@ QuickLook
 | `viewer/overlay-scrollbars.js` | 全局零占位悬浮滚动条、鼠标阶梯滚轮平滑阻尼、观察者子树增量扫描与弹窗遮罩检测（保留原生 `<textarea>`/`<select>` 滚动条） |
 | `viewer/recap-*.js`, `viewer/css/recap.css`, `src/RecapPeakStore.cs` | 按需动态懒加载的个人年度轨迹回顾（叠入 ≥2 条参考轨迹、季节入口或选轨弹窗/命令面板触发）：全链路轨迹数据清洗引擎、多日行程归并与路线排序，500+ 离线分级半径山峰库、自适应路线指纹匹配引擎（`recap-fingerprint.js`）、受显式开关门控的云端批量匹配与 250 m 首尾脱敏匿名上报（`recap-cloud.js`）、单轨自动认名与宿主安全源文件重命名及跨版本持久化存储（`recap-peaks.json`，含 `cloudSent` 去重记录），按需动态加载的 34 省中国与 176 国世界矢量版图，9:16（`1080×1920`，4 张 LRU 上限）套图 Canvas 渲染与可视化 AI 批量命名台 |
 
-`viewer/index.html` 在开发与测试期并行加载 `viewer/css/` 下的 tokens、panels、profile、command-palette、toolbox、layers、layer-settings、map-data 与 photos 共 9 份样式文件
-样式文件，不再经过串行 `@import` 瀑布；Release 打包时由 `scripts/build-viewer.cjs`（`esbuild`）将首屏 9 份样式合并压缩为
-`css/app.css`，并对入口脚本执行分包压缩输出到 `bin/Release/viewer/`（完整保留编辑器、照片查看、叠加图与附件导出的按需
-动态 `import()` 懒加载边界以及独立的 `css/editor.css`）。主要浮层间距、面板和模态层级通过 `--z-*` 变量统一约束。云端共识匹配与匿名上报（`recap-cloud.js`）均严格受用户显式开启的联网共享开关约束，默认关闭时不发起外网路线匹配请求。
+`viewer/index.html` 在开发与测试期并行加载 `viewer/css/` 下的 tokens、panels、profile、toolbox、layers 与 map-data 共 6 份首屏样式文件，不再经过串行 `@import` 瀑布；`layer-settings.css`、`photos.css`、`command-palette.css`、`editor.css`、`recap.css` 共 5 份二级样式由 `viewer/lazy-css.js` 在对应面板首次打开前按需注入。Release 打包时由 `scripts/build-viewer.cjs`（`esbuild`）将首屏 6 份样式合并压缩为 `css/app.css`，其余 5 份二级样式独立压缩输出；入口脚本执行分包压缩输出到 `bin/Release/viewer/`，双语词典按语言与功能域（`core` / `editor` / `recap`）拆包，GPX/KML/FIT/TCX/GeoJSON 解析器与回放、测距、坐标/DEM、命令面板、编辑器、照片灯箱、年度回顾均保持按需动态 `import()` 懒加载边界。主要浮层间距、面板和模态层级通过 `--z-*` 变量统一约束。云端共识匹配与匿名上报（`recap-cloud.js`）均严格受用户显式开启的联网共享开关约束，默认关闭时不发起外网路线匹配请求。
 浮层使用 `contain: layout style paint`；地图拖动期间临时关闭模糊。剖面色阶为低饱和松绿、暖琥珀、
 焦糖橙和暗绯红，并对密集航点做像素抽稀。剖面填充固定为一条 SVG 路径和一个横向渐变；静态 SVG 独立
 包含并提升为合成层，参考线、圆点和读数只更新 `translate3d`，鼠标移动不读取图表边界。
 
-模块通过显式参数注入依赖，不共享可变全局状态。`jsconfig.strict.json` 对解析器、几何分析、序列化、状态机、滚动条与航点控制器等核心前端模块启用 `strictNullChecks` 检查。`window.trailViewer` 仅用于浏览器测试和宿主诊断。
+模块通过显式参数注入依赖，不共享可变全局状态。`jsconfig.strict.json` 已对 55 个核心前端模块（覆盖率 >50%，涵盖解析器、几何分析、导出、地理编码、地图视图、剖面、回放、测距、DEM、编辑器与 3D 视图等）启用 `strictNullChecks` 检查。`window.trailViewer` 仅用于浏览器测试和宿主诊断。
 
 轨迹天气不内嵌第三方地图，也不请求第三方接口：`weather.js` 根据所选点位计算坐标和缩放级别——起点/终点
 取首末记录点，顶点取海拔最大的记录点，三者统一固定 14 级——拼出 Windy 分享链接，

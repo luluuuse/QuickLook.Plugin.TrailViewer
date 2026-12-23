@@ -9,7 +9,12 @@ import { cleanWaypointDescription } from './waypoint-description.js';
 /** @typedef {import('./types.js').TrackPoint} TrackPoint */
 /** @typedef {import('./types.js').ParsedTrack} ParsedTrack */
 
-export class KmlError extends Error {}
+export class KmlError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'KmlError';
+  }
+}
 
 const MAX_DESCRIPTION = 200;
 const MEDIA_URL_RE = /^https:\/\/[^\s<>"]+$/i;

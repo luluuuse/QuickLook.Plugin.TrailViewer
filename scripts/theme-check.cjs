@@ -111,7 +111,7 @@ check(
   `js=[${jsThemes.join(',')}] cs=[${csThemes.join(',')}]`,
 );
 
-const i18nJs = read('viewer/i18n.js');
+const i18nJs = `${read('viewer/i18n-core-en.js')}\n${read('viewer/i18n-core-zh.js')}`;
 const tokensCss = read('viewer/css/tokens.css');
 const toolboxCss = read('viewer/css/toolbox.css');
 

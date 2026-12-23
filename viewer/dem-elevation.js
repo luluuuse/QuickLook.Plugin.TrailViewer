@@ -157,6 +157,12 @@ function raceWithAbort(promise, signal) {
   });
 }
 
+/**
+ * @param {number} z
+ * @param {number} x
+ * @param {number} y
+ * @param {{ fetchTile?: typeof defaultFetchTile, useCache?: boolean, signal?: AbortSignal }} [options]
+ */
 async function loadTile(z, x, y, { fetchTile = defaultFetchTile, useCache = true, signal = undefined } = {}) {
   if (signal?.aborted) return null;
   const key = tileKey(z, x, y);
@@ -412,8 +418,8 @@ export async function sampleElevationGrid(bounds, cols, rows, options = {}) {
   }
   const safeCols = Math.max(4, Math.min(256, Math.round(cols || 96)));
   const safeRows = Math.max(4, Math.min(256, Math.round(rows || 48)));
-  const maxTiles = Number.isFinite(options.maxTiles) ? Math.max(1, options.maxTiles) : 12;
-  const startZoom = Number.isFinite(options.maxZoom) ? Math.min(13, Math.max(MIN_FALLBACK_ZOOM, options.maxZoom)) : DEFAULT_ZOOM;
+  const maxTiles = typeof options.maxTiles === 'number' && Number.isFinite(options.maxTiles) ? Math.max(1, options.maxTiles) : 12;
+  const startZoom = typeof options.maxZoom === 'number' && Number.isFinite(options.maxZoom) ? Math.min(13, Math.max(MIN_FALLBACK_ZOOM, options.maxZoom)) : DEFAULT_ZOOM;
 
   let zoom = startZoom;
   /** @type {{ z: number, x: number, y: number }[]} */

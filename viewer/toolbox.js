@@ -1,8 +1,6 @@
 import { iconElement, iconMarkup, setIcon } from './icons.js';
 import { LANG_NAMES } from './i18n.js';
-import { createCoordinateTool } from './toolbox-coordinates.js';
 import { createAttachmentTool } from './toolbox-attachments.js';
-import { createMeasureTool } from './toolbox-measure.js';
 import { createToolboxMain } from './toolbox-main.js';
 import { createUpdateTool } from './toolbox-update.js';
 
@@ -135,27 +133,78 @@ export function createToolbox({
     showView('shortcuts');
   }
 
-  const coordinates = createCoordinateTool({
-    L,
-    map,
-    el,
-    t,
-    copyText,
-    showToast,
-    coordinatePoints,
-    focusCoordinate,
-    snapMarker: measurement.snapCoordinate,
-    panel: () => panel,
-    onBack: () => showView('main'),
-    weatherProvider: readWeatherProvider,
-    coordSystem,
-    setCoordSystem,
-    openExternal,
-    onWeather: (point) => {
-      onCoordinateWeather?.(point);
+  const coordHost = el('div', 'toolbox-subview toolbox-coordinate');
+  coordHost.hidden = true;
+  let realCoordinates = null;
+  let coordinatesPromise = null;
+  let coordinatesDestroyed = false;
+  let pendingCoordBegin = false;
+  function ensureCoordinates() {
+    if (realCoordinates) return Promise.resolve(realCoordinates);
+    if (!coordinatesPromise) {
+      coordinatesPromise = import('./toolbox-coordinates.js').then(({ createCoordinateTool }) => {
+        if (coordinatesDestroyed) return null;
+        realCoordinates = createCoordinateTool({
+          L,
+          map,
+          el,
+          t,
+          copyText,
+          showToast,
+          coordinatePoints,
+          focusCoordinate,
+          snapMarker: measurement.snapCoordinate,
+          panel: () => panel,
+          onBack: () => showView('main'),
+          weatherProvider: readWeatherProvider,
+          coordSystem,
+          setCoordSystem,
+          openExternal,
+          onWeather: (point) => {
+            onCoordinateWeather?.(point);
+          },
+          renderToolbox: () => render(),
+        });
+        realCoordinates.view.hidden = coordHost.hidden;
+        coordHost.replaceWith(realCoordinates.view);
+        realCoordinates.relabel();
+        realCoordinates.render();
+        if (pendingCoordBegin && view === 'coordinate') {
+          pendingCoordBegin = false;
+          realCoordinates.begin();
+          render();
+        }
+        return realCoordinates;
+      }).catch((err) => {
+        coordinatesPromise = null;
+        throw err;
+      });
+    }
+    return coordinatesPromise;
+  }
+  const coordinates = {
+    get view() { return realCoordinates ? realCoordinates.view : coordHost; },
+    begin() {
+      if (realCoordinates) {
+        realCoordinates.begin();
+        return;
+      }
+      pendingCoordBegin = true;
+      ensureCoordinates().catch(() => {});
     },
-    renderToolbox: () => render(),
-  });
+    stop() {
+      pendingCoordBegin = false;
+      realCoordinates?.stop();
+    },
+    isActive: () => Boolean(realCoordinates?.isActive()),
+    render() { realCoordinates?.render(); },
+    relabel() { realCoordinates?.relabel(); },
+    destroy() {
+      coordinatesDestroyed = true;
+      pendingCoordBegin = false;
+      realCoordinates?.destroy();
+    },
+  };
   const attachments = createAttachmentTool({
     el,
     t,
@@ -165,19 +214,86 @@ export function createToolbox({
     renderToolbox: () => render(),
     showToast,
   });
-  const measureTool = createMeasureTool({
-    el,
-    t,
-    formatDistance,
-    measurement,
-    map,
-    showToast,
-    // Returning to the main toolbox ends the active measurement session by default.
-    onBack: () => {
-      if (measurement.active()) measurement.stop();
-      showView('main');
+  const measureHost = el('div', 'toolbox-subview toolbox-measure');
+  measureHost.hidden = true;
+  let realMeasureTool = null;
+  let measureToolPromise = null;
+  let measureToolDestroyed = false;
+  let pendingMeasureStart = false;
+  let pendingMeasureFocus = false;
+  function ensureMeasureTool() {
+    if (realMeasureTool) return Promise.resolve(realMeasureTool);
+    if (!measureToolPromise) {
+      measureToolPromise = import('./toolbox-measure.js').then(({ createMeasureTool }) => {
+        if (measureToolDestroyed) return null;
+        realMeasureTool = createMeasureTool({
+          el,
+          t,
+          formatDistance,
+          measurement,
+          map,
+          showToast,
+          // Returning to the main toolbox ends the active measurement session by default.
+          onBack: () => {
+            if (measurement.active()) measurement.stop();
+            showView('main');
+          },
+        });
+        realMeasureTool.view.hidden = measureHost.hidden;
+        measureHost.replaceWith(realMeasureTool.view);
+        realMeasureTool.relabel();
+        realMeasureTool.render();
+        if (pendingMeasureStart) {
+          pendingMeasureStart = false;
+          realMeasureTool.start();
+        }
+        if (pendingMeasureFocus) {
+          pendingMeasureFocus = false;
+          requestAnimationFrame(() => realMeasureTool?.focusFinish());
+        }
+        return realMeasureTool;
+      }).catch((err) => {
+        measureToolPromise = null;
+        throw err;
+      });
+    }
+    return measureToolPromise;
+  }
+  const measureTool = {
+    get view() { return realMeasureTool ? realMeasureTool.view : measureHost; },
+    get stopButton() { return realMeasureTool?.stopButton || null; },
+    start() {
+      if (realMeasureTool) {
+        realMeasureTool.start();
+        return;
+      }
+      pendingMeasureStart = true;
+      measurement.start();
+      ensureMeasureTool().catch(() => {});
     },
-  });
+    focusFinish() {
+      if (realMeasureTool) {
+        realMeasureTool.focusFinish();
+        return;
+      }
+      pendingMeasureFocus = true;
+      ensureMeasureTool().catch(() => {});
+    },
+    render() {
+      if (realMeasureTool) {
+        realMeasureTool.render();
+      } else if (view === 'measure' || measurement.active()) {
+        ensureMeasureTool().catch(() => {});
+      }
+    },
+    relabel() { realMeasureTool?.relabel(); },
+    destroy() {
+      measureToolDestroyed = true;
+      pendingMeasureStart = false;
+      pendingMeasureFocus = false;
+      realMeasureTool?.destroy();
+    },
+  };
   const updateTool = createUpdateTool({
     el,
     t,

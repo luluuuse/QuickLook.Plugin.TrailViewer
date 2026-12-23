@@ -1535,12 +1535,13 @@ export function createEditorShell({
       });
       contextMenu.append(delItem);
     }
-    if (vertexTarget) {
+    const vertex = /** @type {{ flatSegIndex: number, ptIndex: number } | null} */ (vertexTarget);
+    if (vertex) {
       const delVertexItem = makeBtn('editor-context-item is-danger', 'clear', t('editor.ctx.deleteVertex'), () => {
         closeContextMenu();
         const before = store.getCurrent();
         const beforePts = before?.tracks?.reduce((n, trk) => n + (trk.segments || []).reduce((m, s) => m + s.length, 0), 0) || 0;
-        const next = deleteTrackVertex(before, vertexTarget.flatSegIndex, vertexTarget.ptIndex);
+        const next = deleteTrackVertex(before, vertex.flatSegIndex, vertex.ptIndex);
         const afterPts = next?.tracks?.reduce((n, trk) => n + (trk.segments || []).reduce((m, s) => m + s.length, 0), 0) || 0;
         if (afterPts !== beforePts) {
           store.apply('delete-vertex', next);

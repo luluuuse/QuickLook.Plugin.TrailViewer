@@ -48,4 +48,11 @@ test('overlay file names keep every visual option distinct', () => {
   );
   assert.equal(overlayComposerUrl(true), 'https://overlayimage.app/zh');
   assert.equal(overlayComposerUrl(false), 'https://overlayimage.app/');
+
+  // Safe handling of very long or special-character track names
+  const longName = `${'高山大环线穿越轨迹记录'.repeat(20)}.gpx`;
+  const longOut = overlayFileName(longName, '9:16', 'black', 'none', '轨迹');
+  assert.ok(longOut.endsWith('.png'));
+  assert.ok(longOut.includes('9x16-black-none'));
+  assert.ok(!/[<>:"/\\|?*]/.test(longOut));
 });

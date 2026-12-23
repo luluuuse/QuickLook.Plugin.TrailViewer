@@ -33,6 +33,7 @@ import {
 } from './layer-nodes.js';
 import { createProviderLayer } from './layer-providers.js';
 import { createLayerSettingsView } from './layer-settings-view.js';
+import { ensureStylesheet } from './lazy-css.js';
 import { createCustomSourceManager } from './layer-custom-manager.js';
 import {
   relabelLayerSwitcher,
@@ -286,6 +287,10 @@ function parseAllowedNumber(value, allowed) {
   return Number.isFinite(numeric) && allowed.includes(numeric) ? numeric : null;
 }
 
+/**
+ * @param {URLSearchParams | null | undefined} params
+ * @param {{ enabled?: boolean, maxMb?: number, maxAgeDays?: number } | null} [hosted]
+ */
 export function savedTileCache(params, hosted = null) {
   const hostedEnabled = typeof hosted?.enabled === 'boolean' ? hosted.enabled : null;
   const hostedMb = parseAllowedNumber(hosted?.maxMb, TILE_CACHE_LIMITS);
@@ -309,6 +314,22 @@ export function savedTileCache(params, hosted = null) {
   return { enabled, maxMb, maxAgeDays };
 }
 
+/**
+ * @param {{
+ *   L: any, map: any, el: any, t: any, initial: any, onRemember: any,
+ *   onLayerChange?: (() => void) | null, tiandituDirectKey?: string,
+ *   onConfigureTianditu?: () => void, onRemoveTianditu?: () => void,
+ *   onTiandituDirectError?: () => void, onCustomError?: () => void,
+ *   onOpen?: () => void, onCustomSave?: any, customSources?: any,
+ *   hasHost?: boolean, tileCacheConfig?: { enabled?: boolean, maxMb?: number, maxAgeDays?: number } | null,
+ *   onTileCacheChange?: any, onRequestTileCacheStats?: any, onClearTileCache?: any,
+ *   onProbeNode?: ((...args: any[]) => any) | null,
+ *   showToast?: ((...args: any[]) => any) | null,
+ *   onFirstTileLoad?: ((...args: any[]) => any) | null,
+ *   onTileErrorAlert?: ((...args: any[]) => any) | null,
+ *   getRegionalSuggestion?: ((...args: any[]) => any) | null,
+ * }} opts
+ */
 export function createLayerSwitcher({
   L, map, el, t, initial, onRemember, onLayerChange = null, tiandituDirectKey = '',
   onConfigureTianditu = () => {}, onRemoveTianditu = () => {},
@@ -811,6 +832,7 @@ export function createLayerSwitcher({
   function openMenu({ focus = true } = {}) {
     if (!menu) return;
     onOpen?.();
+    ensureStylesheet('css/layer-settings.css');
     menu.hidden = false;
     menuToggle?.setAttribute('aria-expanded', 'true');
     if (currentCategory === 'custom' && customManager.entries().length === 0) {

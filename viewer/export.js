@@ -245,7 +245,9 @@ export function simplifyPath(points, tolerance = 0.35) {
   keep[points.length - 1] = 1;
   const stack = [[0, points.length - 1]];
   while (stack.length > 0) {
-    const [from, to] = stack.pop();
+    const pair = stack.pop();
+    if (!pair) break;
+    const [from, to] = pair;
     let farthest = -1;
     let farthestDistance = limit;
     for (let i = from + 1; i < to; i += 1) {
@@ -821,6 +823,7 @@ export function drawOverlay({
   canvas.width = Math.round(box.width * scale);
   canvas.height = Math.round(box.height * scale);
   const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
   ctx.scale(scale, scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -940,6 +943,7 @@ export function buildOverlaySvg({
 
   const measureCanvas = document.createElement('canvas');
   const mctx = measureCanvas.getContext('2d');
+  if (!mctx) return '';
   const defs = [];
   const body = [];
   const shadowAttr = pen.shadow ? 'url(#ov-shadow)' : '';

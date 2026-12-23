@@ -7,12 +7,17 @@ const FIRST_SCREEN_CSS = [
   'tokens.css',
   'panels.css',
   'profile.css',
-  'command-palette.css',
   'toolbox.css',
   'layers.css',
-  'layer-settings.css',
   'map-data.css',
+];
+
+const LAZY_CSS = [
+  'editor.css',
+  'recap.css',
+  'layer-settings.css',
   'photos.css',
+  'command-palette.css',
 ];
 
 const LEAFLET_FILES = [
@@ -109,23 +114,16 @@ async function buildViewer(root = path.resolve(__dirname, '..'), outDir = path.j
   });
   fs.writeFileSync(path.join(cssOutDir, 'app.css'), appCss.code, 'utf8');
 
-  const editorCssRaw = fs.readFileSync(path.join(srcDir, 'css', 'editor.css'), 'utf8');
-  const editorCss = esbuild.transformSync(editorCssRaw, {
-    loader: 'css',
-    minify: true,
-    target: 'chrome115',
-    legalComments: 'none',
-  });
-  fs.writeFileSync(path.join(cssOutDir, 'editor.css'), editorCss.code, 'utf8');
-
-  const recapCssRaw = fs.readFileSync(path.join(srcDir, 'css', 'recap.css'), 'utf8');
-  const recapCss = esbuild.transformSync(recapCssRaw, {
-    loader: 'css',
-    minify: true,
-    target: 'chrome115',
-    legalComments: 'none',
-  });
-  fs.writeFileSync(path.join(cssOutDir, 'recap.css'), recapCss.code, 'utf8');
+  for (const file of LAZY_CSS) {
+    const raw = fs.readFileSync(path.join(srcDir, 'css', file), 'utf8');
+    const minified = esbuild.transformSync(raw, {
+      loader: 'css',
+      minify: true,
+      target: 'chrome115',
+      legalComments: 'none',
+    });
+    fs.writeFileSync(path.join(cssOutDir, file), minified.code, 'utf8');
+  }
 
   const indexHtml = fs.readFileSync(path.join(srcDir, 'index.html'), 'utf8');
   fs.writeFileSync(path.join(outDir, 'index.html'), transformIndexHtml(indexHtml), 'utf8');

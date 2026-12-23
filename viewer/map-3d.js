@@ -208,6 +208,8 @@ function toCoordinates(points) {
 
 /**
  * Convert parsed GPX/KML/FIT track data into GeoJSON FeatureCollections for 3D rendering.
+ * @param {any} gpx
+ * @param {{ theme?: string, colorMode?: string, trackColorStartIndex?: number, referenceTracks?: any[] }} [opts]
  */
 export function buildTrackGeoJson(gpx, {
   theme = '',
@@ -1110,6 +1112,29 @@ export function createMap3D() {
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
+  /**
+   * @param {HTMLElement} container
+   * @param {{
+   *   center: any,
+   *   zoom: number,
+   *   pitch?: number,
+   *   bearing?: number,
+   *   gpx: any,
+   *   layerSpec: any,
+   *   theme?: string,
+   *   colorMode?: string,
+   *   trackColorStartIndex?: number,
+   *   referenceTracks?: any[],
+   *   exaggeration?: number,
+   *   waypointsVisible?: boolean,
+   *   onWaypointClick?: ((wpt: any) => void) | null,
+   *   onScaleChange?: ((...args: any[]) => void) | null,
+   *   onCompassChange?: ((...args: any[]) => void) | null,
+   *   onUserInteract?: (() => void) | null,
+   *   onFollowHoldChange?: ((holding: boolean) => void) | null,
+   *   onFirstFrame?: (() => void) | null,
+   * }} opts
+   */
   async function mount(container, {
     center,
     zoom,
@@ -1976,7 +2001,7 @@ export function createMap3D() {
 
     lastPlaybackIconBearing = nextBearing;
     lastPlaybackDirection = direction < 0 ? -1 : 1;
-    lastPlaybackGrade = Number.isFinite(grade) ? grade * lastPlaybackDirection : 0;
+    lastPlaybackGrade = typeof grade === 'number' && Number.isFinite(grade) ? grade * lastPlaybackDirection : 0;
     const targetSlopeDeg = Math.max(-14, Math.min(14, Math.atan(lastPlaybackGrade) * (180 / Math.PI) * 0.65));
     smoothedSlopeDeg += (targetSlopeDeg - smoothedSlopeDeg) * 0.22;
     lastPlaybackPlaying = Boolean(isPlaying);
@@ -2172,6 +2197,10 @@ export function createMap3D() {
     });
   }
 
+  /**
+   * @param {any} gpx
+   * @param {{ theme?: string, colorMode?: string, trackColorStartIndex?: number, referenceTracks?: any[] }} [opts]
+   */
   function updateTracks(gpx, {
     theme = '',
     colorMode = 'single',

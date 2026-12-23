@@ -119,6 +119,9 @@ export function createProfileChart({
 
   /** @param {import('./types.js').ParsedTrack} gpx @param {import('./types.js').ProfileData} data */
   return function renderProfile(gpx, data) {
+    const rawBox = document.getElementById('profile');
+    if (!rawBox) return null;
+    const box = rawBox;
     const { points, samples, min, max, total, cells, steep, heartRate } = data;
     const segments = Array.isArray(data.segments) && data.segments.length ? data.segments : [samples];
     const breaks = Array.isArray(data.breaks) ? data.breaks : [];
@@ -253,7 +256,7 @@ export function createProfileChart({
       ]);
       const backdropGroup = document.createElementNS(ns, 'g');
       backdropGroup.setAttribute('class', 'profile-solar-backdrop');
-      for (const spanItem of solar.spans) {
+      for (const spanItem of solar?.spans || []) {
         if (spanItem.phase === 'day') continue;
         const x1 = spanItem.fromRatio * width;
         const x2 = spanItem.toRatio * width;
@@ -303,7 +306,7 @@ export function createProfileChart({
     svg.append(gridGroup);
 
     let solarLinesGroup = null;
-    if (showSolar && solar.events.length > 0) {
+    if (showSolar && solar && solar.events.length > 0) {
       solarLinesGroup = document.createElementNS(ns, 'g');
       solarLinesGroup.setAttribute('class', 'profile-solar-lines');
       let lastRatio = -1;
@@ -371,7 +374,7 @@ export function createProfileChart({
     svg.append(splitFocusCasing, splitFocusLine);
 
     let heartGroup = null;
-    if (heartRate) {
+    if (heartRate && heartYOf) {
       heartGroup = document.createElementNS(ns, 'g');
       heartGroup.setAttribute('class', 'heart-rate-layer');
       for (const segment of heartRate.segments) {
@@ -441,7 +444,7 @@ export function createProfileChart({
 
     let heartAxis = null;
     let heartAverage = null;
-    if (heartRate) {
+    if (heartRate && heartYOf) {
       heartAxis = el('div', 'heart-axis');
       heartAxis.append(
         localized(el('span', 'top'), () => `${heartRate.max} bpm`),
@@ -478,6 +481,7 @@ export function createProfileChart({
     const denseWaypoints = (gpx.waypoints?.length || 0) > 100;
     for (const waypoint of gpx.waypoints || []) {
       const near = sampleIndex.nearest(waypoint);
+      if (!near) continue;
       const hasPhoto = photosOf(waypoint).length > 0;
       const across = near.along / Math.max(total, 1);
       const x = across * width;
@@ -699,6 +703,7 @@ export function createProfileChart({
     localized(collapseButton, collapseTitle, 'title');
     localized(collapseButton, collapseTitle, 'aria-label');
     collapseButton.append(iconElement('chevron-down', { size: 12, className: 'profile-collapse-icon' }));
+    /** @type {Record<string, ((...args: any[]) => any) | null>} */
     let playbackHandlers = {
       onToggle: null,
       onPause: null,
@@ -1023,7 +1028,7 @@ export function createProfileChart({
         const grade = frameMeta?.grade;
         let gradeText = '0%';
         let gradeBand = 'easy';
-        if (Number.isFinite(grade)) {
+        if (typeof grade === 'number' && Number.isFinite(grade)) {
           const pct = Math.round(grade * 100);
           const absPct = Math.abs(pct);
           gradeText = `${pct > 0 ? '+' : ''}${pct}%`;
@@ -1040,6 +1045,7 @@ export function createProfileChart({
           pbGradeBadge.classList.toggle('is-easy', gradeBand === 'easy');
         }
       }
+      /** @type {any} */
       const frameTime = frameMeta?.time;
       const timeText = frameTime instanceof Date && !Number.isNaN(frameTime.getTime())
         ? `${pad2(frameTime.getHours())}:${pad2(frameTime.getMinutes())}`
@@ -1176,7 +1182,7 @@ export function createProfileChart({
     };
     const distanceAxis = el('div', 'distance-axis');
     distanceAxis.setAttribute('aria-hidden', 'true');
-    if (showSolar) {
+    if (showSolar && solar) {
       distanceAxis.classList.add('has-solar-band');
       const phaseColor = {
         night: 'var(--solar-night)',
@@ -1203,7 +1209,7 @@ export function createProfileChart({
       }
       const solarAnchor = points.find((pt) => Number.isFinite(pt?.lon)) || null;
       const solarLon = solarAnchor?.lon ?? null;
-      const solarLat = Number.isFinite(solarAnchor?.lat) ? solarAnchor.lat : null;
+      const solarLat = solarAnchor && Number.isFinite(solarAnchor.lat) ? solarAnchor.lat : null;
       let lastDotRatio = -1;
       for (const ev of solar.events) {
         if (ev.kind === 'dawn') continue;
@@ -1211,8 +1217,8 @@ export function createProfileChart({
         lastDotRatio = ev.ratio;
         const dotEl = el('span', `solar-band-dot is-${ev.kind}`);
         dotEl.style.left = `${(ev.ratio * 100).toFixed(2)}%`;
-        const evTz = formatSunTzLabel(solarLon, ev.time, solarLat);
-        const evClock = `${formatSunClock(ev.time, solarLon, solarLat)}${evTz ? ` ${evTz}` : ''}`;
+        const evTz = formatSunTzLabel(solarLon, ev.time, solarLat ?? undefined);
+        const evClock = `${formatSunClock(ev.time, solarLon, solarLat ?? undefined)}${evTz ? ` ${evTz}` : ''}`;
         localized(dotEl, () => `${t(`sun.${ev.kind}`, { time: evClock })} · ${formatDistance(ev.along)}`, 'title');
         solarBand.append(dotEl);
       }
@@ -1294,7 +1300,6 @@ export function createProfileChart({
       }, true);
     };
 
-    const box = document.getElementById('profile');
     if (dayStrip) attachDrawerScroll(dayStrip);
     if (climbs.length > 0) {
       climbDrawer = el('div', 'climb-drawer');
