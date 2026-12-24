@@ -24,7 +24,7 @@ export function buildRecapCards(ds, zh = true) {
 
 /**
  * Render a single 9:16 recap card to an offscreen HTMLCanvasElement.
- * @param {{ dataset: any, cardId: string, pageIndex: number, totalPages: number, skinId?: 'night' | 'swiss' | 'navy', zh?: boolean, showRegions?: boolean, coverLabelMode?: 'date' | 'clean' | 'name', preview?: boolean, previewScale?: number }} opts
+ * @param {{ dataset: any, cardId: string, pageIndex: number, totalPages: number, skinId?: 'night' | 'swiss' | 'navy' | 'glass', zh?: boolean, showRegions?: boolean, coverLabelMode?: 'date' | 'clean' | 'name', preview?: boolean, previewScale?: number }} opts
  */
 export function renderRecapCardCanvas({
   dataset,

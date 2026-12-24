@@ -5,6 +5,7 @@ export default {
   'recap.skinNight': 'Night',
   'recap.skinSwiss': 'Glacier',
   'recap.skinNavy': 'Navy',
+  'recap.skinGlass': 'Glass',
   'recap.regionShown': 'Regions: On',
   'recap.regionHidden': 'Regions: Off',
   'recap.close': 'Close',

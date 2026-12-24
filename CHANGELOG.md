@@ -13,6 +13,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 新增
 
+- **年度轨迹总结「液态」主题（Glass）**：为 8 张 `1080×1920` 年度回顾海报新增第 4 套 **液态** 皮肤，采用深空极光等高线背板与基于同源 Canvas 像素采样的真实毛玻璃卡片（含边缘厚板折射与微弱 RGB 色散、左上角镜面内光与玻璃倒角描边），预览与导出 PNG 效果完全一致。
 - **液态玻璃独立浓度调节**：在工具箱「外观主题」页选择 **液态玻璃** 时，在「瑞士纸境」右侧并排显示采用定制水滴胶囊滑块与柔光玻璃凹槽的浅色/深色底图独立浓度调节（`0%–150%`，默认 `100%` 带基准微点与一键重置），按底图明暗各自记忆并持久化，切图时通过 `@property` 平滑过渡。
 - **Chromium 厚玻璃边缘折射透镜**：为液态玻璃模式下的信息卡、每公里分段、多轨迹选择、海拔剖面、对比条与照片气泡增加边缘位移与柔和 RGB 色散折射效果，贴图按尺寸缓存复用；拖动地图时自动暂停折射并保留轻量模糊以维持 60fps 流畅度。
 
@@ -28,6 +29,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Added
 
+- **Annual Trail Recap "Glass" Skin:** Added a 4th **Glass** skin to the 8-poster `1080×1920` Annual Trail Recap studio, pairing a luminous alpine aurora topographic backdrop with same-origin Canvas 2D frosted glass cards (edge rim refraction with subtle RGB chromatic split, specular top-left inner glow, and beveled glass rims) rendered identically in live preview and exported PNGs.
 - **Independent Liquid Glass Tint Sliders:** When **Liquid Glass** is active, the Appearance subview displays compact side-by-side **Light map** and **Dark map** custom Liquid Glass droplet-capsule sliders (`0%–150%`, default `100%` reference tick, with frosted track and one-click reset) beside the Swiss Paper card, persisted per map tone and smoothly animated via CSS `@property`.
 - **Chromium Rim-Lens Refraction:** Added cached SVG displacement and subtle RGB chromatic split rim lenses to static Liquid Glass cards (summary, splits, track selector, elevation profile, comparison banner, and photo popups), automatically pausing the lens during map dragging to keep panning at 60fps.
 

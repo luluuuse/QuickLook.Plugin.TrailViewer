@@ -11,6 +11,7 @@ import {
   fmtClockHour,
   fmtDateShort,
   drawRoundedRect,
+  drawCardPanel,
   truncateText,
   drawTopoBackground,
 } from './recap-render-core.js';
@@ -271,12 +272,10 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
   const panelY = 132;
   const panelH = 142;
   const panelW = 508;
-  drawRoundedRect(ctx, padX, panelY, panelW, panelH, 24);
-  ctx.fillStyle = screenBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, padX, panelY, panelW, panelH, 24, {
+    strong: true,
+    fill: skin.isGlass ? 'rgba(6, 12, 22, 0.46)' : screenBg,
+  });
 
   const dotTopY = panelY + 20;
   const dotW = drawDotMatrixNumber(ctx, skin, maxHrText, padX + 28, dotTopY, 15, 18, {
@@ -363,12 +362,7 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
   const zCardY = 360;
   const zCardH = 420;
   ctx.save();
-  drawRoundedRect(ctx, padX, zCardY, contentW, zCardH, 26);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, padX, zCardY, contentW, zCardH, 26);
 
   ctx.font = `700 24px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
@@ -461,12 +455,7 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
   const eleLegendColor = pal.eleLegend;
 
   ctx.save();
-  drawRoundedRect(ctx, padX, tCardY, contentW, tCardH, 26);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, padX, tCardY, contentW, tCardH, 26);
 
   // Table header
   ctx.font = `700 23px ${FONT_SANS}`;
@@ -602,12 +591,7 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
   slopeCards.forEach((c, idx) => {
     const cx = padX + idx * (sW + sGap);
     ctx.save();
-    drawRoundedRect(ctx, cx, sY, sW, sH, 24);
-    ctx.fillStyle = skin.cardBgStrong;
-    ctx.fill();
-    ctx.strokeStyle = skin.cardBorder;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    drawCardPanel(ctx, skin, cx, sY, sW, sH, 24, { strong: true });
 
     ctx.font = `700 21px ${FONT_SANS}`;
     ctx.fillStyle = skin.inkSoft;
@@ -650,12 +634,10 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   const dnaH = 928;
 
   ctx.save();
+  drawCardPanel(ctx, skin, dnaX, dnaY, dnaW, dnaH, 26, {
+    fill: skin.isGlass ? null : solidBg,
+  });
   drawRoundedRect(ctx, dnaX, dnaY, dnaW, dnaH, 26);
-  ctx.fillStyle = solidBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
   ctx.clip();
 
   const ordered = (ds.chronologicalTracks?.length ? ds.chronologicalTracks : ds.tracks || []).filter(Boolean);
@@ -1311,12 +1293,9 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   const splitX = midX + 576;
 
   ctx.save();
-  drawRoundedRect(ctx, midX, midY, midW, midH, 26);
-  ctx.fillStyle = solidBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, midX, midY, midW, midH, 26, {
+    fill: skin.isGlass ? null : solidBg,
+  });
 
   // Hairline vertical divider between Persona Info and 5D Radar
   ctx.strokeStyle = skin.cardBorder;
@@ -1357,11 +1336,25 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
       tagY += tagH + 10;
     }
     drawRoundedRect(ctx, tagX, tagY, tw, tagH, 21);
-    ctx.fillStyle = isNight ? 'rgba(255, 255, 255, 0.06)' : 'rgba(232, 241, 248, 0.72)';
-    ctx.fill();
-    ctx.strokeStyle = isNight ? skin.cardBorder : 'rgba(34, 74, 110, 0.28)';
-    ctx.lineWidth = isNight ? 1.1 : 1.25;
-    ctx.stroke();
+    if (skin.isGlass) {
+      const pillGrad = ctx.createLinearGradient(tagX, tagY, tagX, tagY + tagH);
+      pillGrad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+      pillGrad.addColorStop(1, 'rgba(130, 210, 255, 0.06)');
+      ctx.fillStyle = pillGrad;
+      ctx.fill();
+      const pillRim = ctx.createLinearGradient(tagX, tagY, tagX + tw, tagY + tagH);
+      pillRim.addColorStop(0, 'rgba(255, 255, 255, 0.44)');
+      pillRim.addColorStop(1, 'rgba(160, 224, 255, 0.20)');
+      ctx.strokeStyle = pillRim;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = isNight ? 'rgba(255, 255, 255, 0.06)' : 'rgba(232, 241, 248, 0.72)';
+      ctx.fill();
+      ctx.strokeStyle = isNight ? skin.cardBorder : 'rgba(34, 74, 110, 0.28)';
+      ctx.lineWidth = isNight ? 1.1 : 1.25;
+      ctx.stroke();
+    }
 
     ctx.fillStyle = isNight ? skin.inkSoft : skin.ink;
     ctx.textBaseline = 'middle';
@@ -1489,12 +1482,9 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   ];
 
   ctx.save();
-  drawRoundedRect(ctx, lX, lY, lW, lH, 24);
-  ctx.fillStyle = solidBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, lX, lY, lW, lH, 24, {
+    fill: skin.isGlass ? null : solidBg,
+  });
 
   const colW = lW / ledgerCols.length;
   ledgerCols.forEach((col, idx) => {

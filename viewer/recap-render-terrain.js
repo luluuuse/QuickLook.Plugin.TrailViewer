@@ -20,6 +20,7 @@ import {
   fmtDuration,
   fmtMinSpan,
   drawRoundedRect,
+  drawCardPanel,
   truncateText,
   releaseCanvas,
   setBoundedMap,
@@ -515,12 +516,9 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   const solidStageBg = isNavy ? '#0B1730' : (isNight ? '#0f172a' : '#edf3f8');
 
   ctx.save();
-  drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 24);
-  ctx.fillStyle = solidStageBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, mapX, mapY, mapW, mapH, 24, {
+    fill: skin.isGlass ? null : solidStageBg,
+  });
 
   // Project polyline + peakPoint with shared viewport helper (aligns pixel-for-pixel with real DEM grid)
   const poly = tr.polyline || [];
@@ -544,12 +542,19 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
 
     // Clipped cartographic background: real 30m Terrarium DEM terrain (or clean grid fallback) + crosshair
     ctx.save();
-    drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 24);
+    if (skin.isGlass) {
+      drawRoundedRect(ctx, mapX + 1.5, mapY + 1.5, mapW - 3, mapH - 3, 22.5);
+    } else {
+      drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 24);
+    }
     ctx.clip();
 
     const realDem = hardestDemCache.get(boundsKey);
     if (realDem) {
+      ctx.save();
+      if (skin.isGlass) ctx.globalAlpha = 0.64;
       drawRealDemTerrain(ctx, realDem, { x: mapX, y: mapY, w: mapW, h: mapH }, isNight, isNavy, boundsKey);
+      ctx.restore();
     } else {
       // Clean restrained cartographic grid when offline / before DEM loads
       ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.08)' : 'rgba(30, 41, 59, 0.06)';
@@ -843,12 +848,9 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   const profW = contentW;
   const profH = 408;
   ctx.save();
-  drawRoundedRect(ctx, profX, profY, profW, profH, 24);
-  ctx.fillStyle = solidStageBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, profX, profY, profW, profH, 24, {
+    fill: skin.isGlass ? null : solidStageBg,
+  });
 
   ctx.font = `700 18px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
@@ -1131,12 +1133,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
     const cy = gY + row * (gH + gGap);
 
     ctx.save();
-    drawRoundedRect(ctx, cx, cy, gW, gH, 22);
-    ctx.fillStyle = skin.cardBg;
-    ctx.fill();
-    ctx.strokeStyle = skin.cardBorder;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    drawCardPanel(ctx, skin, cx, cy, gW, gH, 22);
 
     // Crisp left vertical accent bar
     drawRoundedRect(ctx, cx + 14, cy + 28, 4, gH - 56, 2);
@@ -1424,12 +1421,9 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   const cardW = contentW;
   const cardH = 1096;
   ctx.save();
-  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 26);
-  ctx.fillStyle = isNavy ? 'rgba(15, 31, 62, 0.84)' : (isNight ? 'rgba(11, 18, 34, 0.78)' : 'rgba(250, 253, 255, 0.88)');
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, cardX, cardY, cardW, cardH, 26, {
+    fill: skin.isGlass ? null : (isNavy ? 'rgba(15, 31, 62, 0.84)' : (isNight ? 'rgba(11, 18, 34, 0.78)' : 'rgba(250, 253, 255, 0.88)')),
+  });
 
   // Prepare arc layout & ring packing up front so header count always matches rendered arcs
   const MAX_SOLAR_RINGS = 45;
@@ -2174,12 +2168,9 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   bottomCells.forEach((cell, idx) => {
     const bx = padX + idx * (bW + bGap);
     ctx.save();
-    drawRoundedRect(ctx, bx, bY, bW, bH, 22);
-    ctx.fillStyle = isNavy ? 'rgba(19, 37, 72, 0.84)' : (isNight ? 'rgba(11, 18, 34, 0.80)' : 'rgba(250, 253, 255, 0.88)');
-    ctx.fill();
-    ctx.strokeStyle = skin.cardBorder;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    drawCardPanel(ctx, skin, bx, bY, bW, bH, 22, {
+      fill: skin.isGlass ? null : (isNavy ? 'rgba(19, 37, 72, 0.84)' : (isNight ? 'rgba(11, 18, 34, 0.80)' : 'rgba(250, 253, 255, 0.88)')),
+    });
 
     // Crisp left vertical color accent bar
     drawRoundedRect(ctx, bx + 14, bY + 26, 4.5, bH - 52, 2.2);

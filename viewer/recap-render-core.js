@@ -108,6 +108,32 @@ const SKINS = {
     mapGuide: 'rgba(123, 150, 191, 0.16)',
     dnaMask: '#0F1F3E',
   },
+  glass: {
+    id: 'glass',
+    isDark: true,
+    isGlass: true,
+    bgTop: '#071120',
+    bgMid: '#0b1c32',
+    bgBot: '#0d152a',
+    cardBg: 'rgba(14, 24, 40, 0.19)',
+    cardBgStrong: 'rgba(18, 30, 48, 0.28)',
+    cardBorder: 'rgba(255, 255, 255, 0.28)',
+    contour: 'rgba(148, 224, 255, 0.14)',
+    ink: 'rgba(255, 255, 255, 0.96)',
+    inkSoft: 'rgba(232, 242, 255, 0.80)',
+    inkMute: 'rgba(205, 224, 246, 0.58)',
+    accent: '#64d2ff',
+    accentAlt: '#5ce1e6',
+    gold: '#ffd60a',
+    warm: '#ff9f0a',
+    danger: '#ff6482',
+    trackStroke: '#64d2ff',
+    trackGlow: 'rgba(100, 210, 255, 0.42)',
+    mapFill: 'rgba(32, 66, 108, 0.44)',
+    mapStroke: 'rgba(130, 215, 255, 0.62)',
+    mapGuide: 'rgba(130, 215, 255, 0.18)',
+    dnaMask: '#0a182c',
+  },
 };
 
 function trackTitle(tr, zh) {
@@ -163,6 +189,223 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, rad);
   ctx.arcTo(x, y, x + w, y, rad);
   ctx.closePath();
+}
+
+/**
+ * Apply fast rim-only thick-slab refraction + subtle RGB chromatic split on a Canvas 2D backing patch.
+ * Interior pixels beyond `rimPx` are untouched for speed and crisp text contrast.
+ */
+function applyCanvasRimRefraction(patchCtx, pw, ph, radPx, rimPx) {
+  if (pw < 24 || ph < 24 || rimPx < 3) return;
+  let srcImg;
+  try {
+    srcImg = patchCtx.getImageData(0, 0, pw, ph);
+  } catch {
+    return;
+  }
+  const src = srcImg.data;
+  const outImg = patchCtx.createImageData(pw, ph);
+  const dst = outImg.data;
+  dst.set(src);
+
+  const halfW = pw / 2;
+  const halfH = ph / 2;
+  const r = Math.max(0, Math.min(radPx, halfW, halfH));
+  const innerW = Math.max(0, halfW - r);
+  const innerH = Math.max(0, halfH - r);
+  const offsetScale = 0.72 * rimPx;
+  const split = 0.07;
+
+  for (let y = 0; y < ph; y += 1) {
+    const py = y + 0.5 - halfH;
+    const ay = Math.abs(py);
+    const sy = py < 0 ? -1 : 1;
+    const qy = ay - innerH;
+    const nearY = y < rimPx + 2 || y >= ph - rimPx - 2;
+
+    for (let x = 0; x < pw; x += 1) {
+      if (!nearY && x >= rimPx + 2 && x < pw - rimPx - 2) {
+        x = pw - rimPx - 3;
+        continue;
+      }
+      const px = x + 0.5 - halfW;
+      const ax = Math.abs(px);
+      const sx = px < 0 ? -1 : 1;
+      const qx = ax - innerW;
+
+      const outX = Math.max(qx, 0);
+      const outY = Math.max(qy, 0);
+      const outsideDist = Math.hypot(outX, outY);
+      const insideDist = Math.min(Math.max(qx, qy), 0);
+      const d = -(outsideDist + insideDist - r);
+      if (d < 0 || d >= rimPx) continue;
+
+      let nx = 0;
+      let ny = 0;
+      if (outsideDist > 1e-6) {
+        nx = -(sx * (outX / outsideDist));
+        ny = -(sy * (outY / outsideDist));
+      } else if (qx > qy) {
+        nx = -sx;
+      } else {
+        ny = -sy;
+      }
+
+      const baseOff = offsetScale * Math.pow(1 - d / rimPx, 2.6);
+      const idx = (y * pw + x) * 4;
+
+      const rx = Math.max(0, Math.min(pw - 1, Math.round(x + nx * baseOff * (1 + split))));
+      const ry = Math.max(0, Math.min(ph - 1, Math.round(y + ny * baseOff * (1 + split))));
+      const gx = Math.max(0, Math.min(pw - 1, Math.round(x + nx * baseOff)));
+      const gy = Math.max(0, Math.min(ph - 1, Math.round(y + ny * baseOff)));
+      const bx = Math.max(0, Math.min(pw - 1, Math.round(x + nx * baseOff * (1 - split))));
+      const by = Math.max(0, Math.min(ph - 1, Math.round(y + ny * baseOff * (1 - split))));
+
+      dst[idx] = src[(ry * pw + rx) * 4];
+      dst[idx + 1] = src[(gy * pw + gx) * 4 + 1];
+      dst[idx + 2] = src[(by * pw + bx) * 4 + 2];
+      dst[idx + 3] = 255;
+    }
+  }
+  patchCtx.putImageData(outImg, 0, 0);
+}
+
+/**
+ * Draw a poster card surface. For standard skins, renders the flat fill + border;
+ * for the Liquid Glass (`glass`) skin, samples & blurs the backing canvas, applies
+ * thick-slab rim refraction + RGB split, specular inner light, and beveled rim strokes.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {any} skin
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} r
+ * @param {{ strong?: boolean, fill?: string | null, stroke?: string | null, lineWidth?: number, refract?: boolean }} [opts]
+ */
+function drawCardPanel(ctx, skin, x, y, w, h, r, {
+  strong = false,
+  fill = null,
+  stroke = null,
+  lineWidth = 1.5,
+  refract = true,
+} = {}) {
+  if (!skin?.isGlass) {
+    drawRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = fill || (strong ? skin.cardBgStrong : skin.cardBg);
+    ctx.fill();
+    if (stroke !== 'none') {
+      ctx.strokeStyle = stroke || skin.cardBorder;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+    }
+    return;
+  }
+
+  // 1. Soft floating elevation shadow outside the glass slab
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, r);
+  ctx.shadowColor = 'rgba(0, 6, 18, 0.38)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 10;
+  ctx.fillStyle = 'rgba(10, 18, 32, 0.22)';
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Sample backing canvas -> frosted blur + high saturation + rim refraction
+  if (typeof document !== 'undefined' && ctx.canvas) {
+    const tf = typeof ctx.getTransform === 'function' ? ctx.getTransform() : { a: 1, d: 1, e: 0, f: 0 };
+    const sx = Math.abs(tf.a) || 1;
+    const sy = Math.abs(tf.d) || 1;
+    const px = Math.max(0, Math.floor(x * sx + tf.e));
+    const py = Math.max(0, Math.floor(y * sy + tf.f));
+    const pw = Math.max(1, Math.min(ctx.canvas.width - px, Math.ceil(w * sx)));
+    const ph = Math.max(1, Math.min(ctx.canvas.height - py, Math.ceil(h * sy)));
+    if (pw > 2 && ph > 2) {
+      const pad = Math.max(4, Math.round(12 * sx));
+      const sx0 = Math.max(0, px - pad);
+      const sy0 = Math.max(0, py - pad);
+      const sw0 = Math.min(ctx.canvas.width - sx0, pw + pad * 2);
+      const sh0 = Math.min(ctx.canvas.height - sy0, ph + pad * 2);
+
+      const blurCanvas = document.createElement('canvas');
+      blurCanvas.width = pw;
+      blurCanvas.height = ph;
+      const bctx = blurCanvas.getContext('2d', { willReadFrequently: true });
+      if (bctx) {
+        const blurPx = Math.max(2, Math.round(6.5 * sx));
+        bctx.filter = `blur(${blurPx}px) saturate(1.90) brightness(0.96)`;
+        bctx.drawImage(ctx.canvas, sx0, sy0, sw0, sh0, sx0 - px, sy0 - py, sw0, sh0);
+        bctx.filter = 'none';
+
+        if (refract && w >= 120 && h >= 72 && sx >= 0.45) {
+          const rimLogical = Math.max(8, Math.min(26, Math.round(Math.min(w, h) / 4)));
+          applyCanvasRimRefraction(bctx, pw, ph, r * sx, Math.round(rimLogical * sx));
+        }
+
+        ctx.save();
+        drawRoundedRect(ctx, x, y, w, h, r);
+        ctx.clip();
+        ctx.drawImage(blurCanvas, 0, 0, pw, ph, x, y, w, h);
+        ctx.restore();
+      }
+      releaseCanvas(blurCanvas);
+    }
+  }
+
+  // 3. Liquid glass tint + top-left specular inner glow + crystal diagonal glaze
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, r);
+  ctx.clip();
+
+  ctx.fillStyle = fill || (strong ? skin.cardBgStrong : skin.cardBg);
+  ctx.fillRect(x, y, w, h);
+
+  const isSmallCell = !refract || Math.min(w, h) < 200;
+  const innerGlow = ctx.createRadialGradient(
+    x + w * 0.10, y, 4,
+    x + w * 0.14, y + h * 0.08, Math.max(w, h) * 0.68,
+  );
+  innerGlow.addColorStop(0, isSmallCell ? 'rgba(255, 255, 255, 0.085)' : 'rgba(255, 255, 255, 0.15)');
+  innerGlow.addColorStop(0.36, isSmallCell ? 'rgba(255, 255, 255, 0.022)' : 'rgba(255, 255, 255, 0.04)');
+  innerGlow.addColorStop(0.64, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = innerGlow;
+  ctx.fillRect(x, y, w, h);
+
+  const sheen = ctx.createLinearGradient(x, y, x + w, y + h);
+  sheen.addColorStop(0, isSmallCell ? 'rgba(255, 255, 255, 0.055)' : 'rgba(255, 255, 255, 0.095)');
+  sheen.addColorStop(0.38, 'rgba(255, 255, 255, 0.015)');
+  sheen.addColorStop(0.68, 'rgba(255, 255, 255, 0)');
+  sheen.addColorStop(1, 'rgba(130, 215, 255, 0.075)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+
+  // 4. Thick-slab specular inner rim bevel + crisp outer hairline
+  if (stroke !== 'none') {
+    ctx.save();
+    drawRoundedRect(ctx, x + 0.75, y + 0.75, w - 1.5, h - 1.5, Math.max(0, r - 0.75));
+    if (stroke && stroke !== skin.cardBorder) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = Math.max(1.5, lineWidth);
+    } else {
+      const rimGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+      rimGrad.addColorStop(0, isSmallCell ? 'rgba(255, 255, 255, 0.44)' : 'rgba(255, 255, 255, 0.66)');
+      rimGrad.addColorStop(0.24, 'rgba(255, 255, 255, 0.24)');
+      rimGrad.addColorStop(0.72, 'rgba(255, 255, 255, 0.13)');
+      rimGrad.addColorStop(1, 'rgba(180, 232, 255, 0.40)');
+      ctx.strokeStyle = rimGrad;
+      ctx.lineWidth = Math.max(1.5, lineWidth);
+    }
+    ctx.stroke();
+
+    drawRoundedRect(ctx, x, y, w, h, r);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.30)';
+    ctx.lineWidth = 0.75;
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function truncateText(ctx, text, maxWidth) {
@@ -453,6 +696,7 @@ function drawNavyTopographicContours(ctx, seed = 1, variant = 'navy') {
 
     const isGlacier = variant === 'glacier';
     const isNightTopo = variant === 'night';
+    const isGlassTopo = variant === 'glass';
     octx.lineCap = 'round';
     octx.lineJoin = 'round';
     const levelCount = 34;
@@ -476,9 +720,11 @@ function drawNavyTopographicContours(ctx, seed = 1, variant = 'navy') {
       }
       octx.strokeStyle = isGlacier
         ? (isMajor ? 'rgba(59, 103, 140, 0.34)' : 'rgba(59, 103, 140, 0.19)')
-        : isNightTopo
-          ? (isMajor ? 'rgba(116, 178, 198, 0.34)' : 'rgba(92, 146, 168, 0.20)')
-          : (isMajor ? 'rgba(154, 192, 240, 0.52)' : 'rgba(122, 160, 210, 0.34)');
+        : isGlassTopo
+          ? (isMajor ? 'rgba(142, 230, 255, 0.62)' : 'rgba(104, 198, 240, 0.38)')
+          : isNightTopo
+            ? (isMajor ? 'rgba(116, 178, 198, 0.34)' : 'rgba(92, 146, 168, 0.20)')
+            : (isMajor ? 'rgba(154, 192, 240, 0.52)' : 'rgba(122, 160, 210, 0.34)');
       octx.lineWidth = (isGlacier || isNightTopo) ? (isMajor ? 1.75 : 1.15) : (isMajor ? 1.85 : 1.25);
       octx.stroke();
     }
@@ -489,7 +735,11 @@ function drawNavyTopographicContours(ctx, seed = 1, variant = 'navy') {
     maskCanvas.height = FULL_H;
     const mctx = maskCanvas.getContext('2d');
     if (mctx) {
-      mctx.fillStyle = isGlacier ? 'rgba(255, 255, 255, 0.16)' : (isNightTopo ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.03)');
+      mctx.fillStyle = isGlassTopo
+        ? 'rgba(255, 255, 255, 0.34)'
+        : isGlacier
+          ? 'rgba(255, 255, 255, 0.16)'
+          : (isNightTopo ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.03)');
       mctx.fillRect(0, 0, FULL_W, FULL_H);
 
       // Upper-right summit fade
@@ -540,6 +790,26 @@ function drawTopoBackground(ctx, skin, seed = 1) {
   grad.addColorStop(1, skin.bgBot);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, FULL_W, FULL_H);
+
+  if (skin.id === 'glass') {
+    // Rich multi-orb alpine aurora light field so glass cards refract vivid color & contours
+    const orbs = [
+      { x: FULL_W * 0.80, y: FULL_H * 0.16, r: 700, c0: 'rgba(100, 210, 255, 0.34)', c1: 'rgba(56, 189, 248, 0.12)' },
+      { x: FULL_W * 0.18, y: FULL_H * 0.46, r: 660, c0: 'rgba(56, 211, 159, 0.24)', c1: 'rgba(20, 184, 166, 0.08)' },
+      { x: FULL_W * 0.84, y: FULL_H * 0.56, r: 580, c0: 'rgba(96, 165, 250, 0.20)', c1: 'rgba(56, 189, 248, 0.06)' },
+      { x: FULL_W * 0.72, y: FULL_H * 0.84, r: 680, c0: 'rgba(139, 92, 246, 0.26)', c1: 'rgba(99, 102, 241, 0.09)' },
+    ];
+    for (const orb of orbs) {
+      const rg = ctx.createRadialGradient(orb.x, orb.y, 16, orb.x, orb.y, orb.r);
+      rg.addColorStop(0, orb.c0);
+      rg.addColorStop(0.55, orb.c1);
+      rg.addColorStop(1, 'transparent');
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, FULL_W, FULL_H);
+    }
+    drawNavyTopographicContours(ctx, seed, 'glass');
+    return;
+  }
 
   // Subtle radial ambient glow
   const glow = ctx.createRadialGradient(FULL_W * 0.78, FULL_H * 0.16, 20, FULL_W * 0.78, FULL_H * 0.16, 620);
@@ -808,6 +1078,7 @@ export {
   fmtHours,
   fmtMinSpan,
   drawRoundedRect,
+  drawCardPanel,
   truncateText,
   releaseCanvas,
   setBoundedMap,

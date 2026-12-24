@@ -5,6 +5,7 @@ export default {
   'recap.skinNight': '暗夜',
   'recap.skinSwiss': '雪线',
   'recap.skinNavy': '蓝调',
+  'recap.skinGlass': '液态',
   'recap.regionShown': '显示地区',
   'recap.regionHidden': '隐藏地区',
   'recap.close': '关闭',

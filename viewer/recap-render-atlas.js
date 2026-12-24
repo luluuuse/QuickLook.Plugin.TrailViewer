@@ -20,6 +20,7 @@ import {
   fmtDateShort,
   fmtHours,
   drawRoundedRect,
+  drawCardPanel,
   truncateText,
   drawTopoBackground,
   drawNormalizedPolyline,
@@ -167,12 +168,13 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
     const isEpic = distKm >= 26;
 
     ctx.save();
-    drawRoundedRect(ctx, cx, cy, cellW, cellH, cols >= 5 ? 12 : 16);
-    ctx.fillStyle = tier.bg || (isStar ? skin.cardBgStrong : skin.cardBg);
-    ctx.fill();
-    ctx.strokeStyle = tier.border || (isStar ? skin.accent : skin.cardBorder);
-    ctx.lineWidth = isEpic ? 1.85 : (isStar ? 1.7 : 1.2);
-    ctx.stroke();
+    drawCardPanel(ctx, skin, cx, cy, cellW, cellH, cols >= 5 ? 12 : 16, {
+      strong: isStar,
+      fill: tier.bg || null,
+      stroke: tier.border || (isStar ? skin.accent : null),
+      lineWidth: isEpic ? 1.85 : (isStar ? 1.7 : 1.2),
+      refract: false,
+    });
 
     // Subtle index tag top-left
     if (cols <= 4) {
@@ -249,12 +251,11 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
     const cx = stageX + col * (cellW + gap);
     const cy = startY + row * (cellH + gap);
     ctx.save();
-    drawRoundedRect(ctx, cx, cy, cellW, cellH, cols >= 5 ? 12 : 16);
-    ctx.fillStyle = skin.cardBgStrong;
-    ctx.fill();
-    ctx.strokeStyle = skin.cardBorder;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    drawCardPanel(ctx, skin, cx, cy, cellW, cellH, cols >= 5 ? 12 : 16, {
+      strong: true,
+      lineWidth: 1.2,
+      refract: false,
+    });
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `800 ${Math.min(26, Math.max(16, Math.round(cellH * 0.24)))}px ${FONT_MONO}`;
@@ -271,19 +272,21 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
     const ribY = 1498;
     const ribH = 74;
     ctx.save();
-    drawRoundedRect(ctx, 72, ribY, FULL_W - 144, ribH, 16);
-    ctx.fillStyle = skin.cardBg;
-    ctx.fill();
-    ctx.strokeStyle = skin.cardBorder;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    drawCardPanel(ctx, skin, 72, ribY, FULL_W - 144, ribH, 16, { lineWidth: 1.2 });
 
     const badgeText = zh ? '走过的路线' : 'NOTABLE ROUTES';
     ctx.font = `700 18px ${FONT_SANS}`;
     const badgeW = ctx.measureText(badgeText).width + 26;
     drawRoundedRect(ctx, 88, ribY + 18, badgeW, 38, 10);
-    ctx.fillStyle = isNavy ? 'rgba(245, 166, 35, 0.16)' : (isDark ? 'rgba(56, 211, 159, 0.16)' : skin.accent);
+    ctx.fillStyle = skin.isGlass
+      ? 'rgba(100, 210, 255, 0.20)'
+      : (isNavy ? 'rgba(245, 166, 35, 0.16)' : (isDark ? 'rgba(56, 211, 159, 0.16)' : skin.accent));
     ctx.fill();
+    if (skin.isGlass) {
+      ctx.strokeStyle = 'rgba(160, 230, 255, 0.36)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
     ctx.fillStyle = isDark ? skin.accent : '#ffffff';
     ctx.textBaseline = 'middle';
     ctx.fillText(badgeText, 101, ribY + 37);
@@ -313,12 +316,7 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
   const boxY = 1600;
   const boxH = 168;
   ctx.save();
-  drawRoundedRect(ctx, 72, boxY, FULL_W - 144, boxH, 24);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, 72, boxY, FULL_W - 144, boxH, 24);
 
   const sameTrackAndTrip = ds.trackCount === ds.tripCount && (ds.totalMovingSeconds || 0) > 0;
   const metrics = [
@@ -651,12 +649,10 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   const isDark = Boolean(skin.isDark);
   const isNavy = skin.id === 'navy';
   ctx.save();
+  drawCardPanel(ctx, skin, mapX, mapY, mapW, mapH, 26, {
+    fill: isDark ? null : 'rgba(232, 241, 248, 0.72)',
+  });
   drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 26);
-  ctx.fillStyle = isDark ? skin.cardBg : 'rgba(232, 241, 248, 0.72)';
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
   ctx.clip();
 
   // Subtle lat/lon cartographic grid inside map frame
@@ -1181,12 +1177,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   const splitX = midX + 496;
 
   ctx.save();
-  drawRoundedRect(ctx, midX, midY, midW, midH, 24);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, midX, midY, midW, midH, 24);
 
   // Vertical column divider
   ctx.strokeStyle = skin.cardBorder;
@@ -1312,8 +1303,19 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
 
       drawRoundedRect(ctx, px, py, pillW, pillH, 24);
       if (isTop) {
-        ctx.fillStyle = skin.accent;
-        ctx.fill();
+        if (skin.isGlass) {
+          const topGrad = ctx.createLinearGradient(px, py, px, py + pillH);
+          topGrad.addColorStop(0, 'rgba(138, 228, 255, 0.92)');
+          topGrad.addColorStop(1, 'rgba(56, 186, 244, 0.84)');
+          ctx.fillStyle = topGrad;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = skin.accent;
+          ctx.fill();
+        }
       } else {
         ctx.fillStyle = skin.cardBgStrong;
         ctx.fill();
@@ -1383,12 +1385,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
 
   // Left card: Longest journey (clearly distinguishes multi-day trek vs single-day hike)
   ctx.save();
-  drawRoundedRect(ctx, 56, bY, bW, bH, 24);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, 56, bY, bW, bH, 24);
 
   const trip = ds.longestTrip;
   const singleDay = ds.longestSingleDay;
@@ -1430,12 +1427,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   // Right card: Geographic span & crisp two-line N/S extremes (zero truncation)
   const rx = 56 + bW + bGap;
   ctx.save();
-  drawRoundedRect(ctx, rx, bY, bW, bH, 24);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, rx, bY, bW, bH, 24);
 
   ctx.font = `700 20px ${FONT_SANS}`;
   ctx.fillStyle = skin.accentAlt;
@@ -1563,12 +1555,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
       : ['<1000m Lowland', '1000–2000m Mid', '2000–3000m Subalpine', '3000m+ Alpine']);
 
   ctx.save();
-  drawRoundedRect(ctx, stageX, zoneY, stageW, zoneH, 24);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, stageX, zoneY, stageW, zoneH, 24);
 
   // Upper Card Header
   ctx.fillStyle = skin.accent;
@@ -1653,12 +1640,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
   const stageH = 946;
 
   ctx.save();
-  drawRoundedRect(ctx, stageX, stageY, stageW, stageH, 26);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, stageX, stageY, stageW, stageH, 26);
 
   // Pick top 8 by maxEle (and always include biggest ascent if not already present)
   const maxRows = 8;
@@ -1980,12 +1962,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
   ];
 
   ctx.save();
-  drawRoundedRect(ctx, stageX, bY, stageW, bH, 24);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, stageX, bY, stageW, bH, 24);
 
   const colW = stageW / 4;
   telemetryCols.forEach((col, i) => {
@@ -2105,12 +2082,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   };
 
   ctx.save();
-  drawRoundedRect(ctx, cX, cY, cW, cH, 26);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, cX, cY, cW, cH, 26);
 
   ctx.fillStyle = skin.accent;
   ctx.fillRect(cX + 28, cY + 30, 11, 11);
@@ -2345,12 +2317,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   const hW = FULL_W - 112;
   const hH = 336;
   ctx.save();
-  drawRoundedRect(ctx, hX, hY, hW, hH, 26);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, hX, hY, hW, hH, 26);
 
   const heatYear = ds.activeYear === 'all'
     ? (ds.availableYears?.[0] || new Date().getFullYear())
@@ -2575,12 +2542,10 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     const sharePct = Math.round((s.count / totalSeasonCount) * 100);
 
     ctx.save();
-    drawRoundedRect(ctx, sx, sY, sW, sH, 22);
-    ctx.fillStyle = skin.cardBg;
-    ctx.fill();
-    ctx.strokeStyle = isTopSeason ? skin.accent : skin.cardBorder;
-    ctx.lineWidth = isTopSeason ? 1.8 : 1.4;
-    ctx.stroke();
+    drawCardPanel(ctx, skin, sx, sY, sW, sH, 22, {
+      stroke: isTopSeason ? skin.accent : null,
+      lineWidth: isTopSeason ? 1.8 : 1.4,
+    });
 
     drawRoundedRect(ctx, sx + 22, sY + 14, 36, 3.5, 2);
     ctx.fillStyle = seasonAccents[i];
@@ -2627,12 +2592,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   const fW = FULL_W - 112;
   const fH = 174;
   ctx.save();
-  drawRoundedRect(ctx, fX, fY, fW, fH, 24);
-  ctx.fillStyle = skin.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = skin.cardBorder;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  drawCardPanel(ctx, skin, fX, fY, fW, fH, 24);
 
   // Left vertical accent pillar
   drawRoundedRect(ctx, fX + 24, fY + 34, 6, fH - 68, 3);

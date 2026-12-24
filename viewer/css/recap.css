@@ -246,6 +246,11 @@
   background: linear-gradient(135deg, #2b63c9 48%, #f5a623 52%);
 }
 
+.recap-skin-swatch.is-glass {
+  background: linear-gradient(135deg, #0b1c32 42%, #64d2ff 58%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 4px rgba(100, 210, 255, 0.45);
+}
+
 .recap-skin-btn.is-active[data-skin="night"] {
   background: linear-gradient(135deg, #0d1726, #14263a);
   border-color: rgba(56, 211, 159, 0.72);
@@ -265,6 +270,15 @@
   border-color: rgba(245, 166, 35, 0.85);
   color: #fff8eb;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.recap-skin-btn.is-active[data-skin="glass"] {
+  background: linear-gradient(135deg, rgba(16, 40, 68, 0.90), rgba(26, 72, 108, 0.88));
+  border-color: rgba(100, 210, 255, 0.82);
+  color: #eefaff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 1px 6px rgba(100, 210, 255, 0.26);
 }
 
 .recap-toggle-btn {
@@ -362,6 +376,13 @@
   --stage-accent: #f5a623;
   background:
     radial-gradient(ellipse 52% 72% at 50% 50%, rgba(43, 99, 201, 0.16), transparent 72%),
+    color-mix(in srgb, var(--bg) 72%, var(--panel-solid) 28%);
+}
+
+.recap-stage[data-skin="glass"] {
+  --stage-accent: #64d2ff;
+  background:
+    radial-gradient(ellipse 54% 72% at 50% 48%, rgba(100, 210, 255, 0.14), transparent 72%),
     color-mix(in srgb, var(--bg) 72%, var(--panel-solid) 28%);
 }
 

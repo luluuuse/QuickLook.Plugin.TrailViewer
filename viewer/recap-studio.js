@@ -369,7 +369,7 @@ export async function openRecapStudio({
   applySavedTrackNames(extracted);
 
   let selectedYear = pickInitialYear(extracted);
-  /** @type {'night' | 'swiss' | 'navy'} */
+  /** @type {'night' | 'swiss' | 'navy' | 'glass'} */
   let skinId = 'night';
   /** @type {'date' | 'clean' | 'name'} */
   let coverLabelMode = 'name';
@@ -1419,6 +1419,7 @@ export async function openRecapStudio({
       { id: /** @type {'night'} */ ('night'), label: t('recap.skinNight') },
       { id: /** @type {'swiss'} */ ('swiss'), label: t('recap.skinSwiss') },
       { id: /** @type {'navy'} */ ('navy'), label: t('recap.skinNavy') },
+      { id: /** @type {'glass'} */ ('glass'), label: t('recap.skinGlass') },
     ];
     for (const s of skins) {
       const btn = createEl('button', 'recap-seg-btn recap-skin-btn');
