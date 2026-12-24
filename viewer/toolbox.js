@@ -652,6 +652,7 @@ export function createToolbox({
             ctrl.row.classList.toggle('is-active-tone', tone === activeTone);
             ctrl.badge.hidden = tone !== activeTone;
             ctrl.input.value = String(val);
+            ctrl.input.style.setProperty('--slider-pct', `${Math.max(0, Math.min(100, (val / 1.5) * 100)).toFixed(2)}%`);
             ctrl.value.textContent = `${Math.round(val * 100)}%`;
           }
           if (glassTintReset) glassTintReset.disabled = isDefault;
@@ -977,12 +978,15 @@ export function createToolbox({
         input.max = '1.5';
         input.step = '0.05';
         input.value = String(readGlassTint(tone));
+        input.style.setProperty('--slider-pct', `${Math.max(0, Math.min(100, (readGlassTint(tone) / 1.5) * 100)).toFixed(2)}%`);
         input.dataset.glassTintSlider = tone;
         input.setAttribute('aria-label', `${t('theme.glassTintTitle')} · ${t(tone === 'light' ? 'theme.glassTintLight' : 'theme.glassTintDark')}`);
         input.addEventListener('input', () => {
           const nextVal = Number(input.value);
           writeGlassTint(tone, nextVal);
-          value.textContent = `${Math.round(readGlassTint(tone) * 100)}%`;
+          const applied = readGlassTint(tone);
+          input.style.setProperty('--slider-pct', `${Math.max(0, Math.min(100, (applied / 1.5) * 100)).toFixed(2)}%`);
+          value.textContent = `${Math.round(applied * 100)}%`;
           if (glassTintReset) {
             glassTintReset.disabled = Math.abs(readGlassTint('light') - 1) <= 0.001
               && Math.abs(readGlassTint('dark') - 1) <= 0.001;
