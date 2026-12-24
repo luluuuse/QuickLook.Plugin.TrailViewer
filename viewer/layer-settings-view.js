@@ -1,5 +1,4 @@
 import { iconElement, iconMarkup, setIcon } from './icons.js';
-import { createCustomSourceForm } from './layer-custom-form.js';
 import { MAP_OVERLAYS, PROVIDER_NODES, SINGLE_NODE_SOURCES } from './layer-registry.js';
 
 const MULTI_NODE_PROVIDERS = [
@@ -483,14 +482,87 @@ export function createLayerSettingsView({
   customEmpty.append(emptyIcon, emptyText, customEmptyAction);
   const customList = el('div', 'layer-custom-list');
   customList.setAttribute('role', 'radiogroup');
-  const customForm = createCustomSourceForm({
-    el,
-    t,
-    onCancel: onClearCustom,
-    onSubmit: onSubmitCustom,
-    onQuickAdd: onQuickAddCustom,
-    getSavedPresetIds,
-  });
+  const customFormHost = el('div', 'layer-custom-form-host');
+  customFormHost.hidden = true;
+  let realCustomForm = null;
+  let customFormPromise = null;
+  let pendingCustomEntry = null;
+  let pendingCustomMode = null;
+  let pendingCustomFocus = false;
+  function ensureCustomForm() {
+    if (realCustomForm) return Promise.resolve(realCustomForm);
+    if (!customFormPromise) {
+      customFormPromise = import('./layer-custom-form.js').then(({ createCustomSourceForm }) => {
+        realCustomForm = createCustomSourceForm({
+          el,
+          t,
+          onCancel: onClearCustom,
+          onSubmit: onSubmitCustom,
+          onQuickAdd: onQuickAddCustom,
+          getSavedPresetIds,
+        });
+        realCustomForm.form.hidden = false;
+        customFormHost.replaceChildren(realCustomForm.form);
+        realCustomForm.relabel();
+        if (pendingCustomEntry) {
+          const entry = pendingCustomEntry;
+          pendingCustomEntry = null;
+          realCustomForm.setEntry(entry);
+        } else if (pendingCustomMode) {
+          const mode = pendingCustomMode;
+          pendingCustomMode = null;
+          realCustomForm.setMode(mode);
+        }
+        if (pendingCustomFocus && !customFormHost.hidden) {
+          pendingCustomFocus = false;
+          requestAnimationFrame(() => realCustomForm?.focusName());
+        }
+        return realCustomForm;
+      }).catch((err) => {
+        customFormPromise = null;
+        throw err;
+      });
+    }
+    return customFormPromise;
+  }
+  const customForm = {
+    form: customFormHost,
+    ensureLoaded: () => ensureCustomForm(),
+    reset() {
+      pendingCustomEntry = null;
+      pendingCustomFocus = false;
+      realCustomForm?.reset();
+    },
+    read: (editingId) => (realCustomForm ? realCustomForm.read(editingId) : { name: '', url: '', subdomains: '', crs: 'wgs84' }),
+    check: () => (realCustomForm ? realCustomForm.check() : { ok: false, code: 'empty' }),
+    setEntry(entry) {
+      if (realCustomForm) {
+        realCustomForm.setEntry(entry);
+      } else {
+        pendingCustomEntry = entry;
+        ensureCustomForm().catch(() => {});
+      }
+    },
+    setMode(mode) {
+      if (realCustomForm) {
+        realCustomForm.setMode(mode);
+      } else {
+        pendingCustomMode = mode;
+        ensureCustomForm().catch(() => {});
+      }
+    },
+    showError(code) { realCustomForm?.showError(code); },
+    relabel() { realCustomForm?.relabel(); },
+    refreshQuickAddStates() { realCustomForm?.refreshQuickAddStates(); },
+    focusName() {
+      if (realCustomForm) {
+        realCustomForm.focusName();
+      } else {
+        pendingCustomFocus = true;
+        ensureCustomForm().catch(() => {});
+      }
+    },
+  };
   customSection.append(customEmpty, customList, customForm.form);
   customView.append(customHeader, customSection);
 

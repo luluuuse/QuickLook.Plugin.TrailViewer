@@ -1,8 +1,6 @@
 import { iconElement, iconMarkup, setIcon } from './icons.js';
 import { LANG_NAMES } from './i18n.js';
-import { createAttachmentTool } from './toolbox-attachments.js';
-import { createToolboxMain } from './toolbox-main.js';
-import { createUpdateTool } from './toolbox-update.js';
+import { ensureStylesheet } from './lazy-css.js';
 
 /**
  * One map-corner entry for task tools. Every tool page shares this panel, header and back navigation.
@@ -205,15 +203,51 @@ export function createToolbox({
       realCoordinates?.destroy();
     },
   };
-  const attachments = createAttachmentTool({
-    el,
-    t,
-    attachmentItems,
-    onExport: onExportAttachments,
-    onBack: () => showView('main'),
-    renderToolbox: () => render(),
-    showToast,
-  });
+  const attachmentsHost = el('section', 'toolbox-subview toolbox-attachments');
+  attachmentsHost.hidden = true;
+  let realAttachments = null;
+  let attachmentsPromise = null;
+  let attachmentsDestroyed = false;
+  function attachmentCountsFallback() {
+    const embedded = attachmentItems.filter((item) => item.kind !== 'external').length;
+    return { total: attachmentItems.length, embedded, external: attachmentItems.length - embedded };
+  }
+  function ensureAttachments() {
+    if (realAttachments) return Promise.resolve(realAttachments);
+    if (!attachmentsPromise) {
+      attachmentsPromise = import('./toolbox-attachments.js').then(({ createAttachmentTool }) => {
+        if (attachmentsDestroyed) return null;
+        realAttachments = createAttachmentTool({
+          el,
+          t,
+          attachmentItems,
+          onExport: onExportAttachments,
+          onBack: () => showView('main'),
+          renderToolbox: () => render(),
+          showToast,
+        });
+        realAttachments.view.hidden = attachmentsHost.hidden;
+        attachmentsHost.replaceWith(realAttachments.view);
+        realAttachments.relabel();
+        realAttachments.render();
+        return realAttachments;
+      }).catch((err) => {
+        attachmentsPromise = null;
+        throw err;
+      });
+    }
+    return attachmentsPromise;
+  }
+  const attachments = {
+    get view() { return realAttachments ? realAttachments.view : attachmentsHost; },
+    render() {
+      if (realAttachments) return realAttachments.render();
+      if (view === 'attachments') ensureAttachments().catch(() => {});
+      return attachmentCountsFallback();
+    },
+    relabel() { realAttachments?.relabel(); },
+    destroy() { attachmentsDestroyed = true; },
+  };
   const measureHost = el('div', 'toolbox-subview toolbox-measure');
   measureHost.hidden = true;
   let realMeasureTool = null;
@@ -294,77 +328,260 @@ export function createToolbox({
       realMeasureTool?.destroy();
     },
   };
-  const updateTool = createUpdateTool({
-    el,
-    t,
-    lang: readLang,
-    currentVersion,
-    hasHost,
-    onCheck: onCheckUpdate,
-    onDownload: onDownloadUpdate,
-    onIgnore: onIgnoreUpdate,
-    onOpenRelease: onOpenUpdateRelease,
-    onBack: () => showView('main'),
-    onStateChange: () => render(),
-    showToast,
-  });
-  const main = createToolboxMain({
-    el,
-    t,
-    exportAvailable,
-    editAvailable,
-    compareAvailable,
-    compareCount,
-    compareLabel,
-    onCompareTrack,
-    weatherAvailable,
-    weatherHasElevation,
-    sunTimes,
-    weatherModes,
-    weatherCategories,
-    weatherProvidersByCategory,
-    initialWeatherCategory: readWeatherCategory(),
-    initialWeatherProviders: Object.fromEntries(
-      weatherCategories.map((cat) => [cat, readProviderForCategory(cat)]),
-    ),
-    onWeatherCategoryChange: (category) => {
+  const updateHost = el('section', 'toolbox-subview toolbox-update');
+  updateHost.hidden = true;
+  let realUpdateTool = null;
+  let updateToolPromise = null;
+  let updateToolDestroyed = false;
+  let pendingUpdateCheck = null;
+  let cachedUpdateStatus = null;
+  let cachedUpdateProgress = null;
+  let cachedUpdateDownload = null;
+  let fallbackUpdateState = {
+    status: 'idle',
+    currentVersion: currentVersion || '',
+    latestVersion: '',
+    hasUpdate: false,
+  };
+  function ensureUpdateTool() {
+    if (realUpdateTool) return Promise.resolve(realUpdateTool);
+    if (!updateToolPromise) {
+      updateToolPromise = import('./toolbox-update.js').then(({ createUpdateTool }) => {
+        if (updateToolDestroyed) return null;
+        realUpdateTool = createUpdateTool({
+          el,
+          t,
+          lang: readLang,
+          currentVersion,
+          hasHost,
+          onCheck: onCheckUpdate,
+          onDownload: onDownloadUpdate,
+          onIgnore: onIgnoreUpdate,
+          onOpenRelease: onOpenUpdateRelease,
+          onBack: () => showView('main'),
+          onStateChange: () => render(),
+          showToast,
+        });
+        realUpdateTool.view.hidden = updateHost.hidden;
+        updateHost.replaceWith(realUpdateTool.view);
+        if (cachedUpdateStatus) realUpdateTool.applyStatus(cachedUpdateStatus);
+        if (cachedUpdateProgress) realUpdateTool.applyProgress(cachedUpdateProgress);
+        if (cachedUpdateDownload) realUpdateTool.applyDownloadResult(cachedUpdateDownload);
+        realUpdateTool.relabel();
+        realUpdateTool.render();
+        if (pendingUpdateCheck !== null) {
+          const force = pendingUpdateCheck;
+          pendingUpdateCheck = null;
+          realUpdateTool.triggerCheck(force);
+        }
+        return realUpdateTool;
+      }).catch((err) => {
+        updateToolPromise = null;
+        throw err;
+      });
+    }
+    return updateToolPromise;
+  }
+  const updateTool = {
+    get view() { return realUpdateTool ? realUpdateTool.view : updateHost; },
+    getState() {
+      return realUpdateTool ? realUpdateTool.getState() : fallbackUpdateState;
+    },
+    triggerCheck(force) {
+      if (realUpdateTool) {
+        realUpdateTool.triggerCheck(force);
+        return;
+      }
+      pendingUpdateCheck = Boolean(force);
+      ensureUpdateTool().catch(() => {});
+    },
+    applyStatus(payload) {
+      cachedUpdateStatus = payload;
+      if (realUpdateTool) {
+        realUpdateTool.applyStatus(payload);
+        return;
+      }
+      if (payload && typeof payload === 'object') {
+        const status = payload.status || fallbackUpdateState.status;
+        fallbackUpdateState = {
+          ...fallbackUpdateState,
+          ...payload,
+          status,
+          hasUpdate: status === 'available',
+        };
+        render();
+      }
+    },
+    applyProgress(payload) {
+      cachedUpdateProgress = payload;
+      realUpdateTool?.applyProgress(payload);
+    },
+    applyDownloadResult(payload) {
+      cachedUpdateDownload = payload;
+      realUpdateTool?.applyDownloadResult(payload);
+    },
+    render() {
+      if (realUpdateTool) {
+        realUpdateTool.render();
+      } else if (view === 'update') {
+        ensureUpdateTool().catch(() => {});
+      }
+    },
+    relabel() { realUpdateTool?.relabel(); },
+    destroy() {
+      updateToolDestroyed = true;
+      pendingUpdateCheck = null;
+    },
+  };
+  const mainHost = el('div', 'toolbox-main');
+  mainHost.hidden = true;
+  let realMain = null;
+  let mainPromise = null;
+  let mainDestroyed = false;
+  let pendingMainFocus = false;
+  let latestMainState = null;
+  let fallbackWeatherMode = weatherModes[0] || 'start';
+  let fallbackWeatherCategory = readWeatherCategory();
+  const fallbackWeatherProviders = Object.fromEntries(
+    weatherCategories.map((cat) => [cat, readProviderForCategory(cat)]),
+  );
+  function ensureMain() {
+    if (realMain) return Promise.resolve(realMain);
+    if (!mainPromise) {
+      mainPromise = import('./toolbox-main.js').then(({ createToolboxMain }) => {
+        if (mainDestroyed) return null;
+        realMain = createToolboxMain({
+          el,
+          t,
+          exportAvailable,
+          editAvailable,
+          compareAvailable,
+          compareCount,
+          compareLabel,
+          onCompareTrack,
+          weatherAvailable,
+          weatherHasElevation,
+          sunTimes,
+          weatherModes,
+          weatherCategories,
+          weatherProvidersByCategory,
+          initialWeatherCategory: fallbackWeatherCategory,
+          initialWeatherProviders: { ...fallbackWeatherProviders },
+          onWeatherCategoryChange: (category) => {
+            fallbackWeatherCategory = category;
+            writeWeatherCategory(category);
+            coordinates.render();
+          },
+          onWeatherProviderChange: (category, provider) => {
+            fallbackWeatherProviders[category] = provider;
+            writeWeatherProvider(category, provider);
+            coordinates.render();
+          },
+          theme: readTheme,
+          themeModes,
+          onMeasure: () => startMeasure(),
+          onCoordinates: () => {
+            if (measurement.active()) measurement.stop();
+            showView('coordinate');
+          },
+          onExport: () => {
+            if (measurement.active()) measurement.stop();
+            showView('export');
+            requestAnimationFrame(() => exportSettingsPanel?.focus());
+          },
+          onAttachments: () => {
+            if (measurement.active()) measurement.stop();
+            showView('attachments');
+          },
+          onEdit: () => onEdit?.(),
+          onWeather: (mode, provider) => onWeather?.(mode, provider),
+          onThemes: () => {
+            if (measurement.active()) measurement.stop();
+            showView('themes');
+          },
+          onUpdate: () => {
+            if (measurement.active()) measurement.stop();
+            showView('update');
+            const st = updateTool.getState();
+            if (st.status === 'idle' || st.status === 'error') updateTool.triggerCheck(true);
+          },
+          onClose: () => closePanel(),
+        });
+        if (fallbackWeatherMode && fallbackWeatherMode !== realMain.weatherMode()) {
+          realMain.setWeatherMode(fallbackWeatherMode);
+        }
+        realMain.view.hidden = mainHost.hidden;
+        mainHost.replaceWith(realMain.view);
+        realMain.relabel();
+        if (latestMainState) realMain.render(latestMainState);
+        if (pendingMainFocus && open && view === 'main') {
+          pendingMainFocus = false;
+          requestAnimationFrame(() => realMain?.measureButton?.focus({ preventScroll: true }));
+        }
+        onLayoutChange?.();
+        return realMain;
+      }).catch((err) => {
+        mainPromise = null;
+        throw err;
+      });
+    }
+    return mainPromise;
+  }
+  const main = {
+    get view() { return realMain ? realMain.view : mainHost; },
+    get measureButton() { return realMain?.measureButton || null; },
+    render(state) {
+      latestMainState = state;
+      if (realMain) {
+        realMain.render(state);
+      } else if (open && view === 'main') {
+        ensureMain().catch(() => {});
+      }
+    },
+    relabel() { realMain?.relabel(); },
+    weatherMode: () => (realMain ? realMain.weatherMode() : fallbackWeatherMode),
+    setWeatherMode(mode) {
+      if (!weatherModes.includes(mode)) return false;
+      fallbackWeatherMode = mode;
+      return realMain ? realMain.setWeatherMode(mode) : true;
+    },
+    weatherCategory: () => (realMain ? realMain.weatherCategory() : fallbackWeatherCategory),
+    weatherProvider: () => (realMain
+      ? realMain.weatherProvider()
+      : (fallbackWeatherProviders[fallbackWeatherCategory] || readWeatherProvider())),
+    setWeatherCategory(category) {
+      if (!weatherCategories.includes(category)) return false;
+      fallbackWeatherCategory = category;
+      if (realMain) return realMain.setWeatherCategory(category);
       writeWeatherCategory(category);
       coordinates.render();
+      return true;
     },
-    onWeatherProviderChange: (category, provider) => {
-      writeWeatherProvider(category, provider);
+    setWeatherProvider(provider) {
+      const targetCategory = weatherCategories.find((cat) => (weatherProvidersByCategory[cat] || []).includes(provider));
+      if (!targetCategory) return false;
+      fallbackWeatherCategory = targetCategory;
+      fallbackWeatherProviders[targetCategory] = provider;
+      if (realMain) return realMain.setWeatherProvider(provider);
+      writeWeatherCategory(targetCategory);
+      writeWeatherProvider(targetCategory, provider);
       coordinates.render();
+      return true;
     },
-    theme: readTheme,
-    themeModes,
-    onMeasure: () => startMeasure(),
-    onCoordinates: () => {
-      if (measurement.active()) measurement.stop();
-      showView('coordinate');
+    isWeatherModeEnabled: (mode) => !(mode === 'highest' && !weatherHasElevation()),
+    focusMeasure() {
+      if (realMain) {
+        realMain.measureButton?.focus({ preventScroll: true });
+      } else {
+        pendingMainFocus = true;
+        ensureMain().catch(() => {});
+      }
     },
-    onExport: () => {
-      if (measurement.active()) measurement.stop();
-      showView('export');
-      requestAnimationFrame(() => exportSettingsPanel?.focus());
+    destroy() {
+      mainDestroyed = true;
+      pendingMainFocus = false;
     },
-    onAttachments: () => {
-      if (measurement.active()) measurement.stop();
-      showView('attachments');
-    },
-    onEdit: () => onEdit?.(),
-    onWeather: (mode, provider) => onWeather?.(mode, provider),
-    onThemes: () => {
-      if (measurement.active()) measurement.stop();
-      showView('themes');
-    },
-    onUpdate: () => {
-      if (measurement.active()) measurement.stop();
-      showView('update');
-      const st = updateTool.getState();
-      if (st.status === 'idle' || st.status === 'error') updateTool.triggerCheck(true);
-    },
-    onClose: () => closePanel(),
-  });
+  };
 
   function render() {
     if (!panel) return;
@@ -463,6 +680,7 @@ export function createToolbox({
 
   function openPanel({ focus = true } = {}) {
     if (!panel || open) return;
+    void ensureStylesheet('css/toolbox.css', { id: 'toolbox-stylesheet' });
     onOpen?.();
     open = true;
     panel.hidden = false;
@@ -471,6 +689,10 @@ export function createToolbox({
     onLayoutChange?.();
     if (focus) {
       requestAnimationFrame(() => {
+        if (view === 'main') {
+          main.focusMeasure();
+          return;
+        }
         const target = view === 'measure'
           ? measureTool.stopButton
           : view === 'coordinate'
@@ -756,8 +978,11 @@ export function createToolbox({
     refreshTheme: () => render(),
     destroy() {
       lifecycle.abort();
+      main.destroy();
       coordinates.destroy();
+      attachments.destroy();
       measureTool.destroy();
+      updateTool.destroy();
       map.off('click', closePanel);
     },
     relabel() {

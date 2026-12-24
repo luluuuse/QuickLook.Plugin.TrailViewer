@@ -11,11 +11,15 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
-_暂无。_
+#### 优化
+
+- **首屏打开更轻快**：按空格键预览单条轨迹时，工具箱面板、自定义图源表单、多轨迹对比、分段表格与轨迹编辑等二级功能改为首次打开时再按需加载，显著减少首屏加载量并缩短出图耗时。
 
 ### English
 
-_None yet._
+#### Changed
+
+- **Faster Initial Preview Load:** Secondary panels and workflows—including the toolbox drawer, custom map source form, multi-track comparison, split table, and track editor—now load on demand when first opened, reducing initial load size and speeding up first-frame display.
 
 ## 1.73.0 — 2026-12-24
 

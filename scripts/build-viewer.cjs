@@ -7,12 +7,12 @@ const FIRST_SCREEN_CSS = [
   'tokens.css',
   'panels.css',
   'profile.css',
-  'toolbox.css',
   'layers.css',
   'map-data.css',
 ];
 
 const LAZY_CSS = [
+  'toolbox.css',
   'editor.css',
   'recap.css',
   'layer-settings.css',

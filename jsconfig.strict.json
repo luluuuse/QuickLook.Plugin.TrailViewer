@@ -74,6 +74,7 @@
     "viewer/recap-studio.js",
     "viewer/ui-feedback.js",
     "viewer/focus.js",
+    "viewer/regional-presets-data.js",
     "viewer/regional-presets.js",
     "viewer/swiss-scale.js"
   ]

@@ -1,5 +1,5 @@
 import { createRouteModel } from './route-model.js';
-import { summarize } from './gpx.js';
+import { summarize } from './track-summary.js';
 import { splitCount } from './split-analysis.js';
 import { distanceStepMeters } from './format.js';
 import { gradeAwareHikeSeconds } from './track-analysis.js';

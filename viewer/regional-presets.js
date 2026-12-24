@@ -1,4 +1,4 @@
-import { REGIONAL_PRESETS } from './layer-custom-form.js';
+import { REGIONAL_PRESETS } from './regional-presets-data.js';
 import { readStored, writeStored } from './storage.js';
 
 const DISMISSED_KEY = 'dismissedRegionalPresets';

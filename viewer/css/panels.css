@@ -2770,3 +2770,80 @@ body:not(.with-profile) .map3d-hud-left {
 body.info-compact .info-intent-bar {
   display: none;
 }
+
+/* First-screen toolbox launcher button (full panel styles live in lazy-loaded toolbox.css). */
+.toolbox-switch {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  height: var(--toolbar-height);
+  border-radius: var(--toolbar-radius);
+}
+
+.toolbox-switch > button {
+  display: grid;
+  width: var(--toolbar-height);
+  height: var(--toolbar-height);
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--toolbar-border);
+  cursor: pointer;
+}
+
+.toolbox-switch > button.active,
+.toolbox-switch > button.active:hover,
+.toolbox-switch > button[aria-expanded="true"],
+.toolbox-switch > button[aria-expanded="true"]:hover {
+  background: linear-gradient(var(--icon-active-background), var(--icon-active-background)), var(--toolbar-surface);
+  color: var(--icon-active);
+  box-shadow: var(--toolbar-shadow), inset 0 -2px var(--icon-active-line);
+}
+
+:root[data-theme="ios"] .toolbox-switch > button.active,
+:root[data-theme="ios"] .toolbox-switch > button[aria-expanded="true"] {
+  border-color: var(--glass-selected-border);
+  background: linear-gradient(var(--glass-selected-bg), var(--glass-selected-bg)), var(--toolbar-surface);
+  color: var(--glass-selected-fg);
+  box-shadow: var(--toolbar-shadow), inset 0 1px 2px rgba(255, 255, 255, 0.32);
+}
+
+:root[data-theme="ios"] .toolbox-switch > button.active:not(:disabled):hover,
+:root[data-theme="ios"] .toolbox-switch > button[aria-expanded="true"]:not(:disabled):hover {
+  border-color: var(--glass-selected-border);
+  background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)),
+    linear-gradient(var(--glass-selected-bg), var(--glass-selected-bg)),
+    var(--toolbar-surface);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-switch > button.active:not(:disabled):hover,
+:root[data-theme="ios"][data-map-tone="light"] .toolbox-switch > button[aria-expanded="true"]:not(:disabled):hover {
+  border-color: var(--glass-selected-border);
+  background: linear-gradient(
+      color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%),
+      color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%)
+    ),
+    var(--toolbar-surface);
+  color: var(--glass-selected-fg);
+}
+
+.toolbox-switch > button.has-update {
+  position: relative;
+}
+
+.toolbox-switch > button.has-update::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--panel-solid);
+  pointer-events: none;
+}
+
+.toolbox-panel[hidden] {
+  display: none;
+}

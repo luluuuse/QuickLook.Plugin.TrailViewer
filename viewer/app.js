@@ -7,8 +7,6 @@ import { createRouteModel } from './route-model.js';
 import { ensureI18nDomain, getLang, isChinese, onLangChange, setLang, t, units } from './i18n.js';
 import { ensureStylesheet } from './lazy-css.js';
 import { createSingleTrackRecog } from './single-track-recog.js';
-import { createCompareSession } from './compare-session.js';
-import { createEditorSession } from './editor-session.js';
 import { createLazyMeasurement, createLazyOverlayExport, createLazyPlaybackBinding } from './lazy-tools.js';
 import { THEMES, getTheme, initTheme, onThemeChange, setTheme } from './theme.js';
 import { attachSwissScaleRatio } from './swiss-scale.js';
@@ -53,7 +51,6 @@ import { getDiagnostics, recordDiagnostic } from './diagnostics.js';
 import { createSummaryView, trackSummaryText } from './summary-view.js';
 import { matchActivityPreset } from './activity-presets.js';
 import { analyseSplits, splitCount } from './split-analysis.js';
-import { createSplitsView } from './split-view.js';
 import { createTrackLayer } from './track-layer.js';
 import { createTrackViewController } from './track-view-controller.js';
 import { createTrackColorControl, savedTrackColor } from './track-color-control.js';
@@ -88,7 +85,7 @@ import {
   weatherUrl,
   zoomFor,
 } from './weather.js';
-import { installLeafletIcons } from './icons.js';
+import { iconElement, installLeafletIcons } from './icons.js';
 import { gradeAwareHikeSeconds } from './track-analysis.js';
 import { readStored, writeStored } from './storage.js';
 import { computeSunTimes } from './sun-times.js';
@@ -341,15 +338,99 @@ function repaintLocalized() {
 
 let splitData = null;
 let loadSplitsData = () => null;
-const splitController = createSplitsView({
-  el,
-  t,
-  formatSpeed,
-  formatTimer,
-  loadData: () => loadSplitsData(),
-  onLayoutChange: () => mapViewController?.refreshControls({ refitHome: false }),
-  onSelect: (split) => focusSplit(split),
-});
+const splitPanelEl = /** @type {HTMLElement | null} */ (document.getElementById('splits'));
+let realSplitController = null;
+let splitControllerPromise = null;
+let latestSplitSummary = null;
+let latestSplitOpts = null;
+function renderSplitPlaceholder(nextSummary, opts = {}) {
+  if (!splitPanelEl) return;
+  const count = Number.isFinite(opts.expectedCount) ? opts.expectedCount : 0;
+  const available = Boolean(opts.available) && count > 0;
+  splitPanelEl.hidden = !available;
+  splitPanelEl.dataset.mode = 'basic';
+  splitPanelEl.classList.remove('expanded');
+  if (!available) {
+    splitPanelEl.replaceChildren();
+    return;
+  }
+  let toggleEl = /** @type {HTMLButtonElement | null} */ (splitPanelEl.querySelector('#splits-toggle'));
+  if (!toggleEl) {
+    const headerEl = el('div', 'split-panel-header');
+    toggleEl = /** @type {HTMLButtonElement} */ (el('button', 'split-toggle'));
+    toggleEl.type = 'button';
+    toggleEl.id = 'splits-toggle';
+    toggleEl.setAttribute('aria-controls', 'splits-content');
+    const label = el('span', 'split-toggle-label');
+    label.id = 'splits-title';
+    const titleTextEl = el('span', 'split-title-text', '');
+    label.append(iconElement('route', { className: 'split-icon' }), titleTextEl);
+    const countEl = el('span', 'split-toggle-count', '');
+    const compactCountEl = el('span', 'split-toggle-count-compact', '');
+    toggleEl.append(label, countEl, compactCountEl, iconElement('chevron-down', { className: 'split-chevron' }));
+    toggleEl.addEventListener('click', () => { void splitController.open(); });
+    headerEl.append(toggleEl);
+    splitPanelEl.setAttribute('aria-labelledby', 'splits-title');
+    splitPanelEl.replaceChildren(headerEl);
+  }
+  toggleEl.setAttribute('aria-expanded', 'false');
+  const openTitle = t('splits.openTitle');
+  toggleEl.title = openTitle;
+  toggleEl.setAttribute('aria-label', openTitle);
+  const titleNode = splitPanelEl.querySelector('.split-title-text');
+  if (titleNode) titleNode.textContent = t(isImperial() ? 'splits.titleImperial' : 'splits.title');
+  const countNode = splitPanelEl.querySelector('.split-toggle-count');
+  if (countNode) countNode.textContent = t('splits.count', { count });
+  const compactNode = splitPanelEl.querySelector('.split-toggle-count-compact');
+  if (compactNode) compactNode.textContent = String(count);
+}
+function ensureSplitController() {
+  if (realSplitController) return Promise.resolve(realSplitController);
+  if (!splitControllerPromise) {
+    splitControllerPromise = import('./split-view.js').then(({ createSplitsView }) => {
+      splitPanelEl?.replaceChildren();
+      realSplitController = createSplitsView({
+        el,
+        t,
+        formatSpeed,
+        formatTimer,
+        loadData: () => loadSplitsData(),
+        onLayoutChange: () => mapViewController?.refreshControls({ refitHome: false }),
+        onSelect: (split) => focusSplit(split),
+      });
+      if (latestSplitSummary) {
+        realSplitController.render(latestSplitSummary, latestSplitOpts || { reset: true });
+      }
+      return realSplitController;
+    }).catch((err) => {
+      splitControllerPromise = null;
+      throw err;
+    });
+  }
+  return splitControllerPromise;
+}
+const splitController = {
+  render(nextSummary, opts = {}) {
+    latestSplitSummary = nextSummary;
+    latestSplitOpts = opts;
+    if (realSplitController) {
+      realSplitController.render(nextSummary, opts);
+    } else {
+      renderSplitPlaceholder(nextSummary, opts);
+    }
+  },
+  open: () => (realSplitController ? realSplitController.open() : ensureSplitController().then((ctrl) => ctrl.open())),
+  close: () => { realSplitController?.close(); },
+  toggle: () => (realSplitController ? realSplitController.toggle() : ensureSplitController().then((ctrl) => ctrl.open())),
+  isOpen: () => Boolean(realSplitController?.isOpen()),
+  select: (index) => (realSplitController ? realSplitController.select(index) : ensureSplitController().then((ctrl) => { ctrl.open(); ctrl.select(index); })),
+  clearSelection: () => { realSplitController?.clearSelection(); },
+  selected: () => (realSplitController ? realSplitController.selected() : null),
+  loaded: () => Boolean(realSplitController?.loaded()),
+  mode: () => (realSplitController ? realSplitController.mode() : 'basic'),
+  setMode: (mode) => (realSplitController ? realSplitController.setMode(mode) : ensureSplitController().then((ctrl) => ctrl.setMode(mode))),
+  toggleMode: () => (realSplitController ? realSplitController.toggleMode() : ensureSplitController().then((ctrl) => ctrl.toggleMode())),
+};
 async function copySummaryText(text) {
   try {
     await copyText(text);
@@ -632,32 +713,123 @@ function formatTrackParseError(err) {
   return known ? err.message : t('error.unexpected', { detail: err?.message || String(err) });
 }
 
-const compareSession = createCompareSession({
-  el,
-  t,
-  isChinese,
-  ensureI18nDomain,
-  formatDistance,
-  formatElevation,
-  showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
-  post,
-  hostBridge,
-  parseTrackBytes,
-  formatTrackParseError,
-  profileController,
-  getTheme,
-  getFileName: () => fileName,
-  getLiveState: () => currentLiveState,
-  getEditedGpx: () => currentEditedGpx,
-  getActiveTrackLayer: () => activeTrackLayer,
-  getToolboxController: () => toolboxController,
-  getTrackViewController: () => trackViewController,
-  getTrackColorControl: () => trackColorControl,
-  getActive3D: () => active3D(),
-  getEditorStore: () => editorSession?.getStore(),
-  renderInfo,
-  syncPreferences: () => syncPreferences(),
-});
+let realCompareSession = null;
+let compareSessionPromise = null;
+let seasonalRecapFallbackCtrl = null;
+function getSeasonalRecapWindowFallback() {
+  const now = new Date();
+  const month = now.getMonth() + 1;
+  if (month === 11 || month === 12) return { active: true, year: now.getFullYear() };
+  if (month === 1) return { active: true, year: now.getFullYear() - 1 };
+  return { active: false, year: now.getFullYear() };
+}
+function ensureCompareSession() {
+  if (realCompareSession) return Promise.resolve(realCompareSession);
+  if (!compareSessionPromise) {
+    compareSessionPromise = import('./compare-session.js').then(({ createCompareSession }) => {
+      realCompareSession = createCompareSession({
+        el,
+        t,
+        isChinese,
+        ensureI18nDomain,
+        formatDistance,
+        formatElevation,
+        showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
+        post,
+        hostBridge,
+        parseTrackBytes,
+        formatTrackParseError,
+        profileController,
+        getTheme,
+        getFileName: () => fileName,
+        getLiveState: () => currentLiveState,
+        getEditedGpx: () => currentEditedGpx,
+        getActiveTrackLayer: () => activeTrackLayer,
+        getToolboxController: () => toolboxController,
+        getTrackViewController: () => trackViewController,
+        getTrackColorControl: () => trackColorControl,
+        getActive3D: () => active3D(),
+        getEditorStore: () => editorSession?.getStore(),
+        renderInfo,
+        syncPreferences: () => syncPreferences(),
+      });
+      return realCompareSession;
+    }).catch((err) => {
+      compareSessionPromise = null;
+      throw err;
+    });
+  }
+  return compareSessionPromise;
+}
+const compareSession = {
+  getTracks: () => (realCompareSession ? realCompareSession.getTracks() : []),
+  getCount: () => (realCompareSession ? realCompareSession.getCount() : 0),
+  getFirstTrackName: () => (realCompareSession ? realCompareSession.getFirstTrackName() : ''),
+  comparisonRefEntries: () => (realCompareSession ? realCompareSession.comparisonRefEntries() : []),
+  renderCompareBanner: () => { realCompareSession?.renderCompareBanner(); },
+  layoutCompareBanner: () => { realCompareSession?.layoutCompareBanner(); },
+  clearComparisonTrack: (opts) => { realCompareSession?.clearComparisonTrack(opts); },
+  pickComparisonTrack: () => ensureCompareSession().then((s) => s.pickComparisonTrack()),
+  triggerAnnualRecapFlow: () => ensureCompareSession().then((s) => s.triggerAnnualRecapFlow()),
+  mountSeasonalRecapControl(LRef, mapRef) {
+    if (realCompareSession) return realCompareSession.mountSeasonalRecapControl(LRef, mapRef);
+    const info = getSeasonalRecapWindowFallback();
+    const dismissKey = `seasonalRecapDismissed:${info.year}`;
+    if (!info.active || readStored(dismissKey) === '1') return null;
+    let wrap = null;
+    let labelEl = null;
+    let mainBtn = null;
+    let closeBtn = null;
+    const updateLabels = () => {
+      if (!mainBtn || !labelEl || !closeBtn) return;
+      labelEl.textContent = t('recap.promoLabel');
+      const title = t('recap.promoTitle', { year: info.year });
+      mainBtn.title = title;
+      mainBtn.setAttribute('aria-label', title);
+      const dismissText = t('recap.promoDismiss');
+      closeBtn.title = dismissText;
+      closeBtn.setAttribute('aria-label', dismissText);
+    };
+    const Control = LRef.Control.extend({
+      options: { position: 'topright' },
+      onAdd() {
+        const container = el('div', 'leaflet-control recap-promo-switch');
+        wrap = container;
+        LRef.DomEvent.disableClickPropagation(container);
+        LRef.DomEvent.disableScrollPropagation(container);
+        mainBtn = el('button', 'recap-promo-btn');
+        mainBtn.type = 'button';
+        const star = el('span', 'recap-promo-star', '\u2726');
+        star.setAttribute('aria-hidden', 'true');
+        const yearEl = el('span', 'recap-promo-year', String(info.year));
+        labelEl = el('span', 'recap-promo-label', t('recap.promoLabel'));
+        mainBtn.append(star, yearEl, labelEl);
+        mainBtn.addEventListener('click', () => { void compareSession.triggerAnnualRecapFlow(); });
+        closeBtn = el('button', 'recap-promo-close', '\u00d7');
+        closeBtn.type = 'button';
+        closeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          writeStored(dismissKey, '1');
+          if (wrap) wrap.hidden = true;
+          compareSession.layoutCompareBanner();
+        });
+        container.append(mainBtn, closeBtn);
+        updateLabels();
+        return container;
+      },
+    });
+    new Control().addTo(mapRef);
+    seasonalRecapFallbackCtrl = { relabel: updateLabels };
+    return seasonalRecapFallbackCtrl;
+  },
+  relabelSeasonalRecap: () => {
+    realCompareSession?.relabelSeasonalRecap();
+    seasonalRecapFallbackCtrl?.relabel();
+  },
+  isRecapStudioOpen: () => Boolean(realCompareSession?.isRecapStudioOpen()),
+  handleRecapEscape: () => Boolean(realCompareSession?.handleRecapEscape()),
+  refreshRecapStudio: (opts) => { realCompareSession?.refreshRecapStudio(opts); },
+};
 const {
   comparisonRefEntries,
   renderCompareBanner,
@@ -674,55 +846,76 @@ let toggle3DView = () => {};
 let sync3DTracks = () => {};
 let open3DWaypointCard = (/** @type {any} */ _point, /** @type {{ focus?: boolean }} */ _opts = {}) => {};
 
-editorSession = createEditorSession({
-  L,
-  el,
-  t,
-  params,
-  formatDistance,
-  distanceStepMeters,
-  hasQuickLookHost,
-  hostBridge,
-  profileController,
-  trackLayer,
-  waypointController,
-  waypointContent,
-  photoViewer,
-  splitController,
-  renderInfo,
-  syncHostTitleMeta,
-  setTrackTimezoneByLongitude,
-  clearActiveHighlight,
-  bindPlaybackToProfile,
-  clearComparisonTrack,
-  syncPreferences: () => syncPreferences(),
-  showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
-  getContext: () => editorContext,
-  getCurrentEditedGpx: () => currentEditedGpx,
-  setCurrentEditedGpx: (next) => { currentEditedGpx = next; },
-  getViewMode: () => viewMode,
-  setViewMode: (next) => { viewMode = next; },
-  getMapInstance: () => mapInstance,
-  getActiveProfile: () => activeProfile,
-  setActiveProfile: (next) => { activeProfile = next; },
-  getActiveScrub: () => activeScrub,
-  setActiveScrub: (next) => { activeScrub = next; },
-  getActiveTrackLayer: () => activeTrackLayer,
-  setActiveTrackLayer: (next) => { activeTrackLayer = next; },
-  getTrackColorControl: () => trackColorControl,
-  setTrackColorControl: (next) => { trackColorControl = next; },
-  getMapViewController: () => mapViewController,
-  getTrackViewController: () => trackViewController,
-  getMeasurementController: () => measurementController,
-  getOverlayExport: () => overlayExport,
-  getToolboxController: () => toolboxController,
-  getLayerSwitch: () => layerSwitch,
-  getPlaybackController: () => playbackController,
-  getUpdatePhotoAttachments: () => updatePhotoAttachments,
-  resetSplitData: () => { splitData = null; },
-  exit3DView: (opts) => exit3DView(opts),
-  sync3DTracks: () => sync3DTracks(),
-});
+let realEditorSession = null;
+let editorSessionPromise = null;
+function ensureEditorSession() {
+  if (realEditorSession) return Promise.resolve(realEditorSession);
+  if (!editorSessionPromise) {
+    editorSessionPromise = import('./editor-session.js').then(({ createEditorSession }) => {
+      realEditorSession = createEditorSession({
+        L,
+        el,
+        t,
+        params,
+        formatDistance,
+        distanceStepMeters,
+        hasQuickLookHost,
+        hostBridge,
+        profileController,
+        trackLayer,
+        waypointController,
+        waypointContent,
+        photoViewer,
+        splitController,
+        renderInfo,
+        syncHostTitleMeta,
+        setTrackTimezoneByLongitude,
+        clearActiveHighlight,
+        bindPlaybackToProfile,
+        clearComparisonTrack,
+        syncPreferences: () => syncPreferences(),
+        showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
+        getContext: () => editorContext,
+        getCurrentEditedGpx: () => currentEditedGpx,
+        setCurrentEditedGpx: (next) => { currentEditedGpx = next; },
+        getViewMode: () => viewMode,
+        setViewMode: (next) => { viewMode = next; },
+        getMapInstance: () => mapInstance,
+        getActiveProfile: () => activeProfile,
+        setActiveProfile: (next) => { activeProfile = next; },
+        getActiveScrub: () => activeScrub,
+        setActiveScrub: (next) => { activeScrub = next; },
+        getActiveTrackLayer: () => activeTrackLayer,
+        setActiveTrackLayer: (next) => { activeTrackLayer = next; },
+        getTrackColorControl: () => trackColorControl,
+        setTrackColorControl: (next) => { trackColorControl = next; },
+        getMapViewController: () => mapViewController,
+        getTrackViewController: () => trackViewController,
+        getMeasurementController: () => measurementController,
+        getOverlayExport: () => overlayExport,
+        getToolboxController: () => toolboxController,
+        getLayerSwitch: () => layerSwitch,
+        getPlaybackController: () => playbackController,
+        getUpdatePhotoAttachments: () => updatePhotoAttachments,
+        resetSplitData: () => { splitData = null; },
+        exit3DView: (opts) => exit3DView(opts),
+        sync3DTracks: () => sync3DTracks(),
+      });
+      return realEditorSession;
+    }).catch((err) => {
+      editorSessionPromise = null;
+      throw err;
+    });
+  }
+  return editorSessionPromise;
+}
+editorSession = {
+  isActive: () => Boolean(realEditorSession?.isActive()),
+  getStore: () => realEditorSession?.getStore() || null,
+  getShell: () => realEditorSession?.getShell() || null,
+  getOverlay: () => realEditorSession?.getOverlay() || null,
+  openTrackEditor: (opts) => ensureEditorSession().then((session) => session.openTrackEditor(opts)),
+};
 const openTrackEditor = (opts) => editorSession.openTrackEditor(opts);
 const uiFeedback = createUiFeedback({
   t,
