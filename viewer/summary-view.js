@@ -9,6 +9,7 @@ import {
 import { setIcon } from './icons.js';
 import { readStored, writeStored } from './storage.js';
 import { matchActivityPreset } from './activity-presets.js';
+import { resolveSummaryHeading } from './track-name-policy.js';
 
 function formatActivityType(value) {
   if (!value) return '';
@@ -148,12 +149,14 @@ export function createSummaryView({
     });
     box.append(pillButton);
 
+    const displayTitle = resolveSummaryHeading(gpx.name, fileName);
     const headingRow = el('div', 'info-heading');
-    const heading = el('h1', null, gpx.name || fileName);
-    const baseHeadingTitle = gpx.name && gpx.name !== fileName
-      ? `${gpx.name}\n${t('info.fileHint', { name: fileName })}`
-      : fileName;
-    heading.title = `${baseHeadingTitle}\n${t('info.narrowCollapse')}`;
+    const heading = el('h1', null, displayTitle);
+    const titleLines = [displayTitle];
+    if (gpx.name && gpx.name !== displayTitle) titleLines.push(gpx.name);
+    if (fileName && fileName !== displayTitle) titleLines.push(t('info.fileHint', { name: fileName }));
+    titleLines.push(t('info.narrowCollapse'));
+    heading.title = titleLines.join('\n');
     heading.addEventListener('click', () => {
       if (isNarrow()) {
         narrowExpanded = false;
@@ -251,6 +254,7 @@ export function createSummaryView({
         }
 
         const hintEl = el('div', 'info-rename-hint', routeSuggestion.hint);
+        hintEl.title = routeSuggestion.hint;
         const actions = el('div', 'info-rename-actions');
         const cancelBtn = el('button', 'info-rename-btn', t('route.renameCancel'));
         cancelBtn.type = 'button';
@@ -298,7 +302,9 @@ export function createSummaryView({
         });
 
         actions.append(cancelBtn, confirmBtn);
-        pop.append(inputRow, hintEl, actions);
+        const foot = el('div', 'info-rename-foot');
+        foot.append(hintEl, actions);
+        pop.append(inputRow, foot);
         suggestWrap.append(pop);
       }
 
@@ -306,7 +312,11 @@ export function createSummaryView({
     } else if (shareInvite) {
       const inviteWrap = el('div', 'info-route-suggest');
       const card = el('div', 'info-share-invite');
-      card.append(el('div', null, t('route.shareInviteText')));
+      card.title = t('recap.cloudShareTitle');
+      const titleRow = el('div', 'info-share-invite-title');
+      titleRow.append(el('span', 'info-share-invite-star', '✦'), el('span', 'info-share-invite-text', t('route.shareInviteText')));
+      const foot = el('div', 'info-rename-foot');
+      const privacyEl = el('span', 'info-share-invite-privacy', t('route.shareInvitePrivacy'));
       const actions = el('div', 'info-rename-actions');
       const dismissBtn = el('button', 'info-rename-btn', t('route.shareInviteDismiss'));
       dismissBtn.type = 'button';
@@ -327,7 +337,8 @@ export function createSummaryView({
         onLayoutChange?.();
       });
       actions.append(dismissBtn, enableBtn);
-      card.append(actions);
+      foot.append(privacyEl, actions);
+      card.append(titleRow, foot);
       inviteWrap.append(card);
       box.append(inviteWrap);
     }

@@ -6,6 +6,9 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Security;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 
@@ -73,6 +76,114 @@ internal sealed partial class TrailViewerPanel
         return cleaned;
     }
 
+    internal static string CleanTrackInternalName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var sb = new StringBuilder(Math.Min(raw!.Length, 120));
+        foreach (var ch in raw.Trim())
+        {
+            if (char.IsControl(ch)) continue;
+            sb.Append(ch);
+            if (sb.Length >= 120) break;
+        }
+        return sb.ToString().Trim();
+    }
+
+    private static string? ReplaceOrInsertDirectName(
+        string xml,
+        string containerTag,
+        string stopTagsPattern,
+        string escapedName,
+        bool allowInsert)
+    {
+        var openMatch = Regex.Match(
+            xml,
+            $@"<\s*(?:[\w.-]+:)?{containerTag}\b[^>]*>",
+            RegexOptions.IgnoreCase);
+        if (!openMatch.Success) return null;
+
+        var startPos = openMatch.Index + openMatch.Length;
+        var stopMatch = Regex.Match(
+            xml.Substring(startPos),
+            $@"<\s*/\s*(?:[\w.-]+:)?{containerTag}\s*>|<\s*(?:[\w.-]+:)?(?:{stopTagsPattern})\b",
+            RegexOptions.IgnoreCase);
+        var limitLen = stopMatch.Success ? stopMatch.Index : Math.Min(xml.Length - startPos, 16384);
+        var headerSlice = xml.Substring(startPos, limitLen);
+
+        var nameMatch = Regex.Match(
+            headerSlice,
+            @"<\s*(?:[\w.-]+:)?name\b[^>]*>[\s\S]*?<\s*/\s*(?:[\w.-]+:)?name\s*>|<\s*(?:[\w.-]+:)?name\b[^>]*/>",
+            RegexOptions.IgnoreCase);
+        if (nameMatch.Success)
+        {
+            var absStart = startPos + nameMatch.Index;
+            return xml.Substring(0, absStart)
+                + $"<name>{escapedName}</name>"
+                + xml.Substring(absStart + nameMatch.Length);
+        }
+
+        if (!allowInsert) return null;
+        return xml.Substring(0, startPos)
+            + $"\n    <name>{escapedName}</name>"
+            + xml.Substring(startPos);
+    }
+
+    internal static bool TryUpdateXmlTrackName(string filePath, string? newName)
+    {
+        var cleanName = CleanTrackInternalName(newName);
+        if (string.IsNullOrEmpty(cleanName) || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return false;
+
+        var ext = Path.GetExtension(filePath);
+        var isKml = string.Equals(ext, ".kml", StringComparison.OrdinalIgnoreCase);
+        var isGpx = string.Equals(ext, ".gpx", StringComparison.OrdinalIgnoreCase);
+        if (!isKml && !isGpx) return false;
+
+        try
+        {
+            var info = new FileInfo(filePath);
+            if (info.Length == 0 || info.Length > 64L * 1024 * 1024)
+                return false;
+
+            var xml = File.ReadAllText(filePath, Encoding.UTF8);
+            var escaped = SecurityElement.Escape(cleanName) ?? cleanName;
+            string? updated = null;
+
+            if (isKml)
+            {
+                updated = ReplaceOrInsertDirectName(
+                    xml,
+                    "Document",
+                    "Folder|Placemark|Style|StyleMap|NetworkLink|GroundOverlay|ScreenOverlay",
+                    escaped,
+                    allowInsert: true)
+                    ?? ReplaceOrInsertDirectName(
+                        xml,
+                        "Placemark",
+                        "Point|LineString|Polygon|MultiGeometry|Track",
+                        escaped,
+                        allowInsert: true);
+            }
+            else
+            {
+                updated = ReplaceOrInsertDirectName(xml, "metadata", "bounds|link|author|copyright|extensions", escaped, allowInsert: false)
+                    ?? ReplaceOrInsertDirectName(xml, "gpx", "metadata|wpt|rte|trk|extensions", escaped, allowInsert: false)
+                    ?? ReplaceOrInsertDirectName(xml, "trk", "trkseg|extensions", escaped, allowInsert: true)
+                    ?? ReplaceOrInsertDirectName(xml, "rte", "rtept|extensions", escaped, allowInsert: true);
+            }
+
+            if (updated == null || string.Equals(updated, xml, StringComparison.Ordinal))
+                return false;
+
+            AtomicFile.WriteText(filePath, updated);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
     private async System.Threading.Tasks.Task RenameTracksAsync(string rawPayload)
     {
         if (_disposed) return;
@@ -95,14 +206,15 @@ internal sealed partial class TrailViewerPanel
             }
 
             // Snapshot source paths on the UI thread before performing File.Move on a background worker.
-            var plannedMoves = new List<Tuple<string, string, string?>>(rawItems.Length);
+            var plannedMoves = new List<Tuple<string, string, string?, string>>(rawItems.Length);
             foreach (var entryObj in rawItems)
             {
                 if (entryObj is not IDictionary<string, object> entry) continue;
                 var sourceId = entry.TryGetValue("sourceId", out var sid) ? Convert.ToString(sid) ?? string.Empty : string.Empty;
                 var rawBase = entry.TryGetValue("newBaseName", out var nb) ? Convert.ToString(nb) ?? string.Empty : string.Empty;
+                var rawTrackName = entry.TryGetValue("trackName", out var tn) ? Convert.ToString(tn) ?? string.Empty : string.Empty;
                 if (string.IsNullOrWhiteSpace(sourceId)) continue;
-                plannedMoves.Add(Tuple.Create(sourceId, rawBase, ResolveLoadedTrackPath(sourceId)));
+                plannedMoves.Add(Tuple.Create(sourceId, rawBase, ResolveLoadedTrackPath(sourceId), rawTrackName));
             }
 
             var succeededRenames = new List<KeyValuePair<string, string>>();
@@ -113,6 +225,7 @@ internal sealed partial class TrailViewerPanel
                     var sourceId = move.Item1;
                     var rawBase = move.Item2;
                     var srcPath = move.Item3;
+                    var trackName = move.Item4;
                     if (string.IsNullOrWhiteSpace(srcPath) || !File.Exists(srcPath))
                     {
                         results.Add(new Dictionary<string, object> { ["sourceId"] = sourceId, ["status"] = "missing" });
@@ -146,6 +259,8 @@ internal sealed partial class TrailViewerPanel
                     try
                     {
                         File.Move(srcPath, destPath);
+                        if (!string.IsNullOrWhiteSpace(trackName))
+                            TryUpdateXmlTrackName(destPath, trackName);
                         succeededRenames.Add(new KeyValuePair<string, string>(sourceId, destPath));
                         results.Add(new Dictionary<string, object>
                         {

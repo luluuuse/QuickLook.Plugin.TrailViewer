@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 namespace QuickLook.Plugin.TrailViewer;
 
 /// <summary>
-/// Durable Annual Recap peak names, online peak cache, and personal learned peaks.
+/// Durable Annual Recap custom route names, personal learned peaks, and route fingerprints.
 /// WebView localStorage is bound to a content-hashed virtual host origin that rotates across plugin builds;
 /// storing this JSON beside other user preferences ensures manual edits and AI batch imports survive updates.
 /// </summary>
@@ -17,7 +17,6 @@ internal static class RecapPeakStore
 {
     private const int MaxJsonLength = 512 * 1024;
     private const int MaxCustomNameEntries = 2000;
-    private const int MaxPeakCacheEntries = 2000;
     private const int MaxPersonalPeakEntries = 600;
     private const int MaxRouteFingerprintEntries = 400;
     private const int MaxCloudSentEntries = 800;
@@ -118,26 +117,6 @@ internal static class RecapPeakStore
             }
         }
 
-        var peakCache = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
-        if (root.TryGetValue("peakCache", out var rawCache)
-            && rawCache is IDictionary<string, object> cacheDict)
-        {
-            foreach (var kv in cacheDict)
-            {
-                if (peakCache.Count >= MaxPeakCacheEntries) break;
-                var k = CleanText(kv.Key, 48);
-                if (k.Length == 0 || kv.Value is not IDictionary<string, object> entry) continue;
-                var zh = entry.TryGetValue("zh", out var rawZh) ? CleanText(rawZh as string, MaxNameLength) : string.Empty;
-                if (zh.Length == 0) continue;
-                var en = entry.TryGetValue("en", out var rawEn) ? CleanText(rawEn as string, MaxNameLength) : string.Empty;
-                peakCache[k] = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["zh"] = zh,
-                    ["en"] = en.Length > 0 ? en : zh,
-                };
-            }
-        }
-
         var personalPeaks = new List<Dictionary<string, object>>();
         var seenPersonal = new HashSet<string>(StringComparer.Ordinal);
         if (root.TryGetValue("personalPeaks", out var rawPersonal)
@@ -231,7 +210,6 @@ internal static class RecapPeakStore
         {
             ["v"] = 1,
             ["customNames"] = customNames,
-            ["peakCache"] = peakCache,
             ["personalPeaks"] = personalPeaks,
             ["routeFingerprints"] = routeFingerprints,
             ["cloudSent"] = cloudSent,

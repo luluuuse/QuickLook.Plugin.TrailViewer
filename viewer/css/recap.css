@@ -1243,6 +1243,18 @@
   display: none;
 }
 
+.recap-share-guide-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.recap-share-guide-icon {
+  flex: none;
+  color: #10b981;
+}
+
 .recap-share-guide-text {
   color: var(--text);
   line-height: 1.4;

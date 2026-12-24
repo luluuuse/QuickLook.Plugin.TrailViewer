@@ -1543,7 +1543,7 @@ function resolvePersona(stats) {
 
 /**
  * Peer-learning across tracks in the same recap: if a fallback-named track sits within 6 km
- * of a high-confidence sibling track (custom/title/waypoint/peak/online), inherit its core mountain name.
+ * of a high-confidence sibling track (custom/title/cloud/peak), inherit its core mountain name.
  * @param {any[]} tracks
  */
 export function propagateClusterNames(tracks) {
@@ -1592,7 +1592,7 @@ export function propagateClusterNames(tracks) {
       }
     }
 
-    const SOURCE_RANK = { custom: 4, title: 3, waypoint: 3, cloud: 3, peak: 2, online: 1 };
+    const SOURCE_RANK = { custom: 4, title: 3, cloud: 3, peak: 2 };
     const peerRank = (p) => SOURCE_RANK[p?.nameSource] || 0;
     let bestFpPeer = null;
     let bestFpRes = null;
@@ -2438,7 +2438,7 @@ export function buildRecapDataset(allExtracted, {
   });
 
   // High-confidence recognized mountain/trail names ranked by 5D route prestige weight
-  const CONFIDENT_SOURCES = new Set(['custom', 'title', 'waypoint', 'cloud', 'peak', 'online']);
+  const CONFIDENT_SOURCES = new Set(['custom', 'title', 'cloud', 'peak']);
   const homeLat = tracks.length > 0 ? medianOf(tracks.map((tr) => tr.centroid.lat)) : 0;
   let homeLon = 0;
   if (tracks.length > 0) {

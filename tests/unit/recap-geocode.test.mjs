@@ -12,20 +12,10 @@ globalThis.localStorage = {
 import {
   _resetPeakStoreForTests,
   applySavedTrackNames,
-  coordCacheKey,
   parseAndApplyAiBatchImport,
   saveCustomName,
 } from '../../viewer/recap-geocode.js';
 import { extractRouteFingerprint } from '../../viewer/recap-fingerprint.js';
-
-test('coordCacheKey quantizes nearby coordinates consistently and ignores invalid input', () => {
-  assert.equal(coordCacheKey(null), '');
-  assert.equal(coordCacheKey({ lat: NaN, lon: 120 }), '');
-  const k1 = coordCacheKey({ lat: 30.25001, lon: 120.15001 });
-  const k2 = coordCacheKey({ lat: 30.25004, lon: 120.15004 });
-  assert.ok(k1.length > 0);
-  assert.equal(k1, k2);
-});
 
 test('saveCustomName persists custom route name and applySavedTrackNames restores it while filtering commercial POIs', () => {
   store.clear();

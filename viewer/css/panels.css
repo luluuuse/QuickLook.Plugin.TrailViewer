@@ -312,14 +312,14 @@ body:not(.with-profile) .coordinate-pick-hint {
 }
 
 #info .info-rename-pop {
-  margin-top: 6px;
-  padding: 8px;
+  margin-top: 5px;
+  padding: 6px 7px;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--panel-solid);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 #info .info-rename-row {
@@ -331,13 +331,13 @@ body:not(.with-profile) .coordinate-pick-hint {
 #info .info-rename-input {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 4px 7px;
+  padding: 3px 6px;
   border: 1px solid var(--border-control);
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--surface-input);
   color: var(--text-bright);
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   user-select: text;
 }
 
@@ -352,26 +352,39 @@ body:not(.with-profile) .coordinate-pick-hint {
   color: var(--muted);
 }
 
+#info .info-rename-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 #info .info-rename-hint {
-  font-size: 11px;
+  min-width: 0;
+  font-size: 10.5px;
   color: var(--muted);
-  line-height: 1.35;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 #info .info-rename-actions {
   display: flex;
+  flex: none;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 4px;
 }
 
 #info .info-rename-btn {
-  padding: 3px 9px;
+  padding: 2px 8px;
   border: 1px solid var(--border-control);
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--surface-control);
   color: var(--text);
   font: inherit;
   font-size: 11px;
+  line-height: 1.4;
   cursor: pointer;
 }
 
@@ -395,17 +408,46 @@ body:not(.with-profile) .coordinate-pick-hint {
 }
 
 #info .info-share-invite {
-  margin-top: 6px;
-  padding: 7px 9px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--panel-solid);
+  margin-top: 5px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+  border-radius: 7px;
+  background: var(--accent-tint);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--text);
-  line-height: 1.4;
+  gap: 5px;
+}
+
+#info .info-share-invite-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-bright);
+  line-height: 1.3;
+}
+
+#info .info-share-invite-star {
+  flex: none;
+  color: var(--accent-text);
+}
+
+#info .info-share-invite-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#info .info-share-invite-privacy {
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .info-details-toggle {

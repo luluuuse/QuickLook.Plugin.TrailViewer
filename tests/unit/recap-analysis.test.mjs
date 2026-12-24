@@ -49,16 +49,13 @@ import {
 import {
   _resetPeakStoreForTests,
   applySavedTrackNames,
-  coordCacheKey,
   flushPeakStore,
   formatAiExportList,
   loadCustomNames,
   loadHostPeakStore,
   lookupLearnedRouteFingerprint,
   parseAndApplyAiBatchImport,
-  resolveOnlinePeaksForTracks,
   saveCustomName,
-  savePeakCache,
 } from '../../viewer/recap-geocode.js';
 import { setUnitSystem } from '../../viewer/format.js';
 import { sampleElevationGrid } from '../../viewer/dem-elevation.js';
@@ -684,18 +681,6 @@ test('world map has unique ISO country IDs and online peak lookup honors AbortSi
   }
   assert.equal(findWorldCountry(33.36, 35.17)?.id, 'CY');
   assert.equal(findWorldCountry(45.32, 2.04)?.id, 'SO');
-
-  const controller = new AbortController();
-  controller.abort();
-  const tr = extractRecapTrack(makeTrack({
-    id: 'abort-1',
-    name: '2026-08-01_track',
-    lat: 30.12,
-    lon: 114.22,
-  }), 0);
-  const res = await resolveOnlinePeaksForTracks([tr], { signal: controller.signal });
-  assert.equal(res.aborted, true);
-  assert.equal(res.resolvedCount, 0);
 });
 
 test('loadHostPeakStore blocks host overwrite on timeout and merges late host payload', async () => {
@@ -964,7 +949,7 @@ test('Naming upgrade: platform/device title cleaning, internal track fallback, t
   assert.equal(extractCoreMountainName('少太连穿'), '少太连穿');
 });
 
-test('Naming upgrade: personal peak learning strips route suffixes, cluster propagation guards suburban bleed, and peakCache reuses nearby hits', () => {
+test('Naming upgrade: personal peak learning strips route suffixes and cluster propagation guards suburban bleed', () => {
   _resetPeakStoreForTests();
   try {
     // Track A is manually named with a route/day suffix
@@ -991,14 +976,6 @@ test('Naming upgrade: personal peak learning strips route suffixes, cluster prop
     const trHighGap = extractRecapTrack(makeTrack({ id: 'p-gap', name: '20260504.fit', lat: 30.218, lon: 113.100, elePeak: 2100 }), 3);
     propagateClusterNames([trA, trHighGap]);
     assert.equal(trHighGap.nameSource, 'fallback');
-
-    // Nearby peakCache reuse within 1.8 km
-    const trCacheTarget = extractRecapTrack(makeTrack({ id: 'p-cache', name: '20260505.fit', lat: 26.100, lon: 115.100, elePeak: 1100 }), 4);
-    const nearbyKey = coordCacheKey({ lat: trCacheTarget.peakPoint.lat + 0.010, lon: trCacheTarget.peakPoint.lon }); // ~1.1 km away
-    savePeakCache({ [nearbyKey]: { zh: '灵山', en: 'Lingshan' } });
-    applySavedTrackNames([trCacheTarget]);
-    assert.equal(trCacheTarget.smartNameZh, '灵山');
-    assert.equal(trCacheTarget.nameSource, 'online');
   } finally {
     _resetPeakStoreForTests();
   }
@@ -1593,7 +1570,6 @@ test('Local peak store & fingerprint learning reject commercial POI names and sc
       __TRAILVIEWER_RECAP_PEAKS__: {
         v: 1,
         customNames: { '2026-08-02|564|30.87,116.08': '山韵土菜馆' },
-        peakCache: { '30.877,116.073': { zh: '山韵土菜馆', en: '山韵土菜馆' } },
         personalPeaks: [{ zh: '山韵土菜馆', lat: 30.8774, lon: 116.0729 }],
         routeFingerprints: [{ name: '山韵土菜馆', core: '山韵土菜馆', ...fp }],
       },

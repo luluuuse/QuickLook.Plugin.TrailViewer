@@ -1292,10 +1292,7 @@ async function main() {
       const next = !readCloudShareOptIn();
       writeCloudShareOptIn(next);
       showToast(t(next ? 'recap.cloudShareOnToast' : 'recap.cloudShareOffToast'), 3200);
-      const primaryRecap = singleTrackRecog?.getPrimaryRecapTrack();
-      if (next && primaryRecap?.baseNameSource === 'title' && primaryRecap?.smartNameZh) {
-        void import('./recap-cloud.js').then((m) => m.contributeRouteNameIfOptedIn(primaryRecap.smartNameZh, primaryRecap, { forceOptIn: true }));
-      }
+      singleTrackRecog?.onCloudShareToggled(next);
     },
     onToggleUnitSystem: () => {
       const next = isImperial() ? 'metric' : 'imperial';

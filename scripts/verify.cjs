@@ -192,6 +192,7 @@ async function main() {
     spawnTask('theme:check', process.execPath, [path.join(root, 'scripts', 'theme-check.cjs')]),
     spawnTask('branding:check', process.execPath, [path.join(root, 'scripts', 'branding-check.cjs')]),
     spawnTask('secrets:check', process.execPath, [path.join(root, 'scripts', 'secrets-check.cjs')]),
+    spawnTask('dead-code:check', process.execPath, [path.join(root, 'scripts', 'dead-code-check.cjs')]),
     spawnTask('test:unit', process.execPath, ['--test', ...unitFiles]),
   ];
 

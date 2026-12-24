@@ -1143,7 +1143,7 @@ internal static class SelfTests
         var pts240 = string.Join(",", Enumerable.Range(0, 240).Select(i => (i % 2 == 0 ? 32.1 + i * 0.0002 : 116.2 + i * 0.0002).ToString("F4", System.Globalization.CultureInfo.InvariantCulture)));
         var ptsOdd = string.Join(",", Enumerable.Range(0, 17).Select(i => "30.1000"));
         var ptsTooLong = string.Join(",", Enumerable.Range(0, 302).Select(i => "30.1000"));
-        var payload = "{\"v\":1,\"customNames\":{},\"peakCache\":{},\"personalPeaks\":[],\"routeFingerprints\":["
+        var payload = "{\"v\":1,\"customNames\":{},\"personalPeaks\":[],\"routeFingerprints\":["
             + "{\"name\":\"路线16\",\"core\":\"山A\",\"pts\":[" + pts16 + "],\"distKm\":5.2,\"asc\":300,\"loop\":false},"
             + "{\"name\":\"路线48\",\"core\":\"山B\",\"pts\":[" + pts48 + "],\"distKm\":12.8,\"asc\":900,\"loop\":true},"
             + "{\"name\":\"路线240\",\"core\":\"山C\",\"pts\":[" + pts240 + "],\"distKm\":38.5,\"asc\":2400,\"loop\":false},"
@@ -1158,6 +1158,29 @@ internal static class SelfTests
         Check("RecapPeakStore rejects odd-length and >300-length fingerprints",
             !loaded.Contains("非法奇数") && !loaded.Contains("超长点位"),
             loaded);
+
+        // Surgical XML <name> update on KML/GPX preserves description, folders, and waypoints
+        var kmlPath = Path.Combine(temporary, "sync-name-test.kml");
+        var kmlOrig = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kml><Document><name>111</name><description>保留简介 &amp; 标注</description><Folder><name>轨迹</name><Placemark><name>航点A</name></Placemark></Folder></Document></kml>";
+        File.WriteAllText(kmlPath, kmlOrig, System.Text.Encoding.UTF8);
+        var kmlUpdated = TrailViewerPanel.TryUpdateXmlTrackName(kmlPath, "少太 & 嵩山");
+        var kmlAfter = File.ReadAllText(kmlPath, System.Text.Encoding.UTF8);
+        Check("TryUpdateXmlTrackName updates KML Document <name> without touching Folder/Placemark/description",
+            kmlUpdated
+            && kmlAfter.Contains("<Document><name>少太 &amp; 嵩山</name><description>保留简介 &amp; 标注</description>")
+            && kmlAfter.Contains("<Folder><name>轨迹</name><Placemark><name>航点A</name></Placemark></Folder>"),
+            kmlAfter);
+
+        var gpxPath = Path.Combine(temporary, "sync-name-test.gpx");
+        var gpxOrig = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx><wpt lat=\"30\" lon=\"114\"><name>补给点</name></wpt><trk><name>Active Log</name><trkseg></trkseg></trk></gpx>";
+        File.WriteAllText(gpxPath, gpxOrig, System.Text.Encoding.UTF8);
+        var gpxUpdated = TrailViewerPanel.TryUpdateXmlTrackName(gpxPath, "双峰山小环线");
+        var gpxAfter = File.ReadAllText(gpxPath, System.Text.Encoding.UTF8);
+        Check("TryUpdateXmlTrackName updates GPX <trk><name> without touching <wpt><name>",
+            gpxUpdated
+            && gpxAfter.Contains("<wpt lat=\"30\" lon=\"114\"><name>补给点</name></wpt>")
+            && gpxAfter.Contains("<trk><name>双峰山小环线</name><trkseg></trkseg></trk>"),
+            gpxAfter);
     }
 
     private static void TestDnsValidationAndBuildId()

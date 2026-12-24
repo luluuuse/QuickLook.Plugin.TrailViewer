@@ -17,6 +17,33 @@ _暂无。_
 
 _None yet._
 
+## 1.73.0 — 2026-12-24
+
+### 中文
+
+#### 优化
+
+- **单轨迹离线识线与起名体验优化**：关闭「路标互助」时，正常命名的轨迹保持零额外加载；遇到纯日期、设备编号、副本等无意义文件名时，仍可离线匹配个人路线记忆与已保存名称，或弹出紧凑的 2 行「命名这条路线」卡片，并在首次改名后弹出简洁的一次性路标互助邀请。
+- **改名同步更新轨迹内部名称**：重命名 GPX / KML 源文件时同步无损更新文件内部路线名称，不改动简介、航点与扩展信息；信息卡大标题优先展示有意义的内部名称，内部名称无意义（如纯数字或默认分段名）时自动显示规范文件名。
+- **路标互助开关即时生效**：在工具箱或年度轨迹回顾中临时开启「路标互助」后，立即对当前轨迹补跑路线识别与匹配，无需重新打开窗口；年度回顾编辑面板的路标互助引导条换用统一的路标图标。
+
+#### 清理
+
+- **移除残留在线识峰逻辑与废弃文案**：彻底清理已下线在线识峰功能的残留代码、旧缓存字段与废弃界面文案，缩小插件包体积。
+
+### English
+
+#### Changed
+
+- **Offline Single-Track Recognition & Compact Rename UI:** When Trail Share is turned off, properly named tracks incur zero extra loading, while unnamed files (dates, device IDs, or copy/backup names) still run offline personal route matching or show a compact 2-row "Name This Route" card followed by a one-time Trail Share invite after the first rename.
+- **Sync Internal GPX/KML Track Names on Rename:** Renaming a GPX or KML source file now also updates its top-level internal track name without altering descriptions, waypoints, or extensions. The summary card displays meaningful internal track names first and automatically falls back to the disk filename when the internal name is generic or numeric.
+- **Immediate Trail Share Toggle Sync:** Turning on Trail Share from the toolbox or Annual Trail Recap now immediately runs route matching for the currently open track(s) without reopening the window, and the Annual Trail Recap guide bar uses the unified Trail Share icon.
+
+#### Removed
+
+- **Retired Online Peak Lookup Remnants:** Removed leftover online peak lookup code, legacy peak cache storage, and unused interface strings to keep the plugin package lean.
+
+
 ## 1.72.0 — 2026-12-23
 
 ### 中文

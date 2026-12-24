@@ -608,14 +608,17 @@ export async function openRecapStudio({
   // Lightweight one-time inline guide when entering Edit Names with anonymous sharing off
   const shareGuideBar = createEl('div', 'recap-share-guide');
   shareGuideBar.hidden = true;
-  const shareGuideText = createEl('span', 'recap-share-guide-text', `☁ ${t('recap.shareGuideText')}`);
+  const shareGuideLead = createEl('div', 'recap-share-guide-lead');
+  const shareGuideIcon = iconElement('route-share', { size: 14, className: 'recap-share-guide-icon' });
+  const shareGuideText = createEl('span', 'recap-share-guide-text', t('recap.shareGuideText'));
+  shareGuideLead.append(shareGuideIcon, shareGuideText);
   const shareGuideActions = createEl('div', 'recap-share-guide-actions');
   const shareGuideEnableBtn = createEl('button', 'recap-btn recap-btn-primary recap-share-guide-btn', t('recap.shareGuideEnable'));
   shareGuideEnableBtn.type = 'button';
   const shareGuideDismissBtn = createEl('button', 'recap-toggle-btn recap-share-guide-btn', t('recap.shareGuideDismiss'));
   shareGuideDismissBtn.type = 'button';
   shareGuideActions.append(shareGuideEnableBtn, shareGuideDismissBtn);
-  shareGuideBar.append(shareGuideText, shareGuideActions);
+  shareGuideBar.append(shareGuideLead, shareGuideActions);
 
   shareGuideEnableBtn.addEventListener('click', () => {
     markCloudSharePrompted();
@@ -624,6 +627,7 @@ export async function openRecapStudio({
     shareGuideBar.hidden = true;
     onPreferenceChange?.();
     showRecapToast(t('recap.cloudShareOnToast'), 3200);
+    triggerCloudSyncIfOptedIn();
   });
   shareGuideDismissBtn.addEventListener('click', () => {
     markCloudSharePrompted();
@@ -2384,6 +2388,7 @@ export async function openRecapStudio({
     syncCloudShareBtnUi();
     onPreferenceChange?.();
     showRecapToast(next ? t('recap.cloudShareOnToast') : t('recap.cloudShareOffToast'), 3200);
+    if (next) triggerCloudSyncIfOptedIn();
   });
 
   copyAiBtn.addEventListener('click', () => { void handleCopyAiList(); });
@@ -2457,8 +2462,10 @@ export async function openRecapStudio({
   renderStage();
   scheduleHardestDemRefresh();
 
-  // Sync community provincial route shards only when the user explicitly opted in to route sharing
-  if (isCloudShareEnabled()) {
+  let cloudSyncStarted = false;
+  function triggerCloudSyncIfOptedIn() {
+    if (cloudSyncStarted || closed || !isCloudShareEnabled()) return;
+    cloudSyncStarted = true;
     void syncCloudShardsForTracks(extracted, { signal: cloudSyncController.signal }).then((res) => {
       if (closed || cloudSyncController.signal.aborted || !res.updatedProvinces) return;
       const before = extracted.map((x) => `${x.smartNameZh}|${x.nameSource}`);
@@ -2487,4 +2494,7 @@ export async function openRecapStudio({
       }
     });
   }
+
+  // Sync community provincial route shards only when the user explicitly opted in to route sharing
+  triggerCloudSyncIfOptedIn();
 }
