@@ -1,7 +1,29 @@
+const fs = require('fs');
+const path = require('path');
 const { chromium } = require('playwright-core');
 
+function resolveExecutablePath() {
+  if (process.env.CHROMIUM) return process.env.CHROMIUM;
+  if (process.platform === 'win32') {
+    const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+    const localAppData = process.env.LOCALAPPDATA || '';
+    const candidates = [
+      path.join(programFilesX86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(programFiles, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      localAppData ? path.join(localAppData, 'Microsoft', 'Edge', 'Application', 'msedge.exe') : '',
+      path.join(programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(programFilesX86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      localAppData ? path.join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
+    ].filter(Boolean);
+    const found = candidates.find((candidate) => fs.existsSync(candidate));
+    if (found) return found;
+  }
+  return undefined;
+}
+
 async function launchBrowser() {
-  return chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
+  return chromium.launch({ executablePath: resolveExecutablePath() });
 }
 
 async function openViewer(page, base, fixture = 'track-time-ele.gpx', params = {}) {

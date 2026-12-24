@@ -619,7 +619,12 @@ export function createSplitsView({
   }
 
   return {
-    render(nextSummary, { reset = false, invalidate = false, count = 0, available = false } = {}) {
+    /**
+     * @param {import('./types.js').TrackSummary | null} nextSummary
+     * @param {import('./types.js').SplitRenderOptions} [opts]
+     */
+    render(nextSummary, opts = {}) {
+      const { reset = false, invalidate = false, count = 0, available = false } = opts;
       if (reset) {
         clearSelection(false);
         expanded = false;

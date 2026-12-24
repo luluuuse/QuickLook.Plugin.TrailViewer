@@ -15,6 +15,7 @@
 /** @typedef {{ points: ElevationSample[], samples: ElevationSample[], segments?: ElevationSample[][], breaks?: ProfileBreak[], spikeCount?: number, breakAscent?: number, breakDescent?: number, breakAscentCount?: number, breakDescentCount?: number, heartRate?: HeartRateData | null, climbs?: ClimbSummary[], min: number, max: number, total: number, ascent: number, descent: number, rawAscent: number, rawDescent: number, cells: GroundCell[], runs: GroundRun[], steep: { metres: number, maxSlope: number }, slopeBins: SlopeBins }} ProfileData */
 /** @typedef {{ index: number, fromMeters: number, toMeters: number, distanceMeters: number, elapsedSeconds: number | null, movingSeconds: number | null, cumulativeSeconds: number | null, averageSpeedMps: number | null, ascentMeters: number, descentMeters: number, verticalSpeedMps: number | null, averageHeartRate: number | null }} SplitStats */
 /** @typedef {{ splits: SplitStats[], totalDistanceMeters: number, totalTimeSeconds: number | null, movingTimeSeconds: number | null, fastestIndex: number | null, hasHeartRate: boolean }} SplitData */
+/** @typedef {{ reset?: boolean, invalidate?: boolean, count?: number, available?: boolean }} SplitRenderOptions */
 /** @typedef {{ key: string, width: number, height: number, pixels: number }} ExportPreset */
 /** @typedef {{ name?: string, marker: any, point: TrackPoint, photos: string[] }} WaypointStop */
 /** @typedef {{ size: '1:1' | '9:16' | '4:3', ink: 'black' | 'white', scrim: 'none' | 'soft', content?: 'full' | 'track', profile?: 'off' | 'ele' }} ExportSettings */

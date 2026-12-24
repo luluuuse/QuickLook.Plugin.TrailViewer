@@ -342,11 +342,15 @@ const splitPanelEl = /** @type {HTMLElement | null} */ (document.getElementById(
 let realSplitController = null;
 let splitControllerPromise = null;
 let latestSplitSummary = null;
+/** @type {import('./types.js').SplitRenderOptions | null} */
 let latestSplitOpts = null;
+/**
+ * @param {import('./types.js').TrackSummary | null} nextSummary
+ * @param {import('./types.js').SplitRenderOptions} [opts]
+ */
 function renderSplitPlaceholder(nextSummary, opts = {}) {
   if (!splitPanelEl) return;
-  const rawCount = Number.isFinite(opts.count) ? opts.count : opts.expectedCount;
-  const count = Number.isFinite(rawCount) ? rawCount : 0;
+  const count = Number.isFinite(opts.count) ? opts.count : 0;
   const available = Boolean(opts.available) && count > 0;
   splitPanelEl.hidden = !available;
   splitPanelEl.dataset.mode = 'basic';
@@ -411,6 +415,10 @@ function ensureSplitController() {
   return splitControllerPromise;
 }
 const splitController = {
+  /**
+   * @param {import('./types.js').TrackSummary | null} nextSummary
+   * @param {import('./types.js').SplitRenderOptions} [opts]
+   */
   render(nextSummary, opts = {}) {
     latestSplitSummary = nextSummary;
     latestSplitOpts = opts;
