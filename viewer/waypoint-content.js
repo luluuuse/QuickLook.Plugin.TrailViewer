@@ -19,6 +19,11 @@ function resolvePhotoUrl(url, src) {
  *
  * Coordinates are gone on purpose: the pin already pins the spot, and "38.421831, 114.293075" was the widest
  * and least-read line a 224 px card could hold.
+ *
+ * @param {any} point
+ * @param {string} title
+ * @param {any} el
+ * @param {(() => void) | null} [closePopup=null]
  */
 export function renderPointPopup(point, title, el, closePopup = null) {
   const card = el('div', 'place-card');

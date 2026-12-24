@@ -14,12 +14,22 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 #### 优化
 
 - **首屏打开更轻快**：按空格键预览单条轨迹时，工具箱面板、自定义图源表单、多轨迹对比、分段表格与轨迹编辑等二级功能改为首次打开时再按需加载，显著减少首屏加载量并缩短出图耗时。
+- **液态玻璃细节与稳定性提升**：整理主题样式归属边界并精简分段明细表横向滚动时的重复模糊层，同时扩大核心交互与轨迹编辑模块的严格类型校验覆盖范围，拖动与切换面板更跟手。
+
+#### 修复
+
+- **修复首次打开工具箱时顶栏图标轻闪**：新打开一条轨迹首次点击工具箱时，面板在样式就绪前不再短暂挤压右上角工具栏，彻底消除左侧 2026 年度回顾图标闪烁一下的问题。
 
 ### English
 
 #### Changed
 
 - **Faster Initial Preview Load:** Secondary panels and workflows—including the toolbox drawer, custom map source form, multi-track comparison, split table, and track editor—now load on demand when first opened, reducing initial load size and speeding up first-frame display.
+- **Refined Liquid Glass Rendering & Reliability:** Consolidated theme style boundaries, removed redundant nested blur layers when scrolling detailed split tables horizontally, and expanded strict type checking across core interaction, editing, and waypoint logic.
+
+#### Fixed
+
+- **Fixed First-Click Toolbox Toolbar Flicker:** Opening the toolbox for the first time on a newly previewed track now keeps the floating panel out of toolbar layout flow until its stylesheet is ready, preventing the adjacent 2026 recap badge from briefly shifting.
 
 ## 1.73.0 — 2026-12-24
 

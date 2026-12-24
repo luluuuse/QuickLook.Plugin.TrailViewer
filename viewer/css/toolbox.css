@@ -2580,3 +2580,11 @@
     animation: none;
   }
 }
+
+:root[data-theme="ios"] .toolbox-theme-option[aria-pressed="true"] {
+  box-shadow: 0 0 0 1.8px var(--toolbox-footer-ring-gap), 0 0 0 3.4px var(--icon-active-line);
+}
+
+.toolbox-export-settings .pick .option:focus-visible {
+  outline-offset: -3px;
+}

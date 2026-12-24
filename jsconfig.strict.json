@@ -76,6 +76,20 @@
     "viewer/focus.js",
     "viewer/regional-presets-data.js",
     "viewer/regional-presets.js",
-    "viewer/swiss-scale.js"
+    "viewer/swiss-scale.js",
+    "viewer/host-bridge.js",
+    "viewer/keyboard-controller.js",
+    "viewer/track-view-controller.js",
+    "viewer/view-3d-controller.js",
+    "viewer/track-ops.js",
+    "viewer/track-ops-core.js",
+    "viewer/track-ops-time.js",
+    "viewer/track-ops-waypoints.js",
+    "viewer/track-name-policy.js",
+    "viewer/track-color-control.js",
+    "viewer/waypoint-content.js",
+    "viewer/waypoint-description.js",
+    "viewer/waypoint-insights.js",
+    "viewer/waypoint-sampling.js"
   ]
 }

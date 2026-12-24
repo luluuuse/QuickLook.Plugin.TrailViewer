@@ -678,17 +678,15 @@ export function createToolbox({
     cloudShareButton.setAttribute('aria-label', `${t('toolbox.cloudShare')}: ${stateLabel}`);
   }
 
-  function openPanel({ focus = true } = {}) {
-    if (!panel || open) return;
-    void ensureStylesheet('css/toolbox.css', { id: 'toolbox-stylesheet' });
-    onOpen?.();
-    open = true;
+  let stylesheetReady = false;
+
+  function revealPanel(focus) {
+    if (!panel || !open) return;
     panel.hidden = false;
-    button.setAttribute('aria-expanded', 'true');
-    render();
     onLayoutChange?.();
     if (focus) {
       requestAnimationFrame(() => {
+        if (!open) return;
         if (view === 'main') {
           main.focusMeasure();
           return;
@@ -708,6 +706,24 @@ export function createToolbox({
         target?.focus({ preventScroll: true });
       });
     }
+  }
+
+  function openPanel({ focus = true } = {}) {
+    if (!panel || open) return;
+    onOpen?.();
+    open = true;
+    button.setAttribute('aria-expanded', 'true');
+    render();
+    if (stylesheetReady || typeof document === 'undefined' || document.getElementById('toolbox-stylesheet')) {
+      stylesheetReady = true;
+      void ensureStylesheet('css/toolbox.css', { id: 'toolbox-stylesheet' });
+      revealPanel(focus);
+      return;
+    }
+    void ensureStylesheet('css/toolbox.css', { id: 'toolbox-stylesheet' }).then(() => {
+      stylesheetReady = true;
+      revealPanel(focus);
+    });
   }
 
   function closePanel({ restoreFocus = false } = {}) {

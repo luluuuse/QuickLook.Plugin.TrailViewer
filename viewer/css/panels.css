@@ -1359,9 +1359,7 @@ body.info-compact #track-selector:not(.expanded) .track-selector-chevron {
 }
 
 :root[data-theme="ios"] #splits[data-mode="detailed"] .splits-frame.is-scrolled-x .splits-table td:first-child {
-  background: color-mix(in srgb, var(--panel-solid) 78%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: color-mix(in srgb, var(--panel-solid) 86%, transparent);
 }
 
 .split-column-label {
@@ -2844,6 +2842,17 @@ body.info-compact .info-intent-bar {
   pointer-events: none;
 }
 
+.toolbox-panel {
+  position: fixed;
+  top: var(--floating-panel-top);
+  right: 10px;
+  z-index: var(--z-tool-panel);
+}
+
 .toolbox-panel[hidden] {
   display: none;
+}
+
+:root[data-theme="ios"] #info .stats .pair.accent {
+  border-left-color: var(--icon-active-line);
 }
