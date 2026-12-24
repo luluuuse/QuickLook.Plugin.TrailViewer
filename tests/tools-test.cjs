@@ -88,6 +88,7 @@ async function main() {
       && /Peak elevation:/.test(summaryText) && /Points: 3/.test(summaryText), summaryText);
 
   await page.click('.toolbox-switch > button');
+  await page.locator('.toolbox-quick-grid').waitFor({ state: 'visible' });
   const menu = await page.evaluate(() => {
     const grid = document.querySelector('.toolbox-quick-grid');
     const cards = [...grid.querySelectorAll('.toolbox-quick-action')].map((node) => {

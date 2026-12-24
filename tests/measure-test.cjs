@@ -35,6 +35,7 @@ async function main() {
   check('the toolbox has its own map control',
     (await page.locator('.toolbox-switch > button').count()) === 1);
   await page.click('.toolbox-switch button');
+  await page.locator('.toolbox-action[data-tool="measure"]').waitFor({ state: 'visible' });
   check('the toolbox opens as a labelled dialog',
     await page.locator('#toolbox-panel').getAttribute('role') === 'dialog'
       && await page.locator('#toolbox-panel').getAttribute('aria-labelledby') === 'toolbox-heading');

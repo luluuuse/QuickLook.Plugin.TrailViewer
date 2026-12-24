@@ -117,6 +117,7 @@ async function main() {
   await page.click('.layer-menu-close');
 
   await page.click('.toolbox-switch > button');
+  await page.locator('.toolbox-action[data-tool="measure"]').waitFor({ state: 'visible' });
   const toolActions = await page.evaluate(() => ({
     measure: window.__readIcon('.toolbox-action[data-tool="measure"] svg'),
     export: window.__readIcon('.toolbox-action[data-tool="export"] svg'),

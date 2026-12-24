@@ -65,6 +65,7 @@ async function main() {
     await page.locator('[data-custom-add]').evaluate((node) => !node.hidden));
 
   await page.locator('[data-custom-add]').click();
+  await page.locator('[data-preset-quick-add="gsi-photo"]').waitFor({ state: 'visible' });
   await waitForLayout(page);
   check('add source opens the 3-tab mode bar with regional presets default',
     await page.locator('[data-custom-mode]').count() === 3

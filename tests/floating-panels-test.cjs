@@ -70,6 +70,7 @@ async function run(width, height) {
     return { lat: center.lat, lng: center.lng, zoom: window.trailViewer.map.getZoom() };
   });
   await page.locator('.toolbox-switch > button').click();
+  await page.locator('#toolbox-panel').waitFor({ state: 'visible' });
   await waitForLayout(page);
   await waitForAnimations(page);
   await waitForMapIdle(page);
