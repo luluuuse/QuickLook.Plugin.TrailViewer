@@ -11,11 +11,33 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
-_暂无。_
+#### 新增
+
+- **液态玻璃独立浓度调节**：在工具箱「外观主题」页选择 **液态玻璃** 时，在「瑞士纸境」右侧并排显示浅色底图与深色底图独立浓度滑块（`0%–150%`，默认 `100%`，支持一键重置），按底图明暗各自记忆并持久化，切图时通过 `@property` 平滑过渡。
+- **Chromium 厚玻璃边缘折射透镜**：为液态玻璃模式下的信息卡、每公里分段、多轨迹选择、海拔剖面、对比条与照片气泡增加边缘位移与柔和 RGB 色散折射效果，贴图按尺寸缓存复用；拖动地图时自动暂停折射并保留轻量模糊以维持 60fps 流畅度。
+
+#### 优化
+
+- **液态玻璃质感与可读性升级**：调整深/浅底图下的模糊半径、高饱和度通透底色与厚玻璃高光描边；浅色底图下增强底纹柔化与亮白悬停/选中层，深色底图下提亮禁用按钮与黑色墨点对比度，并统一「每公里」顶栏与右上角工具栏玻璃质感。
+
+#### 修复
+
+- **无地图与无障碍模式兜底**：液态玻璃在「无底图模式」、系统「降低透明度」（`prefers-reduced-transparency`）与「高对比度」（`forced-colors`）下自动回退为实底卡片并关闭折射滤镜；修复 `tokens.css` 两处未绑定属性的悬空阴影声明。
 
 ### English
 
-_None yet._
+#### Added
+
+- **Independent Liquid Glass Tint Sliders:** When **Liquid Glass** is active, the Appearance subview displays compact side-by-side **Light map** and **Dark map** tint sliders (`0%–150%`, default `100%`, with one-click reset) beside the Swiss Paper card, persisted per map tone and smoothly animated via CSS `@property`.
+- **Chromium Rim-Lens Refraction:** Added cached SVG displacement and subtle RGB chromatic split rim lenses to static Liquid Glass cards (summary, splits, track selector, elevation profile, comparison banner, and photo popups), automatically pausing the lens during map dragging to keep panning at 60fps.
+
+#### Changed
+
+- **Refined Liquid Glass Material & Contrast:** Tuned blur, saturation, specular rim highlights, and white hover/selected glass layers across light and dark basemaps; softened light-map backdrop clutter, raised disabled-control and black-ink swatch contrast on dark glass, and unified the splits header and top-right toolbar sheen.
+
+#### Fixed
+
+- **No-Map & Accessibility Fallbacks:** Liquid Glass now cleanly falls back to opaque solid surfaces without lens filters in No-Map mode, `prefers-reduced-transparency: reduce`, and `forced-colors: active`; fixed two orphaned shadow declarations in `tokens.css`.
 
 ## 1.74.0 — 2026-12-25
 

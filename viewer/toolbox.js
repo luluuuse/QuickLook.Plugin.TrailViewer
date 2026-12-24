@@ -53,6 +53,8 @@ export function createToolbox({
   theme = () => 'classic',
   setTheme = /** @type {(next: string) => boolean} */ (() => false),
   themeModes = [],
+  glassTint = /** @type {(tone: 'light' | 'dark') => number} */ (() => 1),
+  setGlassTint = /** @type {(tone: 'light' | 'dark', next: number) => boolean} */ (() => false),
   unitSystem = () => 'metric',
   onToggleUnitSystem,
   cloudShareEnabled = () => false,
@@ -72,6 +74,10 @@ export function createToolbox({
   const readTheme = theme;
   /** @type {(next: string) => boolean} */
   const writeTheme = setTheme;
+  /** @type {(tone: 'light' | 'dark') => number} */
+  const readGlassTint = glassTint;
+  /** @type {(tone: 'light' | 'dark', next: number) => boolean} */
+  const writeGlassTint = setGlassTint;
   /** @type {() => string} */
   const readWeatherCategory = weatherCategory;
   /** @type {(next: string) => void} */
@@ -103,6 +109,10 @@ export function createToolbox({
   let themesBack = null;
   let themesTitle = null;
   let themesList = null;
+  let glassTintBox = null;
+  let glassTintTitle = null;
+  let glassTintReset = null;
+  const glassTintControls = {};
   let view = 'main';
   // Where the shortcut page goes back to. It is opened from any page, so the back action returns to that
   // page rather than always to the menu.
@@ -628,6 +638,25 @@ export function createToolbox({
       for (const card of themesList?.querySelectorAll('[data-theme-option]') || []) {
         card.setAttribute('aria-pressed', String(card.dataset.themeOption === currentTheme));
       }
+      if (glassTintBox) {
+        const isGlass = currentTheme === 'ios';
+        glassTintBox.hidden = !isGlass;
+        if (isGlass) {
+          const activeTone = document.documentElement?.dataset?.mapTone === 'light' ? 'light' : 'dark';
+          let isDefault = true;
+          for (const tone of /** @type {const} */ (['light', 'dark'])) {
+            const ctrl = glassTintControls[tone];
+            if (!ctrl) continue;
+            const val = readGlassTint(tone);
+            if (Math.abs(val - 1) > 0.001) isDefault = false;
+            ctrl.row.classList.toggle('is-active-tone', tone === activeTone);
+            ctrl.badge.hidden = tone !== activeTone;
+            ctrl.input.value = String(val);
+            ctrl.value.textContent = `${Math.round(val * 100)}%`;
+          }
+          if (glassTintReset) glassTintReset.disabled = isDefault;
+        }
+      }
     }
     helpButton.classList.toggle('active', view === 'shortcuts');
     helpButton.setAttribute('aria-pressed', String(view === 'shortcuts'));
@@ -915,6 +944,56 @@ export function createToolbox({
         });
         themesList.append(card);
       }
+      glassTintBox = el('div', 'toolbox-glass-tint');
+      glassTintBox.dataset.glassTintPanel = '';
+      glassTintBox.hidden = readTheme() !== 'ios';
+      const glassTintHead = el('div', 'toolbox-glass-tint-head');
+      glassTintTitle = el('span', 'toolbox-glass-tint-title', t('theme.glassTintTitle'));
+      glassTintReset = el('button', 'toolbox-glass-tint-reset', t('theme.glassTintReset'));
+      glassTintReset.type = 'button';
+      glassTintReset.dataset.glassTintReset = '';
+      glassTintReset.addEventListener('click', () => {
+        writeGlassTint('light', 1);
+        writeGlassTint('dark', 1);
+        render();
+      });
+      glassTintHead.append(glassTintTitle, glassTintReset);
+      glassTintBox.append(glassTintHead);
+
+      for (const tone of /** @type {const} */ (['light', 'dark'])) {
+        const row = el('label', 'toolbox-glass-tint-row');
+        row.dataset.glassTintTone = tone;
+        const meta = el('span', 'toolbox-glass-tint-meta');
+        const labelText = el('span', 'toolbox-glass-tint-label', t(tone === 'light' ? 'theme.glassTintLight' : 'theme.glassTintDark'));
+        const badge = el('span', 'toolbox-glass-tint-badge', t('theme.glassTintActive'));
+        badge.hidden = true;
+        const value = el('span', 'toolbox-glass-tint-value', `${Math.round(readGlassTint(tone) * 100)}%`);
+        meta.append(labelText, badge, value);
+
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.className = 'toolbox-glass-tint-slider';
+        input.min = '0';
+        input.max = '1.5';
+        input.step = '0.05';
+        input.value = String(readGlassTint(tone));
+        input.dataset.glassTintSlider = tone;
+        input.setAttribute('aria-label', `${t('theme.glassTintTitle')} · ${t(tone === 'light' ? 'theme.glassTintLight' : 'theme.glassTintDark')}`);
+        input.addEventListener('input', () => {
+          const nextVal = Number(input.value);
+          writeGlassTint(tone, nextVal);
+          value.textContent = `${Math.round(readGlassTint(tone) * 100)}%`;
+          if (glassTintReset) {
+            glassTintReset.disabled = Math.abs(readGlassTint('light') - 1) <= 0.001
+              && Math.abs(readGlassTint('dark') - 1) <= 0.001;
+          }
+        });
+        row.append(meta, input);
+        glassTintControls[tone] = { row, labelText, badge, value, input };
+        glassTintBox.append(row);
+      }
+
+      themesList.append(glassTintBox);
       themesView.append(themesBack, themesTitle, themesList);
 
       panel.append(
@@ -1031,6 +1110,16 @@ export function createToolbox({
           card.title = t(`theme.${mode}Hint`);
           card.setAttribute('aria-label', label);
           card.querySelector('.toolbox-theme-card-name').textContent = label;
+        }
+        if (glassTintTitle) glassTintTitle.textContent = t('theme.glassTintTitle');
+        if (glassTintReset) glassTintReset.textContent = t('theme.glassTintReset');
+        for (const tone of /** @type {const} */ (['light', 'dark'])) {
+          const ctrl = glassTintControls[tone];
+          if (!ctrl) continue;
+          const toneLabel = t(tone === 'light' ? 'theme.glassTintLight' : 'theme.glassTintDark');
+          ctrl.labelText.textContent = toneLabel;
+          ctrl.badge.textContent = t('theme.glassTintActive');
+          ctrl.input.setAttribute('aria-label', `${t('theme.glassTintTitle')} · ${toneLabel}`);
         }
       }
       for (const label of shortcutRows) label.textContent = t(label.dataset.labelKey);

@@ -146,21 +146,21 @@ body.is-3d .map-attrib-pill[data-attrib="2d"] {
 
 :root[data-theme="ios"] .leaflet-control-scale-line {
   padding: 2px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid var(--scale-border);
   border-radius: var(--radius-pill);
-  background: rgba(18, 22, 28, 0.34);
-  -webkit-backdrop-filter: blur(12px) saturate(1.85);
-  backdrop-filter: blur(12px) saturate(1.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 14px rgba(0, 0, 0, 0.28);
+  background: var(--scale-bg);
+  -webkit-backdrop-filter: var(--toolbar-blur);
+  backdrop-filter: var(--toolbar-blur);
+  box-shadow: var(--toolbar-shadow);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
 :root[data-theme="ios"][data-map-tone="light"] .leaflet-control-scale-line {
-  border-color: rgba(15, 23, 42, 0.16);
-  background: rgba(255, 255, 255, 0.56);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 3px 10px rgba(15, 23, 42, 0.12);
+  border-color: var(--scale-border);
+  background: var(--scale-bg);
+  box-shadow: var(--toolbar-shadow);
   text-shadow: 0 1px 1px rgba(255, 255, 255, 0.72);
 }
 

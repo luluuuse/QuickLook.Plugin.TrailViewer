@@ -3,6 +3,7 @@
 import { readStored, writeStored } from './storage.js';
 import { setIcon } from './icons.js';
 import { loadCustomLayers } from './custom-layers.js';
+import { syncGlassTint } from './theme.js';
 import {
   CATEGORY_ICONS,
   LAYERS,
@@ -728,7 +729,9 @@ export function createLayerSwitcher({
       if (key !== 'none') noMapReturn = key;
     }
     if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.dataset.mapTone = resolveMapTone(target, key);
+      const nextTone = resolveMapTone(target, key);
+      document.documentElement.dataset.mapTone = nextTone;
+      syncGlassTint(nextTone);
     }
     lastProvider[target.category] = key;
     if (remember) {

@@ -8,7 +8,8 @@ import { ensureI18nDomain, getLang, isChinese, onLangChange, setLang, t, units }
 import { ensureStylesheet } from './lazy-css.js';
 import { createSingleTrackRecog } from './single-track-recog.js';
 import { createLazyMeasurement, createLazyOverlayExport, createLazyPlaybackBinding } from './lazy-tools.js';
-import { THEMES, getTheme, initTheme, onThemeChange, setTheme } from './theme.js';
+import { THEMES, formatGlassTint, getGlassTint, getTheme, initTheme, onGlassTintChange, onThemeChange, setGlassTint, setTheme } from './theme.js';
+import { createLiquidGlassController } from './liquid-glass.js';
 import { attachSwissScaleRatio } from './swiss-scale.js';
 import { installSpaceGuard } from './focus.js';
 import { createProfileController } from './profile-controller.js';
@@ -995,6 +996,8 @@ function syncPreferences(layerOverride = null) {
   const values = new URLSearchParams({
     lang: getLang(),
     theme: getTheme(),
+    glassTintLight: formatGlassTint(getGlassTint('light')),
+    glassTintDark: formatGlassTint(getGlassTint('dark')),
     layer: activeLayer,
     pins: waypointController.visible() ? '1' : '0',
     exportSize: settings.size,
@@ -1488,6 +1491,8 @@ async function main() {
     theme: getTheme,
     setTheme,
     themeModes: [...THEMES],
+    glassTint: getGlassTint,
+    setGlassTint,
     unitSystem: getUnitSystem,
     cloudShareEnabled: readCloudShareOptIn,
     onToggleCloudShare: () => {
@@ -1588,6 +1593,7 @@ async function main() {
     onLayerChange: () => {
       if (is3DActive(viewMode)) sync3DBaseLayer();
       else mapAttrib2D?.reveal();
+      toolboxController?.refreshTheme?.();
     },
     tiandituDirectKey: initialDirectTiandituKey,
     onTiandituDirectError: () => queueMicrotask(warnTiandituTemporarily),
@@ -1812,8 +1818,10 @@ async function main() {
     // question -- and the card may not have changed width at all, leaving the observer silent.
     requestAnimationFrame(() => mapViewController.refreshControls());
   });
+  const liquidGlassController = createLiquidGlassController({ getTheme });
   onThemeChange(() => {
     syncPreferences();
+    liquidGlassController.refresh();
     toolboxController?.refreshTheme?.();
     activeTrackLayer?.refreshTheme?.();
     trackViewController?.refreshTheme?.();
@@ -1822,6 +1830,10 @@ async function main() {
     editorSession?.getOverlay()?.refreshTheme?.();
     sync3DBaseLayer();
     sync3DTracks();
+  });
+  onGlassTintChange(() => {
+    syncPreferences();
+    toolboxController?.refreshTheme?.();
   });
   const api = createTestApi({
     gpx, summary, map, scrub, photoViewer, hikeEstimate, tracks, timing, loadSplitsData,

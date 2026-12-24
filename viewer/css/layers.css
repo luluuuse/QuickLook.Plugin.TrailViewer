@@ -404,8 +404,12 @@
   background: rgba(255, 255, 255, 0.04);
 }
 
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-switch .layer-source-menu .layer-category-button:hover:not(.active):not(:disabled) {
+:root:is([data-theme="swiss"], [data-theme="nordic"]) .layer-switch .layer-source-menu .layer-category-button:hover:not(.active):not(:disabled) {
   background: rgba(24, 34, 46, 0.04);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-category-button:hover:not(.active):not(:disabled) {
+  background: var(--glass-hover-bg);
 }
 
 .layer-category-button[data-layer="road"]::before {
@@ -538,8 +542,12 @@
   background: rgba(255, 255, 255, 0.045);
 }
 
-:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .layer-switch .layer-source-menu .layer-provider-option:hover:not(.selected):not(:disabled) {
+:root:is([data-theme="swiss"], [data-theme="nordic"]) .layer-switch .layer-source-menu .layer-provider-option:hover:not(.selected):not(:disabled) {
   background: rgba(24, 34, 46, 0.04);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .layer-switch .layer-source-menu .layer-provider-option:hover:not(.selected):not(:disabled) {
+  background: var(--glass-hover-bg);
 }
 
 .layer-provider-option:hover:not(.selected)::before {

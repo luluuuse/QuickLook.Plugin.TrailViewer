@@ -783,18 +783,23 @@ body.info-compact #left-panel-stack {
 }
 
 :root[data-theme="ios"] #splits.expanded .split-panel-header {
-  background: var(--glass-selected-bg);
-  color: var(--glass-selected-fg);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-bright);
   box-shadow: none;
   border-bottom: 1px solid var(--border-subtle);
 }
 
 :root[data-theme="ios"] #splits.expanded .split-panel-header:has(.split-toggle:hover) {
-  background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), var(--glass-selected-bg);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] #splits.expanded .split-panel-header {
+  background: rgba(255, 255, 255, 0.24);
+  color: var(--text-bright);
 }
 
 :root[data-theme="ios"][data-map-tone="light"] #splits.expanded .split-panel-header:has(.split-toggle:hover) {
-  background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
+  background: var(--glass-hover-bg);
 }
 
 #splits.expanded .split-toggle {

@@ -4,9 +4,35 @@ export const THEME_KEY = 'theme';
 export const THEMES = Object.freeze(['classic', 'ios', 'nordic', 'forest', 'slate', 'desert', 'swiss']);
 export const DEFAULT_THEME = 'classic';
 
+export const GLASS_TINT_LIGHT_KEY = 'glassTintLight';
+export const GLASS_TINT_DARK_KEY = 'glassTintDark';
+export const GLASS_TINT_MIN = 0;
+export const GLASS_TINT_MAX = 1.5;
+export const GLASS_TINT_DEFAULT = 1;
+
 /** @param {string | null | undefined} value */
 export function normalizeTheme(value) {
   return typeof value === 'string' && THEMES.includes(value) ? value : null;
+}
+
+/** @param {string | number | null | undefined} value */
+export function normalizeGlassTint(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(num)) return null;
+  const clamped = Math.min(GLASS_TINT_MAX, Math.max(GLASS_TINT_MIN, num));
+  return Math.round(clamped * 100) / 100;
+}
+
+/** @param {number} value */
+export function formatGlassTint(value) {
+  const normalized = normalizeGlassTint(value);
+  return String(normalized ?? GLASS_TINT_DEFAULT);
+}
+
+/** @param {'light' | 'dark' | string} tone */
+function normalizeTone(tone) {
+  return tone === 'light' ? 'light' : 'dark';
 }
 
 /** @param {URLSearchParams | null} [params] */
@@ -16,12 +42,38 @@ export function savedTheme(params = null) {
   return normalizeTheme(readStored(THEME_KEY)) || DEFAULT_THEME;
 }
 
+/** @param {'light' | 'dark'} tone @param {URLSearchParams | null} [params] */
+export function savedGlassTint(tone, params = null) {
+  const key = normalizeTone(tone) === 'light' ? GLASS_TINT_LIGHT_KEY : GLASS_TINT_DARK_KEY;
+  const fromHost = normalizeGlassTint(params?.get(key));
+  if (fromHost !== null) return fromHost;
+  const fromStorage = normalizeGlassTint(readStored(key));
+  return fromStorage !== null ? fromStorage : GLASS_TINT_DEFAULT;
+}
+
 let activeTheme = DEFAULT_THEME;
+const activeGlassTint = {
+  light: GLASS_TINT_DEFAULT,
+  dark: GLASS_TINT_DEFAULT,
+};
 let themeSwitchTimer = 0;
 const listeners = new Set();
+const glassTintListeners = new Set();
 
 export function getTheme() {
   return activeTheme;
+}
+
+/** @param {'light' | 'dark' | string} tone */
+export function getGlassTint(tone) {
+  return activeGlassTint[normalizeTone(tone)];
+}
+
+/** @param {'light' | 'dark' | string | null} [toneOverride] */
+export function syncGlassTint(toneOverride = null) {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  const tone = normalizeTone(toneOverride || document.documentElement.dataset.mapTone || 'dark');
+  document.documentElement.style.setProperty('--lg-tint-scale', formatGlassTint(activeGlassTint[tone]));
 }
 
 /** @param {string} theme */
@@ -31,12 +83,40 @@ export function applyTheme(theme) {
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.dataset.theme = resolved;
   }
+  syncGlassTint();
   return resolved;
 }
 
 /** @param {URLSearchParams | null} [params] */
 export function initTheme(params = null) {
+  activeGlassTint.light = savedGlassTint('light', params);
+  activeGlassTint.dark = savedGlassTint('dark', params);
   return applyTheme(savedTheme(params));
+}
+
+/** @param {'light' | 'dark' | string} tone @param {string | number} next @param {{ remember?: boolean }} [options] */
+export function setGlassTint(tone, next, { remember = true } = {}) {
+  const targetTone = normalizeTone(tone);
+  const resolved = normalizeGlassTint(next);
+  if (resolved === null) return false;
+  if (resolved === activeGlassTint[targetTone]) {
+    syncGlassTint();
+    return false;
+  }
+  activeGlassTint[targetTone] = resolved;
+  if (remember) {
+    const key = targetTone === 'light' ? GLASS_TINT_LIGHT_KEY : GLASS_TINT_DARK_KEY;
+    writeStored(key, formatGlassTint(resolved));
+  }
+  syncGlassTint();
+  for (const listener of glassTintListeners) listener(targetTone, resolved);
+  return true;
+}
+
+/** @param {(tone: 'light' | 'dark', value: number) => void} listener */
+export function onGlassTintChange(listener) {
+  glassTintListeners.add(listener);
+  return () => glassTintListeners.delete(listener);
 }
 
 /** @param {string} next @param {{ remember?: boolean }} [options] */

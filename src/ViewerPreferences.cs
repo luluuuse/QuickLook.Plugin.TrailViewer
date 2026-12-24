@@ -75,10 +75,28 @@ internal static class ViewerPreferences
         return true;
     }
 
+    private static bool IsGlassTintValue(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length > 6)
+            return false;
+        return double.TryParse(
+                value,
+                System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var parsed)
+            && !double.IsNaN(parsed)
+            && !double.IsInfinity(parsed)
+            && parsed >= 0.0
+            && parsed <= 1.5;
+    }
+
     private static bool IsAllowed(string key, string value)
     {
         if (Allowed.TryGetValue(key, out var allowed) && Array.IndexOf(allowed, value) >= 0)
             return true;
+        if (string.Equals(key, "glassTintLight", StringComparison.Ordinal)
+            || string.Equals(key, "glassTintDark", StringComparison.Ordinal))
+            return IsGlassTintValue(value);
         if (string.Equals(key, "cloudVoter", StringComparison.Ordinal))
             return IsCloudVoterId(value);
         return string.Equals(key, "layer", StringComparison.Ordinal) && IsCustomLayerId(value);
