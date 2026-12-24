@@ -11,14 +11,25 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+_暂无。_
+
+### English
+
+_None yet._
+
+## 1.74.0 — 2026-12-25
+
+### 中文
+
 #### 优化
 
 - **首屏打开更轻快**：按空格键预览单条轨迹时，工具箱面板、自定义图源表单、多轨迹对比、分段表格与轨迹编辑等二级功能改为首次打开时再按需加载，显著减少首屏加载量并缩短出图耗时。
 - **液态玻璃细节与稳定性提升**：整理主题样式归属边界并精简分段明细表横向滚动时的重复模糊层，同时扩大核心交互与轨迹编辑模块的严格类型校验覆盖范围，拖动与切换面板更跟手。
+- **轨迹名称前缀清理与云端同步**：同步支持自动去除 `【其他】`、`【未分类】`、`【骑行】` 等通用分类标签及连续叠加前缀，同时保留 `【北京】` 等地名标签，让本地展示标题与云端路标互助口径保持一致。
 
 #### 修复
 
-- **修复首次打开工具箱时顶栏图标轻闪**：新打开一条轨迹首次点击工具箱时，面板在样式就绪前不再短暂挤压右上角工具栏，彻底消除左侧 2026 年度回顾图标闪烁一下的问题。
+- **修复首次打开工具箱时顶栏图标轻闪**：新打开一条轨迹首次点击工具箱时，面板在样式就绪前不再短暂挤压右上角工具栏，并补充样式加载失败时的兜底显示逻辑，彻底消除左侧 2026 年度回顾图标闪烁或面板打不开的风险。
 - **修复带时间戳轨迹每公里分段入口不显示**：修复分段表格改为按需加载后，初始占位入口因分段数量参数不匹配被误判为 0 而隐藏的问题，GPX / KML / FIT 等带时间戳轨迹打开即可正常看到并展开每公里分段列表。
 
 ### English
@@ -27,10 +38,11 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 - **Faster Initial Preview Load:** Secondary panels and workflows—including the toolbox drawer, custom map source form, multi-track comparison, split table, and track editor—now load on demand when first opened, reducing initial load size and speeding up first-frame display.
 - **Refined Liquid Glass Rendering & Reliability:** Consolidated theme style boundaries, removed redundant nested blur layers when scrolling detailed split tables horizontally, and expanded strict type checking across core interaction, editing, and waypoint logic.
+- **Synced Track Title Prefix Cleaning:** Aligned local title normalization with the cloud service to strip generic category prefixes (such as `【其他】`, `【未分类】`, `【骑行】`) and stacked prefixes while preserving geographic tags like `【北京】`.
 
 #### Fixed
 
-- **Fixed First-Click Toolbox Toolbar Flicker:** Opening the toolbox for the first time on a newly previewed track now keeps the floating panel out of toolbar layout flow until its stylesheet is ready, preventing the adjacent 2026 recap badge from briefly shifting.
+- **Fixed First-Click Toolbox Toolbar Flicker:** Opening the toolbox for the first time on a newly previewed track now keeps the floating panel out of toolbar layout flow until its stylesheet is ready—with a fallback if stylesheet loading fails—preventing the adjacent 2026 recap badge from briefly shifting.
 - **Fixed Missing Per-Kilometer Split Panel Entry:** Fixed a parameter name mismatch in the lazy-loaded split panel placeholder that caused the segment count to evaluate as zero and hide the collapsed splits entry on timed GPX, KML, and FIT tracks.
 
 ## 1.73.0 — 2026-12-24
