@@ -128,6 +128,21 @@ async function main() {
       && expectedDefault(toolActions.coordinates, 'coordinates')
       && expectedDefault(toolActions.attachments, 'photo-export'),
     JSON.stringify(toolActions));
+
+  await page.click('[data-tool="update"]');
+  await page.waitForSelector('.toolbox-update-brand-icon');
+  const brandIcon = await page.evaluate(() => {
+    const icon = document.querySelector('.toolbox-update-brand-icon');
+    return {
+      inSummary: document.querySelectorAll('#info .info-brand-icon').length,
+      src: icon?.getAttribute('src') || null,
+    };
+  });
+  check('toolbox renders the TrailViewer brand icon and keeps the summary header clean',
+    brandIcon.inSummary === 0 && brandIcon.src === 'assets/trailviewer-icon.svg',
+    JSON.stringify(brandIcon));
+  await page.click('.toolbox-update .toolbox-back');
+
   await page.click('.toolbox-action[data-tool="measure"]');
   await page.waitForSelector('.toolbox-measure-actions button svg');
   const measureActions = await page.evaluate(() => [...document.querySelectorAll(
@@ -151,17 +166,6 @@ async function main() {
       && active.background === 'rgba(24, 24, 24, 0.78)'
       && active.color === 'rgb(143, 217, 255)' && active.shadow.includes('inset'),
     JSON.stringify(active));
-
-  const brandIcon = await page.evaluate(() => {
-    const icon = document.querySelector('.toolbox-update-brand-icon');
-    return {
-      inSummary: document.querySelectorAll('#info .info-brand-icon').length,
-      src: icon?.getAttribute('src') || null,
-    };
-  });
-  check('toolbox renders the TrailViewer brand icon and keeps the summary header clean',
-    brandIcon.inSummary === 0 && brandIcon.src === 'assets/trailviewer-icon.svg',
-    JSON.stringify(brandIcon));
 
   const symbols = await page.evaluate(() => {
     const pinFill = document.querySelector('.pin-symbol .symbol-fill');

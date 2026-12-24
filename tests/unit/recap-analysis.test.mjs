@@ -1663,6 +1663,10 @@ test('Cloud fingerprint upload quality gates reject junk while allowing 100km+ m
   assert.equal(sanitizeCloudRouteName('【步行】 2025-03黄袍山.gpx'), '黄袍山');
   assert.equal(sanitizeCloudRouteName('【步行】 嵩阳寺（嵩阳山）精华环线2025.gpx'), '嵩阳寺（嵩阳山）精华环线');
   assert.equal(sanitizeCloudRouteName('【步行】 双峰山凤凰魔道穿888.gpx'), '双峰山凤凰魔道穿888');
+  assert.equal(sanitizeCloudRouteName('【其他】 巩义达西沟小环线 (1).kml'), '巩义达西沟小环线');
+  assert.equal(sanitizeCloudRouteName('【两步路】【其他】 2026-05-01 巩义达西沟小环线.gpx'), '巩义达西沟小环线');
+  assert.equal(sanitizeCloudRouteName('[骑行]（未分类）莫干山大环线'), '莫干山大环线');
+  assert.equal(sanitizeCloudRouteName('【北京】香山大环线'), '【北京】香山大环线');
   assert.equal(sanitizeCloudRouteName('八分山11'), '');
   assert.equal(sanitizeCloudRouteName('武功山反穿'), '武功山反穿');
 

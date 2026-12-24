@@ -720,10 +720,15 @@ export function createToolbox({
       revealPanel(focus);
       return;
     }
-    void ensureStylesheet('css/toolbox.css', { id: 'toolbox-stylesheet' }).then(() => {
-      stylesheetReady = true;
-      revealPanel(focus);
-    });
+    void ensureStylesheet('css/toolbox.css', { id: 'toolbox-stylesheet' }).then(
+      () => {
+        stylesheetReady = true;
+        revealPanel(focus);
+      },
+      () => {
+        revealPanel(focus);
+      },
+    );
   }
 
   function closePanel({ restoreFocus = false } = {}) {

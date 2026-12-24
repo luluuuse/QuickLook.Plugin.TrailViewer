@@ -11,7 +11,7 @@ const LEADING_ADMIN_PREFIX_RE = /^[\u4e00-\u9fa5]{2,12}(?:省|市|自治州|地�
 const ADMIN_WITH_SPORT_PREFIX_RE = /^[\u4e00-\u9fa5]{2,12}(?:省|市|区|县|州|自治州|盟|地区|镇|乡|街道)[\s_-]*/;
 const GENERIC_DEVICE_RE = /^(?:(?:morning|afternoon|evening|lunch|night|midday|weekend|outdoor|indoor|trail|mountain)[\s_-]+)?(?:track|activity|workout|hiking|running|cycling|walking|trekking|climbing|mountaineering|trail[\s_-]*run(?:ning)?|walk|hike|run|ride|trek|climb|route|gpx|fit|kml|tcx|untitled|unnamed|copy|backup|new|export|temp|test|demo)[\s_-]*\d*$|^(?:(?:上午|中午|下午|傍晚|晚上|夜间|周末|户外|山地|室内)[\s_-]*)?(?:(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|运动健康|户外助手)[\s_-]*)?(?:户外|徒步|登山|爬山|健行|步行|越野跑|跑步|骑行|穿越|运动|轨迹|记录|路线|未命名|无标题|新轨迹|新建|默认|测试|副本|复制|备份|拷贝|两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米)[\s_-]*\d*$/i;
 const GENERIC_SEGMENT_RE = /^(?:(?:轨迹|路线|行程|路径|活动)[\s_-]*(?:片段|分段|分片|段落|段|点|记录|备份|副本)|(?:片段|分段|段落|子轨迹|主轨迹|默认轨迹)|第[\s_-]*(?:[一二三四五六七八九十百\d]+)[\s_-]*(?:段|片段|条轨迹|条路线)|(?:track|route|gps)[\s_-]*(?:segment|log|part|fragment|line)|active[\s_-]*log|line[\s_-]*string|segment|path|fragment|part)[\s_-]*(?:#?\d+|[一二三四五六七八九十]+)?$/iu;
-const LEADING_PLATFORM_BRACKET_RE = /^[[【（(]\s*(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|Keep|Strava|Garmin|Coros|AllTrails|户外助手|运动健康|轨迹|步行|徒步|登山|爬山|穿越|越野|越野跑|健行|户外|登山徒步)\s*[\]】）)][\s_-]*/iu;
+const LEADING_PLATFORM_BRACKET_RE = /^[[【（(]\s*(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|Keep|Strava|Garmin|Coros|AllTrails|户外助手|运动健康|轨迹|步行|徒步|登山|爬山|穿越|越野|越野跑|健行|户外|登山徒步|其他|其它|未分类|默认|通用|自驾|骑行|跑步|露营|休闲|运动|活动|日常|综合|记录)\s*[\]】）)][\s_-]*/iu;
 const LEADING_PLATFORM_PREFIX_RE = /^(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|户外助手|运动健康|Garmin|Coros|Strava|Suunto|Polar|HUAWEI|COROS|Watch|Apple[\s_-]*Watch)[\s_-]+/iu;
 const TRAILING_PLATFORM_NOISE_RE = /[\s_-]*(?:(?:两步路|六只脚|行者|咕咚|佳明|高驰|华为|小米|户外助手|运动健康)(?:轨迹|记录|户外)?|(?:的)?(?:户外|徒步|登山|爬山)?(?:轨迹|记录))$/u;
 
@@ -97,7 +97,11 @@ function hasExcessiveNoiseRatio(name) {
 export function cleanTrackTitle(raw) {
   let s = String(raw || '').trim();
   s = s.replace(TRACK_FILE_EXT_RE, '');
-  s = s.replace(LEADING_PLATFORM_BRACKET_RE, '');
+  for (let i = 0; i < 3; i += 1) {
+    const next = s.replace(LEADING_PLATFORM_BRACKET_RE, '');
+    if (next === s) break;
+    s = next;
+  }
   s = s.replace(LEADING_PLATFORM_PREFIX_RE, '');
   s = s.replace(/^\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?(?:[\s_T-]+\d{1,2}[:时点_-]\d{2}(?:[:分_-]\d{2})?|(?:[01]\d|2[0-3])[:时点_-][0-5]\d(?:[:分_-][0-5]\d)?)?[\s_-]*/u, '');
   s = s.replace(/^\d{4}[-/.年]\d{1,2}月?[\s_-]*/u, '');
