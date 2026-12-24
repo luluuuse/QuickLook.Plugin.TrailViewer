@@ -345,7 +345,8 @@ let latestSplitSummary = null;
 let latestSplitOpts = null;
 function renderSplitPlaceholder(nextSummary, opts = {}) {
   if (!splitPanelEl) return;
-  const count = Number.isFinite(opts.expectedCount) ? opts.expectedCount : 0;
+  const rawCount = Number.isFinite(opts.count) ? opts.count : opts.expectedCount;
+  const count = Number.isFinite(rawCount) ? rawCount : 0;
   const available = Boolean(opts.available) && count > 0;
   splitPanelEl.hidden = !available;
   splitPanelEl.dataset.mode = 'basic';

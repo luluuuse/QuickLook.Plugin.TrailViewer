@@ -19,6 +19,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 #### 修复
 
 - **修复首次打开工具箱时顶栏图标轻闪**：新打开一条轨迹首次点击工具箱时，面板在样式就绪前不再短暂挤压右上角工具栏，彻底消除左侧 2026 年度回顾图标闪烁一下的问题。
+- **修复带时间戳轨迹每公里分段入口不显示**：修复分段表格改为按需加载后，初始占位入口因分段数量参数不匹配被误判为 0 而隐藏的问题，GPX / KML / FIT 等带时间戳轨迹打开即可正常看到并展开每公里分段列表。
 
 ### English
 
@@ -30,6 +31,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 #### Fixed
 
 - **Fixed First-Click Toolbox Toolbar Flicker:** Opening the toolbox for the first time on a newly previewed track now keeps the floating panel out of toolbar layout flow until its stylesheet is ready, preventing the adjacent 2026 recap badge from briefly shifting.
+- **Fixed Missing Per-Kilometer Split Panel Entry:** Fixed a parameter name mismatch in the lazy-loaded split panel placeholder that caused the segment count to evaluate as zero and hide the collapsed splits entry on timed GPX, KML, and FIT tracks.
 
 ## 1.73.0 — 2026-12-24
 
