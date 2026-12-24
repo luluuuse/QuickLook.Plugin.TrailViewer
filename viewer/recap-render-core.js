@@ -196,14 +196,37 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
  * Interior pixels beyond `rimPx` are untouched for speed and crisp text contrast.
  */
 function applyCanvasRimRefraction(patchCtx, pw, ph, radPx, rimPx) {
-  if (pw < 24 || ph < 24 || rimPx < 3) return;
+  if (pw < 24 || ph < 24 || rimPx < 3) return { luma: 0.14, contrast: 0.08 };
   let srcImg;
   try {
     srcImg = patchCtx.getImageData(0, 0, pw, ph);
   } catch {
-    return;
+    return { luma: 0.14, contrast: 0.08 };
   }
   const src = srcImg.data;
+
+  // Fast 5x5 backdrop luminance & contrast probe for adaptive glass tint
+  let lumaSum = 0;
+  let lumaMin = 1;
+  let lumaMax = 0;
+  let samples = 0;
+  for (let sy = 1; sy <= 5; sy += 1) {
+    const py = Math.min(ph - 1, Math.floor((ph * sy) / 6));
+    for (let sx = 1; sx <= 5; sx += 1) {
+      const px = Math.min(pw - 1, Math.floor((pw * sx) / 6));
+      const si = (py * pw + px) * 4;
+      const lum = (0.2126 * src[si] + 0.7152 * src[si + 1] + 0.0722 * src[si + 2]) / 255;
+      lumaSum += lum;
+      if (lum < lumaMin) lumaMin = lum;
+      if (lum > lumaMax) lumaMax = lum;
+      samples += 1;
+    }
+  }
+  const lumaStats = {
+    luma: samples > 0 ? lumaSum / samples : 0.14,
+    contrast: Math.max(0, lumaMax - lumaMin),
+  };
+
   const outImg = patchCtx.createImageData(pw, ph);
   const dst = outImg.data;
   dst.set(src);
@@ -213,8 +236,8 @@ function applyCanvasRimRefraction(patchCtx, pw, ph, radPx, rimPx) {
   const r = Math.max(0, Math.min(radPx, halfW, halfH));
   const innerW = Math.max(0, halfW - r);
   const innerH = Math.max(0, halfH - r);
-  const offsetScale = 0.72 * rimPx;
-  const split = 0.07;
+  const offsetScale = 0.88 * rimPx;
+  const split = 0.14;
 
   for (let y = 0; y < ph; y += 1) {
     const py = y + 0.5 - halfH;
@@ -268,6 +291,7 @@ function applyCanvasRimRefraction(patchCtx, pw, ph, radPx, rimPx) {
     }
   }
   patchCtx.putImageData(outImg, 0, 0);
+  return lumaStats;
 }
 
 /**
@@ -313,7 +337,8 @@ function drawCardPanel(ctx, skin, x, y, w, h, r, {
   ctx.fill();
   ctx.restore();
 
-  // 2. Sample backing canvas -> frosted blur + high saturation + rim refraction
+  // 2. Sample backing canvas -> light frosted blur + high saturation + rim refraction + adaptive luma probe
+  let adaptiveLuma = null;
   if (typeof document !== 'undefined' && ctx.canvas) {
     const tf = typeof ctx.getTransform === 'function' ? ctx.getTransform() : { a: 1, d: 1, e: 0, f: 0 };
     const sx = Math.abs(tf.a) || 1;
@@ -334,14 +359,14 @@ function drawCardPanel(ctx, skin, x, y, w, h, r, {
       blurCanvas.height = ph;
       const bctx = blurCanvas.getContext('2d', { willReadFrequently: true });
       if (bctx) {
-        const blurPx = Math.max(2, Math.round(6.5 * sx));
-        bctx.filter = `blur(${blurPx}px) saturate(1.90) brightness(0.96)`;
+        const blurPx = Math.max(1.5, Math.round(3.5 * sx));
+        bctx.filter = `blur(${blurPx}px) saturate(1.92) brightness(0.95)`;
         bctx.drawImage(ctx.canvas, sx0, sy0, sw0, sh0, sx0 - px, sy0 - py, sw0, sh0);
         bctx.filter = 'none';
 
         if (refract && w >= 120 && h >= 72 && sx >= 0.45) {
-          const rimLogical = Math.max(8, Math.min(26, Math.round(Math.min(w, h) / 4)));
-          applyCanvasRimRefraction(bctx, pw, ph, r * sx, Math.round(rimLogical * sx));
+          const rimLogical = Math.max(12, Math.min(34, Math.round(Math.min(w, h) / 3.6)));
+          adaptiveLuma = applyCanvasRimRefraction(bctx, pw, ph, r * sx, Math.round(rimLogical * sx));
         }
 
         ctx.save();
@@ -359,7 +384,16 @@ function drawCardPanel(ctx, skin, x, y, w, h, r, {
   drawRoundedRect(ctx, x, y, w, h, r);
   ctx.clip();
 
-  ctx.fillStyle = fill || (strong ? skin.cardBgStrong : skin.cardBg);
+  if (fill) {
+    ctx.fillStyle = fill;
+  } else if (adaptiveLuma) {
+    const baseAlpha = strong ? 0.26 : 0.17;
+    const boost = Math.min(0.14, Math.max(0, (adaptiveLuma.luma - 0.14) * 0.28 + adaptiveLuma.contrast * 0.16));
+    const finalAlpha = Math.min(0.42, baseAlpha + boost);
+    ctx.fillStyle = `rgba(14, 24, 40, ${finalAlpha.toFixed(3)})`;
+  } else {
+    ctx.fillStyle = strong ? skin.cardBgStrong : skin.cardBg;
+  }
   ctx.fillRect(x, y, w, h);
 
   const isSmallCell = !refract || Math.min(w, h) < 200;
@@ -400,6 +434,17 @@ function drawCardPanel(ctx, skin, x, y, w, h, r, {
     }
     ctx.stroke();
 
+    if (!isSmallCell && r >= 14) {
+      drawRoundedRect(ctx, x + 2.25, y + 2.25, w - 4.5, h - 4.5, Math.max(4, r - 2.25));
+      const innerRim = ctx.createLinearGradient(x, y, x + w, y + h);
+      innerRim.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+      innerRim.addColorStop(0.5, 'rgba(255, 255, 255, 0.02)');
+      innerRim.addColorStop(1, 'rgba(180, 232, 255, 0.08)');
+      ctx.strokeStyle = innerRim;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
     drawRoundedRect(ctx, x, y, w, h, r);
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.30)';
     ctx.lineWidth = 0.75;
@@ -416,6 +461,30 @@ function truncateText(ctx, text, maxWidth) {
     out = out.slice(0, -1);
   }
   return `${out}…`;
+}
+
+/**
+ * Smart route-name truncation: when a long name ends with a distinguishing day or
+ * loop suffix (e.g. "D1", "D1-D2", day number, loop type), preserve the suffix by
+ * compressing the middle instead of hiding the differentiator at the end.
+ */
+function truncateTrackTitle(ctx, text, maxWidth) {
+  const str = String(text || '');
+  if (ctx.measureText(str).width <= maxWidth) return str;
+  const match = str.match(/([\u00b7\s_-]*(?:D\d+(?:[-\u2013]\d+)?|\u7b2c[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\d]+\u5929|[\u5927\u4e2d\u5c0f]?\u73af\u7ebf|\u8fde\u7a7f|\u5927\u7a7f\u8d8a|\u6b63\u7a7f|\u53cd\u7a7f|\u987a\u7a7f|\u9006\u7a7f))$/iu);
+  if (match && typeof match.index === 'number' && match.index > 2) {
+    const suffix = match[1].trimStart();
+    if (ctx.measureText(`…${suffix}`).width <= maxWidth * 0.62) {
+      let head = str.slice(0, match.index).trimEnd();
+      while (head.length > 2 && ctx.measureText(`${head}…${suffix}`).width > maxWidth) {
+        head = head.slice(0, -1);
+      }
+      if (head.length >= 2 && ctx.measureText(`${head}…${suffix}`).width <= maxWidth) {
+        return `${head}…${suffix}`;
+      }
+    }
+  }
+  return truncateText(ctx, str, maxWidth);
 }
 
 const NAVY_TOPO_CACHE = new Map();
@@ -1080,6 +1149,7 @@ export {
   drawRoundedRect,
   drawCardPanel,
   truncateText,
+  truncateTrackTitle,
   releaseCanvas,
   setBoundedMap,
   drawTopoBackground,

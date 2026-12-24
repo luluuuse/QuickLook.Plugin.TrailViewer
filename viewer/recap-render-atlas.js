@@ -22,6 +22,7 @@ import {
   drawRoundedRect,
   drawCardPanel,
   truncateText,
+  truncateTrackTitle,
   drawTopoBackground,
   drawNormalizedPolyline,
 } from './recap-render-core.js';
@@ -215,7 +216,7 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
         const title = trackTitle(tr, zh);
         ctx.font = `700 ${labelFontSize}px ${FONT_SANS}`;
         ctx.fillStyle = skin.ink;
-        ctx.fillText(truncateText(ctx, title, cellW - 14), cx + cellW / 2, cy + cellH - (cols >= 5 ? 19 : 26));
+        ctx.fillText(truncateTrackTitle(ctx, title, cellW - 14), cx + cellW / 2, cy + cellH - (cols >= 5 ? 19 : 26));
 
         ctx.font = `600 ${subFontSize}px ${FONT_MONO}`;
         ctx.fillStyle = isDark ? 'rgba(203, 213, 225, 0.78)' : skin.inkMute;
@@ -272,12 +273,12 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
     const ribY = 1498;
     const ribH = 74;
     ctx.save();
-    drawCardPanel(ctx, skin, 72, ribY, FULL_W - 144, ribH, 16, { lineWidth: 1.2 });
+    drawCardPanel(ctx, skin, 72, ribY, FULL_W - 144, ribH, 20, { lineWidth: 1.2 });
 
     const badgeText = zh ? '走过的路线' : 'NOTABLE ROUTES';
     ctx.font = `700 18px ${FONT_SANS}`;
     const badgeW = ctx.measureText(badgeText).width + 26;
-    drawRoundedRect(ctx, 88, ribY + 18, badgeW, 38, 10);
+    drawRoundedRect(ctx, 88, ribY + 18, badgeW, 38, 8);
     ctx.fillStyle = skin.isGlass
       ? 'rgba(100, 210, 255, 0.20)'
       : (isNavy ? 'rgba(245, 166, 35, 0.16)' : (isDark ? 'rgba(56, 211, 159, 0.16)' : skin.accent));
@@ -1361,7 +1362,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
       const row = Math.floor(idx / 2);
       const cx = rightX + col * (cellW + gapX);
       const cy = gridY + row * (cellH + gapY);
-      drawRoundedRect(ctx, cx, cy, cellW, cellH, 16);
+      drawRoundedRect(ctx, cx, cy, cellW, cellH, 10);
       ctx.fillStyle = skin.cardBgStrong;
       ctx.fill();
       ctx.strokeStyle = skin.cardBorder;

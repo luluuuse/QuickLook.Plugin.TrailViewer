@@ -544,12 +544,42 @@ export async function openRecapStudio({
   const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
   const stageScale = dpr >= 1.5 ? 0.75 : 0.5;
   const canvasFrame = createEl('div', 'recap-canvas-frame');
+  const card3d = createEl('div', 'recap-card-3d');
   const stageCanvas = document.createElement('canvas');
   stageCanvas.className = 'recap-stage-canvas';
   stageCanvas.width = Math.round(1080 * stageScale);
   stageCanvas.height = Math.round(1920 * stageScale);
   stageCanvas.title = t('recap.zoomOpenTitle');
-  canvasFrame.append(stageCanvas);
+  const glareOverlay = createEl('div', 'recap-canvas-glare');
+  glareOverlay.setAttribute('aria-hidden', 'true');
+  card3d.append(stageCanvas, glareOverlay);
+  canvasFrame.append(card3d);
+
+  // Subtle 3D tilt + cursor-following specular glass sheen on preview card (preview-only)
+  const reduceMotionQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+  canvasFrame.addEventListener('pointermove', (e) => {
+    if (reduceMotionQuery?.matches || editorOpen || cleanDrawerOpen) return;
+    const rect = card3d.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const rotY = ((nx - 0.5) * 6.5).toFixed(2);
+    const rotX = ((0.5 - ny) * 5.2).toFixed(2);
+    card3d.classList.add('is-tilting');
+    card3d.style.setProperty('--tilt-x', `${rotX}deg`);
+    card3d.style.setProperty('--tilt-y', `${rotY}deg`);
+    card3d.style.setProperty('--glare-x', `${(nx * 100).toFixed(1)}%`);
+    card3d.style.setProperty('--glare-y', `${(ny * 100).toFixed(1)}%`);
+    card3d.style.setProperty('--glare-op', '1');
+  });
+  canvasFrame.addEventListener('pointerleave', () => {
+    card3d.classList.remove('is-tilting');
+    card3d.style.setProperty('--tilt-x', '0deg');
+    card3d.style.setProperty('--tilt-y', '0deg');
+    card3d.style.setProperty('--glare-op', '0');
+  });
 
   const nextBtn = createEl('button', 'recap-nav-btn recap-nav-next');
   nextBtn.type = 'button';

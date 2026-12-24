@@ -13,6 +13,7 @@ import {
   drawRoundedRect,
   drawCardPanel,
   truncateText,
+  truncateTrackTitle,
   drawTopoBackground,
 } from './recap-render-core.js';
 
@@ -514,7 +515,7 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
     }
 
     const tr = entry.track;
-    const title = truncateText(ctx, trackTitle(tr, zh), 342);
+    const title = truncateTrackTitle(ctx, trackTitle(tr, zh), 342);
     ctx.font = `700 26px ${FONT_SANS}`;
     ctx.fillStyle = entry.isPeak ? skin.danger : skin.ink;
     ctx.fillText(title, padX + 32, rowTop + 46);
