@@ -263,7 +263,11 @@ async function main() {
   await openViewer(page, base, 'track-time-ele.gpx');
   await waitForLayout(page);
   await page.click('.split-toggle');
-  await page.waitForTimeout(260);
+  await page.locator('.splits-body-table').waitFor({ state: 'visible' });
+  await page.locator('.split-chevron').evaluate(
+    (node) => Promise.all(node.getAnimations().map((anim) => anim.finished.catch(() => {}))),
+  );
+  await waitForLayout(page);
   const split = await page.evaluate(() => {
     return {
       route: window.__readIcon('.split-toggle-label svg'),
