@@ -107,4 +107,8 @@ test('matchRouteFingerprints scores identical/reversed routes high and distant r
   const far = matchRouteFingerprints(fpA, fpFar);
   assert.equal(far.tier, 'none');
   assert.equal(far.score, 0);
+
+  // Elevation gap > 650m vetoes both exact and core tiers (aligned with cloud matcher)
+  const eleMismatch = matchRouteFingerprints({ ...fpA, maxEle: 1200 }, { ...fpA, maxEle: 2100 });
+  assert.equal(eleMismatch.tier, 'none');
 });

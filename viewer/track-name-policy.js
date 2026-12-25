@@ -18,6 +18,7 @@ const TRAILING_PLATFORM_NOISE_RE = /[\s_-]*(?:(?:两步路|六只脚|行者|咕�
 const METRIC_TOKEN_STRIP_RE = /[\s_+-]*\d+(?:\.\d+)?\s*(?:(?:km|mi|ft|m)(?![A-Za-z])|公里|千米|米)/gi;
 const DURATION_TOKEN_STRIP_RE = /[\s_-]*\d+\s*(?:(?:h|hr|hrs)(?=\s*\d|\b|[^A-Za-z])|小时)\s*(?:\d+\s*(?:(?:min|mins|m)(?![A-Za-z])|分钟|分)?)?/gi;
 const TRAILING_COPY_BRACKET_RE = /(?:\s*[（([【]\s*(?:\d+|副本|复制|备份|拷贝|已修改|修改版|最终版|草稿|copy|v\d+(?:\.\d+)?)\s*[）)\]】])+$/iu;
+const TRAILING_CLOUD_BRACKET_RE = /(?:\s*[（([【]\s*(?:(?:\d+|副本|复制|备份|拷贝|已修改|修改版|最终版|草稿|实走完整|实走|完整版?|实测版?|精选|推荐|打卡|copy|v\d+(?:\.\d+)?)|[^）)\]】]{0,20}[!！][^）)\]】]{0,10})\s*[）)\]】])+$/iu;
 const TRAILING_COPY_WORD_RE = /(?:[\s_-]+(?:副本|复制|备份|拷贝|copy|backup)(?:[\s_-]*\d+)?)+$/iu;
 const EDGE_NOISE_PUNCT_RE = /^[\s~～_+\-—–·•#*!！?？=、,，.。:：;；/\\|｜]+|[\s~～_+\-—–·•#*!！?？=、,，.。:：;；/\\|｜]+$/gu;
 const EMOJI_STRIP_RE = /(?:\p{Extended_Pictographic}|[\uFE0E\uFE0F]|\u200D|\u20E3|[\u{1F1E6}-\u{1F1FF}])/gu;
@@ -31,7 +32,8 @@ const LONG_ALNUM_ID_RE = /(?:^|[\s_\-~—./])([A-Za-z0-9]{10,})(?=$|[\s_\-~—./
 const BANNED_COMMERCIAL_POI_RE = /(?:土菜馆|餐馆|餐厅|饭店|饭庄|酒楼|酒家|烧烤|火锅|面馆|小吃|奶茶|咖啡馆?|茶楼|茶馆|大排档|酒店|宾馆|旅馆|旅社|招待所|客栈|民宿|农家乐|度假村|超市|便利店|商场|百货|市场|菜场|批发市场|停车场|加油站|充电站|服务区|收费站|医院|诊所|卫生院|药店|药房|学校|中学|小学|幼儿园|大学|学院|小区|花园|公寓|大厦|写字楼|广场|购物中心|银行|邮局|派出所|公安局|政府|政务中心|地铁站|高铁站|火车站|客运站|汽车站|公交站|机场|航站楼|码头)(?:\s*[（(].*[)）])?$/u;
 const CLOUD_TEMP_NOISE_RE = /^(?:测试|试走|拉练|打卡|随便走走|热身|溜达|散步|记录|未命名|无标题|徒步|登山|爬山|骑行|跑步|运动|轨迹|路线|官方|未知|下载|导入|新建|备份|副本|复制|拷贝|路书|规划|路网|合订|合集|test|demo|temp|track|hike|hiking|walk|run|ride|activity|official|unknown|untitled|draft|network|collection)[\s_-]*\d*$/iu;
 const CLOUD_ROAD_NETWORK_NAME_RE = /(?:路网|合订|合集|路线集|轨迹集|全集|汇总|总图|大全|导航图|road\s*network|trail\s*network|route\s*collection|combined\s*trails)/iu;
-const CLOUD_BAD_CONTENT_RE = /(?:https?:\/\/|www\.|微信|vx|v信|加群|广告|代购|色情|赌博|政治|fuck|shit|spam)/i;
+/* eslint-disable-next-line no-control-regex */
+const CLOUD_BAD_CONTENT_RE = /(?:[<>]|[\u0000-\u001f\u007f]|https?:\/\/|www\.|微信|vx|v信|加群|广告|代购|色情|赌博|政治|fuck|shit|spam)/i;
 const CLOUD_PERSONAL_STATUS_RE = /(?:^(?:下撤版?|迷路|走错|补录|草稿|备份|副本|测试版?|试走版?|未完成)(?:[\s_\-—–:：·]+|(?=[\u4e00-\u9fa5A-Za-z]))|(?:下撤版?|迷路|走错|补录|草稿|备份|副本|测试版?|试走版?|未完成)$)/u;
 const REPEATED_DECOR_NOISE_RE = /[~～—–_=*#!！?？]{2,}/u;
 const TRAILING_BARE_DIGITS_AFTER_CJK_RE = /[\u4e00-\u9fa5]\d{2,}$/u;
@@ -161,7 +163,8 @@ export function sanitizeCloudRouteName(raw) {
   if (REPEATED_DECOR_NOISE_RE.test(original)) return '';
 
   let s = cleanTrackTitle(original.replace(EMOJI_STRIP_RE, ''));
-  s = s.replace(HOLIDAY_PREFIX_RE, '').replace(/^20\d{2}[\s_-]+/u, '').replace(EMPTY_BRACKETS_RE, '').trim();
+  s = s.replace(HOLIDAY_PREFIX_RE, '').replace(/^20\d{2}[\s_-]+/u, '');
+  s = s.replace(TRAILING_CLOUD_BRACKET_RE, '').replace(EMPTY_BRACKETS_RE, '').trim();
   s = s.replace(EDGE_NOISE_PUNCT_RE, '').replace(/\s{2,}/g, ' ').trim();
 
   const maxLen = /[\u4e00-\u9fa5]/.test(s) ? 24 : 60;

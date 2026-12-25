@@ -233,7 +233,9 @@ export function createSingleTrackRecog({
         };
 
         const shownLocally = applyAndShow(false);
-        const syncRes = readCloudShareOptIn()
+        const liveFileForMatch = getLiveState()?.fileName || getFileName();
+        const needsCloudLookup = !regionsMod.sanitizeCloudRouteName(liveFileForMatch);
+        const syncRes = (needsCloudLookup && readCloudShareOptIn())
           ? await cloudMod.syncCloudShardsForTracks([tr])
           : { updatedProvinces: 0, totalRoutes: 0 };
         if (isStaleTrack()) return;

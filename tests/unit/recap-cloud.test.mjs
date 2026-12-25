@@ -14,6 +14,8 @@ globalThis.window = {
 };
 
 import { extractRouteFingerprint } from '../../viewer/recap-fingerprint.js';
+import { sanitizeCloudRouteName } from '../../viewer/track-name-policy.js';
+import { extractCoreMountainName } from '../../viewer/recap-regions.js';
 import {
   _resetCloudCacheForTests,
   contributeRouteNameIfOptedIn,
@@ -117,6 +119,97 @@ test('syncCloudShardsForTracks deduplicates tracks, caches matches, and degrades
     const prevCalls = requests.length;
     await syncCloudShardsForTracks([t1], { baseUrl: 'https://mock.test' });
     assert.equal(requests.length, prevCalls);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('syncCloudShardsForTracks caches omitted unmatched keys as local negative misses', async () => {
+  store.clear();
+  _resetCloudCacheForTests();
+  setCloudShareEnabled(true);
+
+  const prevFetch = globalThis.fetch;
+  const track = makeSampleTrack(30.45, 119.95);
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    // Server omits unmatched item ids rather than returning explicit null
+    return new Response(JSON.stringify({ ok: true, matches: {} }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  try {
+    const first = await syncCloudShardsForTracks([track], { baseUrl: 'https://mock.test' });
+    assert.equal(first.totalRoutes, 0);
+    assert.equal(calls, 1);
+    assert.equal(lookupCloudRouteFingerprint(track), null);
+
+    // Second sync must reuse the 12h negative cache and issue 0 requests
+    const second = await syncCloudShardsForTracks([track], { baseUrl: 'https://mock.test' });
+    assert.equal(second.totalRoutes, 0);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('cross-repo name sanitization and core mountain extraction alignment corpus', () => {
+  assert.equal(sanitizeCloudRouteName('武功山<script>'), '');
+  assert.equal(sanitizeCloudRouteName('武功山\u0007穿越'), '');
+  assert.equal(sanitizeCloudRouteName('武功山反穿(实走完整)'), '武功山反穿');
+  assert.equal(sanitizeCloudRouteName('三清山环线（精选）'), '三清山环线');
+  assert.equal(sanitizeCloudRouteName('龙王山穿越（推荐）'), '龙王山穿越');
+  assert.equal(sanitizeCloudRouteName('九宫山环线（太美了！）'), '九宫山环线');
+
+  assert.equal(extractCoreMountainName('五台山大朝台'), '五台山');
+  assert.equal(extractCoreMountainName('冈仁波齐转山'), '冈仁波齐');
+  assert.equal(extractCoreMountainName('武功山经典线'), '武功山');
+  assert.equal(extractCoreMountainName('三清山精华线'), '三清山');
+  assert.equal(extractCoreMountainName('黄山驴友线'), '黄山');
+  assert.equal(extractCoreMountainName('太白山全线'), '太白山');
+  assert.equal(extractCoreMountainName('云蒙山野线'), '云蒙山');
+  assert.equal(extractCoreMountainName('神农架风景线'), '神农架');
+  assert.equal(extractCoreMountainName('麦理浩径徒步道'), '麦理浩径');
+  assert.equal(extractCoreMountainName('三清山风景区小环线'), '三清山风景区');
+});
+
+test('syncCloudShardsForTracks does not retry 429 and contributeRouteNameIfOptedIn deduplicates 400 in session', async () => {
+  store.clear();
+  _resetCloudCacheForTests();
+  setCloudShareEnabled(true);
+
+  const prevFetch = globalThis.fetch;
+  const track = {
+    ...makeSampleTrack(30.65, 119.25),
+    distanceMeters: 12500,
+    startTime: new Date('2026-05-01T08:00:00Z'),
+    endTime: new Date('2026-05-01T12:00:00Z'),
+  };
+  let matchCalls = 0;
+  let contribCalls = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/v1/match')) {
+      matchCalls += 1;
+      return new Response('rate limited', { status: 429 });
+    }
+    contribCalls += 1;
+    return new Response('bad request', { status: 400 });
+  };
+  try {
+    await syncCloudShardsForTracks([track], { baseUrl: 'https://mock.test' });
+    assert.equal(matchCalls, 1);
+
+    const first = await contributeRouteNameIfOptedIn('龙王山穿越', track, { baseUrl: 'https://mock.test' });
+    assert.equal(first.sent, false);
+    assert.equal(first.status, 400);
+    assert.equal(contribCalls, 1);
+
+    const second = await contributeRouteNameIfOptedIn('龙王山穿越', track, { baseUrl: 'https://mock.test' });
+    assert.equal(second.sent, false);
+    assert.equal(second.reason, 'rejected_cached');
+    assert.equal(contribCalls, 1);
   } finally {
     globalThis.fetch = prevFetch;
   }

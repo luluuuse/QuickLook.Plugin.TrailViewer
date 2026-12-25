@@ -194,8 +194,13 @@ export function getOrCreateAnonymousVoterId() {
 export function computeCloudMatchKey(anonFp) {
   if (!anonFp?.pts || anonFp.pts.length < 4) return '';
   const n = anonFp.pts.length / 2;
-  const p0 = `${anonFp.pts[0].toFixed(3)},${anonFp.pts[1].toFixed(3)}`;
-  const pEnd = `${anonFp.pts[(n - 1) * 2].toFixed(3)},${anonFp.pts[(n - 1) * 2 + 1].toFixed(3)}`;
+  const fmtAt = (idx) => `${anonFp.pts[idx * 2].toFixed(3)},${anonFp.pts[idx * 2 + 1].toFixed(3)}`;
+  const p0 = fmtAt(0);
+  const pEnd = fmtAt(n - 1);
+  const q1Idx = Math.max(0, Math.min(n - 1, Math.floor((n - 1) * 0.25)));
+  const q3Idx = (n - 1) - q1Idx;
+  const q1 = fmtAt(q1Idx);
+  const q3 = fmtAt(q3Idx);
   let midLat;
   let midLon;
   if (n % 2 === 0) {
@@ -209,10 +214,12 @@ export function computeCloudMatchKey(anonFp) {
     midLon = anonFp.pts[midIdx + 1];
   }
   const pMid = `${midLat.toFixed(3)},${midLon.toFixed(3)}`;
-  const ends = p0 <= pEnd ? `${p0}|${pEnd}` : `${pEnd}|${p0}`;
+  const fwd = `${p0}|${q1}|${pMid}|${q3}|${pEnd}`;
+  const rev = `${pEnd}|${q3}|${pMid}|${q1}|${p0}`;
+  const geom = fwd <= rev ? fwd : rev;
   // Local 0.5 km cache bucket (independent of server-side 2 km voter dedup signature)
   const distBucket = Math.round((anonFp.distKm || 0) * 2) / 2;
-  return `${ends}|${pMid}|${distBucket}|${anonFp.loop ? 1 : 0}`;
+  return `${geom}|${distBucket}|${anonFp.loop ? 1 : 0}`;
 }
 
 function loadMatchCache() {
@@ -339,6 +346,7 @@ export function _resetCloudCacheForTests() {
   memoryMatches = null;
   memorySent = null;
   persistSentHook = null;
+  rejectedContributeKeys.clear();
 }
 
 /**
@@ -435,7 +443,8 @@ export async function syncCloudShardsForTracks(tracks, options = {}) {
           body: JSON.stringify({ v: CLOUD_API_PROTOCOL_VERSION, items: batch }),
           signal: timed.signal,
         });
-        const retryable = resp.status === 429 || (resp.status >= 500 && resp.status < 600);
+        // Do not retry HTTP 429 after 250ms (server rate-limit window is 60s); retry transient 5xx only.
+        const retryable = resp.status >= 500 && resp.status < 600;
         if (!retryable || attempt === 1) break;
       } catch {
         resp = null;
@@ -458,6 +467,10 @@ export async function syncCloudShardsForTracks(tracks, options = {}) {
       const stamp = Date.now();
       for (const item of batch) {
         if (!Object.prototype.hasOwnProperty.call(matches, item.id)) {
+          // Server omits unmatched keys to keep response compact; cache valid-province misses locally.
+          if (typeof item.province === 'string' && /^(?:cn_\d{6}|intl)$/.test(item.province)) {
+            cache[item.id] = { miss: true, ts: stamp };
+          }
           continue;
         }
         const hit = matches[item.id];
@@ -578,6 +591,9 @@ export function validateCloudTrackQuality(trackMeta) {
  * @param {any} trackMeta
  * @param {{ baseUrl?: string, forceOptIn?: boolean }} [options]
  */
+/** @type {Set<string>} */
+const rejectedContributeKeys = new Set();
+
 export async function contributeRouteNameIfOptedIn(rawName, trackMeta, options = {}) {
   if (!options.forceOptIn && !isCloudShareEnabled()) {
     return { sent: false, reason: 'opt_out' };
@@ -598,6 +614,10 @@ export async function contributeRouteNameIfOptedIn(rawName, trackMeta, options =
     return { sent: false, reason: 'invalid_fingerprint' };
   }
   const routeKey = computeCloudMatchKey(anonFp);
+  const rejectKey = routeKey ? `${routeKey}\t${name}` : '';
+  if (rejectKey && rejectedContributeKeys.has(rejectKey)) {
+    return { sent: false, reason: 'rejected_cached' };
+  }
   const sentCache = loadSentCache();
   if (routeKey && sentCache[routeKey] === name) {
     return { sent: false, reason: 'already_sent' };
@@ -620,6 +640,8 @@ export async function contributeRouteNameIfOptedIn(rawName, trackMeta, options =
     if (resp.ok && routeKey) {
       sentCache[routeKey] = name;
       saveSentCache(sentCache);
+    } else if (resp.status === 400 && rejectKey) {
+      rejectedContributeKeys.add(rejectKey);
     }
     return { sent: resp.ok, status: resp.status };
   } catch {

@@ -41,6 +41,13 @@ function roundCoord4(val) {
   return Number(val.toFixed(4));
 }
 
+function wrapLon180(lon) {
+  let x = lon;
+  while (x > 180) x -= 360;
+  while (x < -180) x += 360;
+  return x;
+}
+
 function isValidPointCount(n) {
   return Number.isInteger(n) && n >= FINGERPRINT_MIN_POINTS && n <= FINGERPRINT_MAX_POINTS;
 }
@@ -115,7 +122,7 @@ function ensureMinVertices(list, minCount, cosLat) {
     const b = out[bestIdx + 1];
     out.splice(bestIdx + 1, 0, {
       lat: (a.lat + b.lat) * 0.5,
-      lon: (a.lon + b.lon) * 0.5,
+      lon: wrapLon180(a.lon + wrapDeltaLon(b.lon, a.lon) * 0.5),
     });
   }
   return out;
@@ -256,7 +263,7 @@ function trimPolylineEnds(vertices, trimM, cosLat) {
         const t = span > 1e-6 ? Math.max(0, Math.min(1, (target - cum[i]) / span)) : 0;
         return {
           lat: vertices[i].lat + (vertices[i + 1].lat - vertices[i].lat) * t,
-          lon: vertices[i].lon + (vertices[i + 1].lon - vertices[i].lon) * t,
+          lon: wrapLon180(vertices[i].lon + wrapDeltaLon(vertices[i + 1].lon, vertices[i].lon) * t),
         };
       }
     }
@@ -688,7 +695,7 @@ export function matchRouteFingerprints(fpA, fpB) {
   };
   const midForked = bothDiverge || hasForkBranch(covA, Boolean(fpA.loop)) || hasForkBranch(covB, Boolean(fpB.loop));
 
-  if (exactRaw >= 0.75 && distRatio >= 0.795 && symOverlap >= 0.60 && !ascMismatch && !endpointForked && !midForked) {
+  if (exactRaw >= 0.75 && distRatio >= 0.795 && symOverlap >= 0.60 && !elePenalty && !ascMismatch && !endpointForked && !midForked) {
     return {
       score: Math.round(exactRaw * 100),
       tier: 'exact',
