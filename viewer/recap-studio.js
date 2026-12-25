@@ -1280,15 +1280,48 @@ export async function openRecapStudio({
     return cached;
   }
 
+  let lastRenderedIndex = -1;
+  /** @type {string} */
+  let lastRenderedSkin = skinId;
+
+  function syncScrollFade(el) {
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    el.dataset.fadeLeft = el.scrollLeft > 2 ? '1' : '0';
+    el.dataset.fadeRight = maxScroll - el.scrollLeft > 2 ? '1' : '0';
+  }
+  thumbsWrap.addEventListener('scroll', () => syncScrollFade(thumbsWrap), { passive: true });
+  if (typeof ResizeObserver === 'function') {
+    const thumbRo = new ResizeObserver(() => syncScrollFade(thumbsWrap));
+    thumbRo.observe(thumbsWrap);
+    cloudSyncController.signal.addEventListener('abort', () => thumbRo.disconnect(), { once: true });
+  }
+
   function renderStage() {
     if (activeIndex < 0) activeIndex = 0;
     if (activeIndex >= cards.length) activeIndex = cards.length - 1;
+    const prevIdx = lastRenderedIndex;
+    const prevSkin = lastRenderedSkin;
     const src = getPreviewCanvas(activeIndex);
     const ctx = stageCanvas.getContext('2d');
     if (src && ctx) {
       ctx.clearRect(0, 0, stageCanvas.width, stageCanvas.height);
       ctx.drawImage(src, 0, 0, stageCanvas.width, stageCanvas.height);
     }
+    if (prevIdx >= 0 && !reduceMotionQuery?.matches && (activeIndex !== prevIdx || skinId !== prevSkin)) {
+      const enterCls = skinId !== prevSkin
+        ? 'is-enter-skin'
+        : (activeIndex > prevIdx ? 'is-enter-next' : 'is-enter-prev');
+      stageCanvas.classList.remove('is-enter-next', 'is-enter-prev', 'is-enter-skin');
+      void stageCanvas.offsetWidth;
+      stageCanvas.classList.add(enterCls);
+      stageCanvas.addEventListener('animationend', () => {
+        stageCanvas.classList.remove('is-enter-next', 'is-enter-prev', 'is-enter-skin');
+      }, { once: true });
+    }
+    lastRenderedIndex = activeIndex;
+    lastRenderedSkin = skinId;
+
     const card = cards[activeIndex];
     pageInfo.textContent = `${activeIndex + 1} / ${cards.length} · ${card?.label || ''}`;
     sidePage.textContent = `${String(activeIndex + 1).padStart(2, '0')} / ${String(cards.length).padStart(2, '0')} · ${card?.label || ''}`;
@@ -1301,7 +1334,12 @@ export async function openRecapStudio({
       btn.setAttribute('aria-current', idx === activeIndex ? 'true' : 'false');
     });
     const activeThumb = thumbButtons[activeIndex];
-    activeThumb?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    activeThumb?.scrollIntoView?.({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: reduceMotionQuery?.matches ? 'auto' : 'smooth',
+    });
+    requestAnimationFrame(() => syncScrollFade(thumbsWrap));
     syncControlContext();
   }
 
@@ -1406,6 +1444,7 @@ export async function openRecapStudio({
       if (deferred.length > 0) scheduleIdle(step);
     };
     if (deferred.length > 0) scheduleIdle(step);
+    requestAnimationFrame(() => syncScrollFade(thumbsWrap));
   }
 
   function renderControls() {
