@@ -9,6 +9,54 @@
   justify-content: center;
   padding: 0;
   background: var(--panel-solid);
+  will-change: opacity;
+}
+
+.recap-backdrop.is-enter-prep {
+  opacity: 0;
+}
+
+.recap-backdrop.is-enter-prep .recap-header,
+.recap-backdrop.is-enter-prep .recap-footer {
+  opacity: 0;
+}
+
+.recap-backdrop.is-enter-prep .recap-canvas-frame {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.recap-backdrop.is-entering {
+  opacity: 1;
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.recap-backdrop.is-entering .recap-header,
+.recap-backdrop.is-entering .recap-footer {
+  opacity: 1;
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 40ms;
+}
+
+.recap-backdrop.is-entering .recap-canvas-frame {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1) 50ms,
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 50ms;
+}
+
+.recap-backdrop.is-leaving {
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.recap-backdrop.is-leaving .recap-canvas-frame {
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 150ms ease,
+    transform 180ms cubic-bezier(0.4, 0, 1, 1);
 }
 
 /* Suspend underlying 2D/3D maps and HUD while Annual Recap is open so window resizes
@@ -669,6 +717,19 @@ body.is-recap-open .compare-banner {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .recap-backdrop.is-enter-prep,
+  .recap-backdrop.is-enter-prep .recap-header,
+  .recap-backdrop.is-enter-prep .recap-footer,
+  .recap-backdrop.is-enter-prep .recap-canvas-frame,
+  .recap-backdrop.is-entering,
+  .recap-backdrop.is-entering .recap-header,
+  .recap-backdrop.is-entering .recap-footer,
+  .recap-backdrop.is-entering .recap-canvas-frame,
+  .recap-backdrop.is-leaving,
+  .recap-backdrop.is-leaving .recap-canvas-frame {
+    transition: none !important;
+    transform: none !important;
+  }
   .recap-card-3d,
   .recap-card-3d.is-tilting {
     transform: none !important;

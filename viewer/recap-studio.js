@@ -1179,8 +1179,29 @@ export async function openRecapStudio({
   }
 
   backdrop.append(modal, lightbox, recapToast);
-  document.body.classList.add('is-recap-open');
-  document.body.append(backdrop);
+  const skipMotion = Boolean(reduceMotionQuery?.matches);
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let enterSuspendTimer = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let enterCleanupTimer = null;
+  /** @type {number | null} */
+  let enterRaf1 = null;
+  /** @type {number | null} */
+  let enterRaf2 = null;
+  const suspendMapNow = () => {
+    if (enterSuspendTimer) {
+      clearTimeout(enterSuspendTimer);
+      enterSuspendTimer = null;
+    }
+    if (!closed) document.body.classList.add('is-recap-open');
+  };
+  if (skipMotion) {
+    document.body.classList.add('is-recap-open');
+    document.body.append(backdrop);
+  } else {
+    backdrop.classList.add('is-enter-prep');
+    document.body.append(backdrop);
+  }
   post?.('recap-state\t1');
 
   function clearRenderCaches() {
@@ -1403,7 +1424,7 @@ export async function openRecapStudio({
     saveAllBtn.disabled = exporting || submodeActive;
   }
 
-  function renderThumbs() {
+  function renderThumbs({ delayMs = 0 } = {}) {
     const token = ++thumbRenderToken;
     thumbsWrap.replaceChildren();
     /** @type {Array<{ idx: number, mini: HTMLCanvasElement }>} */
@@ -1476,7 +1497,15 @@ export async function openRecapStudio({
       if (next && next.mini.isConnected) paintThumb(next.idx, next.mini);
       if (deferred.length > 0) scheduleIdle(step);
     };
-    if (deferred.length > 0) scheduleIdle(step);
+    if (deferred.length > 0) {
+      if (delayMs > 0) {
+        setTimeout(() => {
+          if (!closed && token === thumbRenderToken && deferred.length > 0) scheduleIdle(step);
+        }, delayMs);
+      } else {
+        scheduleIdle(step);
+      }
+    }
     requestAnimationFrame(() => syncScrollFade(thumbsWrap));
   }
 
@@ -2234,6 +2263,10 @@ export async function openRecapStudio({
     demAbortController = null;
     miniThumbCache.clear();
     flushPeakStore();
+    if (enterRaf1 !== null) { cancelAnimationFrame(enterRaf1); enterRaf1 = null; }
+    if (enterRaf2 !== null) { cancelAnimationFrame(enterRaf2); enterRaf2 = null; }
+    if (enterSuspendTimer) { clearTimeout(enterSuspendTimer); enterSuspendTimer = null; }
+    if (enterCleanupTimer) { clearTimeout(enterCleanupTimer); enterCleanupTimer = null; }
     if (toastTimer) clearTimeout(toastTimer);
     if (copyBtnTimer) clearTimeout(copyBtnTimer);
     if (saveOneBtnTimer) clearTimeout(saveOneBtnTimer);
@@ -2242,15 +2275,38 @@ export async function openRecapStudio({
     window.removeEventListener('resize', onLightboxResize);
     window.removeEventListener('resize', onWindowResizeForPopover);
     modal.removeEventListener('pointerdown', onModalPointerDown);
-    backdrop.remove();
     document.body.classList.remove('is-recap-open');
     syncTextInput?.();
-    clearRenderCaches();
-    clearRecapRenderCaches();
     if (activeClose === closeModal) activeClose = null;
     if (activeEscapeHandler === handleEscapeAction) activeEscapeHandler = null;
     if (activeRefreshHandler === refreshStudio) activeRefreshHandler = null;
-    onClosed?.();
+    if (reduceMotionQuery?.matches || !backdrop.isConnected) {
+      backdrop.remove();
+      clearRenderCaches();
+      clearRecapRenderCaches();
+      onClosed?.();
+    } else {
+      let removed = false;
+      const finishRemove = () => {
+        if (removed) return;
+        removed = true;
+        backdrop.remove();
+        clearRenderCaches();
+        if (!isRecapStudioOpen()) {
+          clearRecapRenderCaches();
+          onClosed?.();
+        }
+      };
+      backdrop.classList.remove('is-enter-prep', 'is-entering');
+      requestAnimationFrame(() => {
+        if (removed) return;
+        backdrop.classList.add('is-leaving');
+        backdrop.addEventListener('transitionend', (ev) => {
+          if (ev.target === backdrop && ev.propertyName === 'opacity') finishRemove();
+        });
+        setTimeout(finishRemove, 240);
+      });
+    }
   }
 
   function refreshStudio(opts = {}) {
@@ -2570,8 +2626,37 @@ export async function openRecapStudio({
   activeRefreshHandler = refreshStudio;
 
   renderControls();
-  renderThumbs();
+  renderThumbs({ delayMs: skipMotion ? 0 : 340 });
   renderStage();
+  if (!skipMotion) {
+    // Trigger CSS dissolve only after initial poster & controls are painted so frame 0 starts at 60fps.
+    enterRaf1 = requestAnimationFrame(() => {
+      enterRaf1 = null;
+      if (closed) return;
+      enterRaf2 = requestAnimationFrame(() => {
+        enterRaf2 = null;
+        if (closed) return;
+        backdrop.classList.remove('is-enter-prep');
+        backdrop.classList.add('is-entering');
+        if (!document.body.classList.contains('is-recap-open')) {
+          const onEnterEnd = (/** @type {TransitionEvent} */ ev) => {
+            if (ev.target !== backdrop || ev.propertyName !== 'opacity') return;
+            backdrop.removeEventListener('transitionend', onEnterEnd);
+            suspendMapNow();
+          };
+          backdrop.addEventListener('transitionend', onEnterEnd);
+          enterSuspendTimer = setTimeout(() => {
+            backdrop.removeEventListener('transitionend', onEnterEnd);
+            suspendMapNow();
+          }, 290);
+        }
+        enterCleanupTimer = setTimeout(() => {
+          enterCleanupTimer = null;
+          backdrop.classList.remove('is-entering');
+        }, 380);
+      });
+    });
+  }
   scheduleHardestDemRefresh();
 
   let cloudSyncStarted = false;

@@ -1012,26 +1012,146 @@ function drawTopSpectrumRuler(ctx, skin, tracks) {
   ctx.restore();
 }
 
-function drawHeaderFooter(ctx, skin, { tag, yearLabel, zh, tracks, cardId = '' }) {
+function drawHeaderFooter(ctx, skin, {
+  tag,
+  shortTitle = '',
+  enSub = '',
+  pageIndex = 0,
+  totalPages = 8,
+  yearLabel,
+  zh,
+  tracks,
+  cardId = '',
+}) {
   // Swiss cartographic top spectrum ribbon & millimeter ruler
   drawTopSpectrumRuler(ctx, skin, tracks);
 
-  // Top section tag (no top-right page counter)
+  // S2 (F2): Refined Swiss Bergweg metal arrow blade on cylindrical post + Noto Sans SC / DengXian typography
+  const accent = cardId === 'heart' ? skin.danger : skin.accent;
+  const numStr = String(pageIndex + 1).padStart(2, '0');
+  const totalStr = String(Math.max(1, totalPages)).padStart(2, '0');
+  const titleText = shortTitle || tag;
+  const rightNote = zh
+    ? `${enSub || 'TRAIL'}  ·  ${numStr}/${totalStr}`
+    : `${yearLabel}  ·  ${numStr}/${totalStr}`;
+
+  const blade = skin.id === 'swiss'
+    ? { top: '#ffffff', bot: '#f0f5f9', rim: 'rgba(34, 74, 110, 0.30)', inner: 'rgba(255, 255, 255, 0.95)', shadow: 'rgba(19, 32, 44, 0.16)' }
+    : skin.id === 'navy'
+      ? { top: '#1f3866', bot: '#15284c', rim: 'rgba(148, 180, 226, 0.38)', inner: 'rgba(255, 255, 255, 0.10)', shadow: 'rgba(0, 0, 0, 0.40)' }
+      : skin.isGlass
+        ? { top: 'rgba(160, 228, 255, 0.20)', bot: 'rgba(80, 150, 210, 0.10)', rim: 'rgba(200, 240, 255, 0.40)', inner: 'rgba(255, 255, 255, 0.16)', shadow: 'rgba(0, 0, 0, 0.38)' }
+        : { top: '#182436', bot: '#101927', rim: 'rgba(255, 255, 255, 0.22)', inner: 'rgba(255, 255, 255, 0.08)', shadow: 'rgba(0, 0, 0, 0.42)' };
+
   ctx.save();
-  ctx.font = `700 22px ${FONT_MONO}`;
-  ctx.fillStyle = cardId === 'heart' ? skin.danger : skin.accent;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(tag, 72, 82);
+  const postX = 78;
+  const y = 74;
+  const bh = 42;
+  const top = y - bh / 2;
+
+  // Cylindrical metallic pole with specular highlight strip & soft bottom fade
+  const poleGrad = ctx.createLinearGradient(0, 34, 0, 118);
+  poleGrad.addColorStop(0, skin.inkSoft);
+  poleGrad.addColorStop(0.74, skin.inkMute);
+  poleGrad.addColorStop(1, 'transparent');
+  ctx.fillStyle = poleGrad;
+  drawRoundedRect(ctx, postX - 4, 36, 8, 82, 4);
+  ctx.fill();
+
+  ctx.fillStyle = skin.isDark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.85)';
+  ctx.fillRect(postX - 2, 40, 1.8, 56);
+
+  // Metal mounting bracket collars
+  ctx.fillStyle = skin.ink;
+  drawRoundedRect(ctx, postX - 5.5, top + 6, 11, 4.5, 1.5);
+  ctx.fill();
+  drawRoundedRect(ctx, postX - 5.5, top + bh - 10.5, 11, 4.5, 1.5);
+  ctx.fill();
+
+  // F2 trail signpost font (Noto Sans SC / DengXian / SimHei) with airy letter spacing for 2-char Chinese
+  const titleFont = zh
+    ? '700 25px "Noto Sans SC", "Source Han Sans SC", "DengXian", "SimHei", sans-serif'
+    : '700 21px "Noto Sans SC", "Segoe UI Variable Display", "Segoe UI", sans-serif';
+  const tracking = zh ? 7 : 1.5;
+  ctx.font = titleFont;
+  const chars = [...titleText];
+  const textW = chars.reduce((sum, ch, idx) => sum + ctx.measureText(ch).width + (idx > 0 ? tracking : 0), 0);
+
+  const bx = postX + 4;
+  const bodyW = Math.max(158, Math.ceil(28 + textW + 40));
+  const tipW = 24;
+
+  const traceBlade = () => {
+    ctx.beginPath();
+    ctx.moveTo(bx, top);
+    ctx.lineTo(bx + bodyW, top);
+    ctx.lineTo(bx + bodyW + tipW, y);
+    ctx.lineTo(bx + bodyW, top + bh);
+    ctx.lineTo(bx, top + bh);
+    ctx.closePath();
+  };
+
+  // Soft physical drop shadow under metal blade
+  ctx.save();
+  ctx.shadowColor = blade.shadow;
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 5;
+  traceBlade();
+  const bGrad = ctx.createLinearGradient(0, top, 0, top + bh);
+  bGrad.addColorStop(0, blade.top);
+  bGrad.addColorStop(1, blade.bot);
+  ctx.fillStyle = bGrad;
+  ctx.fill();
   ctx.restore();
 
-  // Subtle top divider
+  // Clip inside blade to paint subtle top inner bevel + Swiss Bergweg accent-white-accent tip
   ctx.save();
-  ctx.strokeStyle = skin.cardBorder;
+  traceBlade();
+  ctx.clip();
+  ctx.fillStyle = blade.inner;
+  ctx.fillRect(bx, top, bodyW + tipW, 2);
+
+  const tipStart = bx + bodyW - 12;
+  ctx.fillStyle = accent;
+  ctx.fillRect(tipStart, top, 11, bh);
+  ctx.fillStyle = skin.isDark ? 'rgba(255, 255, 255, 0.92)' : '#ffffff';
+  ctx.fillRect(tipStart + 11, top, 9, bh);
+  ctx.fillStyle = accent;
+  ctx.fillRect(tipStart + 20, top, tipW + 6, bh);
+  ctx.restore();
+
+  // Crisp metallic rim
+  traceBlade();
+  ctx.strokeStyle = blade.rim;
   ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(72, 114);
-  ctx.lineTo(FULL_W - 72, 114);
   ctx.stroke();
+
+  // Two subtle rivets near the pole mount
+  ctx.fillStyle = skin.inkMute;
+  ctx.beginPath();
+  ctx.arc(bx + 10, top + 9, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(bx + 10, top + bh - 9, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Centered spaced title inside blade
+  const usableW = (bodyW - 14) - 18;
+  let cx = bx + 18 + (usableW - textW) / 2;
+  ctx.fillStyle = skin.ink;
+  ctx.font = titleFont;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  chars.forEach((ch) => {
+    ctx.fillText(ch, cx, y + 1);
+    cx += ctx.measureText(ch).width + tracking;
+  });
+
+  // Right trailhead English marker & page counter aligned with arrow direction
+  ctx.textAlign = 'right';
+  ctx.fillStyle = skin.inkMute;
+  ctx.font = `600 15px ${FONT_MONO}`;
+  ctx.fillText(rightNote, FULL_W - 72, y + 1);
   ctx.restore();
 
   // Bottom brand signature

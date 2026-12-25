@@ -8,17 +8,17 @@ export { RECAP_FULL_W, RECAP_FULL_H, clearRecapRenderCaches, ensureHardestTrackD
 
 export function buildRecapCards(ds, zh = true) {
   const cards = [
-    { id: 'cover', tag: zh ? '01 · 年度封面' : '01 · COVER', label: zh ? '年度封面' : 'Cover' },
-    { id: 'distance', tag: zh ? '02 · 轨迹版图' : '02 · FOOTPRINT', label: zh ? '轨迹版图' : 'Footprint' },
-    { id: 'elevation', tag: zh ? '03 · 海拔爬升' : '03 · ELEVATION', label: zh ? '海拔爬升' : 'Elevation' },
-    { id: 'rhythm', tag: zh ? '04 · 四季节律' : '04 · RHYTHM', label: zh ? '四季节律' : 'Rhythm' },
-    { id: 'hardest', tag: zh ? '05 · 巅峰一役' : '05 · HARDEST DAY', label: zh ? '巅峰一役' : 'Hardest' },
-    { id: 'solar', tag: zh ? '06 · 昼夜时段' : '06 · DAY & NIGHT', label: zh ? '昼夜时段' : 'Day/Night' },
+    { id: 'cover', tag: zh ? '01 · 封面' : '01 · ATLAS', shortTitle: zh ? '封面' : 'ATLAS', enSub: 'ATLAS', label: zh ? '年度封面' : 'Cover' },
+    { id: 'distance', tag: zh ? '02 · 版图' : '02 · FOOTPRINT', shortTitle: zh ? '版图' : 'FOOTPRINT', enSub: 'FOOTPRINT', label: zh ? '轨迹版图' : 'Footprint' },
+    { id: 'elevation', tag: zh ? '03 · 海拔' : '03 · ELEVATION', shortTitle: zh ? '海拔' : 'ELEVATION', enSub: 'ELEVATION', label: zh ? '海拔爬升' : 'Elevation' },
+    { id: 'rhythm', tag: zh ? '04 · 四季' : '04 · SEASONS', shortTitle: zh ? '四季' : 'SEASONS', enSub: 'SEASONS', label: zh ? '四季节律' : 'Rhythm' },
+    { id: 'hardest', tag: zh ? '05 · 巅峰' : '05 · PEAK', shortTitle: zh ? '巅峰' : 'PEAK', enSub: 'PEAK', label: zh ? '巅峰一役' : 'Hardest' },
+    { id: 'solar', tag: zh ? '06 · 昼夜' : '06 · SOLAR', shortTitle: zh ? '昼夜' : 'SOLAR', enSub: 'SOLAR', label: zh ? '昼夜时段' : 'Day/Night' },
   ];
   if (ds?.hrStats?.hasHr) {
-    cards.push({ id: 'heart', tag: zh ? '07 · 心率记录' : '07 · HEART RATE', label: zh ? '心率记录' : 'Heart' });
+    cards.push({ id: 'heart', tag: zh ? '07 · 心率' : '07 · PULSE', shortTitle: zh ? '心率' : 'PULSE', enSub: 'PULSE', label: zh ? '心率记录' : 'Heart' });
   }
-  cards.push({ id: 'persona', tag: zh ? '终章 · 徒步画像' : 'FINALE · PROFILE', label: zh ? '徒步画像' : 'Profile' });
+  cards.push({ id: 'persona', tag: zh ? '08 · 画像' : '08 · PROFILE', shortTitle: zh ? '画像' : 'PROFILE', enSub: 'PROFILE', label: zh ? '徒步画像' : 'Profile' });
   return cards;
 }
 
@@ -53,7 +53,8 @@ export function renderRecapCardCanvas({
     : String(dataset.activeYear);
 
   const cards = buildRecapCards(dataset, zh);
-  const cardMeta = cards.find((c) => c.id === cardId) || cards[0];
+  const resolvedIdx = Math.max(0, cards.findIndex((c) => c.id === cardId));
+  const cardMeta = cards[resolvedIdx] || cards[0];
 
   const privacyMode = !showRegions;
   switch (cardId) {
@@ -86,6 +87,10 @@ export function renderRecapCardCanvas({
 
   drawHeaderFooter(ctx, skin, {
     tag: cardMeta.tag,
+    shortTitle: cardMeta.shortTitle,
+    enSub: cardMeta.enSub,
+    pageIndex: resolvedIdx,
+    totalPages: cards.length,
     yearLabel,
     zh,
     tracks: dataset.tracks,
