@@ -79,6 +79,7 @@ function dismissSeasonalRecap(year) {
  *   getEditorStore: () => any,
  *   renderInfo: any,
  *   syncPreferences: () => void,
+ *   onRecapClosed?: (() => void) | null,
  * }} deps
  */
 export function createCompareSession(deps) {
@@ -107,6 +108,7 @@ export function createCompareSession(deps) {
     getEditorStore,
     renderInfo,
     syncPreferences,
+    onRecapClosed,
   } = deps;
 
   /** @type {any[]} */
@@ -212,12 +214,31 @@ export function createCompareSession(deps) {
   }
 
   function layoutCompareBanner() {
-    if (!compareBanner || compareBanner.hidden) return;
+    const banner = compareBanner;
+    if (!banner || banner.hidden) return;
     const vw = window.innerWidth;
     if (!vw) return;
     const infoEl = document.getElementById('info');
+    const leftBar = document.querySelector('.leaflet-top.leaflet-left');
     const rightBar = document.querySelector('.leaflet-top.leaflet-right');
     const infoRect = infoEl && !infoEl.hidden ? infoEl.getBoundingClientRect() : null;
+
+    let leftMaxRight = 0;
+    let leftTopRowBottom = 44;
+    if (infoRect && infoRect.width > 0 && infoRect.height > 0 && infoRect.top < 56) {
+      leftMaxRight = Math.max(leftMaxRight, infoRect.right);
+      if (infoRect.height <= 56) leftTopRowBottom = Math.max(leftTopRowBottom, infoRect.bottom);
+    }
+    if (leftBar) {
+      for (const child of leftBar.children) {
+        const r = child.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (r.top < 56) {
+          leftMaxRight = Math.max(leftMaxRight, r.right);
+        }
+      }
+    }
+
     let rightMinLeft = vw - 12;
     let rightMaxBottom = 46;
     if (rightBar) {
@@ -230,35 +251,73 @@ export function createCompareSession(deps) {
         }
       }
     }
-    const leftEdge = infoRect && infoRect.width > 0 ? infoRect.right + 10 : 12;
-    const rightEdge = rightMinLeft - 10;
-    const centeredAvail = Math.max(0, 2 * Math.min(vw / 2 - leftEdge, rightEdge - vw / 2));
 
-    compareBanner.classList.remove('is-compact', 'is-stacked');
-    const fullWidth = compareBanner.getBoundingClientRect().width;
-    if (fullWidth <= centeredAvail) {
-      compareBanner.style.removeProperty('--compare-stacked-top');
+    const leftEdge = leftMaxRight > 0 ? leftMaxRight + 10 : 12;
+    const rightEdge = rightMinLeft - 10;
+    const gapWidth = Math.max(0, rightEdge - leftEdge);
+
+    const placeWithinRange = (width, minLeft, maxRight) => {
+      const clampedCenter = Math.max(minLeft + width / 2, Math.min(maxRight - width / 2, vw / 2));
+      if (Math.abs(clampedCenter - vw / 2) < 1) {
+        banner.style.removeProperty('--compare-left');
+      } else {
+        banner.style.setProperty('--compare-left', `${Math.round(clampedCenter)}px`);
+      }
+    };
+
+    banner.classList.remove('is-compact', 'is-stacked');
+    banner.style.removeProperty('--compare-left');
+    banner.style.removeProperty('--compare-max-width');
+    banner.style.removeProperty('--compare-stacked-top');
+
+    const fullWidth = banner.getBoundingClientRect().width;
+    if (fullWidth <= gapWidth) {
+      placeWithinRange(fullWidth, leftEdge, rightEdge);
       return;
     }
 
-    // Stage 2: first collapse to minimal pill on the top row when space is tight.
-    if (!compareBannerExpanded) {
-      compareBanner.classList.add('is-compact');
-      const compactWidth = compareBanner.getBoundingClientRect().width;
-      if (compactWidth <= centeredAvail) {
-        compareBanner.style.removeProperty('--compare-stacked-top');
+    // Keep expanded list pinned on the top row by capping list width to the available gap
+    // so expanding/collapsing never causes a vertical jump.
+    if (compareBannerExpanded && gapWidth >= 240) {
+      banner.style.setProperty('--compare-max-width', `${Math.min(560, Math.floor(gapWidth))}px`);
+      const headEl = banner.querySelector('.compare-banner-head');
+      const cappedWidth = banner.getBoundingClientRect().width;
+      const headFits = !headEl || headEl.scrollWidth <= headEl.clientWidth + 2;
+      if (headFits && cappedWidth <= gapWidth + 1) {
+        placeWithinRange(cappedWidth, leftEdge, rightEdge);
         return;
       }
-      compareBanner.classList.remove('is-compact');
+      banner.style.removeProperty('--compare-max-width');
+    }
+
+    // Stage 2: collapse to minimal pill on the top row when space is tight.
+    if (!compareBannerExpanded) {
+      banner.classList.add('is-compact');
+      const compactWidth = banner.getBoundingClientRect().width;
+      if (compactWidth <= gapWidth) {
+        placeWithinRange(compactWidth, leftEdge, rightEdge);
+        return;
+      }
+      banner.classList.remove('is-compact');
     }
 
     // Stage 3: even minimal pill collides with left/right chrome -> drop cleanly below top controls.
-    const topRowBottom = Math.max(
-      rightMaxBottom,
-      infoRect && infoRect.height <= 56 ? infoRect.bottom : 44,
-    );
-    compareBanner.style.setProperty('--compare-stacked-top', `${Math.round(topRowBottom + 8)}px`);
-    compareBanner.classList.add('is-stacked');
+    const topRowBottom = Math.max(rightMaxBottom, leftTopRowBottom);
+    banner.style.setProperty('--compare-stacked-top', `${Math.round(topRowBottom + 8)}px`);
+    banner.classList.add('is-stacked');
+
+    if (infoRect && infoRect.height > 56 && leftMaxRight > 0) {
+      const stackedLeftEdge = leftMaxRight + 10;
+      const stackedMaxRight = vw - 12;
+      const stackedAvail = Math.max(0, stackedMaxRight - stackedLeftEdge);
+      if (stackedAvail >= 280) {
+        banner.style.setProperty('--compare-max-width', `${Math.min(560, Math.floor(stackedAvail))}px`);
+        const stackedWidth = banner.getBoundingClientRect().width;
+        placeWithinRange(stackedWidth, stackedLeftEdge, stackedMaxRight);
+      } else {
+        banner.style.setProperty('--compare-stacked-top', `${Math.round(Math.max(topRowBottom, infoRect.bottom) + 8)}px`);
+      }
+    }
   }
 
   function renderCompareBanner() {
@@ -478,6 +537,7 @@ export function createCompareSession(deps) {
       return;
     }
     if (comparisonTracks.length > 1) compareBannerExpanded = false;
+    renderInfo?.collapseToMinimal?.();
     syncComparisonLayer();
     if (skipped > 0) {
       const detail = (firstErrorDetail || t('compare.err.unknown')).replace(/[。.]$/, '');
@@ -565,6 +625,7 @@ export function createCompareSession(deps) {
         awaitOverlayExport: hostBridge.awaitOverlayExport,
         syncTextInput: hostBridge.syncTextInput,
         onPreferenceChange: () => syncPreferences(),
+        onClosed: () => onRecapClosed?.(),
         renameTracks: hostBridge.hasHost ? hostBridge.renameTracks : null,
         onTrackRenamed: (sourceId, newName) => {
           const nextBase = newName.replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');

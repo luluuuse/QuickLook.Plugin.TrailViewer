@@ -155,8 +155,10 @@ function fmtClockHour(hourFloat) {
  * @param {string | Date | null | undefined} dateOrDayKey
  * @param {boolean} zh
  * @param {Date | null} [fallbackDate]
+ * @param {boolean} [monthOnly]
  */
-function fmtDateShort(dateOrDayKey, zh, fallbackDate = null) {
+function fmtDateShort(dateOrDayKey, zh, fallbackDate = null, monthOnly = false) {
+  const enMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   if (typeof dateOrDayKey === 'string') {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOrDayKey.trim());
     if (match) {
@@ -164,6 +166,7 @@ function fmtDateShort(dateOrDayKey, zh, fallbackDate = null) {
       const m = Number(match[2]);
       const d = Number(match[3]);
       if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        if (monthOnly) return zh ? `${m}月` : `${enMonths[m - 1]} ${y}`;
         return zh ? `${m}月${d}日` : `${y}.${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}`;
       }
     }
@@ -172,6 +175,7 @@ function fmtDateShort(dateOrDayKey, zh, fallbackDate = null) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
   const m = date.getMonth() + 1;
   const d = date.getDate();
+  if (monthOnly) return zh ? `${m}月` : `${enMonths[m - 1]} ${date.getFullYear()}`;
   return zh ? `${m}月${d}日` : `${date.getFullYear()}.${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}`;
 }
 

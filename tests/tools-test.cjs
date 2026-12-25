@@ -121,12 +121,18 @@ async function main() {
   check('the weather card remains a full-width action below the grid',
     menu.weatherTop >= menu.gridBottom,
     `${menu.weatherTop} >= ${menu.gridBottom}`);
-  const shortcutPlacement = await page.evaluate(() => ({
-    measureChip: document.querySelector('.toolbox-action[data-tool="measure"] .toolbox-key-chip')?.textContent || '',
-    oldHints: document.querySelector('.toolbox-shortcuts')?.textContent || '',
-    helpIcon: document.querySelector('.toolbox-help svg')?.dataset.icon || '',
-    helpBeforeClose: document.querySelector('.toolbox-help')?.nextElementSibling?.classList.contains('toolbox-close'),
-  }));
+  const shortcutPlacement = await page.evaluate(() => {
+    const helpNext = document.querySelector('.toolbox-help')?.nextElementSibling;
+    return {
+      measureChip: document.querySelector('.toolbox-action[data-tool="measure"] .toolbox-key-chip')?.textContent || '',
+      oldHints: document.querySelector('.toolbox-shortcuts')?.textContent || '',
+      helpIcon: document.querySelector('.toolbox-help svg')?.dataset.icon || '',
+      helpBeforeClose: Boolean(
+        helpNext?.classList.contains('toolbox-header-sep')
+        && helpNext.nextElementSibling?.classList.contains('toolbox-close'),
+      ),
+    };
+  });
   check('shortcut hints stay out of the main toolbox cards',
     shortcutPlacement.measureChip === '' && shortcutPlacement.oldHints === ''
       && shortcutPlacement.helpIcon === 'circle-help' && shortcutPlacement.helpBeforeClose,
@@ -179,18 +185,16 @@ async function main() {
     langSwitch.inHeader && langSwitch.corner === 0 && langSwitch.tag === 'BUTTON'
       && langSwitch.options === 0 && langSwitch.pressed === null,
     JSON.stringify(langSwitch));
-  check('it is a pill that names the language in use and marks itself as a flip',
-    /px$/.test(langSwitch.radius) && parseInt(langSwitch.radius, 10) >= 999
-      && langSwitch.text === 'EN' && langSwitch.globe
+  check('it is a compact square control that names the language in use and marks itself as a flip',
+    /px$/.test(langSwitch.radius) && parseInt(langSwitch.radius, 10) >= 4
+      && langSwitch.text === 'EN'
       && langSwitch.title === '中文'
       && langSwitch.label === 'Interface language: English. Click for 中文.',
     JSON.stringify(langSwitch));
-  // A 20 px tall, 10 px type capsule read as a label rather than a control. The globe carries the meaning and
-  // the type sits at body size, so the button is sized like something clickable.
   check('the language button is sized like a control, not a label',
-    langSwitch.height === 24 && langSwitch.fontSize === '12px' && langSwitch.iconWidth === 13
-      && langSwitch.width >= 44 && langSwitch.width <= 56,
-    `${langSwitch.width}x${langSwitch.height} / ${langSwitch.fontSize} / ${langSwitch.iconWidth}`);
+    langSwitch.height === 26
+      && langSwitch.width >= 26 && langSwitch.width <= 40,
+    `${langSwitch.width}x${langSwitch.height} / ${langSwitch.fontSize}`);
 
   const callbacks = await page.evaluate(() => ({
     clipboard: typeof window.trailViewer.clipboardResult,

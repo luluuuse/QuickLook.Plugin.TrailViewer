@@ -31,7 +31,7 @@ async function main() {
     fileLine: document.querySelectorAll('#info .file').length,
     stats: document.querySelectorAll('#info .stats .pair').length,
     facts: document.querySelectorAll('#info .facts .fact').length,
-    button: document.querySelector('.info-details-toggle')?.textContent || '',
+    hasIcon: Boolean(document.querySelector('.info-details-toggle svg')),
     expanded: document.querySelector('.info-details-toggle')?.getAttribute('aria-expanded'),
     titleText: document.querySelector('.info-details-toggle')?.title || '',
     width: document.getElementById('info').getBoundingClientRect().width,
@@ -48,7 +48,7 @@ async function main() {
     compact.titleHint.includes('Synthetic hike') && compact.titleHint.includes('track-time-ele.gpx'),
     compact.titleHint);
   check('compact mode offers an explicit full-details control',
-    compact.button === 'More' && compact.expanded === 'false'
+    compact.hasIcon && compact.expanded === 'false'
       && compact.titleText === 'Show full route details',
     JSON.stringify(compact));
 
@@ -61,7 +61,8 @@ async function main() {
   check('full mode and compact mode both omit the file-name line',
     full.fileLine === 0 && full.title === compact.title, `${full.fileLine}/${full.title}`);
   check('the full-details choice is stored locally',
-    full.stored === 'full' && full.button === 'Less' && full.expanded === 'true',
+    full.stored === 'full' && full.hasIcon && full.expanded === 'true'
+      && full.titleText === 'Show only basic route details',
     JSON.stringify(full));
   check('full mode stays within the compact-width ceiling',
     compact.width <= full.width + 1 && full.width <= 310,
@@ -72,7 +73,7 @@ async function main() {
   await waitForLayout(page);
   const restored = await state();
   check('the full-details choice survives a reload',
-    restored.mode === 'full' && restored.facts > 0 && restored.button === 'Less',
+    restored.mode === 'full' && restored.facts > 0 && restored.expanded === 'true',
     JSON.stringify(restored));
 
   await page.locator('.info-details-toggle').click();
@@ -82,8 +83,8 @@ async function main() {
     translated.mode === 'compact' && translated.stats === 6 && translated.facts === 0,
     JSON.stringify(translated));
   check('the details control is translated',
-    translated.button === '更多' && translated.titleText === '显示完整路线信息',
-    `${translated.button}/${translated.titleText}`);
+    translated.hasIcon && translated.titleText === '显示完整路线信息',
+    `${translated.hasIcon}/${translated.titleText}`);
 
   const migrationPage = await browser.newPage({ viewport: { width: 1000, height: 700 }, locale: 'en-US' });
   await migrationPage.goto(`${base}/viewer/index.html`);

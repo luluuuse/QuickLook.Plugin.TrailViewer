@@ -540,8 +540,7 @@ export function createProfileChart({
       localized(heartToggle, title, 'title');
       localized(heartToggle, title, 'aria-label');
       heartToggle.append(
-        iconElement('heart', { size: 12, className: 'profile-heart-icon' }),
-        localized(el('span'), () => t('profile.heartRate')),
+        iconElement('heart', { size: 14, className: 'profile-heart-icon' }),
       );
     }
     function focusBadgeText() {
@@ -582,10 +581,8 @@ export function createProfileChart({
       localized(climbToggle, () => t('profile.climbsTitle'), 'title');
       localized(climbToggle, () => t('profile.climbsTitle'), 'aria-label');
       climbToggle.append(
-        iconElement('climb-peak', { size: 13, className: 'profile-toggle-icon' }),
-        localized(el('span', 'profile-toggle-label'), () => t('profile.climbsLabel')),
+        iconElement('climb-peak', { size: 14, className: 'profile-toggle-icon' }),
         el('span', 'profile-toggle-badge', String(climbs.length)),
-        iconElement('chevron-down', { size: 11, className: 'profile-toggle-chevron' }),
       );
       label.append(climbToggle);
     }
@@ -599,10 +596,8 @@ export function createProfileChart({
       localized(daysToggle, daysTitle, 'title');
       localized(daysToggle, daysTitle, 'aria-label');
       daysToggle.append(
-        iconElement('stage-calendar', { size: 13, className: 'profile-toggle-icon' }),
-        localized(el('span', 'profile-toggle-label'), () => t('profile.daysLabel')),
-        localized(el('span', 'profile-toggle-badge'), () => t('profile.daysBadge', { count: days.length })),
-        iconElement('chevron-down', { size: 11, className: 'profile-toggle-chevron' }),
+        iconElement('stage-calendar', { size: 14, className: 'profile-toggle-icon' }),
+        el('span', 'profile-toggle-badge', String(days.length)),
       );
       label.append(daysToggle);
 
@@ -741,9 +736,7 @@ export function createProfileChart({
     playbackToggle.hidden = true;
     playbackToggle.setAttribute('aria-expanded', 'false');
     playbackToggle.append(
-      iconElement('play', { size: 11, className: 'profile-toggle-icon' }),
-      localized(el('span', 'profile-toggle-label'), () => t('playback.play')),
-      iconElement('chevron-down', { size: 11, className: 'profile-toggle-chevron' }),
+      iconElement('play', { size: 13, className: 'profile-toggle-icon' }),
     );
     label.append(playbackToggle);
 

@@ -47,7 +47,6 @@ async function main() {
       layers: Array.from(document.querySelectorAll('.layer-category-button')).map((n) => n.textContent),
       langButton: document.querySelector('.toolbox-lang[data-lang="switch"] .toolbox-lang-text')?.textContent || '',
       langTitle: document.querySelector('.toolbox-lang[data-lang="switch"]')?.title || '',
-      langGlobe: Boolean(document.querySelector('.toolbox-lang[data-lang="switch"] [data-icon="globe"]')),
       langLabel: document.querySelector('.toolbox-lang[data-lang="switch"]')?.getAttribute('aria-label') || '',
       profile: document.querySelector('#profile .profile-collapse-toggle')?.title || '',
       axis: Array.from(document.querySelectorAll('#profile .axis')).map((n) => n.textContent),
@@ -99,9 +98,9 @@ async function main() {
   check('the profile legend is translated', /^(陡坡|无陡坡)\s*.*·\s*最陡\s*\d+%/.test(s.legend.replace(/\s+/g, ' ')), s.legend);
   // The tooltip names what the click gives you, in that language's own words: "English" on a Chinese page.
   check('the switch shows the language in use and names the one a click gives',
-    s.langButton === '中' && s.langGlobe && s.langTitle === 'English'
+    s.langButton === '中' && s.langTitle === 'English'
       && s.langLabel === '界面语言：中文，点击切换到 English',
-    `${s.langButton} / ${s.langGlobe} / ${s.langTitle} / ${s.langLabel}`);
+    `${s.langButton} / ${s.langTitle} / ${s.langLabel}`);
 
   // 2. An open card and the profile are repainted, not closed.
   await page.locator('.gpx-pin[title="Album"]').click();

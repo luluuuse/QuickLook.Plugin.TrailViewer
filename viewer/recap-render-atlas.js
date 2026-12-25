@@ -34,7 +34,7 @@ function fmtSpecimenDate(tr, idx) {
   return `#${String(idx + 1).padStart(2, '0')}`;
 }
 
-function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }) {
+function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date', privacyMode = false }) {
   drawTopoBackground(ctx, skin, 1);
 
   // Hero Year & Title
@@ -226,8 +226,11 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date' }
         const metaStr = elePart ? `${kmStr} · ${elePart}` : kmStr;
         ctx.fillText(truncateText(ctx, metaStr, cellW - 12), cx + cellW / 2, cy + cellH - (cols >= 5 ? 6 : 10));
       } else {
-        // Default uniform specimen label: MM.DD · XX.Xkm + ascent/maxEle
-        const primary = `${fmtSpecimenDate(tr, idx)} · ${kmStr}`;
+        // Default uniform specimen label: MM.DD (or month-only in privacy mode) · XX.Xkm + ascent/maxEle
+        const datePart = privacyMode
+          ? (fmtDateShort(tr.dayKey, zh, tr.startTime, true) || `#${String(idx + 1).padStart(2, '0')}`)
+          : fmtSpecimenDate(tr, idx);
+        const primary = `${datePart} · ${kmStr}`;
         ctx.font = `700 ${labelFontSize}px ${FONT_MONO}`;
         ctx.fillStyle = skin.ink;
         ctx.fillText(truncateText(ctx, primary, cellW - 12), cx + cellW / 2, cy + cellH - (cols >= 5 ? 19 : 26));
@@ -775,7 +778,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     ctx.textAlign = 'center';
     for (let lon = startLon; lon <= maxLon; lon += lonStep) {
       const pt = project(lon, maxLat);
-      if (pt.x > provBadgeRightX && pt.x < mapX + mapW - 40) {
+      if (showRegions && pt.x > provBadgeRightX && pt.x < mapX + mapW - 40) {
         ctx.beginPath();
         ctx.moveTo(pt.x, mapY);
         ctx.lineTo(pt.x, mapY + 8);
@@ -788,7 +791,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     ctx.textAlign = 'right';
     for (let lat = startLat; lat <= maxLat; lat += latStep) {
       const pt = project(maxLon, lat);
-      if (pt.y > mapY + 56 && pt.y < mapY + mapH - 186) {
+      if (showRegions && pt.y > mapY + 56 && pt.y < mapY + mapH - 186) {
         ctx.beginPath();
         ctx.moveTo(mapX + mapW, pt.y);
         ctx.lineTo(mapX + mapW - 8, pt.y);
@@ -906,7 +909,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     ctx.textAlign = 'center';
     for (let lon = startLon; lon <= maxLon; lon += lonStep) {
       const pt = project(lon, maxLat);
-      if (pt.x > worldBadgeRightX && pt.x < mapX + mapW - 44) {
+      if (showRegions && pt.x > worldBadgeRightX && pt.x < mapX + mapW - 44) {
         ctx.beginPath();
         ctx.moveTo(pt.x, mapY);
         ctx.lineTo(pt.x, mapY + 8);
@@ -920,7 +923,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     ctx.textAlign = 'right';
     for (let lat = startLat; lat <= maxLat; lat += latStep) {
       const pt = project(maxLon, lat);
-      if (pt.y > mapY + 56 && pt.y < mapY + mapH - (isFocusedWorld ? 168 : 64)) {
+      if (showRegions && pt.y > mapY + 56 && pt.y < mapY + mapH - (isFocusedWorld ? 168 : 64)) {
         ctx.beginPath();
         ctx.moveTo(mapX + mapW, pt.y);
         ctx.lineTo(mapX + mapW - 8, pt.y);
@@ -1456,7 +1459,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
 // ---------------------------------------------------------------------------
 // Card 3: Elevation — Horizontal Altitude Range Ruler (Swiss Dumbbell Chart)
 // ---------------------------------------------------------------------------
-function drawElevationCard(ctx, skin, ds, { zh }) {
+function drawElevationCard(ctx, skin, ds, { zh, privacyMode = false }) {
   drawTopoBackground(ctx, skin, 3);
 
   // Hero: Total Ascent + Everest progress bar
@@ -1773,7 +1776,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
 
       ctx.font = `500 14px ${FONT_SANS}`;
       ctx.fillStyle = skin.inkMute;
-      const metaStr = [fmtDateShort(tr.dayKey, zh, tr.startTime), fmtDist(tr.distanceMeters)].filter(Boolean).join(' · ');
+      const metaStr = [fmtDateShort(tr.dayKey, zh, tr.startTime, privacyMode), fmtDist(tr.distanceMeters)].filter(Boolean).join(' · ');
       ctx.fillText(truncateText(ctx, metaStr, 204), labelLeft + 30, cy + 18);
 
       // Middle dumbbell bar: true minEle -> maxEle
@@ -1996,7 +1999,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
 // ---------------------------------------------------------------------------
 // Card 4: Rhythm — Dual-Metric 12-Month Bars + 52-Week Heatmap + 4-Col Seasons
 // ---------------------------------------------------------------------------
-function drawRhythmCard(ctx, skin, ds, { zh }) {
+function drawRhythmCard(ctx, skin, ds, { zh, privacyMode = false }) {
   drawTopoBackground(ctx, skin, 4);
 
   const monthNamesZh = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
@@ -2315,7 +2318,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.textAlign = 'left';
   ctx.restore();
 
-  // 2. Middle Card: 52-Week Activity Heatmap
+  // 2. Middle Card: 52-Week Activity Heatmap (or Weekday Preference + Rhythm KPIs in Privacy Mode)
   const hX = 56;
   const hY = 958;
   const hW = FULL_W - 112;
@@ -2323,6 +2326,216 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.save();
   drawCardPanel(ctx, skin, hX, hY, hW, hH, 26);
 
+  if (privacyMode) {
+    ctx.fillStyle = skin.accentAlt;
+    ctx.fillRect(hX + 28, hY + 30, 11, 11);
+    ctx.font = `700 20px ${FONT_SANS}`;
+    ctx.fillStyle = skin.ink;
+    ctx.fillText(zh ? '星期出行分布' : 'WEEKDAY DISTRIBUTION', hX + 48, hY + 43);
+
+    /** @type {Array<{ count: number, distM: number }>} */
+    const dowBuckets = Array.from({ length: 7 }, () => ({ count: 0, distM: 0 }));
+    /** @type {number[]} */
+    const activeDayTimestamps = [];
+
+    for (const tr of ds.tracks || []) {
+      let dow = -1;
+      if (typeof tr.dayKey === 'string') {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tr.dayKey.trim());
+        if (m) {
+          const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+          dow = (dt.getUTCDay() + 6) % 7;
+          activeDayTimestamps.push(dt.getTime());
+        }
+      } else if (tr.startTime instanceof Date && !Number.isNaN(tr.startTime.getTime())) {
+        dow = (tr.startTime.getDay() + 6) % 7;
+        activeDayTimestamps.push(tr.startTime.getTime());
+      }
+      if (dow >= 0 && dow < 7) {
+        const distM = Number(tr.distanceMeters) || 0;
+        dowBuckets[dow].count += 1;
+        dowBuckets[dow].distM += distM;
+      }
+    }
+
+    const totalDow = Math.max(1, dowBuckets.reduce((s, b) => s + b.count, 0));
+    const maxDow = Math.max(1, ...dowBuckets.map((b) => b.count));
+    const peakDowIdx = dowBuckets.findIndex((b) => b.count === maxDow && b.count > 0);
+    const weekendPct = Math.round(((dowBuckets[5].count + dowBuckets[6].count) / totalDow) * 100);
+
+    const uniqueSortedDays = Array.from(new Set(activeDayTimestamps)).sort((a, b) => a - b);
+    let avgIntervalDays = null;
+    if (uniqueSortedDays.length >= 2) {
+      const spanDays = (uniqueSortedDays[uniqueSortedDays.length - 1] - uniqueSortedDays[0]) / 86400000;
+      if (spanDays > 0) avgIntervalDays = spanDays / (uniqueSortedDays.length - 1);
+    }
+
+    // Subtle factual summary top-right (zero privacy boilerplate)
+    const metaRight = [
+      zh ? `周末占比 ${weekendPct}%` : `Weekend ${weekendPct}%`,
+      avgIntervalDays !== null
+        ? (zh ? `均每 ${avgIntervalDays.toFixed(1)} 天进山` : `Avg every ${avgIntervalDays.toFixed(1)}d`)
+        : '',
+    ].filter(Boolean).join(' · ');
+    ctx.font = `600 13.5px ${FONT_SANS}`;
+    ctx.fillStyle = skin.inkSoft;
+    ctx.textAlign = 'right';
+    ctx.fillText(metaRight, hX + hW - 28, hY + 41);
+    ctx.textAlign = 'left';
+
+    // Continuous smooth alpine ridge curve spanning Mon..Sun (contrasts with top bar chart & bottom cards)
+    const dowNames = zh ? ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] : ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    const padL = 68;
+    const padR = 68;
+    const plotL = hX + padL;
+    const plotR = hX + hW - padR;
+    const plotTop = hY + 108;
+    const baseY = hY + hH - 76;
+    const stepX = (plotR - plotL) / 6;
+    const isGlassSkin = skin.id === 'glass';
+    const ridgePalette = isGlassSkin
+      ? {
+        lineStart: '#64d2ff',
+        lineEnd: '#a78bfa',
+        areaTop: 'rgba(100, 210, 255, 0.32)',
+        areaBot: 'rgba(167, 139, 250, 0.03)',
+        peak: '#5eead4',
+        halo: 'rgba(94, 234, 212, 0.26)',
+        ring: '#071120',
+      }
+      : isNavy
+        ? {
+          lineStart: '#68B9A6',
+          lineEnd: '#5D9CEC',
+          areaTop: 'rgba(93, 156, 236, 0.30)',
+          areaBot: 'rgba(93, 156, 236, 0.02)',
+          peak: '#F5A623',
+          halo: 'rgba(245, 166, 35, 0.24)',
+          ring: '#0f1f3e',
+        }
+        : isDark
+          ? {
+            lineStart: '#38d39f',
+            lineEnd: '#38bdf8',
+            areaTop: 'rgba(56, 211, 159, 0.32)',
+            areaBot: 'rgba(56, 211, 159, 0.02)',
+            peak: '#fbbf24',
+            halo: 'rgba(251, 191, 36, 0.24)',
+            ring: '#0b1322',
+          }
+          : {
+            lineStart: '#0f5fa8',
+            lineEnd: '#0f5fa8',
+            areaTop: 'rgba(15, 95, 168, 0.22)',
+            areaBot: 'rgba(15, 95, 168, 0.02)',
+            peak: '#e84a27',
+            halo: 'rgba(232, 74, 39, 0.18)',
+            ring: '#ffffff',
+          };
+    const lineAccent = ridgePalette.lineStart;
+    const peakAccent = ridgePalette.peak;
+    const ringStroke = ridgePalette.ring;
+
+    const pts = dowBuckets.map((b, i) => ({
+      ...b,
+      day: dowNames[i],
+      isPeak: i === peakDowIdx,
+      isWeekend: i >= 5,
+      x: plotL + i * stepX,
+      y: b.count > 0 ? baseY - (b.count / maxDow) * (baseY - plotTop) : baseY,
+    }));
+
+    // Subtle vertical dashed guide lines & horizontal baseline
+    ctx.save();
+    ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 5]);
+    for (const p of pts) {
+      ctx.beginPath();
+      ctx.moveTo(p.x, plotTop - 8);
+      ctx.lineTo(p.x, baseY);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(plotL - 20, baseY);
+    ctx.lineTo(plotR + 20, baseY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Smooth cubic ridge path
+    const traceRidge = () => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i];
+        const p1 = pts[i + 1];
+        const mx = (p0.x + p1.x) / 2;
+        ctx.bezierCurveTo(mx, p0.y, mx, p1.y, p1.x, p1.y);
+      }
+    };
+
+    // Vertical gradient area fill under ridge
+    ctx.save();
+    traceRidge();
+    ctx.lineTo(pts[pts.length - 1].x, baseY);
+    ctx.lineTo(pts[0].x, baseY);
+    ctx.closePath();
+    const areaGrad = ctx.createLinearGradient(0, plotTop, 0, baseY);
+    areaGrad.addColorStop(0, ridgePalette.areaTop);
+    areaGrad.addColorStop(1, ridgePalette.areaBot);
+    ctx.fillStyle = areaGrad;
+    ctx.fill();
+
+    // Crisp skin-specific ridge line stroke (horizontal gradient)
+    traceRidge();
+    const lineGrad = ctx.createLinearGradient(plotL, 0, plotR, 0);
+    lineGrad.addColorStop(0, ridgePalette.lineStart);
+    lineGrad.addColorStop(1, ridgePalette.lineEnd);
+    ctx.strokeStyle = lineGrad;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+
+    // Data nodes, counts, weekday labels & cumulative distances
+    ctx.textAlign = 'center';
+    for (const p of pts) {
+      const nodeColor = p.isPeak ? peakAccent : (p.count > 0 ? lineAccent : skin.inkMute);
+      if (p.isPeak) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 13, 0, Math.PI * 2);
+        ctx.fillStyle = ridgePalette.halo;
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.isPeak ? 6 : (p.count > 0 ? 4.8 : 3.5), 0, Math.PI * 2);
+      ctx.fillStyle = nodeColor;
+      ctx.fill();
+      ctx.strokeStyle = ringStroke;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Count above node
+      ctx.font = `${p.isPeak ? 800 : 600} 16px ${FONT_MONO}`;
+      ctx.fillStyle = p.count === 0 ? skin.inkMute : (p.isPeak ? peakAccent : skin.ink);
+      ctx.fillText(p.count > 0 ? (zh ? `${p.count}次` : String(p.count)) : '0', p.x, p.y - 16);
+
+      // Weekday below baseline
+      ctx.font = `${p.isPeak || p.isWeekend ? 700 : 600} 16px ${FONT_SANS}`;
+      ctx.fillStyle = p.isPeak ? skin.ink : (p.isWeekend ? skin.ink : skin.inkSoft);
+      ctx.fillText(p.day, p.x, baseY + 28);
+
+      // Cumulative distance below weekday
+      ctx.font = `600 13px ${FONT_MONO}`;
+      ctx.fillStyle = p.count > 0 ? (p.isPeak ? peakAccent : skin.inkMute) : skin.inkMute;
+      ctx.fillText(p.count > 0 ? fmtDist(p.distM, 0, true) : '—', p.x, baseY + 50);
+    }
+    ctx.textAlign = 'left';
+    ctx.restore();
+  } else {
   const heatYear = ds.activeYear === 'all'
     ? (ds.availableYears?.[0] || new Date().getFullYear())
     : Number(ds.activeYear);
@@ -2509,6 +2722,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     hY + hH - 22,
   );
   ctx.restore();
+  }
 
   // 3. Compact 4-Column Seasonal Breakdown Strip
   const seasonCounts = Array.isArray(ds.seasonCounts) ? ds.seasonCounts : [0, 0, 0, 0];

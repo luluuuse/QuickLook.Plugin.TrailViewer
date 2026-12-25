@@ -198,7 +198,8 @@ body.is-3d .map-attrib-pill[data-attrib="2d"] {
   pointer-events: none;
 }
 
-:root[data-theme="classic"] .gpx-track-casing {
+:root[data-theme="classic"] .gpx-track-casing,
+body.no-map .gpx-track-casing {
   display: none;
 }
 

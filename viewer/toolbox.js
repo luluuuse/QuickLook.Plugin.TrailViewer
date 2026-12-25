@@ -821,12 +821,7 @@ export function createToolbox({
       langButton.type = 'button';
       langButton.dataset.lang = 'switch';
       langText = el('span', 'toolbox-lang-text', '');
-      // Globe first, then the language in use: the icon says "this is about language", the glyph says which
-      // one is on. One element each, so neither has to do two jobs.
-      langButton.append(
-        iconElement('globe', { size: 13, className: 'ui-icon toolbox-lang-icon' }),
-        langText,
-      );
+      langButton.append(langText);
       langButton.addEventListener('click', () => {
         writeLang(readLang() === 'zh' ? 'en' : 'zh');
       });
@@ -842,11 +837,13 @@ export function createToolbox({
       helpButton.dataset.toolbox = 'shortcuts';
       setIcon(helpButton, 'circle-help');
       helpButton.addEventListener('click', () => toggleShortcuts());
+      const headerSep = el('span', 'toolbox-header-sep');
+      headerSep.setAttribute('aria-hidden', 'true');
       closeButton = el('button', 'toolbox-close');
       closeButton.type = 'button';
       setIcon(closeButton, 'close');
       closeButton.addEventListener('click', () => closePanel({ restoreFocus: true }));
-      header.append(heading, unitButton, langButton, cloudShareButton, helpButton, closeButton);
+      header.append(heading, unitButton, langButton, cloudShareButton, helpButton, headerSep, closeButton);
 
       shortcutsView = el('section', 'toolbox-subview toolbox-shortcut-page');
       shortcutsView.hidden = true;

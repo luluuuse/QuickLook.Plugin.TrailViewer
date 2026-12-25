@@ -836,10 +836,11 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       function readCanvasCasingStyle() {
         const root = typeof document !== 'undefined' ? document.documentElement : null;
         const theme = root?.dataset?.theme || '';
+        const noMap = Boolean(typeof document !== 'undefined' && document.body?.classList.contains('no-map'));
         const raw = root && typeof getComputedStyle === 'function'
           ? getComputedStyle(root).getPropertyValue('--track-casing').trim()
           : '';
-        if (theme === 'classic' || raw === 'transparent') {
+        if (theme === 'classic' || noMap || raw === 'transparent') {
           return { color: '#ffffff', opacity: 0 };
         }
         return raw

@@ -25,7 +25,6 @@ import {
   releaseCanvas,
   setBoundedMap,
   drawTopoBackground,
-  drawNavyTopographicContours,
   unwrapLonPolyline,
   unwrapLonNear,
   HARDEST_DEM_RENDER_CACHE,
@@ -451,7 +450,7 @@ function drawSwissNorthArrow(ctx, x, y, inkCol, muteCol) {
   ctx.restore();
 }
 
-function drawHardestCard(ctx, skin, ds, { zh }) {
+function drawHardestCard(ctx, skin, ds, { zh, privacyMode = false }) {
   drawTopoBackground(ctx, skin, 5);
   const tr = ds.hardestTrack || ds.tracks?.[0];
   if (!tr) {
@@ -497,7 +496,7 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   ctx.fillText(truncateText(ctx, title, contentW), padX, 268);
 
   const metaParts = [];
-  const hardestDate = fmtDateShort(tr.dayKey, zh, tr.startTime);
+  const hardestDate = fmtDateShort(tr.dayKey, zh, tr.startTime, privacyMode);
   if (hardestDate) metaParts.push(hardestDate);
   if (tr.region) metaParts.push(zh ? tr.region.zh : tr.region.en);
   if (tr.maxEle) metaParts.push(zh ? `最高海拔 ${fmtEle(tr.maxEle)}` : `Peak ${fmtEle(tr.maxEle)}`);
@@ -600,17 +599,19 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
     ctx.lineTo(centerX, mapY + 8);
     ctx.stroke();
 
-    ctx.font = `600 14px ${FONT_MONO}`;
-    ctx.fillStyle = skin.inkMute;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    const latLabel = `${Math.abs(midLat).toFixed(2)}°${midLat >= 0 ? 'N' : 'S'}`;
-    ctx.fillText(latLabel, mapX + 16, centerY);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    const lonLabel = `${Math.abs(midLon).toFixed(2)}°${midLon >= 0 ? 'E' : 'W'}`;
-    ctx.fillText(lonLabel, centerX, mapY + mapH - 15);
-    ctx.textAlign = 'left';
+    if (!privacyMode) {
+      ctx.font = `600 14px ${FONT_MONO}`;
+      ctx.fillStyle = skin.inkMute;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      const latLabel = `${Math.abs(midLat).toFixed(2)}°${midLat >= 0 ? 'N' : 'S'}`;
+      ctx.fillText(latLabel, mapX + 16, centerY);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      const lonLabel = `${Math.abs(midLon).toFixed(2)}°${midLon >= 0 ? 'E' : 'W'}`;
+      ctx.fillText(lonLabel, centerX, mapY + mapH - 15);
+      ctx.textAlign = 'left';
+    }
     ctx.restore();
 
     // Soft halo under slope-colored trail for crisp separation from topo contours
@@ -1168,116 +1169,28 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
 // Card 6: Solar — Volumetric Dawn/Dusk Sky Glow + Precision 24H Swiss Chronometer Dial
 // ---------------------------------------------------------------------------
 function drawSolarSkyBackground(ctx, skin) {
-  const isNight = Boolean(skin.isDark);
-  const isNavy = skin.id === 'navy';
-  const grad = ctx.createLinearGradient(0, 0, 0, FULL_H);
-  if (isNavy) {
-    grad.addColorStop(0, '#09152E');
-    grad.addColorStop(0.28, '#0E1E40');
-    grad.addColorStop(0.55, '#182952');
-    grad.addColorStop(0.78, '#232B52');
-    grad.addColorStop(0.92, '#122142');
-    grad.addColorStop(1, '#0C1A36');
-  } else if (isNight) {
-    grad.addColorStop(0, '#040812');
-    grad.addColorStop(0.28, '#0b152b');
-    grad.addColorStop(0.55, '#1e1b36');
-    grad.addColorStop(0.78, '#361f33');
-    grad.addColorStop(0.92, '#14192a');
-    grad.addColorStop(1, '#070b14');
-  } else {
-    grad.addColorStop(0, '#e2ecf4');
-    grad.addColorStop(0.28, '#edf4f9');
-    grad.addColorStop(0.56, '#f4f3f0');
-    grad.addColorStop(0.82, '#e6eff6');
-    grad.addColorStop(1, '#dce7f0');
-  }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, FULL_W, FULL_H);
+  // Use the unified skin background + topographic contours (matches cards 01-05, 07 & 08 across all 4 skins)
+  drawTopoBackground(ctx, skin, 6);
 
+  const isDark = Boolean(skin.isDark);
   ctx.save();
-  // 1. Central radiant solar aura behind the 24H chronometer dial
-  const centerBloom = ctx.createRadialGradient(FULL_W / 2, 880, 60, FULL_W / 2, 880, 620);
-  if (isNight) {
-    centerBloom.addColorStop(0, 'rgba(251, 191, 36, 0.28)');
-    centerBloom.addColorStop(0.42, 'rgba(244, 114, 182, 0.14)');
-    centerBloom.addColorStop(0.75, 'rgba(56, 189, 248, 0.08)');
-    centerBloom.addColorStop(1, 'transparent');
-  } else {
-    centerBloom.addColorStop(0, 'rgba(245, 158, 11, 0.18)');
-    centerBloom.addColorStop(0.45, 'rgba(15, 95, 168, 0.08)');
-    centerBloom.addColorStop(0.8, 'rgba(59, 103, 140, 0.04)');
-    centerBloom.addColorStop(1, 'transparent');
-  }
-  ctx.fillStyle = centerBloom;
-  ctx.fillRect(0, 0, FULL_W, FULL_H);
 
-  // 2. East (06:00) warm sunrise optical bloom on the right side
-  const eastBloom = ctx.createRadialGradient(FULL_W - 60, 860, 20, FULL_W - 60, 860, 520);
-  if (isNight) {
-    eastBloom.addColorStop(0, 'rgba(251, 191, 36, 0.24)');
-    eastBloom.addColorStop(0.5, 'rgba(245, 158, 11, 0.09)');
-    eastBloom.addColorStop(1, 'transparent');
-  } else {
-    eastBloom.addColorStop(0, 'rgba(251, 191, 36, 0.26)');
-    eastBloom.addColorStop(0.55, 'rgba(245, 158, 11, 0.08)');
-    eastBloom.addColorStop(1, 'transparent');
-  }
+  // 1. Subtle east (06:00) warm sunrise optical bloom on the right side
+  const eastBloom = ctx.createRadialGradient(FULL_W - 60, 860, 20, FULL_W - 60, 860, 480);
+  eastBloom.addColorStop(0, isDark ? 'rgba(251, 191, 36, 0.16)' : 'rgba(251, 191, 36, 0.18)');
+  eastBloom.addColorStop(0.55, isDark ? 'rgba(245, 158, 11, 0.05)' : 'rgba(245, 158, 11, 0.06)');
+  eastBloom.addColorStop(1, 'transparent');
   ctx.fillStyle = eastBloom;
   ctx.fillRect(0, 0, FULL_W, FULL_H);
 
-  // 3. West (18:00) twilight / dusk cool-rose optical bloom on the left side
-  const westBloom = ctx.createRadialGradient(60, 890, 20, 60, 890, 520);
-  if (isNight) {
-    westBloom.addColorStop(0, 'rgba(99, 102, 241, 0.24)');
-    westBloom.addColorStop(0.5, 'rgba(244, 63, 94, 0.10)');
-    westBloom.addColorStop(1, 'transparent');
-  } else {
-    westBloom.addColorStop(0, 'rgba(147, 197, 253, 0.24)');
-    westBloom.addColorStop(0.5, 'rgba(244, 63, 94, 0.08)');
-    westBloom.addColorStop(1, 'transparent');
-  }
+  // 2. Subtle west (18:00) twilight / dusk cool-indigo optical bloom on the left side
+  const westBloom = ctx.createRadialGradient(60, 890, 20, 60, 890, 480);
+  westBloom.addColorStop(0, isDark ? 'rgba(99, 102, 241, 0.16)' : 'rgba(147, 197, 253, 0.18)');
+  westBloom.addColorStop(0.55, isDark ? 'rgba(244, 63, 94, 0.05)' : 'rgba(244, 63, 94, 0.05)');
+  westBloom.addColorStop(1, 'transparent');
   ctx.fillStyle = westBloom;
   ctx.fillRect(0, 0, FULL_W, FULL_H);
 
-  // 3b. Unified procedural topographic contours (matches cards 01-05 & 07 across all 3 skins)
-  ctx.save();
-  const topoVariant = isNavy ? 'navy' : (isNight ? 'night' : 'glacier');
-  ctx.globalAlpha = isNight ? 0.85 : 1;
-  drawNavyTopographicContours(ctx, 6, topoVariant);
-  ctx.restore();
-
-  // 4. Procedural crisp starfield in upper nocturnal sky (night skin)
-  if (isNight) {
-    for (let i = 0; i < 72; i++) {
-      const sx = ((i * 197 + 43) % (FULL_W - 80)) + 40;
-      const sy = ((i * 131 + 19) % 520) + 100;
-      const sr = (i % 5 === 0) ? 2.1 : 1.15;
-      const alpha = 0.22 + ((i * 29) % 58) / 100;
-      ctx.fillStyle = `rgba(240, 248, 255, ${alpha.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // 5. Distant atmospheric mountain silhouettes near lower horizon
-  const drawRidge = (yBase, amp, freq, phase, color) => {
-    ctx.beginPath();
-    ctx.moveTo(0, FULL_H);
-    for (let x = 0; x <= FULL_W; x += 24) {
-      const y = yBase
-        - Math.abs(Math.sin(x * freq + phase)) * amp
-        - Math.sin(x * freq * 2.3 + phase * 1.7) * (amp * 0.32);
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(FULL_W, FULL_H);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-  };
-  drawRidge(1560, 110, 0.0042, 0.8, isNight ? 'rgba(18, 24, 42, 0.52)' : 'rgba(59, 103, 140, 0.11)');
-  drawRidge(1655, 85, 0.0055, 2.4, isNight ? 'rgba(10, 15, 28, 0.72)' : 'rgba(34, 74, 110, 0.15)');
   ctx.restore();
 }
 
@@ -1300,7 +1213,7 @@ function computeSeasonalSunBounds(latDeg) {
   };
 }
 
-function drawSolarCard(ctx, skin, ds, { zh }) {
+function drawSolarCard(ctx, skin, ds, { zh, privacyMode = false }) {
   drawSolarSkyBackground(ctx, skin);
 
   const isNight = Boolean(skin.isDark);
@@ -1518,7 +1431,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
   ctx.fillText(zh ? 'SOLAR CHRONOGRAPH · 24H 轨迹星盘' : 'SOLAR CHRONOGRAPH · 24H POLAR DIAL', cardX + 30, cardY + 42);
 
   const fmtLatDeg = (v) => `${Math.round(Math.abs(v))}°${v >= 0 ? 'N' : 'S'}`;
-  const latTag = latCnt > 0
+  const latTag = !privacyMode && latCnt > 0
     ? (Math.abs(latMax - latMin) >= 1
       ? (latMin >= 0 === latMax >= 0
         ? `${latMin >= 0 ? 'N' : 'S'} ${Math.round(Math.abs(latMin))}°–${Math.round(Math.abs(latMax))}°`
@@ -2135,7 +2048,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
       sub1: early ? trackTitle(early, zh) : (zh ? '暂无记录' : 'No data'),
       sub2: early?.preDawnMinutes > 0
         ? (zh ? `日出前 ${fmtMinSpan(early.preDawnMinutes, true)}` : `${fmtMinSpan(early.preDawnMinutes, false)} pre-dawn`)
-        : (early ? fmtDateShort(early.dayKey, zh, early.startTime) : ''),
+        : (early ? fmtDateShort(early.dayKey, zh, early.startTime, privacyMode) : ''),
       color: skin.gold,
     },
     {
@@ -2146,7 +2059,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
       sub1: late ? trackTitle(late, zh) : (zh ? '暂无记录' : 'No data'),
       sub2: late?.afterDuskMinutes > 0
         ? (zh ? `日落后 ${fmtMinSpan(late.afterDuskMinutes, true)}` : `${fmtMinSpan(late.afterDuskMinutes, false)} after-dusk`)
-        : (late ? fmtDateShort(late.endDayKey || late.dayKey, zh, late.endTime) : ''),
+        : (late ? fmtDateShort(late.endDayKey || late.dayKey, zh, late.endTime, privacyMode) : ''),
       color: lateIconColor,
     },
     {

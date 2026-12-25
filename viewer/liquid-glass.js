@@ -11,10 +11,12 @@ const LENS_SELECTORS = [
 ];
 
 const MIN_LENS_DIM = 32;
-const RIM_MAX = 26;
-const RIM_OFFSET_FACTOR = 0.72;
-const DEFAULT_SPLIT = 0.07;
-const NARROW_SPLIT = 0.04;
+const RIM_MAX = 38;
+const RIM_OFFSET_FACTOR = 1.0;
+const DEFAULT_SPLIT_DARK = 0.12;
+const NARROW_SPLIT_DARK = 0.07;
+const DEFAULT_SPLIT_LIGHT = 0.06;
+const NARROW_SPLIT_LIGHT = 0.035;
 
 /** @param {number} width @param {number} height */
 export function computeRimWidth(width, height) {
@@ -31,7 +33,7 @@ export function computeRimOffset(d, rim) {
 }
 
 /** @param {number} rim @param {number} [split] */
-export function computeChromaticScales(rim, split = DEFAULT_SPLIT) {
+export function computeChromaticScales(rim, split = DEFAULT_SPLIT_DARK) {
   const base = 2 * RIM_OFFSET_FACTOR * Math.max(4, rim);
   const delta = Math.max(0, Math.min(0.25, split));
   return {
@@ -239,6 +241,7 @@ export function createLiquidGlassController({ getTheme }) {
    *   dispG: SVGFEDisplacementMapElement,
    *   dispB: SVGFEDisplacementMapElement,
    *   cacheKey: string,
+   *   split: number,
    *   width: number,
    *   height: number,
    *   readyToken: number,
@@ -335,7 +338,11 @@ export function createLiquidGlassController({ getTheme }) {
 
     const radius = parseFloat(style.borderTopLeftRadius) || 16;
     const rim = computeRimWidth(width, height);
-    const split = Math.min(width, height) < 96 ? NARROW_SPLIT : DEFAULT_SPLIT;
+    const isLightMap = document.documentElement.dataset.mapTone === 'light';
+    const isNarrow = Math.min(width, height) < 96;
+    const split = isLightMap
+      ? (isNarrow ? NARROW_SPLIT_LIGHT : DEFAULT_SPLIT_LIGHT)
+      : (isNarrow ? NARROW_SPLIT_DARK : DEFAULT_SPLIT_DARK);
     const scales = computeChromaticScales(rim, split);
     const built = getOrBuildMap(width, height, radius, rim);
     if (!built) return;
@@ -351,6 +358,7 @@ export function createLiquidGlassController({ getTheme }) {
         id,
         ...nodes,
         cacheKey,
+        split,
         width,
         height,
         readyToken: 0,
@@ -375,6 +383,7 @@ export function createLiquidGlassController({ getTheme }) {
     }
     if (state.cacheKey !== cacheKey) {
       state.cacheKey = cacheKey;
+      state.split = split;
       state.feImage.setAttribute('href', entry.dataUrl);
       state.dispR.setAttribute('scale', String(scales.red));
       state.dispG.setAttribute('scale', String(scales.green));
@@ -386,8 +395,16 @@ export function createLiquidGlassController({ getTheme }) {
         if (!current || current.readyToken !== token) return;
         el.style.setProperty('--lg-lens-filter', `url(#${current.id})`);
       });
-    } else if (!el.style.getPropertyValue('--lg-lens-filter')) {
-      el.style.setProperty('--lg-lens-filter', `url(#${state.id})`);
+    } else {
+      if (state.split !== split) {
+        state.split = split;
+        state.dispR.setAttribute('scale', String(scales.red));
+        state.dispG.setAttribute('scale', String(scales.green));
+        state.dispB.setAttribute('scale', String(scales.blue));
+      }
+      if (!el.style.getPropertyValue('--lg-lens-filter')) {
+        el.style.setProperty('--lg-lens-filter', `url(#${state.id})`);
+      }
     }
   }
 

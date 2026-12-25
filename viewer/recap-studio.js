@@ -231,7 +231,7 @@ function makeExportFileName(year, index, cardId, skinId, { coverLabelMode = 'dat
   const idx = String(index + 1).padStart(2, '0');
   const parts = [`TrailRecap-${yearTag}-${idx}-${cardId}-${skinId}`];
   if (cardId === 'cover') parts.push(coverLabelMode);
-  if (cardId === 'distance' && !showRegions) parts.push('noregion');
+  if (!showRegions) parts.push('privacy');
   if (stamp) parts.push(stamp);
   return `${parts.join('-')}.png`;
 }
@@ -249,7 +249,7 @@ function createEl(tag, className, text) {
 
 /**
  * Open the fullscreen Annual Trail Recap studio modal.
- * @param {{ tracks: any[], zh: boolean, t: (key: string, vars?: any) => string, post?: ((msg: string) => void) | null, showToast?: ((msg: string, ms?: number) => void) | null, copyText?: ((text: string) => Promise<void>) | null, awaitOverlayExport?: ((timeoutMs?: number) => Promise<string>) | null, syncTextInput?: (() => void) | null, onPreferenceChange?: (() => void) | null, renameTracks?: ((items: Array<{ sourceId: string, newBaseName: string }>) => Promise<any[]>) | null, onTrackRenamed?: ((sourceId: string, newName: string) => void) | null }} opts
+ * @param {{ tracks: any[], zh: boolean, t: (key: string, vars?: any) => string, post?: ((msg: string) => void) | null, showToast?: ((msg: string, ms?: number) => void) | null, copyText?: ((text: string) => Promise<void>) | null, awaitOverlayExport?: ((timeoutMs?: number) => Promise<string>) | null, syncTextInput?: (() => void) | null, onPreferenceChange?: (() => void) | null, renameTracks?: ((items: Array<{ sourceId: string, newBaseName: string }>) => Promise<any[]>) | null, onTrackRenamed?: ((sourceId: string, newName: string) => void) | null, onClosed?: (() => void) | null }} opts
  */
 export async function openRecapStudio({
   tracks,
@@ -263,6 +263,7 @@ export async function openRecapStudio({
   onPreferenceChange = null,
   renameTracks = null,
   onTrackRenamed = null,
+  onClosed = null,
 }) {
   let zh = Boolean(initialZh);
   const myToken = ++openToken;
@@ -292,9 +293,16 @@ export async function openRecapStudio({
     if (activeClose === cancelLoading) activeClose = null;
     if (activeEscapeHandler === escapeLoading) activeEscapeHandler = null;
   };
+  const releaseSuspendedMap = () => {
+    if (document.body.classList.contains('is-recap-open')) {
+      document.body.classList.remove('is-recap-open');
+      onClosed?.();
+    }
+  };
   const cancelLoading = () => {
     loadingCancelled = true;
     cleanupLoading();
+    releaseSuspendedMap();
     post?.('recap-state\t0');
   };
   const escapeLoading = () => {
@@ -315,15 +323,24 @@ export async function openRecapStudio({
     cancelBtn.addEventListener('click', cancelLoading);
     card.append(spinner, loadingTextEl, cancelBtn);
     backdrop.append(card);
+    document.body.classList.add('is-recap-open');
     document.body.append(backdrop);
     post?.('recap-state\t1');
     activeClose = cancelLoading;
     activeEscapeHandler = escapeLoading;
   }
 
-  await Promise.all([ensureStylesheet('css/recap.css', { id: RECAP_CSS_ID }), loadHostPeakStore()]);
+  try {
+    await Promise.all([ensureStylesheet('css/recap.css', { id: RECAP_CSS_ID }), loadHostPeakStore()]);
+  } catch (err) {
+    cleanupLoading();
+    releaseSuspendedMap();
+    post?.('recap-state\t0');
+    throw err;
+  }
   if (myToken !== openToken || loadingCancelled) {
     cleanupLoading();
+    if (myToken === openToken) releaseSuspendedMap();
     return;
   }
   if (typeof activeClose === 'function' && activeClose !== cancelLoading) {
@@ -360,6 +377,7 @@ export async function openRecapStudio({
   cleanupLoading();
 
   if (extracted.length === 0) {
+    releaseSuspendedMap();
     post?.('recap-state\t0');
     showToast?.(t('recap.empty'), 3000);
     return;
@@ -397,9 +415,17 @@ export async function openRecapStudio({
   /** @type {Set<string>} */
   const keepVehicleIds = new Set();
 
-  await ensureRecapGeoMaps();
+  try {
+    await ensureRecapGeoMaps();
+  } catch (err) {
+    cleanupLoading();
+    releaseSuspendedMap();
+    post?.('recap-state\t0');
+    throw err;
+  }
   if (myToken !== openToken || loadingCancelled) {
     cleanupLoading();
+    if (myToken === openToken) releaseSuspendedMap();
     return;
   }
   let dataset = buildRecapDataset(extracted, { year: selectedYear, includeExcludedIds, keepVehicleIds });
@@ -428,6 +454,8 @@ export async function openRecapStudio({
 
   const DISPLAY_OPTS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="var(--panel-solid)"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2" fill="var(--panel-solid)"/></svg>';
   const EDIT_NAMES_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
+  const PRIVACY_OFF_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const PRIVACY_ON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
 
   const controls = createEl('div', 'recap-controls');
   const yearGroup = createEl('div', 'recap-seg');
@@ -438,7 +466,7 @@ export async function openRecapStudio({
   const coverModeGroup = createEl('div', 'recap-seg has-cap recap-poster-ctrl');
   coverModeGroup.title = t('recap.coverLabelTitle');
 
-  const regionBtn = createEl('button', 'recap-toggle-btn recap-poster-ctrl');
+  const regionBtn = createEl('button', 'recap-toggle-btn recap-icon-only-btn recap-poster-ctrl');
   regionBtn.type = 'button';
   displayGroup.append(coverModeGroup, regionBtn);
 
@@ -1151,6 +1179,7 @@ export async function openRecapStudio({
   }
 
   backdrop.append(modal, lightbox, recapToast);
+  document.body.classList.add('is-recap-open');
   document.body.append(backdrop);
   post?.('recap-state\t1');
 
@@ -1354,7 +1383,7 @@ export async function openRecapStudio({
 
     // Page-scoped controls stay in place (zero layout shift) and dim/disable off-page
     const coverDisabled = submodeActive || activeCardId !== 'cover';
-    const regionDisabled = submodeActive || activeCardId !== 'distance';
+    const regionDisabled = submodeActive;
     const displayDisabled = submodeActive || (coverDisabled && regionDisabled);
     coverModeGroup.classList.toggle('is-ctx-disabled', coverDisabled);
     regionBtn.classList.toggle('is-ctx-disabled', regionDisabled);
@@ -1503,7 +1532,7 @@ export async function openRecapStudio({
       swatch.setAttribute('aria-hidden', 'true');
       btn.title = s.label;
       btn.setAttribute('aria-label', s.label);
-      btn.append(swatch, createEl('span', 'recap-skin-label', s.label));
+      btn.append(swatch);
       btn.addEventListener('click', () => {
         if (skinId === s.id) return;
         skinId = s.id;
@@ -1538,9 +1567,13 @@ export async function openRecapStudio({
       coverModeGroup.append(btn);
     }
 
-    regionBtn.textContent = showRegions ? t('recap.regionShown') : t('recap.regionHidden');
-    regionBtn.classList.toggle('is-active', showRegions);
-    regionBtn.setAttribute('aria-pressed', String(showRegions));
+    const privacyOn = !showRegions;
+    regionBtn.innerHTML = `${privacyOn ? PRIVACY_ON_ICON : PRIVACY_OFF_ICON}<span class="recap-privacy-label">${t('recap.privacyMode')}</span>`;
+    const privTip = `${t('recap.privacyMode')}: ${t(privacyOn ? 'toolbox.cloudShareOn' : 'toolbox.cloudShareOff')}\n${t('recap.privacyModeTitle')}`;
+    regionBtn.title = privTip;
+    regionBtn.setAttribute('aria-label', privTip);
+    regionBtn.classList.toggle('is-active', privacyOn);
+    regionBtn.setAttribute('aria-pressed', String(privacyOn));
 
     const excludedCount = dataset.excludedTracks?.length || 0;
     const trimmedCount = dataset.vehicleTrimmedTracks?.length || 0;
@@ -2210,12 +2243,14 @@ export async function openRecapStudio({
     window.removeEventListener('resize', onWindowResizeForPopover);
     modal.removeEventListener('pointerdown', onModalPointerDown);
     backdrop.remove();
+    document.body.classList.remove('is-recap-open');
     syncTextInput?.();
     clearRenderCaches();
     clearRecapRenderCaches();
     if (activeClose === closeModal) activeClose = null;
     if (activeEscapeHandler === handleEscapeAction) activeEscapeHandler = null;
     if (activeRefreshHandler === refreshStudio) activeRefreshHandler = null;
+    onClosed?.();
   }
 
   function refreshStudio(opts = {}) {

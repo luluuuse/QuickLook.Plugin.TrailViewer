@@ -509,7 +509,7 @@ const renderInfo = createSummaryView({
   onCopySummary: copySummaryText,
   onLayoutChange: () => {
     mapViewController?.refreshControls();
-    layoutCompareBanner();
+    if (!mapViewController) layoutCompareBanner();
   },
   onRepairIntent: (kind) => {
     if (kind === 'anomalies') {
@@ -772,6 +772,14 @@ function ensureCompareSession() {
         getEditorStore: () => editorSession?.getStore(),
         renderInfo,
         syncPreferences: () => syncPreferences(),
+        onRecapClosed: () => {
+          requestAnimationFrame(() => {
+            mapInstance?.invalidateSize?.({ animate: false, pan: false });
+            mapViewController?.refreshControls({ refitHome: false, revealFocus: false });
+            if (is3DActive(viewMode)) active3D()?.resize?.();
+            layoutCompareBanner();
+          });
+        },
       });
       return realCompareSession;
     }).catch((err) => {
@@ -1247,7 +1255,11 @@ async function main() {
     imperial: isImperial(),
     position: 'bottomleft',
   }).addTo(map);
-  mapViewController = createMapView({ map, isChromeHidden: uiFeedback.isHidden });
+  mapViewController = createMapView({
+    map,
+    isChromeHidden: uiFeedback.isHidden,
+    onControlsPlaced: () => layoutCompareBanner(),
+  });
   let swissScaleRatio = attachSwissScaleRatio(map, scaleControl);
   function rebuildScaleControl() {
     swissScaleRatio?.destroy?.();
@@ -1603,9 +1615,15 @@ async function main() {
     initial: savedLayer(params),
     onRemember: syncPreferences,
     onLayerChange: () => {
-      if (is3DActive(viewMode)) sync3DBaseLayer();
-      else mapAttrib2D?.reveal();
+      if (is3DActive(viewMode)) {
+        sync3DBaseLayer();
+        sync3DTracks();
+      } else {
+        mapAttrib2D?.reveal();
+      }
       toolboxController?.refreshTheme?.();
+      activeTrackLayer?.refreshTheme?.();
+      trackViewController?.refreshTheme?.();
     },
     tiandituDirectKey: initialDirectTiandituKey,
     onTiandituDirectError: () => queueMicrotask(warnTiandituTemporarily),
@@ -1698,6 +1716,12 @@ async function main() {
     onToggle: () => toggle3DView(),
   });
   const zoomContainer = map.zoomControl?.getContainer?.();
+  if (zoomContainer) {
+    for (const anchor of zoomContainer.querySelectorAll('a')) {
+      anchor.setAttribute('draggable', 'false');
+    }
+    zoomContainer.addEventListener('dragstart', (event) => event.preventDefault());
+  }
   zoomContainer?.addEventListener('click', (event) => {
     const ctrl3d = active3D();
     if (!ctrl3d) return;
@@ -2064,13 +2088,13 @@ async function main() {
     lastViewportHeight = nextHeight;
     isWindowResizing = true;
     document.documentElement.classList.add('is-window-resizing');
-    layoutCompareBanner();
+    if (!compareSession.isRecapStudioOpen()) layoutCompareBanner();
     if (resizeMotionTimer) clearTimeout(resizeMotionTimer);
     resizeMotionTimer = setTimeout(() => {
       resizeMotionTimer = 0;
       isWindowResizing = false;
       document.documentElement.classList.remove('is-window-resizing');
-      layoutCompareBanner();
+      if (!compareSession.isRecapStudioOpen()) layoutCompareBanner();
       if (pending3DPlaybackPose && is3DActive(viewMode)) {
         const pose = pending3DPlaybackPose;
         pending3DPlaybackPose = null;

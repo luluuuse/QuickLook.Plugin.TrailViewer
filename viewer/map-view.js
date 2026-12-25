@@ -139,8 +139,11 @@ export function mergeRevealSchedule(state, animate, frameId = 0) {
   };
 }
 
-/** Owns wheel zoom, the unobstructed map frame, route fitting and corner-control placement. */
-export function createMapView({ map, isChromeHidden }) {
+/**
+ * Owns wheel zoom, the unobstructed map frame, route fitting and corner-control placement.
+ * @param {{ map: any, isChromeHidden: () => boolean, onControlsPlaced?: (() => void) | null }} opts
+ */
+export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) {
   const container = map.getContainer();
 
   let fineWheel = false;
@@ -532,6 +535,7 @@ export function createMapView({ map, isChromeHidden }) {
   function finishLayout(snapshot) {
     const refined = refineDependentVariables(snapshot);
     safeRect = measureSafeRect(refined);
+    onControlsPlaced?.();
     const signature = currentSignature();
     const fitInitialRoute = initialRoutePending;
     initialRoutePending = false;
@@ -573,6 +577,7 @@ export function createMapView({ map, isChromeHidden }) {
     placeControls(readLayoutSnapshot());
     map.invalidateSize({ animate: false, pan: false });
     fitRoute({ animate: false });
+    onControlsPlaced?.();
   }
 
   function syncSafeRect() {
@@ -955,6 +960,7 @@ export function createMapView({ map, isChromeHidden }) {
       placeControls(readLayoutSnapshot());
       const refined = refineDependentVariables(readLayoutSnapshot());
       safeRect = measureSafeRect(refined);
+      onControlsPlaced?.();
       layoutSignature = currentSignature();
       addEventListener('resize', () => scheduleRefresh({ refitHome: true }));
       scheduleRefresh({ refitHome: true });

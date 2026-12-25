@@ -392,7 +392,7 @@ async function main() {
   check('the profile prepares two continuous heart-rate runs',
     h.data?.count === 7 && h.data.segments.length === 2 && h.lines === 2, JSON.stringify(h.data));
   check('heart rate is off by default',
-    h.button === 'Heart rate' && h.pressed === 'false' && h.visible === false && h.axisHidden === true
+    h.button === '' && h.pressed === 'false' && h.visible === false && h.axisHidden === true
       && h.averageHidden === true,
     JSON.stringify(h));
   check('the heart-rate toggle explains its action', h.title === 'Show heart rate overlay', h.title);
@@ -419,7 +419,7 @@ async function main() {
   await switchLanguage(page, 'zh');
   h = await heart();
   check('the heart-rate control follows the language',
-    h.button === '心率' && h.title === '隐藏心率叠加', `${h.button}/${h.title}`);
+    h.button === '' && h.title === '隐藏心率叠加', `${h.button}/${h.title}`);
   check('the average label follows the language', h.averageText === '平均 130 bpm', h.averageText);
   await switchLanguage(page, 'en');
 
@@ -431,30 +431,30 @@ async function main() {
       const rect = (node) => node.getBoundingClientRect();
       const profile = rect(document.getElementById('profile'));
       const label = rect(document.querySelector('#profile .label'));
-      const prevToggle = document.querySelector('#profile .profile-days-toggle')
+      const prevToggle = document.querySelector('#profile .profile-playback-toggle:not([hidden])')
+        || document.querySelector('#profile .profile-days-toggle')
         || document.querySelector('#profile .profile-climbs-toggle');
       const prev = prevToggle ? rect(prevToggle) : null;
       const button = rect(document.querySelector('#profile .profile-heart-toggle'));
       const icon = rect(document.querySelector('#profile .profile-heart-icon'));
-      const text = rect(document.querySelector('#profile .profile-heart-toggle > span'));
       const axis = [...document.querySelectorAll('#profile .heart-axis span')].map(rect);
       return {
         width: measuredWidth,
-        aligned: prev ? Math.abs((button.left - prev.right) - 8) <= 0.5 : Math.abs(button.left - label.left) <= 0.5,
+        aligned: prev ? Math.abs((button.left - prev.right) - 6) <= 1 : Math.abs(button.left - label.left) <= 1,
         button: { left: button.left, right: button.right, height: button.height },
         icon: { width: icon.width, height: icon.height },
-        textInside: text.left >= button.left && text.right <= button.right,
+        iconInside: icon.left >= button.left && icon.right <= button.right,
         buttonInside: button.left >= profile.left && button.right <= profile.right,
         axisInside: axis.every((box) => box.left >= profile.left && box.right <= profile.right),
       };
     }, width));
   }
-  check('the heart-rate icon keeps its compact 12 px geometry',
-    heartPlacements.every((item) => item.icon.width === 12 && item.icon.height === 12),
+  check('the heart-rate icon keeps its unified 16 px geometry',
+    heartPlacements.every((item) => item.icon.width === 16 && item.icon.height === 16),
     JSON.stringify(heartPlacements));
-  check('the heart-rate label stays inside the pill at every width',
-    heartPlacements.every((item) => item.textInside && item.buttonInside
-      && item.button.height === 16 && item.axisInside),
+  check('the heart-rate icon stays inside the button at every width',
+    heartPlacements.every((item) => item.iconInside && item.buttonInside
+      && item.button.height === 24 && item.axisInside),
     JSON.stringify(heartPlacements));
   check('the heart-rate pill stays pinned in the left control group across layouts',
     heartPlacements.every((item) => item.aligned),

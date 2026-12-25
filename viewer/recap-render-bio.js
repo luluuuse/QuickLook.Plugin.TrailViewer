@@ -218,7 +218,7 @@ function drawDotMatrixNumber(ctx, skin, text, x, topY, pitch = 16, digitGap = 20
   return chars.length * (cols * pitch + digitGap) - digitGap;
 }
 
-function drawHeartCard(ctx, skin, ds, { zh }) {
+function drawHeartCard(ctx, skin, ds, { zh, privacyMode = false }) {
   drawTopoBackground(ctx, skin, 6);
   const hr = ds.hrStats;
   const padX = 56;
@@ -334,7 +334,7 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
 
   const detailParts = [];
   if (hr.maxHrTrack?.dayKey || hr.maxHrTrack?.startTime) {
-    const dStr = fmtDateShort(hr.maxHrTrack.dayKey, zh, hr.maxHrTrack.startTime);
+    const dStr = fmtDateShort(hr.maxHrTrack.dayKey, zh, hr.maxHrTrack.startTime, privacyMode);
     if (dStr) detailParts.push(dStr);
   }
   if (moment && Number.isFinite(moment.distanceMeters) && moment.distanceMeters > 0) {
@@ -521,7 +521,7 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
     ctx.fillText(title, padX + 32, rowTop + 46);
 
     const subText = [
-      fmtDateShort(tr.dayKey, zh, tr.startTime),
+      fmtDateShort(tr.dayKey, zh, tr.startTime, privacyMode),
       fmtDist(tr.distanceMeters),
       `+${fmtEle(tr.ascent)}`,
     ].filter(Boolean).join(' · ');

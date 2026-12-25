@@ -25,7 +25,7 @@
   min-height: var(--floating-panel-header-height);
   box-sizing: border-box;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding: 0 1px 7px 3px;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -39,31 +39,26 @@
   white-space: nowrap;
 }
 
-/* One button, one click: it prints the language in use and a two-way arrow, and flips on click. Hover fills
-   the pill so it reads as a control rather than a label. */
+/* Equal-height 26px square-ish header controls for unit, language, cloud-share and help. */
 .toolbox-lang {
   display: inline-flex;
   flex: none;
-  gap: var(--space-1);
   align-items: center;
-  height: 24px;
-  padding: 0 9px;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
   border: 1px solid var(--border-control);
-  border-radius: var(--radius-pill);
+  border-radius: var(--control-radius);
   background: var(--surface-control);
   color: var(--muted);
   cursor: pointer;
-  font: 600 var(--text-base)/1 var(--font-sans);
+  font: 600 11.5px/1 var(--font-sans);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .toolbox-lang-text {
   letter-spacing: 0.02em;
-}
-
-.toolbox-lang-icon {
-  width: 13px;
-  height: 13px;
-  opacity: 0.85;
 }
 
 .toolbox-lang:hover {
@@ -72,20 +67,15 @@
   color: var(--text-bright);
 }
 
-.toolbox-lang:hover .toolbox-lang-icon {
-  opacity: 1;
-}
-
 .toolbox-cloud-share {
-  justify-content: center;
-  min-width: 30px;
-  padding: 0 7px;
+  width: 26px;
+  padding: 0;
   transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 200ms ease;
 }
 
 .toolbox-cloud-share-icon {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 
 .toolbox-cloud-share.is-active {
@@ -101,25 +91,61 @@
   color: var(--text-bright);
 }
 
-.toolbox-close,
 .toolbox-help {
-  display: grid;
-  width: 27px;
-  height: 27px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  place-items: center;
+  border: 1px solid var(--border-control);
+  border-radius: var(--control-radius);
+  background: var(--surface-control);
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.toolbox-help svg {
+  width: 14px;
+  height: 14px;
+}
+
+.toolbox-help:hover,
+.toolbox-help.active {
+  border-color: var(--border-muted);
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+.toolbox-header-sep {
+  width: 1px;
+  height: 14px;
+  flex: none;
+  margin: 0 1px;
+  background: var(--border-control);
+}
+
+.toolbox-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-radius);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
   font: inherit;
-  font-size: 19px;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
-.toolbox-close:hover,
-.toolbox-help:hover,
-.toolbox-help.active {
+.toolbox-close:hover {
   background: var(--surface-hover);
   color: var(--text-bright);
 }

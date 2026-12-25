@@ -168,9 +168,9 @@ export function createSummaryView({
       syncPill();
       onLayoutChange?.();
     });
-    const detailsButton = el('button', 'info-details-toggle',
-      t(detailsMode === 'full' ? 'info.less' : 'info.more'));
+    const detailsButton = el('button', 'info-details-toggle');
     detailsButton.type = 'button';
+    setIcon(detailsButton, 'chevron-down');
     detailsButton.setAttribute('aria-expanded', String(detailsMode === 'full'));
     detailsButton.title = t(detailsMode === 'full' ? 'info.lessTitle' : 'info.moreTitle');
     detailsButton.setAttribute('aria-label', detailsButton.title);
@@ -606,6 +606,21 @@ export function createSummaryView({
       });
     }
   }
+
+  renderInfo.collapseToMinimal = () => {
+    const box = document.getElementById('info');
+    if (isNarrow()) {
+      if (!narrowExpanded) return;
+      narrowExpanded = false;
+      box?.classList.remove('narrow-expanded');
+    } else {
+      if (desktopCollapsed) return;
+      desktopCollapsed = true;
+      box?.classList.add('desktop-collapsed');
+    }
+    activeSyncPill?.();
+    onLayoutChange?.();
+  };
 
   renderInfo.setRouteSuggestion = (suggestion) => {
     routeSuggestion = suggestion || null;

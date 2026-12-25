@@ -55,27 +55,28 @@ export function renderRecapCardCanvas({
   const cards = buildRecapCards(dataset, zh);
   const cardMeta = cards.find((c) => c.id === cardId) || cards[0];
 
+  const privacyMode = !showRegions;
   switch (cardId) {
     case 'cover':
-      drawCoverCard(ctx, skin, dataset, { zh, yearLabel, coverLabelMode });
+      drawCoverCard(ctx, skin, dataset, { zh, yearLabel, coverLabelMode, privacyMode });
       break;
     case 'distance':
       drawDistanceCard(ctx, skin, dataset, { zh, showRegions });
       break;
     case 'elevation':
-      drawElevationCard(ctx, skin, dataset, { zh });
+      drawElevationCard(ctx, skin, dataset, { zh, privacyMode });
       break;
     case 'rhythm':
-      drawRhythmCard(ctx, skin, dataset, { zh });
+      drawRhythmCard(ctx, skin, dataset, { zh, privacyMode });
       break;
     case 'hardest':
-      drawHardestCard(ctx, skin, dataset, { zh });
+      drawHardestCard(ctx, skin, dataset, { zh, privacyMode });
       break;
     case 'solar':
-      drawSolarCard(ctx, skin, dataset, { zh });
+      drawSolarCard(ctx, skin, dataset, { zh, privacyMode });
       break;
     case 'heart':
-      drawHeartCard(ctx, skin, dataset, { zh });
+      drawHeartCard(ctx, skin, dataset, { zh, privacyMode });
       break;
     case 'persona':
     default:
