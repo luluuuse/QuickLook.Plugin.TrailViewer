@@ -15,37 +15,37 @@
 @property --lg-tint-alpha {
   syntax: "<number>";
   inherits: true;
-  initial-value: 0.28;
+  initial-value: 0.38;
 }
 
 @property --lg-panel-alpha {
   syntax: "<number>";
   inherits: true;
-  initial-value: 0.32;
+  initial-value: 0.44;
 }
 
 @property --lg-toolbar-alpha {
   syntax: "<number>";
   inherits: true;
-  initial-value: 0.24;
+  initial-value: 0.34;
 }
 
 @property --lg-blur {
   syntax: "<length>";
   inherits: true;
-  initial-value: 2px;
+  initial-value: 10px;
 }
 
 @property --lg-sat {
   syntax: "<number>";
   inherits: true;
-  initial-value: 1.6;
+  initial-value: 1.55;
 }
 
 @property --lg-bright {
   syntax: "<number>";
   inherits: true;
-  initial-value: 0.8;
+  initial-value: 0.74;
 }
 
 :root,
@@ -104,6 +104,7 @@
   --border-strong: rgba(24, 34, 46, 0.24);
   --border-muted: rgba(24, 34, 46, 0.42);
   --panel-radius: 3px;
+  --panel-corner-shape: round;
   --control-radius: 3px;
   --radius-sm: 2px;
   --radius-md: 3px;
@@ -419,6 +420,7 @@
   --hud-shadow: 0 0 0 1px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.42);
   --hud-shadow-swiss-top: var(--hud-shadow);
   --panel-radius: 6px;
+  --panel-corner-shape: superellipse(1.25);
   --control-radius: 8px;
   --toolbar-radius: 8px;
   --radius-sm: 4px;
@@ -567,13 +569,13 @@
 
 :root[data-theme="ios"] {
   color-scheme: dark;
-  --lg-blur: 2px;
-  --lg-sat: 1.6;
-  --lg-bright: calc(1 - 0.20 * min(var(--lg-tint-scale), 1));
+  --lg-blur: 10px;
+  --lg-sat: 1.55;
+  --lg-bright: calc(1 - 0.26 * min(var(--lg-tint-scale), 1));
   --lg-lens-filter: ;
-  --lg-tint-alpha: clamp(0, calc(0.28 * var(--lg-tint-scale)), 0.78);
-  --lg-panel-alpha: clamp(0, calc(0.32 * var(--lg-tint-scale)), 0.82);
-  --lg-toolbar-alpha: clamp(0, calc(0.24 * var(--lg-tint-scale)), 0.74);
+  --lg-tint-alpha: clamp(0, calc(0.38 * var(--lg-tint-scale)), 0.80);
+  --lg-panel-alpha: clamp(0, calc(0.44 * var(--lg-tint-scale)), 0.84);
+  --lg-toolbar-alpha: clamp(0, calc(0.34 * var(--lg-tint-scale)), 0.76);
   --bg: #11161e;
   --panel: rgb(20 20 24 / var(--lg-tint-alpha));
   --panel-solid: #1c222b;
@@ -589,9 +591,9 @@
   --track-casing: rgba(255, 255, 255, 0.90);
   --no-map-bg: #121720;
   --no-map-grid: none;
-  --text: rgba(255, 255, 255, 0.94);
+  --text: rgba(255, 255, 255, 0.96);
   --text-bright: #ffffff;
-  --muted: rgba(235, 235, 245, 0.64);
+  --muted: rgba(235, 240, 248, 0.76);
   --accent: #64d2ff;
   --accent-hover: #8be0ff;
   --accent-text: #64d2ff;
@@ -611,20 +613,21 @@
   --shadow-lg: 0 14px 38px rgba(0, 0, 0, 0.40);
   --tool-panel-background: rgb(20 20 24 / var(--lg-panel-alpha));
   --tool-panel-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) brightness(var(--lg-bright));
-  --surface-raised: rgba(24, 30, 38, 0.72);
-  --surface-card: rgba(255, 255, 255, 0.08);
-  --surface-control: rgba(255, 255, 255, 0.10);
-  --surface-muted: rgba(255, 255, 255, 0.06);
-  --surface-input: rgba(12, 16, 22, 0.36);
-  --surface-row: rgba(255, 255, 255, 0.06);
+  --surface-raised: rgba(24, 30, 38, 0.78);
+  --surface-card: rgba(255, 255, 255, 0.09);
+  --surface-control: rgba(255, 255, 255, 0.12);
+  --surface-muted: rgba(255, 255, 255, 0.07);
+  --surface-input: rgba(12, 16, 22, 0.40);
+  --surface-row: rgba(255, 255, 255, 0.07);
   --surface-hover: rgba(255, 255, 255, 0.20);
-  --surface-inset: rgba(0, 0, 0, 0.20);
+  --surface-inset: rgba(0, 0, 0, 0.24);
   --border-hairline: rgba(255, 255, 255, 0.11);
   --border-subtle: rgba(255, 255, 255, 0.16);
   --border-control: rgba(255, 255, 255, 0.24);
   --border-strong: rgba(255, 255, 255, 0.34);
   --border-muted: rgba(255, 255, 255, 0.38);
   --panel-radius: 16px;
+  --panel-corner-shape: superellipse(1.25);
   --control-radius: 12px;
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -759,12 +762,12 @@
 
 :root[data-theme="ios"][data-map-tone="light"] {
   color-scheme: light;
-  --lg-blur: 5px;
-  --lg-sat: 1.8;
-  --lg-bright: calc(1 + 0.06 * min(var(--lg-tint-scale), 1));
-  --lg-tint-alpha: clamp(0, calc(0.32 * var(--lg-tint-scale)), 0.78);
-  --lg-panel-alpha: clamp(0, calc(0.36 * var(--lg-tint-scale)), 0.82);
-  --lg-toolbar-alpha: clamp(0, calc(0.30 * var(--lg-tint-scale)), 0.74);
+  --lg-blur: 10px;
+  --lg-sat: 1.65;
+  --lg-bright: calc(1 + 0.08 * min(var(--lg-tint-scale), 1));
+  --lg-tint-alpha: clamp(0, calc(0.44 * var(--lg-tint-scale)), 0.82);
+  --lg-panel-alpha: clamp(0, calc(0.50 * var(--lg-tint-scale)), 0.86);
+  --lg-toolbar-alpha: clamp(0, calc(0.40 * var(--lg-tint-scale)), 0.78);
   --bg: #eef2f6;
   --panel: rgb(255 255 255 / var(--lg-tint-alpha));
   --panel-solid: #ffffff;
@@ -776,9 +779,9 @@
     0 6px 24px rgba(0, 0, 0, 0.08);
   --graticule-line: rgba(15, 23, 42, 0.12);
   --track-casing: rgba(255, 255, 255, 0.94);
-  --text: rgba(0, 0, 0, 0.86);
+  --text: rgba(10, 16, 26, 0.90);
   --text-bright: #000000;
-  --muted: rgba(60, 60, 67, 0.72);
+  --muted: rgba(42, 48, 58, 0.76);
   --accent: #007aff;
   --accent-hover: #0066d6;
   --accent-text: #005fcc;
@@ -960,6 +963,7 @@
   --border-strong: rgba(178, 218, 196, 0.28);
   --border-muted: rgba(178, 218, 196, 0.40);
   --panel-radius: 10px;
+  --panel-corner-shape: superellipse(1.25);
   --control-radius: 7px;
   --toolbar-radius: 8px;
   --radius-sm: 5px;
@@ -1110,6 +1114,7 @@
   --border-strong: rgba(15, 23, 42, 0.24);
   --border-muted: rgba(15, 23, 42, 0.32);
   --panel-radius: 10px;
+  --panel-corner-shape: superellipse(1.25);
   --control-radius: 7px;
   --toolbar-radius: 8px;
   --radius-sm: 5px;
@@ -1244,6 +1249,7 @@
   --border-strong: rgba(240, 216, 192, 0.28);
   --border-muted: rgba(240, 216, 192, 0.40);
   --panel-radius: 10px;
+  --panel-corner-shape: superellipse(1.25);
   --control-radius: 7px;
   --toolbar-radius: 8px;
   --radius-sm: 5px;
@@ -1613,6 +1619,19 @@ html[lang^="zh"] .waypoint-desc {
   contain: layout style paint;
 }
 
+#info,
+#splits,
+#track-selector,
+#profile,
+#message,
+.compare-banner,
+.toolbox-panel,
+.layer-source-menu,
+.waypoint-overview,
+.command-palette {
+  corner-shape: var(--panel-corner-shape);
+}
+
 #info:not([hidden]),
 #splits:not([hidden]),
 #track-selector:not([hidden]),
@@ -1736,12 +1755,17 @@ body.is-map-dragging #toast,
 body.is-map-dragging .map-attrib-pill,
 body.is-map-dragging .coordinate-pick-hint,
 body.is-map-dragging .coordinate-focus-label,
+body.is-map-dragging .playback-marker-menu,
+body.is-map-dragging .map3d-popup .maplibregl-popup-content,
 body.is-map-dragging .editor-topbar,
 body.is-map-dragging .editor-rail,
 body.is-map-dragging .editor-drawer,
 body.is-map-dragging .editor-right-controls,
 body.is-map-dragging .editor-save-popover,
+body.is-map-dragging .editor-save-progress,
+body.is-map-dragging .editor-meta-popover,
 body.is-map-dragging .editor-context-menu,
+body.is-map-dragging .editor-drawer-tooltip,
 body.is-map-dragging .editor-exit-guard,
 body.is-map-dragging .editor-mode-hint {
   -webkit-backdrop-filter: none;
@@ -1781,14 +1805,14 @@ body.is-map-dragging .editor-mode-hint {
       rgba(255, 255, 255, 0.00) 64%,
       rgba(255, 255, 255, 0.05) 100%
     );
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.34);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.52);
 }
 
 :root[data-theme="ios"] .layer-switch,
 :root[data-theme="ios"] .toolbox-switch > button,
 :root[data-theme="ios"] .map3d-toggle,
 :root[data-theme="ios"] .layer-menu-toggle {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.50);
 }
 
 :root[data-theme="ios"][data-map-tone="light"] #info,
@@ -1836,13 +1860,40 @@ body.is-map-dragging .editor-mode-hint {
   background-image: var(--glass-rim-highlight);
 }
 
-:root[data-theme="ios"] body.is-map-dragging #info,
-:root[data-theme="ios"] body.is-map-dragging #splits,
-:root[data-theme="ios"] body.is-map-dragging #track-selector,
-:root[data-theme="ios"] body.is-map-dragging #profile,
-:root[data-theme="ios"] body.is-map-dragging .compare-banner {
+/* Pause 3-pass SVG rim-lens during map dragging on primary HUD cards (zero flash, smooth 60fps);
+   drop blur completely on transient popovers, 3D popups, and editor overlays. */
+:root[data-theme="ios"] body.is-map-dragging :is(
+  #info,
+  #splits,
+  #track-selector,
+  #profile,
+  .compare-banner,
+  .toolbox-panel,
+  .layer-source-menu,
+  .waypoint-overview
+) {
   -webkit-backdrop-filter: var(--tool-panel-filter);
   backdrop-filter: var(--tool-panel-filter);
+}
+
+:root[data-theme="ios"] body.is-map-dragging :is(
+  .command-palette,
+  .playback-marker-menu,
+  .map3d-popup .maplibregl-popup-content,
+  .editor-topbar,
+  .editor-rail,
+  .editor-drawer,
+  .editor-right-controls,
+  .editor-save-popover,
+  .editor-save-progress,
+  .editor-meta-popover,
+  .editor-context-menu,
+  .editor-drawer-tooltip,
+  .editor-exit-guard,
+  .editor-mode-hint
+) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* Solid fallback over plain No-Map background so glass does not turn muddy gray */
@@ -2064,22 +2115,6 @@ body.is-map-dragging .editor-mode-hint {
 :root[data-theme="ios"][data-map-tone="light"] .map3d-toggle,
 :root[data-theme="ios"][data-map-tone="light"] .layer-menu-toggle {
   text-shadow: 0 1px 1px rgba(255, 255, 255, 0.65);
-}
-
-:root[data-theme="ios"] body.is-map-dragging .toolbox-panel,
-:root[data-theme="ios"] body.is-map-dragging .layer-source-menu,
-:root[data-theme="ios"] body.is-map-dragging .waypoint-overview,
-:root[data-theme="ios"] body.is-map-dragging .editor-topbar,
-:root[data-theme="ios"] body.is-map-dragging .editor-rail,
-:root[data-theme="ios"] body.is-map-dragging .editor-drawer,
-:root[data-theme="ios"] body.is-map-dragging .editor-right-controls,
-:root[data-theme="ios"] body.is-map-dragging .editor-save-popover,
-:root[data-theme="ios"] body.is-map-dragging .editor-context-menu,
-:root[data-theme="ios"] body.is-map-dragging .editor-drawer-tooltip,
-:root[data-theme="ios"] body.is-map-dragging .editor-exit-guard,
-:root[data-theme="ios"] body.is-map-dragging .editor-mode-hint {
-  -webkit-backdrop-filter: var(--tool-panel-filter);
-  backdrop-filter: var(--tool-panel-filter);
 }
 
 /* Static exemption: suppress UI transitions while resizing the window (never toggle animation:none,
@@ -2351,7 +2386,7 @@ body.no-map #map {
 /* Light themes: faint guide rail (0.24) + rich 100%-opacity deep accent streak so relay flow stays unmistakable on bright surfaces. */
 :root[data-theme="swiss"] .is-active .route-share-icon .rs-base,
 :root[data-theme="ios"][data-map-tone="light"] .is-active .route-share-icon .rs-base,
-:root[data-theme="glacier"] .is-active .route-share-icon .rs-base {
+:root[data-theme="nordic"] .is-active .route-share-icon .rs-base {
   stroke: var(--accent);
   opacity: 0.24;
 }
@@ -2360,8 +2395,8 @@ body.no-map #map {
 :root[data-theme="swiss"] .route-share-icon .rs-flow-bot,
 :root[data-theme="ios"][data-map-tone="light"] .route-share-icon .rs-flow-top,
 :root[data-theme="ios"][data-map-tone="light"] .route-share-icon .rs-flow-bot,
-:root[data-theme="glacier"] .route-share-icon .rs-flow-top,
-:root[data-theme="glacier"] .route-share-icon .rs-flow-bot {
+:root[data-theme="nordic"] .route-share-icon .rs-flow-top,
+:root[data-theme="nordic"] .route-share-icon .rs-flow-bot {
   stroke: var(--accent);
   stroke-width: 2.4;
   filter: none;
@@ -2371,8 +2406,8 @@ body.no-map #map {
 :root[data-theme="swiss"] .is-active .route-share-icon .rs-dot-b,
 :root[data-theme="ios"][data-map-tone="light"] .is-active .route-share-icon .rs-dot-a,
 :root[data-theme="ios"][data-map-tone="light"] .is-active .route-share-icon .rs-dot-b,
-:root[data-theme="glacier"] .is-active .route-share-icon .rs-dot-a,
-:root[data-theme="glacier"] .is-active .route-share-icon .rs-dot-b {
+:root[data-theme="nordic"] .is-active .route-share-icon .rs-dot-a,
+:root[data-theme="nordic"] .is-active .route-share-icon .rs-dot-b {
   fill: var(--accent);
   filter: none;
 }

@@ -337,6 +337,15 @@ export function createTrackSelector({
   let bodyEl = null;
   let bodyInnerEl = null;
   let collapseTimer = null;
+  /** @type {ResizeObserver | null} */
+  let scrollFadeObserver = null;
+
+  function clearScrollFadeObserver() {
+    if (scrollFadeObserver) {
+      scrollFadeObserver.disconnect();
+      scrollFadeObserver = null;
+    }
+  }
 
   function prefersReducedMotion() {
     return typeof window !== 'undefined'
@@ -353,6 +362,7 @@ export function createTrackSelector({
 
   function unmountBody() {
     clearCollapseTimer();
+    clearScrollFadeObserver();
     if (bodyEl) {
       bodyEl.remove();
       bodyEl = null;
@@ -519,7 +529,16 @@ export function createTrackSelector({
     const content = el('div', 'track-selector-content');
     content.append(list);
 
+    const syncListFade = () => {
+      if (!list.isConnected) return;
+      const maxY = Math.max(0, list.scrollHeight - list.clientHeight);
+      list.dataset.fadeTop = list.scrollTop > 2 ? '1' : '0';
+      list.dataset.fadeBottom = maxY - list.scrollTop > 2 ? '1' : '0';
+    };
+    list.addEventListener('scroll', syncListFade, { passive: true });
+
     clearCollapseTimer();
+    clearScrollFadeObserver();
     const wasExpanded = node.classList.contains('expanded');
     const newlyMounted = ensureBody();
     bodyEl.inert = false;
@@ -530,6 +549,11 @@ export function createTrackSelector({
     }
     node.classList.add('expanded');
     if (prevScrollTop > 0) list.scrollTop = prevScrollTop;
+    if (typeof ResizeObserver === 'function') {
+      scrollFadeObserver = new ResizeObserver(syncListFade);
+      scrollFadeObserver.observe(list);
+    }
+    requestAnimationFrame(syncListFade);
     if (prevFocusKey !== null) {
       const target = list.querySelector(`.track-selector-item[data-track-index="${prevFocusKey}"]`);
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });

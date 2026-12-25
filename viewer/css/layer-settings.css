@@ -1280,16 +1280,6 @@
   color: var(--text-bright);
 }
 
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-custom-save {
-  border-color: var(--btn-primary-border);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
-}
-
-:root[data-theme="ios"] .layer-switch .layer-source-menu .layer-custom-save:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-}
-
 /* Three-tab custom source add menu (Option A) */
 .layer-custom-mode-tabs {
   display: grid;

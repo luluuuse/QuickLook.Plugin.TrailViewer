@@ -246,10 +246,6 @@ body.is-editing #map.editor-cursor-grabbing {
   transition: transform 120ms ease-out;
 }
 
-.editor-exit-guard[hidden] {
-  display: none !important;
-}
-
 /* Zone 1: Top floating action bar */
 .editor-topbar {
   position: fixed;
@@ -1379,9 +1375,6 @@ body.is-editing #map.editor-cursor-grabbing {
 
 .editor-wpt-form {
   gap: 6px;
-}
-
-.editor-wpt-form {
   padding: 8px;
   border-radius: var(--control-radius);
   border: 1px solid var(--border-subtle);

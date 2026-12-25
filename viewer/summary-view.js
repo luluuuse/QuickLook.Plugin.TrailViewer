@@ -533,6 +533,7 @@ export function createSummaryView({
     if (gpx.description) {
       const descWrap = el('div', 'info-description-wrap');
       descEl = el('div', `info-description${descriptionExpanded ? ' is-expanded' : ''}`, gpx.description);
+      descEl.addEventListener('scroll', () => syncDescFade(), { passive: true });
       descToggle = el('button', 'info-description-toggle',
         t(descriptionExpanded ? 'info.descriptionCollapse' : 'info.descriptionExpand'));
       descToggle.type = 'button';
@@ -550,6 +551,18 @@ export function createSummaryView({
       rows.push([t('info.description'), descWrap]);
     }
 
+    function syncDescFade() {
+      if (!descEl || !descEl.isConnected) return;
+      if (!descriptionExpanded) {
+        delete descEl.dataset.fadeTop;
+        delete descEl.dataset.fadeBottom;
+        return;
+      }
+      const maxY = Math.max(0, descEl.scrollHeight - descEl.clientHeight);
+      descEl.dataset.fadeTop = descEl.scrollTop > 2 ? '1' : '0';
+      descEl.dataset.fadeBottom = maxY - descEl.scrollTop > 2 ? '1' : '0';
+    }
+
     function syncDescLimit() {
       if (!descEl || !descEl.isConnected) return;
       if (!descriptionExpanded) {
@@ -557,6 +570,7 @@ export function createSummaryView({
         if (descToggle) {
           descToggle.hidden = descEl.scrollHeight <= descEl.clientHeight + 2;
         }
+        syncDescFade();
         return;
       }
       if (descToggle) descToggle.hidden = false;
@@ -568,6 +582,7 @@ export function createSummaryView({
       const descTop = descEl.getBoundingClientRect().top;
       const available = Math.max(76, Math.floor(bottomLimit - splitsReserve - descTop - 28));
       descEl.style.maxHeight = `${Math.min(available, 280)}px`;
+      syncDescFade();
     }
     activeSyncDescLimit = descEl ? syncDescLimit : null;
 

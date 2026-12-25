@@ -10,7 +10,7 @@ export function createToolboxMain({
   theme = () => 'swiss', themeModes = [],
   onMeasure, onCoordinates, onExport, onAttachments,
   onWeather, onEdit, onUpdate, onThemes, onClose,
-  sunTimes = () => null,
+  sunTimes = /** @type {() => any} */ (() => null),
   onCompareTrack,
   compareAvailable = () => true,
   compareCount = () => 0,
@@ -438,6 +438,7 @@ export function createToolboxMain({
     syncWeatherOptionsVisibility();
   }
 
+  /** @param {{ active: boolean, summary: any, attachmentCounts: any, updateState?: any }} opts */
   function render({ active, summary, attachmentCounts, updateState = null }) {
     latestState = { active, summary, attachmentCounts, updateState };
     measureButton.querySelector('strong').textContent = t(active

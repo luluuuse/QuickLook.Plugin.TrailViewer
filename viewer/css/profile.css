@@ -627,11 +627,6 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   animation: pb3d-aerial-float calc(2.0s / var(--pb-speed, 1)) ease-in-out infinite;
 }
 
-@keyframes pb3d-bob-float {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -2px, 0); }
-}
-
 @keyframes pb3d-aerial-float {
   0%, 100% { transform: translate3d(0, -2.5px, 0); }
   50% { transform: translate3d(0, 2px, 0); }
@@ -2289,16 +2284,8 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   box-shadow: 0 0 0 2px var(--profile-dot-ring), 0 0 0 4px var(--accent);
 }
 
-/* Keep the elevation profile chart crisp on light basemaps using unified liquid-glass tokens. */
+/* Keep the elevation profile chart crisp on light basemaps (single rim highlight without diagonal gradient). */
 :root[data-theme="ios"][data-map-tone="light"] #profile {
-  -webkit-backdrop-filter: var(--tool-panel-filter) var(--lg-lens-filter);
-  backdrop-filter: var(--tool-panel-filter) var(--lg-lens-filter);
-  background-color: var(--panel);
   background-image: var(--glass-rim-highlight);
   text-shadow: 0 1px 1px rgba(255, 255, 255, 0.65);
-}
-
-:root[data-theme="ios"][data-map-tone="light"] body.is-map-dragging #profile {
-  -webkit-backdrop-filter: var(--tool-panel-filter);
-  backdrop-filter: var(--tool-panel-filter);
 }

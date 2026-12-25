@@ -180,6 +180,15 @@ export function createSplitsView({
   let bodyEl = null;
   let bodyInnerEl = null;
   let collapseTimer = null;
+  /** @type {ResizeObserver | null} */
+  let scrollFadeObserver = null;
+
+  function clearScrollFadeObserver() {
+    if (scrollFadeObserver) {
+      scrollFadeObserver.disconnect();
+      scrollFadeObserver = null;
+    }
+  }
 
   function prefersReducedMotion() {
     return typeof window !== 'undefined'
@@ -196,6 +205,7 @@ export function createSplitsView({
 
   function unmountBody() {
     clearCollapseTimer();
+    clearScrollFadeObserver();
     if (bodyEl) {
       bodyEl.remove();
       bodyEl = null;
@@ -479,12 +489,27 @@ export function createSplitsView({
     headerWrap.append(headTable);
     table.append(caption, colgroup, body);
     scroller.append(table);
+    const syncScrollFade = () => {
+      if (!scroller.isConnected) return;
+      const maxY = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      scroller.dataset.fadeTop = scroller.scrollTop > 2 ? '1' : '0';
+      scroller.dataset.fadeBottom = maxY - scroller.scrollTop > 2 ? '1' : '0';
+      const maxX = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+      frame.classList.toggle('is-scrolled-x', scroller.scrollLeft > 1);
+      frame.dataset.fadeRight = mode === 'detailed' && maxX - scroller.scrollLeft > 2 ? '1' : '0';
+    };
     scroller.addEventListener('scroll', () => {
       if (headerWrap.scrollLeft !== scroller.scrollLeft) {
         headerWrap.scrollLeft = scroller.scrollLeft;
       }
-      frame.classList.toggle('is-scrolled-x', scroller.scrollLeft > 1);
+      syncScrollFade();
     }, { passive: true });
+    clearScrollFadeObserver();
+    if (typeof ResizeObserver === 'function') {
+      scrollFadeObserver = new ResizeObserver(syncScrollFade);
+      scrollFadeObserver.observe(scroller);
+    }
+    requestAnimationFrame(syncScrollFade);
     frame.append(headerWrap, scroller);
     content.append(frame);
 

@@ -1,67 +1,6 @@
-/* Toolbox shell and task views. */
-
-/* The toolbox is one entry for tasks that act on the map. Its panel is deliberately independent of the
-   toolbar's flex layout so opening it never moves the other controls. */
-.toolbox-switch {
-  position: relative;
-  display: flex;
-  box-sizing: border-box;
-  height: var(--toolbar-height);
-  border-radius: var(--toolbar-radius);
-}
-
-.toolbox-switch > button {
-  display: grid;
-  width: var(--toolbar-height);
-  height: var(--toolbar-height);
-  padding: 0;
-  place-items: center;
-  border: 1px solid var(--toolbar-border);
-  cursor: pointer;
-}
-
-.toolbox-switch > button.active,
-.toolbox-switch > button.active:hover,
-.toolbox-switch > button[aria-expanded="true"],
-.toolbox-switch > button[aria-expanded="true"]:hover {
-  background: linear-gradient(var(--icon-active-background), var(--icon-active-background)), var(--toolbar-surface);
-  color: var(--icon-active);
-  box-shadow: var(--toolbar-shadow), inset 0 -2px var(--icon-active-line);
-}
-
-:root[data-theme="ios"] .toolbox-switch > button.active,
-:root[data-theme="ios"] .toolbox-switch > button[aria-expanded="true"] {
-  border-color: var(--glass-selected-border);
-  background: linear-gradient(var(--glass-selected-bg), var(--glass-selected-bg)), var(--toolbar-surface);
-  color: var(--glass-selected-fg);
-  box-shadow: var(--toolbar-shadow), inset 0 1px 2px rgba(255, 255, 255, 0.32);
-}
-
-:root[data-theme="ios"] .toolbox-switch > button.active:not(:disabled):hover,
-:root[data-theme="ios"] .toolbox-switch > button[aria-expanded="true"]:not(:disabled):hover {
-  border-color: var(--glass-selected-border);
-  background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)),
-    linear-gradient(var(--glass-selected-bg), var(--glass-selected-bg)),
-    var(--toolbar-surface);
-  color: var(--glass-selected-fg);
-}
-
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-switch > button.active:not(:disabled):hover,
-:root[data-theme="ios"][data-map-tone="light"] .toolbox-switch > button[aria-expanded="true"]:not(:disabled):hover {
-  border-color: var(--glass-selected-border);
-  background: linear-gradient(
-      color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%),
-      color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%)
-    ),
-    var(--toolbar-surface);
-  color: var(--glass-selected-fg);
-}
+/* Toolbox panel and task views (first-screen launcher .toolbox-switch lives in panels.css). */
 
 .toolbox-panel {
-  position: fixed;
-  top: var(--floating-panel-top);
-  right: 10px;
-  z-index: var(--z-tool-panel);
   width: min(286px, calc(100vw - 20px));
   max-height: min(70vh, 560px);
   overflow: auto;
@@ -75,7 +14,6 @@
   box-shadow: var(--hud-shadow-swiss-top);
 }
 
-.toolbox-panel[hidden],
 .toolbox-main[hidden],
 .toolbox-measure[hidden] {
   display: none;
@@ -224,6 +162,7 @@
   min-width: 38px;
   color: var(--text);
   font: 600 var(--text-sm)/1.35 var(--font-sans);
+  font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
 }
@@ -246,7 +185,8 @@
   width: 100%;
   padding: 8px 9px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--control-radius);
+  border-radius: max(var(--control-radius), calc(var(--panel-radius) - 6px));
+  corner-shape: var(--panel-corner-shape);
   background: var(--surface-card);
   color: var(--text);
   text-align: left;
@@ -426,6 +366,7 @@
   color: var(--kbd-text);
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .toolbox-action-icon {
@@ -470,7 +411,8 @@
   overflow: hidden;
   isolation: isolate;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--control-radius);
+  border-radius: max(var(--control-radius), calc(var(--panel-radius) - 6px));
+  corner-shape: var(--panel-corner-shape);
   background: var(--surface-card);
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
@@ -500,11 +442,6 @@
   border-color: color-mix(in srgb, #f6b756 60%, var(--border-muted));
   box-shadow: 0 0 0 2px color-mix(in srgb, #f6b756 18%, transparent);
   transform: scale(1.03);
-}
-
-.toolbox-weather-sun-trigger.is-active {
-  border-color: color-mix(in srgb, #f6b756 78%, var(--accent-muted));
-  box-shadow: 0 0 10px color-mix(in srgb, #f6b756 34%, transparent);
 }
 
 .toolbox-weather-sun-trigger:disabled {
@@ -1062,7 +999,8 @@
   width: 100%;
   padding: 6px 5px 6px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--control-radius);
+  border-radius: max(var(--control-radius), calc(var(--panel-radius) - 6px));
+  corner-shape: var(--panel-corner-shape);
   background: var(--surface-card);
   color: var(--text);
   font: inherit;
@@ -1088,7 +1026,7 @@
 }
 
 :root[data-theme="ios"] .toolbox-theme-card {
-  border-radius: 10px;
+  border-radius: max(var(--radius-sm), calc(var(--panel-radius) - 6px));
 }
 
 :root[data-theme="ios"] .toolbox-theme-card:hover {
@@ -1109,7 +1047,8 @@
   min-width: 0;
   padding: 7px 9px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 11px;
+  border-radius: max(var(--radius-sm), calc(var(--panel-radius) - 5px));
+  corner-shape: var(--panel-corner-shape);
   background: rgba(255, 255, 255, 0.06);
   background-image: radial-gradient(95% 85% at 10% 0%, rgba(255, 255, 255, 0.11) 0%, transparent 62%);
   box-shadow:
@@ -1567,15 +1506,6 @@
   opacity: 0.85;
 }
 
-.toolbox-theme-option:hover {
-  transform: translateY(-1px);
-  border-color: var(--border-muted);
-}
-
-.toolbox-theme-option[aria-pressed="true"] {
-  box-shadow: 0 0 0 1.8px var(--toolbox-footer-ring-gap), 0 0 0 3.4px var(--accent);
-}
-
 .toolbox-subview {
   display: flex;
   flex-direction: column;
@@ -1657,6 +1587,7 @@
   color: var(--text);
   font: inherit;
   font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -1749,7 +1680,8 @@
   place-items: center;
   overflow: hidden;
   border: 1px solid var(--border-control);
-  border-radius: var(--radius-sm);
+  border-radius: max(var(--radius-sm), calc(var(--panel-radius) - 6px));
+  corner-shape: var(--panel-corner-shape);
   background: var(--surface-inset);
 }
 
@@ -2030,7 +1962,8 @@
   gap: 4px;
   padding: 8px 9px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: max(var(--radius-sm), calc(var(--panel-radius) - 6px));
+  corner-shape: var(--panel-corner-shape);
   background: var(--surface-control);
   color: var(--muted);
   font-size: 11px;
@@ -2292,23 +2225,6 @@
   color: var(--danger-text);
 }
 
-.toolbox-switch > button.has-update {
-  position: relative;
-}
-
-.toolbox-switch > button.has-update::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 1.5px var(--panel-solid);
-  pointer-events: none;
-}
-
 .toolbox-version-bar {
   display: flex;
   align-items: center;
@@ -2366,7 +2282,8 @@
   padding: 10px 11px;
   border: 1px solid var(--border-control);
   border-left: 2.5px solid var(--accent);
-  border-radius: var(--control-radius);
+  border-radius: max(var(--control-radius), calc(var(--panel-radius) - 6px));
+  corner-shape: var(--panel-corner-shape);
   background: var(--toolbox-footer-bg);
   box-shadow: inset 0 1px 0 var(--border-hairline);
 }
@@ -2430,6 +2347,7 @@
   margin-left: auto;
   font-size: 11px;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
 }
 
@@ -2639,30 +2557,6 @@
   color: var(--glass-selected-fg);
 }
 
-:root[data-theme="ios"] :is(
-  .toolbox-export-settings .go, .toolbox-attachment-export.all,
-  .toolbox-measure-actions .primary, .toolbox-update-btn
-):not(:disabled) {
-  border: 1px solid var(--btn-primary-border);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
-}
-
-:root[data-theme="ios"] :is(
-  .toolbox-export-settings .go, .toolbox-attachment-export.all,
-  .toolbox-measure-actions .primary, .toolbox-update-btn
-):hover:not(:disabled) {
-  border-color: var(--btn-primary-hover);
-  background: var(--btn-primary-hover);
-  color: var(--btn-primary-text);
-}
-
-:root[data-theme="ios"] .toolbox-measure-actions .danger:hover:not(:disabled) {
-  border-color: var(--danger-border);
-  background: var(--danger-tint);
-  color: var(--danger-text);
-}
-
 /* Edit track: cobalt blueprint diagonal glow */
 .toolbox-quick-action[data-tool="edit"] .toolbox-action-icon {
   color: var(--tool-edit-fg);
@@ -2826,10 +2720,6 @@
   .toolbox-update:not([hidden]) {
     animation: none;
   }
-}
-
-:root[data-theme="ios"] .toolbox-theme-option[aria-pressed="true"] {
-  box-shadow: 0 0 0 1.8px var(--toolbox-footer-ring-gap), 0 0 0 3.4px var(--icon-active-line);
 }
 
 .toolbox-export-settings .pick .option:focus-visible {

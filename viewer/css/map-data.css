@@ -158,9 +158,6 @@ body.is-3d .map-attrib-pill[data-attrib="2d"] {
 }
 
 :root[data-theme="ios"][data-map-tone="light"] .leaflet-control-scale-line {
-  border-color: var(--scale-border);
-  background: var(--scale-bg);
-  box-shadow: var(--toolbar-shadow);
   text-shadow: 0 1px 1px rgba(255, 255, 255, 0.72);
 }
 
