@@ -144,6 +144,7 @@ export function createPlaybackController(options = {}) {
       }
     }
     totalDistanceMeters = samples.length >= 2 ? samples[samples.length - 1].distanceMeters : 0;
+    lastSampleIdx = -1;
     // Scale 1x duration smoothly from 30s (short tracks) to 120s (100km+ ultras)
     const km = Math.max(0.5, totalDistanceMeters / 1000);
     baseDurationSeconds = Math.max(30, Math.min(120, 18 + Math.sqrt(km) * 10));
@@ -152,30 +153,38 @@ export function createPlaybackController(options = {}) {
     gradeHalfSpanMeters = Math.max(15, Math.min(45, totalDistanceMeters * 0.004));
   }
 
-  function computeGradeAt(distMeters) {
+  function computeGradeAt(distMeters, hintIdx = -1) {
     if (samples.length < 2 || totalDistanceMeters <= 0) return null;
     const dA = Math.max(0, distMeters - gradeHalfSpanMeters);
     const dB = Math.min(totalDistanceMeters, distMeters + gradeHalfSpanMeters);
     const run = dB - dA;
     if (!(run > 1)) return null;
-    const pA = samplePositionAtDistance(samples, dA);
-    const pB = samplePositionAtDistance(samples, dB);
+    const pA = samplePositionAtDistance(samples, dA, hintIdx);
+    const pB = samplePositionAtDistance(samples, dB, hintIdx);
     if (!pA || !pB || typeof pA.ele !== 'number' || !Number.isFinite(pA.ele) || typeof pB.ele !== 'number' || !Number.isFinite(pB.ele)) return null;
     return Math.max(-0.99, Math.min(0.99, (pB.ele - pA.ele) / run));
   }
 
-  function rawBearingAt(distMeters, aheadSpan, dir = direction) {
+  /**
+   * @param {number} distMeters
+   * @param {number} aheadSpan
+   * @param {number} [dir]
+   * @param {any} [currPos]
+   * @param {number} [hintIdx]
+   */
+  function rawBearingAt(distMeters, aheadSpan, dir = direction, currPos = null, hintIdx = -1) {
     if (samples.length < 2 || totalDistanceMeters <= 0) return null;
-    const curr = samplePositionAtDistance(samples, distMeters);
+    const curr = currPos || samplePositionAtDistance(samples, distMeters, hintIdx);
+    const idx = curr ? curr.index : hintIdx;
     if (dir < 0) {
       const behindDist = Math.max(0, distMeters - aheadSpan);
       const aheadDist = Math.min(totalDistanceMeters, distMeters + aheadSpan);
       const target = distMeters - behindDist > 1
-        ? samplePositionAtDistance(samples, behindDist)
+        ? samplePositionAtDistance(samples, behindDist, idx)
         : curr;
       const origin = distMeters - behindDist > 1
         ? curr
-        : samplePositionAtDistance(samples, aheadDist);
+        : samplePositionAtDistance(samples, aheadDist, idx);
       if (!origin || !target) return null;
       const raw = bearingDegrees(origin, target);
       return Number.isFinite(raw) ? (raw + 360) % 360 : null;
@@ -183,18 +192,23 @@ export function createPlaybackController(options = {}) {
     const aheadDist = Math.min(totalDistanceMeters, distMeters + aheadSpan);
     const behindDist = Math.max(0, distMeters - aheadSpan);
     const target = aheadDist > distMeters + 1
-      ? samplePositionAtDistance(samples, aheadDist)
+      ? samplePositionAtDistance(samples, aheadDist, idx)
       : curr;
     const origin = aheadDist > distMeters + 1
       ? curr
-      : samplePositionAtDistance(samples, behindDist);
+      : samplePositionAtDistance(samples, behindDist, idx);
     if (!origin || !target) return null;
     const raw = bearingDegrees(origin, target);
     return Number.isFinite(raw) ? (raw + 360) % 360 : null;
   }
 
-  function computeBearingAt(distMeters, dtSec) {
-    const raw = rawBearingAt(distMeters, lookaheadMeters);
+  /**
+   * @param {number} distMeters
+   * @param {number} dtSec
+   * @param {any} [currPos]
+   */
+  function computeBearingAt(distMeters, dtSec, currPos = null) {
+    const raw = rawBearingAt(distMeters, lookaheadMeters, direction, currPos, lastSampleIdx);
     if (raw === null) return smoothedBearing ?? 0;
     if (smoothedBearing === null || !(dtSec > 0)) {
       smoothedBearing = raw;
@@ -215,7 +229,7 @@ export function createPlaybackController(options = {}) {
       camLat += (pos.lat - camLat) * posAlpha;
       camLon += (pos.lon - camLon) * posAlpha;
     }
-    const rawCam = rawBearingAt(distMeters, camLookaheadMeters);
+    const rawCam = rawBearingAt(distMeters, camLookaheadMeters, direction, pos, lastSampleIdx);
     if (rawCam !== null) {
       if (camBearing === null || !(clampedDt > 0)) {
         camBearing = rawCam;
@@ -265,9 +279,9 @@ export function createPlaybackController(options = {}) {
     const pos = samplePositionAtDistance(samples, distanceMeters, lastSampleIdx);
     if (!pos) return;
     lastSampleIdx = pos.index;
-    const bearingDeg = computeBearingAt(distanceMeters, dtSec);
+    const bearingDeg = computeBearingAt(distanceMeters, dtSec, pos);
     const camPose = computeCameraPose(pos, distanceMeters, dtSec);
-    const grade = computeGradeAt(distanceMeters);
+    const grade = computeGradeAt(distanceMeters, lastSampleIdx);
     onFrame({
       distanceMeters,
       totalDistanceMeters,
@@ -441,6 +455,7 @@ export function createPlaybackController(options = {}) {
     const wasActive = status !== 'idle' || distanceMeters !== 0 || direction !== 1 || speedIndex !== DEFAULT_SPEED_INDEX;
     status = 'idle';
     distanceMeters = 0;
+    lastSampleIdx = -1;
     direction = 1;
     speedIndex = DEFAULT_SPEED_INDEX;
     resetCameraSmoothing();
@@ -450,6 +465,7 @@ export function createPlaybackController(options = {}) {
   function seek(nextMeters, { emit = true } = {}) {
     if (samples.length < 2 || totalDistanceMeters <= 0) return;
     distanceMeters = Math.max(0, Math.min(totalDistanceMeters, Number(nextMeters) || 0));
+    lastSampleIdx = -1;
     resetCameraSmoothing();
     if (status === 'idle' && distanceMeters > 0) status = 'paused';
     if (emit) {
@@ -544,6 +560,7 @@ export function createPlaybackController(options = {}) {
     samples = [];
     totalDistanceMeters = 0;
     distanceMeters = 0;
+    lastSampleIdx = -1;
     resetCameraSmoothing();
   }
 

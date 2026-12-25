@@ -39,23 +39,6 @@ const CANVAS_BUFFER_PADDING = 0.5;
 const ZOOM_DEBOUNCE_MS = 100;
 export const ENDPOINT_STITCH_METERS = 500;
 
-function pointToSegmentDistMeters(pt, a, b, cosLat) {
-  const kx = 111320 * cosLat;
-  const ky = 111195;
-  const ax = a.lon * kx;
-  const ay = a.lat * ky;
-  const bx = b.lon * kx;
-  const by = b.lat * ky;
-  const px = pt.lon * kx;
-  const py = pt.lat * ky;
-  const dx = bx - ax;
-  const dy = by - ay;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq <= 0) return Math.hypot(px - ax, py - ay);
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-
 /**
  * Zoom-aware Douglas-Peucker simplification that preserves original point objects
  * (including ele/time/hr) and exact start/end points for colored track modes.
@@ -72,6 +55,9 @@ export function lodColorPoints(points, zoom, {
   const cosLat = Math.max(0.1, Math.cos((midLat * Math.PI) / 180));
   const metersPerPixel = (156543.03392 * cosLat) / (2 ** Math.max(0, zoom));
   const tolMeters = Math.max(1.5, metersPerPixel * pixelTolerance);
+  const tolSq = tolMeters * tolMeters;
+  const kx = 111320 * cosLat;
+  const ky = 111195;
   const keep = new Uint8Array(points.length);
   keep[0] = 1;
   keep[points.length - 1] = 1;
@@ -81,18 +67,45 @@ export function lodColorPoints(points, zoom, {
     if (!pair) break;
     const [start, end] = pair;
     if (end <= start + 1) continue;
-    let maxDist = -1;
+    let maxDistSq = -1;
     let maxIdx = -1;
     const a = points[start];
     const b = points[end];
-    for (let i = start + 1; i < end; i += 1) {
-      const d = pointToSegmentDistMeters(points[i], a, b, cosLat);
-      if (d > maxDist) {
-        maxDist = d;
-        maxIdx = i;
+    const ax = a.lon * kx;
+    const ay = a.lat * ky;
+    const dx = b.lon * kx - ax;
+    const dy = b.lat * ky - ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq <= 0) {
+      for (let i = start + 1; i < end; i += 1) {
+        const pt = points[i];
+        const rx = pt.lon * kx - ax;
+        const ry = pt.lat * ky - ay;
+        const dSq = rx * rx + ry * ry;
+        if (dSq > maxDistSq) {
+          maxDistSq = dSq;
+          maxIdx = i;
+        }
+      }
+    } else {
+      const invLenSq = 1 / lenSq;
+      for (let i = start + 1; i < end; i += 1) {
+        const pt = points[i];
+        const rx = pt.lon * kx - ax;
+        const ry = pt.lat * ky - ay;
+        let t = (rx * dx + ry * dy) * invLenSq;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        const ex = rx - t * dx;
+        const ey = ry - t * dy;
+        const dSq = ex * ex + ey * ey;
+        if (dSq > maxDistSq) {
+          maxDistSq = dSq;
+          maxIdx = i;
+        }
       }
     }
-    if (maxIdx > start && maxDist > tolMeters) {
+    if (maxIdx > start && maxDistSq > tolSq) {
       keep[maxIdx] = 1;
       stack.push([start, maxIdx], [maxIdx, end]);
     }
@@ -175,9 +188,12 @@ function lineBounds(L, points) {
 
 function networkLatLngs(L, map, points, zoom) {
   const projected = new Array(points.length);
+  const scratch = { lat: 0, lng: 0 };
   for (let index = 0; index < points.length; index += 1) {
     const point = points[index];
-    projected[index] = map.project({ lat: point.lat, lng: point.lon }, zoom);
+    scratch.lat = point.lat;
+    scratch.lng = point.lon;
+    projected[index] = map.project(scratch, zoom);
   }
   // shortcut: LOD uses the current Web Mercator pixel scale, so a route crossing the antimeridian would
   // need segment splitting if such a network appears.
@@ -193,9 +209,12 @@ function longTrackLatLngs(L, map, points, zoom, cache) {
     result = points.map((point) => [point.lat, point.lon]);
   } else {
     const projected = new Array(points.length);
+    const scratch = { lat: 0, lng: 0 };
     for (let index = 0; index < points.length; index += 1) {
       const point = points[index];
-      projected[index] = map.project({ lat: point.lat, lng: point.lon }, zoom);
+      scratch.lat = point.lat;
+      scratch.lng = point.lon;
+      projected[index] = map.project(scratch, zoom);
     }
     const simplified = L.LineUtil.simplify(projected, LONG_TRACK_LOD_PIXELS);
     result = simplified.map((pt) => {
@@ -356,14 +375,24 @@ function clusterBounds(L, cluster) {
 }
 
 function activateMarker(marker, action) {
+  let boundNode = null;
+  const onKeyDown = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    action();
+  };
   marker.on('add', () => {
     const node = marker.getElement();
-    if (!node) return;
-    node.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      event.preventDefault();
-      action();
-    });
+    if (!node || node === boundNode) return;
+    if (boundNode) boundNode.removeEventListener('keydown', onKeyDown);
+    boundNode = node;
+    node.addEventListener('keydown', onKeyDown);
+  });
+  marker.on('remove', () => {
+    if (boundNode) {
+      boundNode.removeEventListener('keydown', onKeyDown);
+      boundNode = null;
+    }
   });
   marker.on('click', action);
 }
@@ -523,27 +552,43 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         }
         if (distanceCache.samples.length === 0) return;
         const size = map.getSize();
-        const mapBox = map.getContainer().getBoundingClientRect();
-        const pinCentres = [...document.querySelectorAll('.gpx-pin')].map((pin) => {
-          const rect = pin.getBoundingClientRect();
-          return {
-            x: rect.left - mapBox.left + rect.width / 2,
-            y: rect.top - mapBox.top + rect.height / 2,
-          };
-        });
-        const arrowBoxes = [];
-        const labelBoxes = [];
-        const firstPath = distancePaths[0]?.points;
-        const lastPath = distancePaths[distancePaths.length - 1]?.points;
-        const routeEnds = [
-          firstPath?.[0],
-          lastPath?.[lastPath.length - 1],
-        ].filter(Boolean).map((point) => map.latLngToContainerPoint([point.lat, point.lon]));
-        let lastCapsule = null;
+        const visibleSamples = [];
+        let hasVisibleKm = false;
         for (const sample of distanceCache.samples) {
           const projected = map.latLngToContainerPoint([sample.point.lat, sample.point.lon]);
           if (projected.x < -40 || projected.y < -40
             || projected.x > size.x + 40 || projected.y > size.y + 40) continue;
+          visibleSamples.push({ sample, projected });
+          if (sample.kilometre) hasVisibleKm = true;
+        }
+        if (visibleSamples.length === 0) return;
+        let pinCentres = [];
+        if (hasVisibleKm) {
+          const pinNodes = document.querySelectorAll('.gpx-pin');
+          if (pinNodes.length > 0) {
+            const mapBox = map.getContainer().getBoundingClientRect();
+            pinCentres = [];
+            for (const pin of pinNodes) {
+              const rect = pin.getBoundingClientRect();
+              if (rect.width === 0 && rect.height === 0) continue;
+              pinCentres.push({
+                x: rect.left - mapBox.left + rect.width / 2,
+                y: rect.top - mapBox.top + rect.height / 2,
+              });
+            }
+          }
+        }
+        const arrowBoxes = [];
+        const labelBoxes = [];
+        const firstPath = distancePaths[0]?.points;
+        const lastPath = distancePaths[distancePaths.length - 1]?.points;
+        const routeEnds = hasVisibleKm
+          ? [firstPath?.[0], lastPath?.[lastPath.length - 1]]
+            .filter(Boolean)
+            .map((point) => map.latLngToContainerPoint([point.lat, point.lon]))
+          : [];
+        let lastCapsule = null;
+        for (const { sample, projected } of visibleSamples) {
           const arrowBox = { x: projected.x, y: projected.y, width: 13, height: 15 };
           if (overlaps(arrowBox, arrowBoxes)) continue;
           arrowBoxes.push(arrowBox);
@@ -742,7 +787,12 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         const zoomKey = zoom > LONG_TRACK_LOD_MAX_ZOOM ? 'full' : zoom;
         if (zoomKey === activeColorLodZoom) return;
         if (!singleTrackEntries.some((entry) => entry.points.length >= LONG_TRACK_LOD_POINTS)) return;
-        renderColorOverlay(colorMode, zoom);
+        if (zoomDebounceTimer) clearTimeout(zoomDebounceTimer);
+        zoomDebounceTimer = setTimeout(() => {
+          zoomDebounceTimer = 0;
+          if (!map || map._animatingZoom || !baseVisible || colorMode === 'single') return;
+          renderColorOverlay(colorMode, Math.round(map.getZoom()));
+        }, ZOOM_DEBOUNCE_MS);
       }
 
       const onMapViewportChange = () => {
@@ -752,21 +802,9 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       };
       const onMapZoomEnd = () => {
         syncLongTrackLod();
-        if (zoomDebounceTimer) clearTimeout(zoomDebounceTimer);
-        zoomDebounceTimer = setTimeout(() => {
-          zoomDebounceTimer = 0;
-          if (pendingDistanceRender) {
-            cancelAnimationFrame(pendingDistanceRender);
-            pendingDistanceRender = 0;
-          }
-          if (pendingAnnotationRender) {
-            cancelAnimationFrame(pendingAnnotationRender);
-            pendingAnnotationRender = 0;
-          }
-          syncLongTrackViewportCulling();
-          renderDistanceMarks();
-          renderAnnotationMarks();
-        }, ZOOM_DEBOUNCE_MS);
+        syncLongTrackViewportCulling();
+        scheduleDistanceMarks();
+        scheduleAnnotationMarks();
       };
       map.on('move', onMapMove);
       map.on('zoomend', onMapZoomEnd);
@@ -1353,6 +1391,14 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           distanceLayer.remove();
           colorOverlayGroup.remove();
           colorLodCache.clear();
+          for (const entry of lodTrackEntries) entry.lodCache.clear();
+          lodTrackEntries.length = 0;
+          singleTrackEntries.length = 0;
+          cullableTrackEntries.length = 0;
+          referenceEntries.length = 0;
+          canvasCasingLines.length = 0;
+          distancePaths = [];
+          distanceCache = null;
           activeColorLodZoom = null;
           anomalyLineLayer.remove();
           gapLineLayer.remove();

@@ -409,9 +409,11 @@ function trimObjectCap(obj, maxKeys) {
   }
 }
 
+const TEXT_ENCODER = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+
 function utf8ByteLength(str) {
-  if (typeof TextEncoder !== 'undefined') {
-    return new TextEncoder().encode(str).length;
+  if (TEXT_ENCODER) {
+    return TEXT_ENCODER.encode(str).length;
   }
   return str.length * 3;
 }

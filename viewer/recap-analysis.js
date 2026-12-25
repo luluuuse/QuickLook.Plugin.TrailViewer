@@ -32,6 +32,9 @@ export async function ensureRecapGeoMaps() {
     ]).then(([cnMod, worldMod]) => {
       chinaProvinceFinder = cnMod.findChinaProvince;
       worldCountryFinder = worldMod.findWorldCountry;
+    }).catch((err) => {
+      geoMapsLoader = null;
+      throw err;
     });
   }
   await geoMapsLoader;

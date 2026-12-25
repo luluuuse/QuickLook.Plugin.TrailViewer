@@ -968,8 +968,21 @@ export function createProfileChart({
         pbScrubTrack.setAttribute('aria-valuenow', ariaVal);
       }
     };
-    const ratioFromScrubPointer = (event) => {
-      const rect = pbScrubTrack.getBoundingClientRect();
+    /** @type {DOMRect | null} */
+    let pbScrubRect = null;
+    let pbScrubFrame = 0;
+    /** @type {number | null} */
+    let queuedPbScrubRatio = null;
+    const cancelPbScrubFrame = () => {
+      if (pbScrubFrame) {
+        cancelAnimationFrame(pbScrubFrame);
+        pbScrubFrame = 0;
+      }
+      queuedPbScrubRatio = null;
+    };
+    /** @param {PointerEvent} event @param {DOMRect | null} [cachedRect] */
+    const ratioFromScrubPointer = (event, cachedRect = null) => {
+      const rect = cachedRect && cachedRect.width > 0 ? cachedRect : pbScrubTrack.getBoundingClientRect();
       if (!(rect.width > 0)) return 0;
       return Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
     };
@@ -979,25 +992,39 @@ export function createProfileChart({
       event.preventDefault();
       playbackSliderDragging = true;
       playbackScrubPointerId = event.pointerId;
+      pbScrubRect = pbScrubTrack.getBoundingClientRect();
       pbScrubTrack.classList.add('is-dragging');
       pbScrubTrack.setPointerCapture?.(event.pointerId);
       playbackHandlers.onScrubStart?.();
-      const ratio = ratioFromScrubPointer(event);
+      const ratio = ratioFromScrubPointer(event, pbScrubRect);
       setScrubVisual(ratio);
       playbackHandlers.onScrub?.(ratio);
     });
     pbScrubTrack.addEventListener('pointermove', (event) => {
       if (!playbackSliderDragging || event.pointerId !== playbackScrubPointerId) return;
-      const ratio = ratioFromScrubPointer(event);
+      const ratio = ratioFromScrubPointer(event, pbScrubRect);
       setScrubVisual(ratio);
-      playbackHandlers.onScrub?.(ratio);
+      queuedPbScrubRatio = ratio;
+      if (!pbScrubFrame) {
+        pbScrubFrame = requestAnimationFrame(() => {
+          pbScrubFrame = 0;
+          if (playbackSliderDragging && queuedPbScrubRatio !== null) {
+            playbackHandlers.onScrub?.(queuedPbScrubRatio);
+          }
+          queuedPbScrubRatio = null;
+        });
+      }
     });
     const finishPbSliderDrag = (event) => {
       if (!playbackSliderDragging) return;
       if (event && playbackScrubPointerId !== null && event.pointerId !== playbackScrubPointerId) return;
+      const finalRatio = queuedPbScrubRatio;
       playbackSliderDragging = false;
       playbackScrubPointerId = null;
+      pbScrubRect = null;
+      cancelPbScrubFrame();
       pbScrubTrack.classList.remove('is-dragging');
+      if (finalRatio !== null) playbackHandlers.onScrub?.(finalRatio);
       playbackHandlers.onScrubEnd?.();
     };
     pbScrubTrack.addEventListener('pointerup', finishPbSliderDrag);
@@ -1111,6 +1138,7 @@ export function createProfileChart({
       }
     });
 
+    let lastPlayIconPlaying = null;
     function syncPlaybackUi() {
       const { status, canPlay, speed, direction, loop, follow, followHolding, distanceMeters, totalDistanceMeters } = playbackState;
       const isPlaying = status === 'playing';
@@ -1136,7 +1164,10 @@ export function createProfileChart({
       const isFastForward = isPlaying && direction >= 0 && (speed || 1) > 1;
       pbRevBtn.classList.toggle('is-rev-active', isReversing);
       pbRevBtn.setAttribute('aria-pressed', String(isReversing));
-      pbPlayBtn.replaceChildren(iconElement(isPlaying ? 'pause' : 'play', { size: 12 }));
+      if (isPlaying !== lastPlayIconPlaying) {
+        lastPlayIconPlaying = isPlaying;
+        pbPlayBtn.replaceChildren(iconElement(isPlaying ? 'pause' : 'play', { size: 12 }));
+      }
       pbPlayBtn.classList.toggle('active', isPlaying && !isReversing && !isFastForward);
       pbPlayBtn.classList.toggle('is-follow-active', isFollowOn && !isReversing);
       pbPlayBtn.classList.toggle('is-follow-holding', isFollowHold && !isReversing);
@@ -1286,6 +1317,13 @@ export function createProfileChart({
       let dragStartScroll = 0;
       let dragged = false;
       let suppressClick = false;
+      let suppressClickTimer = 0;
+      chartLifecycle.signal.addEventListener('abort', () => {
+        if (suppressClickTimer) {
+          clearTimeout(suppressClickTimer);
+          suppressClickTimer = 0;
+        }
+      }, { once: true });
       drawer.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 || event.pointerType === 'touch') return;
         event.stopPropagation();
@@ -1312,7 +1350,11 @@ export function createProfileChart({
         if (dragged) {
           suppressClick = true;
           dragged = false;
-          setTimeout(() => { suppressClick = false; }, 0);
+          if (suppressClickTimer) clearTimeout(suppressClickTimer);
+          suppressClickTimer = setTimeout(() => {
+            suppressClickTimer = 0;
+            suppressClick = false;
+          }, 0);
         }
       };
       window.addEventListener('pointerup', finishDrawerDrag, { signal: chartLifecycle.signal });
@@ -1858,6 +1900,7 @@ export function createProfileChart({
       refreshUnits,
       destroy() {
         closeMarkerMenu();
+        cancelPbScrubFrame();
         pbMarkerMenu.remove();
         if (refitFrame) {
           cancelAnimationFrame(refitFrame);

@@ -59,7 +59,26 @@ function copyDir(src, dest) {
   }
 }
 
-function transformIndexHtml(html) {
+function collectEntryPreloadChunks(metafile, outDir) {
+  const outputs = metafile?.outputs || {};
+  const entryKey = Object.keys(outputs).find((key) => path.resolve(key) === path.resolve(outDir, 'app.js'));
+  if (!entryKey) return [];
+  const seen = new Set([entryKey]);
+  const queue = [entryKey];
+  const chunks = [];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    for (const imp of outputs[current]?.imports || []) {
+      if (imp.kind !== 'import-statement' || seen.has(imp.path) || !outputs[imp.path]) continue;
+      seen.add(imp.path);
+      queue.push(imp.path);
+      chunks.push(path.relative(outDir, path.resolve(imp.path)).replace(/\\/g, '/'));
+    }
+  }
+  return chunks.sort();
+}
+
+function transformIndexHtml(html, preloadChunks = []) {
   let replacedCss = false;
   const cssPattern = /^[ \t]*<link\s+rel="stylesheet"\s+href="css\/([^"]+)">[ \t]*\r?\n?/gm;
   let result = html.replace(cssPattern, (match, file) => {
@@ -75,7 +94,14 @@ function transformIndexHtml(html) {
   }
 
   const preloadPattern = /^[ \t]*<link\s+rel="modulepreload"\s+href="([^"]+)">[ \t]*\r?\n?/gm;
-  result = result.replace(preloadPattern, (match, href) => (href === 'app.js' ? match : ''));
+  result = result.replace(preloadPattern, (match, href) => {
+    if (href !== 'app.js') return '';
+    if (preloadChunks.length === 0) return match;
+    const indent = match.match(/^[ \t]*/)[0];
+    const newline = match.endsWith('\r\n') ? '\r\n' : '\n';
+    const extra = preloadChunks.map((chunk) => `${indent}<link rel="modulepreload" href="${chunk}">${newline}`).join('');
+    return `${match}${extra}`;
+  });
   return result;
 }
 
@@ -88,7 +114,7 @@ async function buildViewer(root = path.resolve(__dirname, '..'), outDir = path.j
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
 
-  await esbuild.build({
+  const buildResult = await esbuild.build({
     entryPoints: [path.join(srcDir, 'app.js')],
     outdir: outDir,
     bundle: true,
@@ -98,7 +124,9 @@ async function buildViewer(root = path.resolve(__dirname, '..'), outDir = path.j
     target: 'chrome115',
     legalComments: 'none',
     chunkNames: 'chunks/[name]-[hash]',
+    metafile: true,
   });
+  const preloadChunks = collectEntryPreloadChunks(buildResult.metafile, outDir);
 
   const cssOutDir = path.join(outDir, 'css');
   fs.mkdirSync(cssOutDir, { recursive: true });
@@ -126,7 +154,7 @@ async function buildViewer(root = path.resolve(__dirname, '..'), outDir = path.j
   }
 
   const indexHtml = fs.readFileSync(path.join(srcDir, 'index.html'), 'utf8');
-  fs.writeFileSync(path.join(outDir, 'index.html'), transformIndexHtml(indexHtml), 'utf8');
+  fs.writeFileSync(path.join(outDir, 'index.html'), transformIndexHtml(indexHtml, preloadChunks), 'utf8');
 
   copyDir(path.join(srcDir, 'assets'), path.join(outDir, 'assets'));
 

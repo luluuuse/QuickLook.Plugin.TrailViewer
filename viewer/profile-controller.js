@@ -177,6 +177,8 @@ function attachScrub({
 
   function measureChart() {
     chartRect = chart.getBoundingClientRect();
+    readoutWidth = 0;
+    readoutHeight = 0;
   }
 
   const chartResize = typeof ResizeObserver === 'function'
@@ -276,7 +278,8 @@ function attachScrub({
         heart.value.textContent = heartText;
         heart.value.hidden = heartText === '';
       }
-      if (!deferMeasure || readoutWidth <= 0 || readoutHeight <= 0 || Math.abs(nextReadoutKey.length - readoutMeasuredLen) >= 3) {
+      const lenThreshold = deferMeasure ? 3 : 2;
+      if (readoutWidth <= 0 || readoutHeight <= 0 || Math.abs(nextReadoutKey.length - readoutMeasuredLen) >= lenThreshold) {
         readoutWidth = readout.offsetWidth;
         readoutHeight = readout.offsetHeight;
         readoutMeasuredLen = nextReadoutKey.length;
@@ -396,6 +399,17 @@ function attachScrub({
   });
 
   let drag = null;
+  let brushFrame = 0;
+  let queuedBrushX = null;
+
+  function cancelBrushFrame() {
+    if (brushFrame) {
+      cancelAnimationFrame(brushFrame);
+      brushFrame = 0;
+    }
+    queuedBrushX = null;
+  }
+
   function applyBrush(startDist, endDist, finalize) {
     const from = Math.min(startDist, endDist);
     const to = Math.max(startDist, endDist);
@@ -421,7 +435,16 @@ function attachScrub({
       clear();
     }
     if (drag.active) {
-      applyBrush(drag.startDist, distanceAt(event.clientX), false);
+      queuedBrushX = event.clientX;
+      if (!brushFrame) {
+        brushFrame = requestAnimationFrame(() => {
+          brushFrame = 0;
+          if (drag?.active && queuedBrushX !== null) {
+            applyBrush(drag.startDist, distanceAt(queuedBrushX), false);
+          }
+          queuedBrushX = null;
+        });
+      }
     }
   };
 
@@ -429,6 +452,7 @@ function attachScrub({
     if (!drag || event.pointerId !== drag.pointerId) return;
     const finished = drag;
     drag = null;
+    cancelBrushFrame();
     removeEventListener('pointermove', onWindowPointerMove);
     removeEventListener('pointerup', onWindowPointerUp);
     removeEventListener('pointercancel', onWindowPointerUp);
@@ -513,18 +537,40 @@ function attachScrub({
     onSeekEnd: null,
   };
   let playbackDragPointerId = null;
+  let playbackDragFrame = 0;
+  let queuedPlaybackDragX = null;
+
+  function cancelPlaybackDragFrame() {
+    if (playbackDragFrame) {
+      cancelAnimationFrame(playbackDragFrame);
+      playbackDragFrame = 0;
+    }
+    queuedPlaybackDragX = null;
+  }
 
   const onPlaybackDragMove = (event) => {
     if (playbackDragPointerId === null || event.pointerId !== playbackDragPointerId) return;
-    playbackScrubHandlers.onSeek?.(distanceAt(event.clientX));
+    queuedPlaybackDragX = event.clientX;
+    if (!playbackDragFrame) {
+      playbackDragFrame = requestAnimationFrame(() => {
+        playbackDragFrame = 0;
+        if (playbackDragPointerId !== null && queuedPlaybackDragX !== null) {
+          playbackScrubHandlers.onSeek?.(distanceAt(queuedPlaybackDragX));
+        }
+        queuedPlaybackDragX = null;
+      });
+    }
   };
 
   const onPlaybackDragUp = (event) => {
     if (playbackDragPointerId === null || event.pointerId !== playbackDragPointerId) return;
+    const finalX = queuedPlaybackDragX;
     playbackDragPointerId = null;
+    cancelPlaybackDragFrame();
     removeEventListener('pointermove', onPlaybackDragMove);
     removeEventListener('pointerup', onPlaybackDragUp);
     removeEventListener('pointercancel', onPlaybackDragUp);
+    if (finalX !== null) playbackScrubHandlers.onSeek?.(distanceAt(finalX));
     playbackScrubHandlers.onSeekEnd?.();
   };
 
@@ -771,15 +817,22 @@ function attachScrub({
       }
     },
     refreshTheme: () => {
+      readoutWidth = 0;
+      readoutHeight = 0;
       marker.setStyle(scrubMarkerStyle());
     },
     destroy: () => {
       map.off('dragstart', onUserMapMoveStart);
       map.off('zoomstart', onUserMapMoveStart);
+      cancelBrushFrame();
+      cancelPlaybackDragFrame();
       removeEventListener('pointermove', onPlaybackDragMove);
       removeEventListener('pointerup', onPlaybackDragUp);
       removeEventListener('pointercancel', onPlaybackDragUp);
       playbackDragPointerId = null;
+      drag = null;
+      lastSolarCacheKey = '';
+      lastSolarInfo = null;
       hidePlaybackArrow();
       playbackArrow = null;
       if (frame) {

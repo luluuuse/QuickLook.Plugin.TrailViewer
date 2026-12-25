@@ -310,7 +310,12 @@ export function buildTrackGeoJson(gpx, {
     const refColor = typeof refEntry?.color === 'string' && refEntry.color ? refEntry.color : null;
     const segments = Array.isArray(refTrack?.segments) ? refTrack.segments : [];
     for (const segment of segments) {
-      const coords = toCoordinates(segmentPoints(segment));
+      const rawPoints = segmentPoints(segment);
+      if (rawPoints.length < 2) continue;
+      const points = rawPoints.length >= 3000
+        ? lodColorPoints(rawPoints, 15, { minPoints: 3000, maxZoom: 16, pixelTolerance: 1.0 })
+        : rawPoints;
+      const coords = toCoordinates(points);
       if (coords.length < 2) continue;
       referenceFeatures.push({
         type: 'Feature',
@@ -1077,6 +1082,8 @@ export function createMap3D() {
   let mounted = false;
   let styleReady = false;
   let pendingActions = [];
+  let firstFrameRaf = 0;
+  let baseLayerRaf = 0;
 
   function runWhenReady(fn) {
     if (!map) return;
@@ -1223,6 +1230,29 @@ export function createMap3D() {
     }, { signal });
 
     let rotateMoved = false;
+    let rotateRaf = 0;
+    let pendingRotateDx = 0;
+    let pendingRotateDy = 0;
+    const flushRotate = () => {
+      rotateRaf = 0;
+      if (!map || (pendingRotateDx === 0 && pendingRotateDy === 0)) return;
+      const dx = pendingRotateDx;
+      const dy = pendingRotateDy;
+      pendingRotateDx = 0;
+      pendingRotateDy = 0;
+      const nextBearing = map.getBearing() + dx * ROTATE_BEARING_SENSITIVITY;
+      const nextPitch = Math.max(0, Math.min(MAX_PITCH, map.getPitch() - dy * ROTATE_PITCH_SENSITIVITY));
+      map.jumpTo({ bearing: nextBearing, pitch: nextPitch });
+    };
+    const cancelRotateRaf = () => {
+      if (rotateRaf) {
+        cancelAnimationFrame(rotateRaf);
+        rotateRaf = 0;
+      }
+      pendingRotateDx = 0;
+      pendingRotateDy = 0;
+    };
+    signal.addEventListener('abort', cancelRotateRaf, { once: true });
     const releasePointerHold = () => {
       if (!followPointerDown) return;
       followPointerDown = false;
@@ -1266,14 +1296,20 @@ export function createMap3D() {
       }
       lastX = event.clientX;
       lastY = event.clientY;
-      const nextBearing = map.getBearing() + dx * ROTATE_BEARING_SENSITIVITY;
-      const nextPitch = Math.max(0, Math.min(MAX_PITCH, map.getPitch() - dy * ROTATE_PITCH_SENSITIVITY));
-      map.jumpTo({ bearing: nextBearing, pitch: nextPitch });
+      pendingRotateDx += dx;
+      pendingRotateDy += dy;
+      if (!rotateRaf) {
+        rotateRaf = requestAnimationFrame(flushRotate);
+      }
     }, { signal });
 
     const stopRotate = (event) => {
       if (!rotating || (event && event.pointerId !== activePointerId)) return;
       rotating = false;
+      if (rotateRaf) {
+        cancelAnimationFrame(rotateRaf);
+        flushRotate();
+      }
       if (rotateMoved) {
         rotateMoved = false;
         releaseElasticFollowHold();
@@ -1435,12 +1471,20 @@ export function createMap3D() {
       map.on('move', emitCompass);
     }
 
+    const mountedMap = map;
     map.once('load', () => {
+      if (map !== mountedMap || !map) return;
       registerPinIcons(map);
       bakedPlaybackStyles.clear();
-      registerPlaybackStyleSprites(map, playbackMarkerStyle, bakedPlaybackStyles, () => {
-        if (lastPlaybackLatLon) syncPlaybackSymbolLayer(true);
-      });
+      registerPlaybackStyleSprites(
+        mountedMap,
+        playbackMarkerStyle,
+        bakedPlaybackStyles,
+        () => {
+          if (map === mountedMap && lastPlaybackLatLon) syncPlaybackSymbolLayer(true);
+        },
+        () => Boolean(map === mountedMap && mountedMap && !mountedMap._removed),
+      );
       flushPending();
       if (pendingPlaybackPose) {
         const latestPose = pendingPlaybackPose;
@@ -1461,11 +1505,15 @@ export function createMap3D() {
       if (onFirstFrame) {
         let notified = false;
         const notify = () => {
-          if (notified) return;
+          firstFrameRaf = 0;
+          if (notified || map !== mountedMap) return;
           notified = true;
           onFirstFrame();
         };
-        map.once('render', () => requestAnimationFrame(notify));
+        map.once('render', () => {
+          if (map !== mountedMap) return;
+          firstFrameRaf = requestAnimationFrame(notify);
+        });
         map.triggerRepaint();
       }
     });
@@ -2174,7 +2222,9 @@ export function createMap3D() {
         }
       } catch {}
       map.triggerRepaint();
-      requestAnimationFrame(() => {
+      if (baseLayerRaf) cancelAnimationFrame(baseLayerRaf);
+      baseLayerRaf = requestAnimationFrame(() => {
+        baseLayerRaf = 0;
         if (!map) return;
         const c = map.getCenter();
         map.jumpTo({
@@ -2293,18 +2343,31 @@ export function createMap3D() {
 
   function destroy() {
     closePopup();
+    if (firstFrameRaf) {
+      cancelAnimationFrame(firstFrameRaf);
+      firstFrameRaf = 0;
+    }
+    if (baseLayerRaf) {
+      cancelAnimationFrame(baseLayerRaf);
+      baseLayerRaf = 0;
+    }
     interactionAbort?.abort();
     interactionAbort = null;
     refreshScaleFn = null;
+    followHoldNotify = null;
     pendingActions = [];
     styleReady = false;
     mounted = false;
+    highlightActive = false;
+    cachedFollowPadAtMs = 0;
     currentRasterIds = [];
+    bakedPlaybackStyles.clear();
     clearPlaybackPose();
     if (map) {
       try { map.remove(); } catch {}
       map = null;
     }
+    maplibreLib = null;
     if (hostContainer) {
       hostContainer.textContent = '';
       hostContainer = null;
