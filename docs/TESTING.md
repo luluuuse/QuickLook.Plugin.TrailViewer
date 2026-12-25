@@ -53,6 +53,7 @@ npm run test:live
 | 图层、定制图源、缩放和定位 | `terrain custom-source zoom locate` |
 | 图标 | `icons`，并运行单元测试 |
 | 导出 | `export` |
+| 年度轨迹回顾与液态玻璃主题 | `recap-studio liquid-glass` |
 | GPX/KML/FIT 解析与轨迹标记 | `viewer route-info`，并运行单元测试 |
 | 共享布局、键盘和全局状态 | 全部浏览器套件 |
 
@@ -117,6 +118,9 @@ Build workflow 与 Release workflow 均使用声明的 Node 22。
 - `tests/network-test.cjs`：生成式多路路网、时间对象跳过、拖动中视口刷新、LOD Canvas、标注点虚拟化及性能预算。
 - `tests/measure-test.cjs`：测距索引懒加载、航点/手动测距点/轨迹吸附（含末点防自吸、闭合环线、跨段续接与
   撤回失效）、标准化准星与轻量标签、地图手势、快捷键、右侧布局、工具箱内导出页和彩色天气图钉。
+- `tests/recap-studio-test.cjs`：年度回顾工作台端到端回归（8 条跨年轨迹导入、4 套皮肤渲染与亮度检验、中英文长路线名尾缀保留截断、年份切换与筛选抽屉联动、灯箱浏览与 `1080×1920` 单张/全套 PNG 导出）。
+- `tests/liquid-glass-test.cjs`：液态玻璃（`ios`）主题端到端回归（道路/地形/卫星底图深浅自适应与 WCAG 对比度检验、浅色/深色独立浓度滑块实时调节与重置、刷新记忆与宿主配置注入）。
+- `tests/unit/robustness-edge-cases.test.mjs`：空/单点轨迹、非法时间戳/心率、跨年跨时区年度回顾日期、超长/特殊字符文件名、异步连点竞态与宿主通信边界单元测试。
 - `tests/photo-test.cjs`：照片卡片“整卡即照片（竖幅 4:3）+ 底部渐隐信息 + 圆形下一张箭头与位置进度”与
   无照片卡片同套外观及 `--panel` 单层透明度、卡片不再有坐标与“查看原图”按钮、点照片进入全览、“下一张”
   跨航点翻页并推进进度、选中航点的标准化菱形准星精确居中（`dx ≤ 1 px / dy ≤ 1.5 px`）与暖金发光，

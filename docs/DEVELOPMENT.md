@@ -56,8 +56,8 @@ npm run pack
 ```
 
 安装包写入仓库根目录，文件名包含产品版本。`npm run pack`（与直接执行 `node scripts/pack.cjs` 等价）会在打包前自动调用
-`scripts/build-viewer.cjs`，使用 `esbuild` 清空并重新输出压缩、分包后的 `bin/Release/viewer/`（合并首屏样式为
-`css/app.css`，保留编辑器等懒加载 chunk 与 `css/editor.css`），同时排除未使用的 `Microsoft.Web.WebView2.WinForms.dll`、
+`scripts/build-viewer.cjs`，使用 `esbuild` 清空并重新输出压缩、分包后的 `bin/Pack/viewer/`（合并首屏样式为
+`css/app.css`，为首屏静态模块注入 `<link rel="modulepreload">`，保留编辑器与年度回顾等懒加载 chunk 与 `css/editor.css`，不污染增量构建目录 `bin/Release/viewer/`），同时排除未使用的 `Microsoft.Web.WebView2.WinForms.dll`、
 开发期文件（`.d.ts`、`versions.json`）及 `runtimes/win-arm64/`（仅支持 Windows x64/x86），并校验核心运行时产物齐全。
 Debug 构建与本地测试继续直接使用源码 `viewer/`，无需预构建。
 
@@ -78,7 +78,8 @@ Debug 构建与本地测试继续直接使用源码 `viewer/`，无需预构建�
 |---|---|
 | 偏好文件 | `%APPDATA%\pooi.moe\QuickLook\TrailViewer\viewer-settings.txt` |
 | 天地图密钥（DPAPI） | `%APPDATA%\pooi.moe\QuickLook\TrailViewer\secrets\tianditu.bin` |
-| WebView2 profile | `%APPDATA%\pooi.moe\QuickLook\TrailViewer_WebView2` |
+| WebView2 profile（非便携版） | `%LOCALAPPDATA%\TrailViewer\TrailViewer_WebView2`（便携版位于 `UserData\`） |
+| 离线瓦片缓存（非便携版） | `%LOCALAPPDATA%\TrailViewer\tile-cache`（便携版位于 `UserData\TrailViewer\tile-cache`） |
 | 定制图源 | `%APPDATA%\pooi.moe\QuickLook\TrailViewer\custom-sources.json` |
 | 日志 | `%LOCALAPPDATA%\TrailViewer\log.txt` |
 | KMZ 临时目录 | `%TEMP%\TrailViewer\<guid>` |

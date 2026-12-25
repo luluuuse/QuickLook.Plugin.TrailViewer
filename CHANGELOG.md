@@ -19,11 +19,15 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 优化
 
-- **液态玻璃质感与可读性升级**：调整深/浅底图下的模糊半径、高饱和度通透底色与厚玻璃高光描边；浅色底图下增强底纹柔化与亮白悬停/选中层，深色底图下提亮禁用按钮与黑色墨点对比度，并统一「每公里」顶栏与右上角工具栏玻璃质感。
+- **主界面细节统一与液态玻璃可读性升级**：将递进圆角、超椭圆连续曲率、等宽数字对齐与列表滚动边缘渐隐推广至信息卡、工具箱、每公里分段和选轨器；进一步优化液态玻璃在深浅底图、卫星雪地和 3D 地形下的文字对比度与磨砂层次，拖曳或旋转地图时自动降低次要浮层模糊开销，并精简多处冗余样式。
+- **冷启动、长轨迹编辑与回放更流畅**：压缩并按需解码年度回顾地图与离线山峰数据，加快空格预览首屏打开速度；长轨迹编辑自动启用画布渲染与分级抽稀，优化剖面悬停、地图缩放和 3D 回放帧率并清理切换与关闭时的残留资源；非便携版 QuickLook 的瓦片缓存与浏览器缓存自动迁至本机 `%LOCALAPPDATA%`，避免占用漫游配置目录。
+- **云端路标互助匹配更省流**：未匹配到的路线记住本地未命中状态不再反复查询，已规范命名的单条轨迹跳过多余匹配请求，并与云端统一名称清洗、山名提取及高差匹配规则。
 
 #### 修复
 
-- **无地图与无障碍模式兜底**：液态玻璃在「无底图模式」、系统「降低透明度」（`prefers-reduced-transparency`）与「高对比度」（`forced-colors`）下自动回退为实底卡片并关闭折射滤镜；修复 `tokens.css` 两处未绑定属性的悬空阴影声明。
+- **修复无航点起终点气泡、无海拔布局与编辑态快捷键**：没有航点的轨迹点开起终点气泡时首屏即正常显示样式；切换回无海拔轨迹或退出编辑后底部面板自动回落贴底；编辑态 `Ctrl+S` 保存稳定生效且不再误触回放或剖面热键，文本框隐藏后自动释放输入态不再卡住空格与单键。
+- **修复跨日界线、跨时区与极端文件边界问题**：修复跨 ±180° 经线轨迹的吸附、中心坐标与路线指纹识别；修复年度回顾跨年跨时区日期错位及切回「全部年份」后筛选按钮高亮残留；补齐空/单点轨迹、非法时间戳、超长文件名与系统保留名、不同目录同名参考轨覆盖、XML 改名避开注释以及外链图片与更新下载跳转校验。
+- **无地图与无障碍模式兜底**：液态玻璃在「无底图模式」、系统「降低透明度」与「高对比度」下自动回退为实底卡片并关闭边缘折射效果。
 
 ### English
 
@@ -35,11 +39,15 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Changed
 
-- **Refined Liquid Glass Material & Contrast:** Tuned blur, saturation, specular rim highlights, and white hover/selected glass layers across light and dark basemaps; softened light-map backdrop clutter, raised disabled-control and black-ink swatch contrast on dark glass, and unified the splits header and top-right toolbar sheen.
+- **Unified Main-UI Polish & Liquid Glass Legibility:** Promoted progressive border radii, continuous superellipse corners, tabular numerals, and dynamic scroll edge-fade masks to the summary card, toolbox, per-kilometer splits, and track selector; further tuned Liquid Glass contrast over sunlit satellite snow, contour maps, and 3D terrain, lowered secondary overlay blur overhead while panning or orbiting, and pruned redundant theme CSS.
+- **Faster Cold Start, Smoother Long-Track Editing & Playback:** Compressed and lazily decoded Annual Trail Recap map geometry and offline peak data for faster Space-key preview startup; enabled canvas rendering and zoom-based simplification for large tracks in the editor, reduced frame drops during elevation scrubbing and 3D playback, and moved non-portable QuickLook tile and WebView caches to local `%LOCALAPPDATA%`.
+- **Leaner Cloud Trail Share Matching:** Cached unmatched cloud route lookups locally to prevent repeated queries, skipped redundant cloud lookups for already well-named single tracks, and aligned route title sanitization, core mountain extraction, and elevation-gap checks with the cloud service.
 
 #### Fixed
 
-- **No-Map & Accessibility Fallbacks:** Liquid Glass now cleanly falls back to opaque solid surfaces without lens filters in No-Map mode, `prefers-reduced-transparency: reduce`, and `forced-colors: active`; fixed two orphaned shadow declarations in `tokens.css`.
+- **Start/End Popups, Elevation-Free Layout & Editor Shortcuts:** Fixed missing card styling on start/end popups for zero-waypoint tracks, cleared residual bottom spacing when switching to tracks without elevation or exiting the editor, aligned editor `Ctrl+S` saving while blocking background playback/profile shortcuts, and automatically reset host text-input focus when inputs hide or unmount.
+- **Antimeridian, Cross-Timezone & File-Boundary Edge Cases:** Fixed ±180° antimeridian snapping, center coordinates, and route fingerprinting; fixed cross-year/cross-timezone date labels and stale filter-button highlight in Annual Trail Recap; hardened handling for empty/single-point tracks, invalid timestamps, ultra-long or Windows-reserved filenames, same-name comparison tracks from different folders, XML comment-safe renaming, and remote image/update redirect validation.
+- **No-Map & Accessibility Fallbacks:** Liquid Glass cleanly falls back to opaque solid surfaces without lens refraction in No-Map mode, reduced-transparency mode, and high-contrast mode.
 
 ## 1.74.0 — 2026-12-25
 
