@@ -357,3 +357,21 @@ test('GPX parser skips self-closing <trkseg/> and rejects blank coords/elevation
   assert.equal(fast.tracks[0].segments.length, 2);
   assert.equal(fast.tracks[0].segments[0][3500].ele, undefined);
 });
+
+test('tryFastParseGpx anchors lat/lon attributes, ignores extension <ele>, and bails on bare ampersands', async () => {
+  const { tryFastParseGpx } = await import('../../viewer/gpx.js');
+  const filler = '<trkpt lat="30.001" lon="120.001"><ele>100</ele></trkpt>'.repeat(3600);
+  const withExt = `<gpx version="1.1"><trk><trkseg>${filler}`
+    + `<trkpt x-lat="99" lat="30.5" x-lon="88" lon="120.5"><extensions><ele>9999</ele><gpxtpx:hr>142</gpxtpx:hr></extensions><ele>512</ele></trkpt>`
+    + `</trkseg></trk></gpx>`;
+  const parsed = tryFastParseGpx(withExt);
+  assert.ok(parsed);
+  const last = parsed.tracks[0].segments[0][3600];
+  assert.equal(last.lat, 30.5);
+  assert.equal(last.lon, 120.5);
+  assert.equal(last.ele, 512);
+  assert.equal(last.heartRate, 142);
+
+  const malformed = `<gpx version="1.1"><trk><trkseg>${filler}<trkpt lat="30.5" lon="120.5"><ele>5&6</ele></trkpt></trkseg></trk></gpx>`;
+  assert.equal(tryFastParseGpx(malformed), null);
+});

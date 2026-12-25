@@ -432,7 +432,9 @@ export function createCompareSession(deps) {
     const refSummary = summarize(parsed, model);
     const refAscent = refSummary.elevation ? (profileController.read(parsed, model)?.ascent ?? null) : null;
     const displayName = (entry.name || parsed.name || 'Reference').replace(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i, '');
-    const existingIdx = comparisonTracks.findIndex((item) => item.name === displayName);
+    const existingIdx = entry.sourceId
+      ? comparisonTracks.findIndex((item) => item.sourceId === entry.sourceId)
+      : comparisonTracks.findIndex((item) => !item.sourceId && item.name === displayName);
     if (existingIdx >= 0) {
       comparisonTracks[existingIdx] = {
         ...comparisonTracks[existingIdx],

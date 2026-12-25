@@ -352,6 +352,7 @@ export function createOverlayExport({
         ? currentElevations.samples
         : null;
       profileAvailable = Boolean(elevationSamples);
+      panel?.setProfileAvailable?.(profileAvailable);
       lines = nextRouteModel
         ? nextRouteModel.lines.map((line) => line.points)
         : [

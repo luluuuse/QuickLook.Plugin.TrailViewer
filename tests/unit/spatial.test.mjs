@@ -60,3 +60,15 @@ test('viewport lookup spans the date line', () => {
   });
   assert.deepEqual(matches.map((point) => point.index), [0, 1]);
 });
+
+test('nearest lookup wraps longitude across the date line', () => {
+  const points = [
+    { lat: 10, lon: 179.9, index: 0 },
+    { lat: 10, lon: 0, index: 1 },
+    { lat: 10, lon: -179.8, index: 2 },
+  ];
+  const index = createPointIndex(points);
+  assert.equal(index.nearest({ lat: 10, lon: -179.95 })?.index, 0);
+  assert.equal(index.nearest({ lat: 10, lon: 179.95 })?.index, 0);
+  assert.equal(index.nearest({ lat: 10, lon: -179.75 })?.index, 2);
+});

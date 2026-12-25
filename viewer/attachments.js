@@ -144,11 +144,18 @@ export function createAttachmentExporter({ post, hasHost }) {
         bytes = new TextEncoder().encode(decodeURIComponent(match[3]));
       }
     } else {
-      const response = await fetch(item.url);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      type = response.headers.get('content-type') || '';
-      if (!/^image\//i.test(type)) throw new Error('the response is not an image');
-      bytes = new Uint8Array(await response.arrayBuffer());
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 30000) : null;
+      let response;
+      try {
+        response = await fetch(item.url, controller ? { signal: controller.signal } : undefined);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        type = response.headers.get('content-type') || '';
+        if (!/^image\//i.test(type)) throw new Error('the response is not an image');
+        bytes = new Uint8Array(await response.arrayBuffer());
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
     if (bytes.length === 0) throw new Error('the image was empty');
     if (bytes.length > MAX_IMAGE_BYTES) throw new Error('the image is larger than 30 MB');

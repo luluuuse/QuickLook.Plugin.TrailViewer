@@ -141,7 +141,8 @@ export function createKeyboardController({
         editor.toggleDrawer?.();
         return;
       }
-      if (name === 'l' || name === 'm' || name === 't' || name === 's' || name === '3') {
+      if (name === 'l' || name === 'm' || name === 't' || name === 's' || name === '3'
+        || name === 'h' || name === 'j' || name === 'k' || name === ']' || name === 'p') {
         return;
       }
     }
@@ -272,8 +273,8 @@ export function createKeyboardController({
     }
     const plainShortcut = !event.shiftKey
       && (key === 'w' || key === 's' || key === 'c' || key === 'm' || key === 't'
-        || key === 'p' || key === 'l' || key === 'x' || key === '3' || LAYER_KEYS[key]
-        || (!editorActive && (key === 'h' || key === 'j' || key === 'k' || key === '[' || key === ']')));
+        || key === 'l' || key === 'x' || key === '3' || LAYER_KEYS[key]
+        || (!editorActive && (key === 'p' || key === 'h' || key === 'j' || key === 'k' || key === '[' || key === ']')));
     if (!photoOpen && plainShortcut) {
       if (event.repeat) return;
       event.preventDefault();

@@ -345,11 +345,15 @@ export function createHostBridge() {
     const pending = pendingTrackImports.get(id);
     if (!pending) return;
     refreshImportTimeout(id, pending);
+    if (!Number.isInteger(index) || index < 0 || index >= MAX_IMPORT_CHUNKS) return;
+    if (!Number.isInteger(total) || total < 1 || total > MAX_IMPORT_CHUNKS) return;
     if (!pending.chunks) {
-      if (!Number.isInteger(total) || total < 1 || total > MAX_IMPORT_CHUNKS) return;
-      pending.chunks = new Array(total);
+      pending.chunks = new Array(Math.max(total, index + 1));
+    } else if (total > pending.chunks.length || index >= pending.chunks.length) {
+      // Dynamically grow when KMZ ZIP header under-reports uncompressed length.
+      pending.chunks.length = Math.min(MAX_IMPORT_CHUNKS, Math.max(total, index + 1));
     }
-    if (Number.isInteger(index) && index >= 0 && index < pending.chunks.length) {
+    if (index < pending.chunks.length) {
       pending.chunks[index] = chunk;
     }
   }
@@ -613,9 +617,39 @@ export function createHostBridge() {
   function installTextInputReporting(isTextField) {
     let reported = null;
     let composingReported = false;
+    let observer = null;
+    let syncQueued = false;
+    const stopObserving = () => {
+      if (observer) {
+        observer.disconnect();
+        observer = null;
+      }
+      syncQueued = false;
+    };
+    const startObserving = () => {
+      if (observer || typeof MutationObserver !== 'function') return;
+      const root = document.body || document.documentElement;
+      if (!root) return;
+      observer = new MutationObserver(() => {
+        if (syncQueued || reported !== true) return;
+        syncQueued = true;
+        queueMicrotask(() => {
+          syncQueued = false;
+          if (reported === true) syncTextInputFn();
+        });
+      });
+      observer.observe(root, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['hidden', 'style', 'class', 'disabled'],
+      });
+    };
     const report = (active) => {
       if (active === reported) return;
       reported = active;
+      if (active) startObserving();
+      else stopObserving();
       post(`text-input\t${active ? '1' : '0'}`);
     };
     const reportComposing = (active) => {
@@ -625,8 +659,16 @@ export function createHostBridge() {
     };
     const isVisibleConnectedTextField = (node) => {
       if (!node || !isTextField(node)) return false;
-      if (node.isConnected === false) return false;
+      if (node.isConnected === false || node.disabled) return false;
       if (typeof node.closest === 'function' && node.closest('[hidden]')) return false;
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        try {
+          const style = window.getComputedStyle(node);
+          if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+        } catch {
+          // Ignore detached or non-Element nodes in test stubs.
+        }
+      }
       return true;
     };
     syncTextInputFn = () => {

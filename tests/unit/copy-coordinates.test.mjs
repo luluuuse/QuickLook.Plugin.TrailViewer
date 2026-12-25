@@ -76,6 +76,18 @@ test('a flat file has no peak coordinate but keeps route endpoints', () => {
   assert.equal(targets.highest, null);
 });
 
+test('track center wraps cleanly across the ±180° date line', () => {
+  const pacific = {
+    tracks: [{ segments: [[{ lat: 20, lon: 179.8 }, { lat: 20, lon: -179.6 }]] }],
+    routes: [],
+    waypoints: [],
+  };
+  const targets = coordinateTargets(pacific);
+  assert.ok(targets.center);
+  assert.ok(Math.abs(targets.center.lat - 20) < 1e-6);
+  assert.ok(Math.abs(targets.center.lon - (-179.9)) < 1e-6);
+});
+
 test('the copied summary prefers shareable values and omits missing ones', () => {
   setLang('en');
   const elevations = { ascent: 980, descent: 910, max: 1512 };

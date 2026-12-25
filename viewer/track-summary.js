@@ -54,9 +54,10 @@ export function summarize(gpx, routeModel = null) {
     segmentCount += 1;
     trackPointCount += line.points.length;
     for (const point of line.points) {
-      if (point.time) {
-        if (!trackStart || point.time < trackStart) trackStart = point.time;
-        if (!trackEnd || point.time > trackEnd) trackEnd = point.time;
+      const t = point.time;
+      if (t instanceof Date && Number.isFinite(t.getTime())) {
+        if (!trackStart || t < trackStart) trackStart = t;
+        if (!trackEnd || t > trackEnd) trackEnd = t;
       }
       if (typeof point.ele !== 'number' || !Number.isFinite(point.ele)) continue;
       if (point.ele < lowest) lowest = point.ele;
@@ -65,16 +66,18 @@ export function summarize(gpx, routeModel = null) {
   }
   for (const line of model.routes) {
     for (const point of line.points) {
-      if (point.time) {
-        if (!routeStart || point.time < routeStart) routeStart = point.time;
-        if (!routeEnd || point.time > routeEnd) routeEnd = point.time;
+      const t = point.time;
+      if (t instanceof Date && Number.isFinite(t.getTime())) {
+        if (!routeStart || t < routeStart) routeStart = t;
+        if (!routeEnd || t > routeEnd) routeEnd = t;
       }
     }
   }
   for (const point of gpx.waypoints) {
-    if (!point.time) continue;
-    if (!waypointStart || point.time < waypointStart) waypointStart = point.time;
-    if (!waypointEnd || point.time > waypointEnd) waypointEnd = point.time;
+    const t = point.time;
+    if (!(t instanceof Date && Number.isFinite(t.getTime()))) continue;
+    if (!waypointStart || t < waypointStart) waypointStart = t;
+    if (!waypointEnd || t > waypointEnd) waypointEnd = t;
   }
 
   const distance = model.distanceMeters;

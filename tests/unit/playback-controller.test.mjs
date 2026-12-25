@@ -307,3 +307,20 @@ test('playbackController emitCurrentFrame re-emits when paused and is a no-op wh
   assert.equal(ctrl.getState().distanceMeters, 450);
   ctrl.destroy();
 });
+
+test('samplePositionAtDistance with hintIndex matches exact binary search forward and backward', () => {
+  const samples = makeStraightSamples(100, 50);
+  let hint = -1;
+  for (let d = 0; d <= 4950; d += 37) {
+    const exact = samplePositionAtDistance(samples, d);
+    const hinted = samplePositionAtDistance(samples, d, hint);
+    assert.deepEqual(hinted, exact);
+    hint = hinted.index;
+  }
+  for (let d = 4950; d >= 0; d -= 43) {
+    const exact = samplePositionAtDistance(samples, d);
+    const hinted = samplePositionAtDistance(samples, d, hint);
+    assert.deepEqual(hinted, exact);
+    hint = hinted.index;
+  }
+});

@@ -910,6 +910,7 @@ function ensureEditorSession() {
         resetSplitData: () => { splitData = null; },
         exit3DView: (opts) => exit3DView(opts),
         sync3DTracks: () => sync3DTracks(),
+        pruneLocalized,
       });
       return realEditorSession;
     }).catch((err) => {

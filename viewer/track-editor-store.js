@@ -128,12 +128,12 @@ export function createTrackEditorStore({
     notify('exit');
   }
 
-  function apply(label, nextParsed) {
+  function apply(label, nextParsed, opts = {}) {
     if (!active || !current) return false;
     undoStack.push({ label, track: current, versionId: currentVersionId });
     if (undoStack.length > effectiveMaxHistory) undoStack.shift();
     redoStack = [];
-    current = snapshotNextTrack(nextParsed, current, original);
+    current = opts?.owned ? nextParsed : snapshotNextTrack(nextParsed, current, original);
     currentVersionId = (nextVersionId += 1);
     dirty = currentVersionId !== savedVersionId;
     handleChange(current, label);

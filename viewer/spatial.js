@@ -74,11 +74,23 @@ export function createPointIndex(points) {
     nearest(target) {
       let bestIndex = -1;
       let bestDistance = Infinity;
+      const wrapLonDelta = (lonA, lonB) => {
+        let d = lonA - lonB;
+        if (d > 180) d -= 360;
+        else if (d < -180) d += 360;
+        return d;
+      };
+      const minLonDistToBox = (lon, minLon, maxLon) => {
+        if (lon >= minLon && lon <= maxLon) return 0;
+        const dMin = Math.abs(wrapLonDelta(lon, minLon));
+        const dMax = Math.abs(wrapLonDelta(lon, maxLon));
+        return Math.min(dMin, dMax);
+      };
 
       const visit = (node) => {
         if (!node) return;
         const point = points[node.index];
-        const dLon = point.lon - target.lon;
+        const dLon = wrapLonDelta(point.lon, target.lon);
         const dLat = point.lat - target.lat;
         const distance = dLon * dLon + dLat * dLat;
         if (distance < bestDistance || (distance === bestDistance && node.index < bestIndex)) {
@@ -86,12 +98,18 @@ export function createPointIndex(points) {
           bestIndex = node.index;
         }
 
-        const delta = target[node.axis] - point[node.axis];
+        const delta = node.axis === 'lon'
+          ? wrapLonDelta(target.lon, point.lon)
+          : (target.lat - point.lat);
         const near = delta < 0 ? node.left : node.right;
         const far = delta < 0 ? node.right : node.left;
         visit(near);
+        if (!far) return;
         // Equal distances still matter: the old scan returned the earliest sample on a tie.
-        if (delta * delta <= bestDistance) visit(far);
+        const farMinAxisDist = node.axis === 'lon'
+          ? minLonDistToBox(target.lon, far.minLon, far.maxLon)
+          : (target.lat < far.minLat ? far.minLat - target.lat : (target.lat > far.maxLat ? target.lat - far.maxLat : 0));
+        if (farMinAxisDist * farMinAxisDist <= bestDistance) visit(far);
       };
 
       visit(root);

@@ -226,7 +226,14 @@ test('f5-blocked notifies user even while editing and 3 toggles 3D only outside 
   editing.controller.pressKey('3');
   editing.controller.pressKey('f5-blocked');
   editing.controller.pressKey('edit-guard-blocked');
-  assert.deepEqual(editing.calls, ['reload-blocked', 'edit-guard-blocked']);
+  editing.controller.pressKey('ctrl+s');
+  for (const blocked of ['h', 'j', 'k', ']', 'p', 'l', 'm', 't', 's']) {
+    editing.controller.pressKey(blocked);
+  }
+  const pEvent = keyEvent('p');
+  editing.controller.onKeyDown(pEvent);
+  assert.equal(pEvent.prevented, 0);
+  assert.deepEqual(editing.calls, ['reload-blocked', 'edit-guard-blocked', 'editor-save']);
 });
 
 test('Esc cascades through overlays and tools in priority order, and Enter toggles active playback', () => {

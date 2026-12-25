@@ -160,11 +160,14 @@ const FAST_GPX_MIN_BYTES = 180_000;
 const TRK_RE = /<((?:[\w.-]+:)?trk)\b([^>]*)>([\s\S]*?)<\/\1>/g;
 const TRKSEG_RE = /<(?:[\w.-]+:)?trkseg\b[^>]*?(?<!\/)>([\s\S]*?)<\/(?:[\w.-]+:)?trkseg>/g;
 const TRKPT_RE = /<(?:[\w.-]+:)?trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[\w.-]+:)?trkpt>)/g;
-const LAT_ATTR_RE = /\blat\s*=\s*(?:"([^"]+)"|'([^']+)')/;
-const LON_ATTR_RE = /\blon\s*=\s*(?:"([^"]+)"|'([^']+)')/;
+const LAT_ATTR_RE = /(?:^|\s)lat\s*=\s*(?:"([^"]+)"|'([^']+)')/;
+const LON_ATTR_RE = /(?:^|\s)lon\s*=\s*(?:"([^"]+)"|'([^']+)')/;
 const ELE_TAG_RE = /<(?:[\w.-]+:)?ele\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?ele>/;
 const TIME_TAG_RE = /<(?:[\w.-]+:)?time\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?time>/;
 const EXTENSIONS_TAG_RE = /<(?:[\w.-]+:)?extensions\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?extensions>/i;
+const EXTENSIONS_STRIP_RE = /<(?:[\w.-]+:)?extensions\b[^>]*>[\s\S]*?<\/(?:[\w.-]+:)?extensions>/gi;
+const BARE_AMP_RE = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/i;
+const OPEN_TRKPT_COUNT_RE = /<(?:[\w.-]+:)?trkpt\b/g;
 const HR_TAG_RE = /<(?:[\w.-]+:)?(?:hr|heartrate)\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?(?:hr|heartrate)>/i;
 const COMPLEX_TRKPT_RE = /<(?:[\w.-]+:)?(?:link|desc|cmt|name|sym|heartratebpm)\b/i;
 
@@ -192,15 +195,17 @@ export function tryFastParseGpx(text) {
     if (aborted) return trkFull;
     const replacedInner = trkInner.replace(TRKSEG_RE, (fullMatch, inner) => {
       if (aborted) return fullMatch;
-      if (COMPLEX_TRKPT_RE.test(inner)) {
+      if (COMPLEX_TRKPT_RE.test(inner) || BARE_AMP_RE.test(inner)) {
         aborted = true;
         return fullMatch;
       }
       /** @type {TrackPoint[]} */
       const pts = [];
+      let matchedTrkptCount = 0;
       TRKPT_RE.lastIndex = 0;
       let m;
       while ((m = TRKPT_RE.exec(inner)) !== null) {
+        matchedTrkptCount += 1;
         const attrs = m[1];
         const body = m[2] || '';
         const latM = LAT_ATTR_RE.exec(attrs);
@@ -212,16 +217,7 @@ export function tryFastParseGpx(text) {
         /** @type {TrackPoint} */
         const pt = { lat, lon };
         if (body.length > 0) {
-          const eleM = ELE_TAG_RE.exec(body);
-          if (eleM) {
-            const ele = parseStrictNumber(eleM[1]);
-            if (Number.isFinite(ele)) pt.ele = ele;
-          }
-          const timeM = TIME_TAG_RE.exec(body);
-          if (timeM) {
-            const ms = Date.parse(timeM[1].trim());
-            if (!Number.isNaN(ms)) pt.time = new Date(ms);
-          }
+          let directBody = body;
           if (body.includes('extensions')) {
             const extM = EXTENSIONS_TAG_RE.exec(body);
             if (extM) {
@@ -231,9 +227,25 @@ export function tryFastParseGpx(text) {
                 if (Number.isFinite(hr) && hr > 0 && hr < 255) pt.heartRate = hr;
               }
             }
+            directBody = body.replace(EXTENSIONS_STRIP_RE, '');
+          }
+          const eleM = ELE_TAG_RE.exec(directBody);
+          if (eleM) {
+            const ele = parseStrictNumber(eleM[1]);
+            if (Number.isFinite(ele)) pt.ele = ele;
+          }
+          const timeM = TIME_TAG_RE.exec(directBody);
+          if (timeM) {
+            const ms = Date.parse(timeM[1].trim());
+            if (!Number.isNaN(ms)) pt.time = new Date(ms);
           }
         }
         pts.push(pt);
+      }
+      const openMatches = inner.match(OPEN_TRKPT_COUNT_RE);
+      if ((openMatches ? openMatches.length : 0) !== matchedTrkptCount) {
+        aborted = true;
+        return fullMatch;
       }
       const idx = fastSegments.length;
       fastSegments.push(pts);

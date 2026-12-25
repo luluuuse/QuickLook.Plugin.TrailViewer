@@ -141,6 +141,41 @@ test('installTextInputReporting deduplicates state transitions', () => {
   assert.deepEqual(posted, ['text-input\t1', 'text-input\t0']);
 });
 
+test('installTextInputReporting MutationObserver resets text-input when active input becomes hidden', async () => {
+  posted.length = 0;
+  docListeners.clear();
+  let observerCb = null;
+  let disconnected = false;
+  const prevMO = globalThis.MutationObserver;
+  const prevBody = globalThis.document.body;
+  const prevActive = globalThis.document.activeElement;
+  const activeField = { isInput: true, isConnected: true, hidden: false, closest(sel) { return sel === '[hidden]' && this.hidden ? this : null; } };
+  globalThis.MutationObserver = class {
+    constructor(cb) { observerCb = cb; }
+    observe() {}
+    disconnect() { disconnected = true; }
+  };
+  globalThis.document.body = {};
+  globalThis.document.activeElement = activeField;
+  try {
+    const bridge = createHostBridge();
+    bridge.installTextInputReporting((node) => Boolean(node?.isInput));
+    for (const fn of docListeners.get('focusin') || []) fn({ target: activeField });
+    assert.deepEqual(posted, ['text-input\t1']);
+
+    // Simulate hiding parent container without firing focusout
+    activeField.hidden = true;
+    observerCb();
+    await Promise.resolve();
+    assert.deepEqual(posted, ['text-input\t1', 'text-input\t0']);
+    assert.equal(disconnected, true);
+  } finally {
+    globalThis.MutationObserver = prevMO;
+    globalThis.document.body = prevBody;
+    globalThis.document.activeElement = prevActive;
+  }
+});
+
 test('copyText falls back to navigator.clipboard when host is absent', async () => {
   const prevWindow = globalThis.window;
   globalThis.window = {};
@@ -311,4 +346,25 @@ test('host bridge routes update check, download, ignore, open and host update ca
     ['progress', 1024, 4096],
     ['done', true, 'C:\\temp\\b.qlplugin'],
   ]);
+});
+
+test('trackImportChunk dynamically expands when total grows past chunk 0 estimate', async () => {
+  posted.length = 0;
+  webviewListeners.clear();
+  const bridge = createHostBridge();
+  bridge.installViewerMessages({ attachments: { result() {} } }, () => {});
+
+  const pending = bridge.importExternalTrack({ multiple: false });
+  const reqId = posted[0].split('\t')[1];
+  const b64 = globalThis.Buffer.from('<gpx></gpx>', 'utf8').toString('base64');
+  const part0 = b64.slice(0, 8);
+  const part1 = b64.slice(8);
+  // Chunk 0 under-reports total=1, then chunk 1 arrives with total=2
+  emitWebMessage(`trackImportChunk\t${reqId}\t0\t1\t${part0}`);
+  emitWebMessage(`trackImportChunk\t${reqId}\t1\t2\t${part1}`);
+  emitWebMessage(`trackImportResult\t${reqId}\t0\t${encodeURIComponent('demo.kmz')}\t`);
+  const res = await pending;
+  assert.equal(res.ok, true);
+  assert.equal(res.name, 'demo.kmz');
+  assert.equal(res.text, '<gpx></gpx>');
 });

@@ -237,6 +237,149 @@ body.is-3d .map-attrib-pill[data-attrib="2d"] {
   background: var(--surface-raised);
 }
 
+/* Pin selection & plain place-card popups (needed on first paint for 0-waypoint start/end markers too). */
+.place-text {
+  max-height: 96px;
+  margin: 0;
+  overflow: auto;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gpx-pin.has-photo {
+  cursor: pointer;
+}
+
+.gpx-pin.selected {
+  z-index: 650 !important;
+}
+
+.gpx-pin.selected .pin-symbol-wrap svg {
+  filter: drop-shadow(0 0 4px var(--snap-border));
+}
+
+.gpx-start.selected,
+.gpx-end.selected {
+  stroke: var(--snap-accent);
+  stroke-width: 4;
+}
+
+.photo-popup .leaflet-popup-content-wrapper,
+.place-popup .leaflet-popup-content-wrapper {
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  animation: pin-card-enter var(--motion-panel) both;
+}
+
+.photo-popup .leaflet-popup-content,
+.place-popup .leaflet-popup-content {
+  width: 224px !important;
+  margin: 0;
+}
+
+.photo-popup .leaflet-popup-content {
+  overflow: visible;
+}
+
+.photo-popup .leaflet-popup-close-button,
+.place-popup .leaflet-popup-close-button {
+  display: none;
+}
+
+@keyframes pin-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.photo-card-title,
+.place-card-title {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-card-meta,
+.place-card-meta {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-card-title {
+  color: var(--text);
+}
+
+.place-card-meta {
+  color: var(--muted);
+}
+
+.photo-card-close,
+.place-card-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: var(--radius-sm);
+  background: rgba(18, 18, 18, 0.82);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.place-card-close {
+  border-color: var(--border-control);
+  background: var(--surface-control);
+  color: var(--muted);
+}
+
+.place-card-close:hover {
+  border-color: var(--border-muted);
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+.place-card {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding: 9px 10px 10px;
+  background: transparent;
+}
+
+.place-head {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding-right: 26px;
+}
+
+.place-head:empty {
+  display: none;
+}
+
 .gpx-pin {
   background: none;
   border: 0;

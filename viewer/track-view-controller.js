@@ -144,11 +144,11 @@ export function createTrackViewController({
     });
 
     const profileBox = document.getElementById('profile');
-    if (profileBox) profileBox.textContent = '';
     getActiveScrub?.()?.destroy?.();
-    setActiveScrub?.(null);
     getActiveProfile?.()?.destroy?.();
+    setActiveScrub?.(null);
     setActiveProfile?.(null);
+    if (profileBox) profileBox.textContent = '';
 
     if (viewElevations) {
       if (profileBox) profileBox.hidden = false;
@@ -159,6 +159,7 @@ export function createTrackViewController({
     } else {
       if (profileBox) profileBox.hidden = true;
       document.body.classList.remove('with-profile');
+      document.documentElement.style.setProperty('--profile-height', '0px');
     }
 
     pruneLocalized?.();

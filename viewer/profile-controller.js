@@ -202,6 +202,20 @@ function attachScrub({
     return Math.min(total, Math.max(0, ratio * total));
   }
 
+  let lastSolarCacheKey = '';
+  let lastSolarInfo = null;
+
+  function describePointSolarCached(point) {
+    if (!state.solar?.describePoint) return null;
+    const ms = point.time instanceof Date ? point.time.getTime() : NaN;
+    if (!Number.isFinite(ms)) return state.solar.describePoint(point) || null;
+    const key = `${Math.floor(ms / 60000)}:${Math.round(point.lat * 10)}:${Math.round(point.lon * 10)}`;
+    if (key === lastSolarCacheKey) return lastSolarInfo;
+    lastSolarCacheKey = key;
+    lastSolarInfo = state.solar.describePoint(point) || null;
+    return lastSolarInfo;
+  }
+
   function place(distance, { reveal = true, highlight = true, deferMeasure = false } = {}) {
     const point = pointNear(points, Math.max(0, Math.min(total, distance)));
     current = point;
@@ -231,7 +245,7 @@ function attachScrub({
     const valueText = point.ele !== undefined ? `${eleVal(point.ele)} ${eleUnit}` : '';
     const parts = [formatDistance(point.along)];
     if (point.time) parts.push(formatters().time.format(point.time));
-    const solarInfo = state.solar?.describePoint?.(point) || null;
+    const solarInfo = describePointSolarCached(point);
     if (solarInfo) {
       const fmtLeft = (mins) => (mins >= 60
         ? `${Math.floor(mins / 60)}h${mins % 60 ? `${mins % 60}m` : ''}`

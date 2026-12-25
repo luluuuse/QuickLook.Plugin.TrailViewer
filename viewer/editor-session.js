@@ -67,6 +67,7 @@ import {
  *   resetSplitData: () => void,
  *   exit3DView: (opts?: any) => void,
  *   sync3DTracks: () => void,
+ *   pruneLocalized?: () => void,
  * }} deps
  */
 export function createEditorSession(deps) {
@@ -118,6 +119,7 @@ export function createEditorSession(deps) {
     resetSplitData,
     exit3DView,
     sync3DTracks,
+    pruneLocalized,
   } = deps;
 
   /** @type {any} */
@@ -397,10 +399,12 @@ export function createEditorSession(deps) {
                 bindPlaybackToProfile(null, null);
                 if (profileBox) profileBox.hidden = true;
                 document.body.classList.remove('with-profile');
+                document.documentElement.style.setProperty('--profile-height', '0px');
               }
               if (routeUpdated) {
                 getMapViewController()?.fit({ animate: true });
               }
+              pruneLocalized?.();
               getMapViewController()?.refreshControls({ refitHome: routeUpdated, revealFocus: false });
             },
             onLayoutChange: () => getMapViewController()?.refreshControls({ refitHome: false, revealFocus: false }),

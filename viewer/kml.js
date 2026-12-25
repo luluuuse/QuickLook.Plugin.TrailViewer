@@ -207,9 +207,9 @@ function readImages(raw) {
   for (const match of raw.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi)) {
     const url = match[1].trim().replace(/&amp;/g, '&');
     if (url === '' || seen.has(url)) continue;
-    // A relative path has no colon before its first slash, question mark or hash.
-    // Reject protocol-relative URLs (//host/...) so external hosts require an explicit http(s) scheme.
-    if (!/^(?:https?:\/\/|data:image\/|\/(?!\/)|[^:/?#]+(?:[/?#]|$))/i.test(url)) continue;
+    // Align with index.html CSP (img-src 'self' data: blob: https:): allow HTTPS, raster data URIs,
+    // and local relative paths; reject plain HTTP, SVG data URIs, and protocol-relative URLs.
+    if (!/^(?:https:\/\/|data:image\/(?:png|jpe?g|gif|webp|bmp|avif);|\/(?!\/)|[^:/?#]+(?:[/?#]|$))/i.test(url)) continue;
     seen.add(url);
     images.push(url);
     if (images.length === MAX_IMAGES) break;

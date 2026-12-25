@@ -475,3 +475,21 @@ test('parseKml rejects blank coordinate fields instead of coercing them to zero'
   assert.equal(kml.tracks[0].segments[0].length, 1);
   assert.equal(kml.tracks[0].segments[0][0].lon, 114.3);
 });
+
+test('parseKml drops plain HTTP and SVG data URIs to match CSP', () => {
+  const kml = parseKml(`<kml xmlns="http://www.opengis.net/kml/2.2">
+    <Document><Placemark>
+      <description><![CDATA[
+        <img src="http://insecure.example.com/a.jpg" />
+        <img src="data:image/svg+xml;base64,PHN2Zy8+" />
+        <img src="https://secure.example.com/b.webp" />
+        <img src="data:image/jpeg;base64,/9j/4AAQ" />
+      ]]></description>
+      <Point><coordinates>114.3,30.5,500</coordinates></Point>
+    </Placemark></Document>
+  </kml>`);
+  assert.deepEqual(kml.waypoints[0].images, [
+    'https://secure.example.com/b.webp',
+    'data:image/jpeg;base64,/9j/4AAQ',
+  ]);
+});

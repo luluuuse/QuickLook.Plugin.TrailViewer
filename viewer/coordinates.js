@@ -16,17 +16,22 @@ function routeSummary(gpx) {
   let maxLat = -Infinity;
   let minLon = Infinity;
   let maxLon = -Infinity;
+  let minLon360 = Infinity;
+  let maxLon360 = -Infinity;
   const include = (point) => {
     const coordinate = valid(point);
     if (!coordinate) return;
     const lat = Number(coordinate.lat);
     const lon = Number(coordinate.lon);
+    const lon360 = lon < 0 ? lon + 360 : lon;
     if (!first) first = coordinate;
     last = coordinate;
     if (lat < minLat) minLat = lat;
     if (lat > maxLat) maxLat = lat;
     if (lon < minLon) minLon = lon;
     if (lon > maxLon) maxLon = lon;
+    if (lon360 < minLon360) minLon360 = lon360;
+    if (lon360 > maxLon360) maxLon360 = lon360;
   };
   for (const track of gpx?.tracks || []) {
     for (const segment of track.segments || []) {
@@ -39,9 +44,17 @@ function routeSummary(gpx) {
   if (!first) {
     for (const point of gpx?.waypoints || []) include(point);
   }
-  const center = first
-    ? { lat: (minLat + maxLat) / 2, lon: (minLon + maxLon) / 2 }
-    : null;
+  let center = null;
+  if (first) {
+    const spanRaw = maxLon - minLon;
+    const span360 = maxLon360 - minLon360;
+    let centerLon = (minLon + maxLon) / 2;
+    if (span360 < spanRaw) {
+      centerLon = (minLon360 + maxLon360) / 2;
+      if (centerLon > 180) centerLon -= 360;
+    }
+    center = { lat: (minLat + maxLat) / 2, lon: centerLon };
+  }
   return { first, last, center };
 }
 

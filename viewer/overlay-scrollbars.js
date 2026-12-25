@@ -235,7 +235,7 @@ export function installOverlayScrollbars() {
   }
 
   function hasVisibleModalOverlay() {
-    const modals = document.querySelectorAll('.recap-backdrop, .cmd-palette-backdrop, .photo-modal, [role="dialog"]');
+    const modals = document.querySelectorAll('.recap-backdrop, .cmd-palette-backdrop, .photo-modal, .photo-viewer');
     for (const m of modals) {
       if (!(m instanceof HTMLElement) || m.hidden) continue;
       const st = window.getComputedStyle(m);
@@ -673,6 +673,8 @@ export function installOverlayScrollbars() {
       for (const m of mutations) {
         const target = m.target;
         if (!target || target === layer || (target instanceof Node && layer.contains(target))) continue;
+        // Skip high-frequency map pan/zoom transform mutations inside Leaflet panes.
+        if (target instanceof Element && target.closest('.leaflet-pane')) continue;
         hasExternal = true;
         if (m.type === 'childList') {
           for (const added of m.addedNodes) {

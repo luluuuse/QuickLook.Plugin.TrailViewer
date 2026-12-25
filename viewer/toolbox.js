@@ -412,12 +412,13 @@ export function createToolbox({
         return;
       }
       if (payload && typeof payload === 'object') {
-        const status = payload.status || fallbackUpdateState.status;
+        const incoming = payload.status || fallbackUpdateState.status;
+        if (incoming === 'silent-error') return;
         fallbackUpdateState = {
           ...fallbackUpdateState,
           ...payload,
-          status,
-          hasUpdate: status === 'available',
+          status: incoming,
+          hasUpdate: incoming === 'available',
         };
         render();
       }

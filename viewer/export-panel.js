@@ -24,8 +24,9 @@ function buildOverlayImageIcon() {
 }
 
 export function createExportPanel({
-  el, t, node, settings, onChange, onExport, onCompose, onPreview, profileAvailable = true,
+  el, t, node, settings, onChange, onExport, onCompose, onPreview, profileAvailable: initialProfileAvailable = true,
 }) {
+  let profileAvailable = Boolean(initialProfileAvailable);
   const pickers = [];
   const chips = [];
   let previewVersion = 0;
@@ -218,6 +219,13 @@ export function createExportPanel({
 
   return {
     focus: () => go.focus({ preventScroll: true }),
+    setProfileAvailable(nextAvailable) {
+      const normalized = Boolean(nextAvailable);
+      if (normalized === profileAvailable) return;
+      profileAvailable = normalized;
+      paintStates();
+      void refreshPreview();
+    },
     relabel() {
       go.textContent = formatGoLabel();
       composeLabel.textContent = t('export.compose');

@@ -310,6 +310,9 @@ export function createEditorOverlay({
   let cachedPathEntries = [];
   let cachedPaths = [];
   let cachedTotalMeters = 0;
+  let cachedTotalPoints = 0;
+  let editorCanvasRenderer = null;
+  let lastLodZoom = -1;
   let cachedScreenSegments = null;
   let hoverFrame = 0;
   let pendingHoverLatLng = null;
@@ -766,6 +769,30 @@ export function createEditorOverlay({
     cachedScreenSegments = null;
   }
 
+  const EDITOR_LOD_POINTS = 3000;
+  const EDITOR_LOD_MAX_ZOOM = 16;
+  const EDITOR_LOD_PIXELS = 0.75;
+
+  function displayLatLngs(seg, zoom) {
+    if (cachedTotalPoints < EDITOR_LOD_POINTS
+      || seg.length < 200
+      || zoom > EDITOR_LOD_MAX_ZOOM
+      || typeof L.LineUtil?.simplify !== 'function'
+      || typeof map.project !== 'function'
+      || typeof map.unproject !== 'function') {
+      return seg.map((p) => [p.lat, p.lon]);
+    }
+    const projected = new Array(seg.length);
+    for (let i = 0; i < seg.length; i += 1) {
+      projected[i] = map.project({ lat: seg[i].lat, lng: seg[i].lon }, zoom);
+    }
+    const simplified = L.LineUtil.simplify(projected, EDITOR_LOD_PIXELS);
+    return simplified.map((pt) => {
+      const ll = map.unproject(pt, zoom);
+      return [ll.lat, ll.lng];
+    });
+  }
+
   function renderTrackLayer() {
     if (!trackGroup || !currentParsed) return;
     trackGroup.clearLayers();
@@ -773,29 +800,40 @@ export function createEditorOverlay({
 
     const paths = cachedPaths;
     const total = cachedTotalMeters;
+    const zoom = typeof map.getZoom === 'function' ? map.getZoom() : 14;
+    lastLodZoom = zoom;
+    const useCanvas = cachedTotalPoints >= EDITOR_LOD_POINTS && typeof L.canvas === 'function';
+    if (useCanvas && !editorCanvasRenderer) {
+      editorCanvasRenderer = L.canvas({ padding: 0.5 });
+    }
+    const lineOpts = useCanvas && editorCanvasRenderer
+      ? { renderer: editorCanvasRenderer, smoothFactor: 1.5 }
+      : {};
 
     if (activeTool === 'crop' && activeSubMode === 'crop' && total > 0) {
       const from = Math.max(0, Math.min(total, cropRange[0]));
       const to = Math.max(from, Math.min(total, cropRange[1]));
       if (from > 1) {
         for (const seg of sliceRouteByDistance(paths, { from: 0, to: from })) {
-          L.polyline(seg.map((p) => [p.lat, p.lon]), {
+          L.polyline(displayLatLngs(seg, zoom), {
             color: cutColor(),
             weight: 4,
             opacity: 0.75,
             dashArray: '6 5',
             interactive: false,
+            ...lineOpts,
           }).addTo(trackGroup);
         }
       }
       if (to < total - 1) {
         for (const seg of sliceRouteByDistance(paths, { from: to, to: total })) {
-          L.polyline(seg.map((p) => [p.lat, p.lon]), {
+          L.polyline(displayLatLngs(seg, zoom), {
             color: cutColor(),
             weight: 4,
             opacity: 0.75,
             dashArray: '6 5',
             interactive: false,
+            ...lineOpts,
           }).addTo(trackGroup);
         }
       }
@@ -819,13 +857,14 @@ export function createEditorOverlay({
         const drawCropTrack = ({ color, visibleSegs }, isFocused) => {
           if (visibleSegs.length === 0) return;
           for (const seg of visibleSegs) {
-            const latlngs = seg.map((p) => [p.lat, p.lon]);
+            const latlngs = displayLatLngs(seg, zoom);
             if (isFocused) {
               L.polyline(latlngs, {
                 color: '#ffffff',
                 weight: 9,
                 opacity: 0.8,
                 interactive: false,
+                ...lineOpts,
               }).addTo(trackGroup);
             }
             L.polyline(latlngs, {
@@ -833,6 +872,7 @@ export function createEditorOverlay({
               weight: isFocused ? 5.5 : (hasHighlight ? 3.5 : 5),
               opacity: isFocused ? 1 : (hasHighlight ? 0.28 : 0.96),
               interactive: false,
+              ...lineOpts,
             }).addTo(trackGroup);
           }
           if (isFocused) {
@@ -862,11 +902,12 @@ export function createEditorOverlay({
         }
       } else {
         for (const seg of sliceRouteByDistance(paths, { from, to })) {
-          L.polyline(seg.map((p) => [p.lat, p.lon]), {
+          L.polyline(displayLatLngs(seg, zoom), {
             color: keepColor(),
             weight: 5,
             opacity: 0.96,
             interactive: false,
+            ...lineOpts,
           }).addTo(trackGroup);
         }
       }
@@ -880,13 +921,14 @@ export function createEditorOverlay({
           const color = colors[idx] || SPLIT_COLORS[idx % SPLIT_COLORS.length];
           const segs = (track.segments || []).filter((s) => s.length >= 2);
           for (const seg of segs) {
-            const latlngs = seg.map((p) => [p.lat, p.lon]);
+            const latlngs = displayLatLngs(seg, zoom);
             if (isFocused) {
               L.polyline(latlngs, {
                 color: '#ffffff',
                 weight: 9,
                 opacity: 0.8,
                 interactive: false,
+                ...lineOpts,
               }).addTo(trackGroup);
             }
             L.polyline(latlngs, {
@@ -894,6 +936,7 @@ export function createEditorOverlay({
               weight: isFocused ? 5.5 : (hasHighlight ? 3.5 : weight),
               opacity: isFocused ? 1 : (hasHighlight ? 0.28 : 0.92),
               interactive: false,
+              ...lineOpts,
             }).addTo(trackGroup);
           }
           if (isFocused && segs.length > 0) {
@@ -922,11 +965,12 @@ export function createEditorOverlay({
         }
       } else {
         for (const seg of paths) {
-          L.polyline(seg.map((p) => [p.lat, p.lon]), {
+          L.polyline(displayLatLngs(seg, zoom), {
             color: keepColor(),
             weight,
             opacity: 0.92,
             interactive: false,
+            ...lineOpts,
           }).addTo(trackGroup);
         }
       }
@@ -1696,6 +1740,11 @@ export function createEditorOverlay({
 
   const onViewportUpdated = () => {
     invalidateScreenCache();
+    if (cachedTotalPoints >= EDITOR_LOD_POINTS
+      && typeof map.getZoom === 'function'
+      && map.getZoom() !== lastLodZoom) {
+      renderTrackLayer();
+    }
     if (isVertexMode()) {
       renderVertexLayer();
       handleViewportChange();
@@ -1883,6 +1932,8 @@ export function createEditorOverlay({
     hiddenMidpoints = false;
     excludedAnomalyKeys.clear();
     hoveredAnomalyKey = '';
+    editorCanvasRenderer = null;
+    lastLodZoom = -1;
     map.getContainer().classList.remove('editor-cursor-crosshair', 'editor-cursor-grab', 'editor-cursor-grabbing');
   }
 
@@ -1896,6 +1947,7 @@ export function createEditorOverlay({
       cachedPathEntries = allPathEntries(parsed);
       cachedPaths = cachedPathEntries.map((entry) => entry.points);
       cachedTotalMeters = trackTotalDistance(parsed);
+      cachedTotalPoints = cachedPaths.reduce((sum, seg) => sum + seg.length, 0);
       cachedScreenSegments = null;
       rebuildDrawSnapIndexes();
       clearDrawDraft({ notify: true });

@@ -17,7 +17,7 @@ export function shortestAngleDelta(fromDeg, toDeg) {
  * @param {Array<{ lat: number, lon: number, distanceMeters: number, ele?: number | null, time?: Date | null }>} samples
  * @param {number} targetMeters
  */
-export function samplePositionAtDistance(samples, targetMeters) {
+export function samplePositionAtDistance(samples, targetMeters, hintIndex = -1) {
   if (!Array.isArray(samples) || samples.length === 0) return null;
   if (samples.length === 1 || targetMeters <= samples[0].distanceMeters) {
     return {
@@ -42,6 +42,29 @@ export function samplePositionAtDistance(samples, targetMeters) {
   }
   let lo = 0;
   let hi = lastIdx;
+  if (hintIndex >= 0 && hintIndex < lastIdx) {
+    if (samples[hintIndex].distanceMeters <= targetMeters) {
+      let cur = hintIndex;
+      const limit = Math.min(lastIdx - 1, hintIndex + 8);
+      while (cur < limit && samples[cur + 1].distanceMeters <= targetMeters) cur += 1;
+      if (samples[cur + 1].distanceMeters >= targetMeters) {
+        lo = cur;
+        hi = cur + 1;
+      } else {
+        lo = cur;
+      }
+    } else {
+      let cur = hintIndex;
+      const limit = Math.max(0, hintIndex - 8);
+      while (cur > limit && samples[cur].distanceMeters > targetMeters) cur -= 1;
+      if (samples[cur].distanceMeters <= targetMeters) {
+        lo = cur;
+        hi = cur + 1;
+      } else {
+        hi = cur;
+      }
+    }
+  }
   while (lo + 1 < hi) {
     const mid = (lo + hi) >> 1;
     if (samples[mid].distanceMeters <= targetMeters) lo = mid;
@@ -103,6 +126,7 @@ export function createPlaybackController(options = {}) {
   let loop = false;
   let rafId = 0;
   let lastTickMs = 0;
+  let lastSampleIdx = -1;
   let smoothedBearing = null;
   let camLat = null;
   let camLon = null;
@@ -238,8 +262,9 @@ export function createPlaybackController(options = {}) {
 
   function emitFrame(dtSec = 0) {
     if (samples.length < 2 || totalDistanceMeters <= 0) return;
-    const pos = samplePositionAtDistance(samples, distanceMeters);
+    const pos = samplePositionAtDistance(samples, distanceMeters, lastSampleIdx);
     if (!pos) return;
+    lastSampleIdx = pos.index;
     const bearingDeg = computeBearingAt(distanceMeters, dtSec);
     const camPose = computeCameraPose(pos, distanceMeters, dtSec);
     const grade = computeGradeAt(distanceMeters);

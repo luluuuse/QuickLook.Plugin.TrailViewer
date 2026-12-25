@@ -430,7 +430,7 @@ export function createEditorShell({
         if (!(meters > 0 && meters < total)) return;
         updateSplitHoverDisplay(null);
         overlay.showSplitPreviewAt?.(null);
-        store.apply('split', splitTrackAt(current, meters));
+        store.apply('split', splitTrackAt(current, meters), { owned: true });
       });
       plot.append(splitOverlay);
     }
@@ -586,7 +586,7 @@ export function createEditorShell({
         : '';
       diffEl.textContent = `${dist}${deltaText}`;
     }
-    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    requestAnimationFrame(() => handleLayoutChange());
   }
 
   function updateModeHint() {
@@ -872,7 +872,7 @@ export function createEditorShell({
           name: nextName,
           description: nextDesc,
           activityType: nextActivity,
-        }));
+        }), { owned: true });
       }
       closeMetaPopover();
       titleBtn?.focus({ preventScroll: true });
@@ -1501,7 +1501,7 @@ export function createEditorShell({
         overlay.setTool('crop', 'split');
         mountCropOverlay();
         updateRail();
-        store.apply('split', splitTrackAt(store.getCurrent(), splitMeters));
+        store.apply('split', splitTrackAt(store.getCurrent(), splitMeters), { owned: true });
       });
       contextMenu.append(splitItem);
       const addWptItem = makeBtn('editor-context-item', 'editor-waypoint-add', t('editor.ctx.addWaypoint'), () => {
@@ -1527,7 +1527,7 @@ export function createEditorShell({
         const next = deleteWaypoint(store.getCurrent(), targetWptIndex);
         selectedWptIndex = -1;
         overlay.setSelectedWaypoint(-1);
-        store.apply('delete-waypoint', next);
+        store.apply('delete-waypoint', next, { owned: true });
         notifyToast(t('toast.editorWaypointDeleted'), 5000, 'info', {
           actionLabel: t('toast.undo'),
           onAction: () => store.undo(),
@@ -1544,7 +1544,7 @@ export function createEditorShell({
         const next = deleteTrackVertex(before, vertex.flatSegIndex, vertex.ptIndex);
         const afterPts = next?.tracks?.reduce((n, trk) => n + (trk.segments || []).reduce((m, s) => m + s.length, 0), 0) || 0;
         if (afterPts !== beforePts) {
-          store.apply('delete-vertex', next);
+          store.apply('delete-vertex', next, { owned: true });
         }
       });
       contextMenu.append(delVertexItem);
@@ -1707,7 +1707,7 @@ export function createEditorShell({
         if (activeTool === 'crop' && activeSubMode === 'append' && drawerOpen) renderDrawer();
       });
     }
-    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    requestAnimationFrame(() => handleLayoutChange());
   }
 
   let closeAnimTimer = 0;
