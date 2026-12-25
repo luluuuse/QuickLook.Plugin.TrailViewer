@@ -453,7 +453,7 @@ function drawSwissNorthArrow(ctx, x, y, inkCol, muteCol) {
 
 function drawHardestCard(ctx, skin, ds, { zh }) {
   drawTopoBackground(ctx, skin, 5);
-  const tr = ds.hardestTrack || ds.tracks[0];
+  const tr = ds.hardestTrack || ds.tracks?.[0];
   if (!tr) {
     ctx.save();
     ctx.font = `600 26px ${FONT_SANS}`;
@@ -497,7 +497,8 @@ function drawHardestCard(ctx, skin, ds, { zh }) {
   ctx.fillText(truncateText(ctx, title, contentW), padX, 268);
 
   const metaParts = [];
-  if (tr.startTime) metaParts.push(fmtDateShort(tr.startTime, zh));
+  const hardestDate = fmtDateShort(tr.dayKey, zh, tr.startTime);
+  if (hardestDate) metaParts.push(hardestDate);
   if (tr.region) metaParts.push(zh ? tr.region.zh : tr.region.en);
   if (tr.maxEle) metaParts.push(zh ? `最高海拔 ${fmtEle(tr.maxEle)}` : `Peak ${fmtEle(tr.maxEle)}`);
   ctx.font = `600 24px ${FONT_SANS}`;
@@ -2134,7 +2135,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
       sub1: early ? trackTitle(early, zh) : (zh ? '暂无记录' : 'No data'),
       sub2: early?.preDawnMinutes > 0
         ? (zh ? `日出前 ${fmtMinSpan(early.preDawnMinutes, true)}` : `${fmtMinSpan(early.preDawnMinutes, false)} pre-dawn`)
-        : (early ? fmtDateShort(early.startTime, zh) : ''),
+        : (early ? fmtDateShort(early.dayKey, zh, early.startTime) : ''),
       color: skin.gold,
     },
     {
@@ -2145,7 +2146,7 @@ function drawSolarCard(ctx, skin, ds, { zh }) {
       sub1: late ? trackTitle(late, zh) : (zh ? '暂无记录' : 'No data'),
       sub2: late?.afterDuskMinutes > 0
         ? (zh ? `日落后 ${fmtMinSpan(late.afterDuskMinutes, true)}` : `${fmtMinSpan(late.afterDuskMinutes, false)} after-dusk`)
-        : (late ? fmtDateShort(late.endTime, zh) : ''),
+        : (late ? fmtDateShort(late.endDayKey || late.dayKey, zh, late.endTime) : ''),
       color: lateIconColor,
     },
     {

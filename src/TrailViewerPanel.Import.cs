@@ -122,8 +122,18 @@ internal sealed partial class TrailViewerPanel
             var owner = Window.GetWindow(this);
             var english = !ViewerPreferences.IsChinese();
             var minRecapNeed = 2;
-            if (parts.Length >= 3 && int.TryParse(Uri.UnescapeDataString(parts[2]), out var parsedNeed) && parsedNeed >= 1 && parsedNeed <= 20)
-                minRecapNeed = parsedNeed;
+            if (parts.Length >= 3)
+            {
+                try
+                {
+                    if (int.TryParse(Uri.UnescapeDataString(parts[2]), out var parsedNeed) && parsedNeed >= 1 && parsedNeed <= 20)
+                        minRecapNeed = parsedNeed;
+                }
+                catch (UriFormatException)
+                {
+                    // Keep default threshold when query argument has malformed percent-encoding.
+                }
+            }
 
             TrackPickerDialog.MultiPickResult pickResult;
             using (BeginModalTextInput())
@@ -334,7 +344,11 @@ internal sealed partial class TrailViewerPanel
             }
             var folder = Path.GetDirectoryName(Path.GetFullPath(_sourcePath));
             if (string.IsNullOrEmpty(folder))
+            {
+                if (!_disposed)
+                    _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 1, "", "file not found"));
                 return;
+            }
             string candidate;
             try
             {
@@ -360,6 +374,8 @@ internal sealed partial class TrailViewerPanel
         }
         else
         {
+            if (!_disposed)
+                _ = PostToViewerMessageAsync(ViewerMessages.TrackImportResult(id, 1, "", "unsupported import mode"));
             return;
         }
 

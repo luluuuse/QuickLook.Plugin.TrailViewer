@@ -75,11 +75,12 @@ function parseTrackElement(trackEl) {
     const hrNode = firstChild(tp, 'HeartRateBpm');
     const hrRaw = hrNode ? parseFinite(childText(hrNode, 'Value')) : null;
     const heartRate = hrRaw !== null && isValidHeartRate(hrRaw) ? Math.round(hrRaw) : null;
+    /** @type {import('./types.js').TrackPoint} */
     const pt = {
       lat: pos.lat,
       lon: pos.lon,
-      time,
     };
+    if (time !== null) pt.time = time;
     if (ele !== null) pt.ele = ele;
     if (heartRate !== null) pt.heartRate = heartRate;
     segment.push(pt);
@@ -90,6 +91,7 @@ function parseTrackElement(trackEl) {
 /**
  * Parses an already-parsed Garmin TCX XML Document into a standard ParsedTrack.
  * Supports both `<Activities>/<Activity>` and `<Courses>/<Course>` (including `<CoursePoint>`).
+ * @returns {import('./types.js').ParsedTrack}
  */
 export function parseTcxDocument(doc) {
   const root = doc?.documentElement;
@@ -166,13 +168,14 @@ export function parseTcxDocument(doc) {
       const description = childText(cp, 'Notes') || null;
       const time = parseDate(childText(cp, 'Time'));
       const ele = parseFinite(childText(cp, 'AltitudeMeters'));
+      /** @type {import('./types.js').TrackPoint} */
       const wpt = {
         lat: pos.lat,
         lon: pos.lon,
-        time,
-        name,
-        description,
       };
+      if (time !== null) wpt.time = time;
+      if (name !== null) wpt.name = name;
+      if (description !== null) wpt.description = description;
       if (ele !== null) wpt.ele = ele;
       waypoints.push(wpt);
     }
@@ -195,6 +198,7 @@ export function parseTcxDocument(doc) {
   };
 }
 
+/** @returns {import('./types.js').ParsedTrack} */
 export function parseTcx(xmlText) {
   return parseTcxDocument(parseXml(xmlText));
 }

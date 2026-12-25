@@ -432,9 +432,15 @@ export function createEditorSession(deps) {
     setViewMode(entering.state);
     const { session } = entering;
     let committed = false;
+    let hiddenBaseTrack = false;
     try {
       await ensureEditorLoaded();
       if (!editorShell || !editorOverlay || editorStore?.isActive()) return;
+      const nextMode = commitEnterEditor(getViewMode(), session);
+      if (!nextMode) return;
+      setViewMode(nextMode);
+      committed = true;
+
       const measurementController = getMeasurementController();
       if (measurementController?.active()) measurementController.stop();
       getTrackViewController()?.reset();
@@ -452,15 +458,27 @@ export function createEditorSession(deps) {
       activeLayer?.setBaseVisible?.(false);
       activeLayer?.setAnnotationMarkersVisible?.(false);
       waypointController?.setEditingSuspended?.(true);
+      hiddenBaseTrack = true;
       editorOverlay.setWaypointsVisible(waypointController?.visible?.() ?? true);
-      const nextMode = commitEnterEditor(getViewMode(), session);
-      if (!nextMode) return;
-      setViewMode(nextMode);
-      committed = true;
       editorShell.open({ parsed: source, initialTool, initialSubMode, cropRange });
       requestAnimationFrame(() => {
         getMapViewController()?.refreshControls({ refitHome: true, revealFocus: false });
       });
+    } catch (err) {
+      if (committed) {
+        setViewMode(exitEditor(getViewMode()));
+      }
+      if (hiddenBaseTrack) {
+        const activeLayer = getActiveTrackLayer();
+        if (savedColorModeBeforeEdit) {
+          activeLayer?.setColorMode?.(savedColorModeBeforeEdit);
+          savedColorModeBeforeEdit = null;
+        }
+        activeLayer?.setBaseVisible?.(true);
+        activeLayer?.setAnnotationMarkersVisible?.(waypointController?.visible?.() ?? true);
+        waypointController?.setEditingSuspended?.(false);
+      }
+      throw err;
     } finally {
       if (!committed) {
         setViewMode(abortEnterEditor(getViewMode(), session));

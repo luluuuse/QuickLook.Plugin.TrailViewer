@@ -119,6 +119,7 @@ export function createCompareSession(deps) {
   let recapModuleRef = null;
   /** @type {{ relabel: () => void, refreshVisibility: () => void } | null} */
   let seasonalRecapCtrl = null;
+  let recapOpening = false;
 
   function nextComparisonColor() {
     const used = new Set(comparisonTracks.map((item) => item.color));
@@ -163,13 +164,15 @@ export function createCompareSession(deps) {
   }
 
   function formatSignedDistanceDelta(deltaMeters) {
-    const sign = deltaMeters >= 0 ? '+' : '-';
-    return `${sign}${formatDistance(Math.abs(deltaMeters))}`;
+    const safe = Number.isFinite(deltaMeters) ? deltaMeters : 0;
+    const sign = safe >= 0 ? '+' : '-';
+    return `${sign}${formatDistance(Math.abs(safe))}`;
   }
 
   function formatSignedElevationDelta(deltaMeters) {
-    const sign = deltaMeters >= 0 ? '+' : '-';
-    return `${sign}${formatElevation(Math.abs(deltaMeters))}`;
+    const safe = Number.isFinite(deltaMeters) ? deltaMeters : 0;
+    const sign = safe >= 0 ? '+' : '-';
+    return `${sign}${formatElevation(Math.abs(safe))}`;
   }
 
   function comparisonMetricsText(item) {
@@ -519,6 +522,8 @@ export function createCompareSession(deps) {
   }
 
   async function openAnnualRecap() {
+    if (recapOpening) return;
+    recapOpening = true;
     try {
       const [mod] = await Promise.all([
         import('./recap-studio.js'),
@@ -586,6 +591,8 @@ export function createCompareSession(deps) {
       });
     } catch (err) {
       showToast(t('recap.openFailed', { detail: err?.message || String(err) }), 4000);
+    } finally {
+      recapOpening = false;
     }
   }
 
@@ -605,6 +612,7 @@ export function createCompareSession(deps) {
           name: String(effectiveNeed),
           onItem: (item) => {
             streamQueue = streamQueue.then(async () => {
+              if (getEditorStore()?.isActive()) return;
               const total = Number(item?.total) || 0;
               const idx = Number(item?.index) || 0;
               if (total > 2) {
@@ -629,6 +637,7 @@ export function createCompareSession(deps) {
           },
         });
         await streamQueue;
+        if (getEditorStore()?.isActive()) return { cancelled: true, openedRecap: false };
         if (!res || res.cancelled) return { cancelled: true, openedRecap: false };
         if (!res.ok) {
           showToast(t('compare.failed', { detail: formatCompareError(res.detail || res.error) }), 4000);
@@ -649,13 +658,19 @@ export function createCompareSession(deps) {
         }
         if (res.name === '__multi__' && res.text) {
           const list = JSON.parse(res.text);
-          const entries = (Array.isArray(list) ? list : [])
-            .filter((item) => item && typeof item.base64 === 'string' && item.base64.length > 0)
-            .map((item) => ({
-              name: item.name || 'Reference',
-              sourceId: item.sourceId || null,
-              bytes: decodeBase64Bytes(item.base64),
-            }));
+          const entries = [];
+          for (const item of Array.isArray(list) ? list : []) {
+            if (!item || typeof item.base64 !== 'string' || item.base64.length === 0) continue;
+            try {
+              entries.push({
+                name: item.name || 'Reference',
+                sourceId: item.sourceId || null,
+                bytes: decodeBase64Bytes(item.base64),
+              });
+            } catch {
+              // Skip malformed base64 entry without aborting the remaining tracks.
+            }
+          }
           if (entries.length === 0) {
             showToast(t('compare.failed', { detail: formatCompareError('no valid track files') }), 4000);
             return { cancelled: false, openedRecap: false };

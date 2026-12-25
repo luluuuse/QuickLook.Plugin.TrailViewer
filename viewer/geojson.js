@@ -38,7 +38,9 @@ function parseCoord(coord, extra = {}) {
     : (extra.ele !== null && extra.ele !== undefined ? parseFiniteCoord(extra.ele) : NaN);
   const ele = Number.isFinite(rawEle) ? rawEle : undefined;
   const time = extra.time ? parseDate(extra.time) : null;
-  const pt = { lat, lon, time };
+  /** @type {import('./types.js').TrackPoint} */
+  const pt = { lat, lon };
+  if (time !== null) pt.time = time;
   if (ele !== undefined) pt.ele = ele;
   if (extra.heartRate !== undefined && extra.heartRate !== null) {
     const hr = Number(extra.heartRate);
@@ -102,8 +104,8 @@ function collectGeometry(geometry, props, out) {
       if (pt) {
         out.waypoints.push({
           ...pt,
-          name: name ? String(name) : null,
-          description: description ? String(description) : null,
+          ...(name ? { name: String(name) } : {}),
+          ...(description ? { description: String(description) } : {}),
           ...(icon ? { icon: String(icon) } : {}),
         });
       }
@@ -116,8 +118,8 @@ function collectGeometry(geometry, props, out) {
         if (pt) {
           out.waypoints.push({
             ...pt,
-            name: name ? String(name) : null,
-            description: description ? String(description) : null,
+            ...(name ? { name: String(name) } : {}),
+            ...(description ? { description: String(description) } : {}),
             ...(icon ? { icon: String(icon) } : {}),
           });
         }
@@ -158,6 +160,7 @@ function collectGeometry(geometry, props, out) {
 /**
  * Parses an RFC 7946 GeoJSON string (FeatureCollection, Feature, or raw Geometry)
  * into a standard ParsedTrack.
+ * @returns {import('./types.js').ParsedTrack}
  */
 export function parseGeoJson(rawText) {
   let root;

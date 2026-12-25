@@ -15,6 +15,8 @@ internal sealed partial class TrailViewerPanel
 {
     private void OnWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
+        if (_disposed)
+            return;
         if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var origin)
             || !string.Equals(origin.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             || origin.Host != AppHost)
@@ -99,6 +101,7 @@ internal sealed partial class TrailViewerPanel
 
     private void SaveViewerSettings(string query)
     {
+        if (_disposed) return;
         var previous = _tileCacheOptions;
         ViewerPreferences.SaveFromQuery(query);
         var nextHostTheme = ViewerPreferences.ResolveHostTheme();
@@ -147,6 +150,7 @@ internal sealed partial class TrailViewerPanel
 
     private void SaveCustomSources(string json)
     {
+        if (_disposed) return;
         _ = CustomSourceStore.SaveJson(json);
         var matchers = TileCache.BuildCustomHostMatchers(CustomSourceStore.LoadJson());
         _customHostMatchers = matchers;
@@ -160,6 +164,7 @@ internal sealed partial class TrailViewerPanel
 
     private void SaveRecapPeaks(string json)
     {
+        if (_disposed) return;
         var seq = System.Threading.Interlocked.Increment(ref _recapPeakSaveSeq);
         _ = Task.Run(() =>
         {

@@ -101,13 +101,19 @@ const src = params.get('src');
 const fileName = params.get('name') || fileNameFromSource(src);
 const appVersion = params.get('ver') || '';
 const timing = {
+  /** @type {number | null} */
   parseMs: null,
+  /** @type {number | null} */
   prepareMs: null,
+  /** @type {number | null} */
   readyMs: null,
+  /** @type {number | null} */
   firstPaintMs: null,
+  /** @type {number | null} */
   splitFirstOpenMs: null,
 };
 const hostBridge = createHostBridge();
+hostBridge.bufferEarlyMessages();
 const {
   hasHost: hasQuickLookHost,
   post,
@@ -134,7 +140,7 @@ let attachmentExporter = null;
 
 function fileNameFromSource(source) {
   if (!source) return t('file.untitled');
-  const leaf = source.split('?')[0].split('/').pop() || '';
+  const leaf = source.split(/[?#]/)[0].split('/').pop() || '';
   try {
     return decodeURIComponent(leaf) || t('file.untitled');
   } catch {
@@ -204,6 +210,10 @@ function buildNoGpsSummaryRows(details) {
 function showError(text, activityDetails = null) {
   document.body.classList.add('failed');
   const box = document.getElementById('message');
+  if (!box) {
+    post(`error:${text}`);
+    return;
+  }
   const summaryRows = buildNoGpsSummaryRows(activityDetails);
   const hasActivitySummary = summaryRows.length > 0;
   box.classList.toggle('has-activity-summary', hasActivitySummary);
@@ -351,7 +361,7 @@ let latestSplitOpts = null;
  */
 function renderSplitPlaceholder(nextSummary, opts = {}) {
   if (!splitPanelEl) return;
-  const count = Number.isFinite(opts.count) ? opts.count : 0;
+  const count = typeof opts.count === 'number' && Number.isFinite(opts.count) ? opts.count : 0;
   const available = Boolean(opts.available) && count > 0;
   splitPanelEl.hidden = !available;
   splitPanelEl.dataset.mode = 'basic';
@@ -728,9 +738,9 @@ let compareSessionPromise = null;
 let seasonalRecapFallbackCtrl = null;
 function getSeasonalRecapWindowFallback() {
   const now = new Date();
-  const month = now.getMonth() + 1;
-  if (month === 11 || month === 12) return { active: true, year: now.getFullYear() };
-  if (month === 1) return { active: true, year: now.getFullYear() - 1 };
+  const month = now.getMonth();
+  if (month === 11) return { active: true, year: now.getFullYear() };
+  if (month === 0) return { active: true, year: now.getFullYear() - 1 };
   return { active: false, year: now.getFullYear() };
 }
 function ensureCompareSession() {
@@ -784,8 +794,8 @@ const compareSession = {
   mountSeasonalRecapControl(LRef, mapRef) {
     if (realCompareSession) return realCompareSession.mountSeasonalRecapControl(LRef, mapRef);
     const info = getSeasonalRecapWindowFallback();
-    const dismissKey = `seasonalRecapDismissed:${info.year}`;
-    if (!info.active || readStored(dismissKey) === '1') return null;
+    const dismissKey = 'trailviewer.recap.promoDismissed.v1';
+    if (!info.active || readStored(dismissKey) === String(info.year)) return null;
     let wrap = null;
     let labelEl = null;
     let mainBtn = null;
@@ -819,7 +829,7 @@ const compareSession = {
         closeBtn.type = 'button';
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          writeStored(dismissKey, '1');
+          writeStored(dismissKey, String(info.year));
           if (wrap) wrap.hidden = true;
           compareSession.layoutCompareBanner();
         });
@@ -1178,10 +1188,10 @@ async function main() {
   }
   const initialTargets = coordinateTargets(gpx);
   const initialAnchor = initialTargets.start || initialTargets.center;
-  setTrackTimezoneByLongitude(initialAnchor?.lon, initialAnchor?.lat);
+  setTrackTimezoneByLongitude(initialAnchor?.lon, /** @type {any} */ (initialAnchor?.lat));
   // Worked out once: the summary box and the profile read the same numbers, and neither recomputes on a
   // language switch.
-  const elevations = summary.elevation ? profileController.read(gpx, routeModel) : null;
+  const elevations = summary.elevation ? profileController.read(gpx, /** @type {any} */ (routeModel)) : null;
   const hikeEstimate = elevations ? gradeAwareHikeSeconds({
     distance: summary.distanceMeters,
     ascent: elevations.ascent,
@@ -1206,7 +1216,7 @@ async function main() {
   loadSplitsData = () => {
     if (!splitData) {
       const splitStarted = performance.now();
-      splitData = analyseSplits(liveState.gpx, liveState.summary, liveState.routeModel, distanceStepMeters());
+      splitData = analyseSplits(liveState.gpx, liveState.summary, /** @type {any} */ (liveState.routeModel), distanceStepMeters());
       timing.splitFirstOpenMs = performance.now() - splitStarted;
     }
     return splitData;
@@ -1264,6 +1274,7 @@ async function main() {
     syncHostTitleMeta(liveState.summary, liveState.elevations);
     measurement.relabel();
     toolboxController.relabel();
+    commandPalette?.relabel?.();
     waypointController.relabel();
     trackViewController?.relabel?.();
     repaintLocalized();
@@ -1283,10 +1294,10 @@ async function main() {
     active3D()?.refreshScale?.();
     requestAnimationFrame(() => mapViewController.refreshControls());
   }
-  const tracks = trackLayer.draw(map, gpx, routeModel);
+  const tracks = trackLayer.draw(map, gpx, /** @type {any} */ (routeModel));
   activeTrackLayer = tracks;
   const waypointBounds = waypointController.draw(
-    map, gpx, tracks.segments, tracks.navigationMarks, routeModel, tracks.annotationCount,
+    map, gpx, tracks.segments, tracks.navigationMarks, /** @type {any} */ (routeModel), tracks.annotationCount,
   );
   tracks.bounds.extend(waypointBounds);
   const bounds = tracks.bounds;
@@ -1580,7 +1591,7 @@ async function main() {
   };
   // The user's own sources must be registered before the switcher builds its provider list. The host file wins;
   // ordinary browser runs keep using localStorage.
-  const initialCustomSources = loadCustomProviders(undefined, runtimeConfig.customSources);
+  const initialCustomSources = loadCustomProviders(undefined, /** @type {any} */ (runtimeConfig.customSources));
   if (hasQuickLookHost && runtimeConfig.customSources === undefined && initialCustomSources.length > 0) {
     persistCustomSources(initialCustomSources);
   }
@@ -1902,7 +1913,7 @@ async function main() {
             openTrackEditor,
             pickComparisonTrack,
             openAnnualRecap: triggerAnnualRecapFlow,
-            copySummary: () => copySummaryText(trackSummaryText(liveState.gpx, liveState.summary, liveState.elevations, fileName)),
+            copySummary: () => copySummaryText(trackSummaryText(liveState.gpx, liveState.summary, liveState.elevations, liveState.fileName || fileName)),
             toggleChrome,
             isImperial: isImperial(),
             toggleUnits: () => {
@@ -2030,7 +2041,7 @@ async function main() {
       return;
     }
     if (action === 'copySummary') {
-      void copySummaryText(trackSummaryText(liveState.gpx, liveState.summary, liveState.elevations, fileName));
+      void copySummaryText(trackSummaryText(liveState.gpx, liveState.summary, liveState.elevations, liveState.fileName || fileName));
     } else if (action === 'openExport') {
       toolboxController?.openView?.('export');
     } else if (action === 'openAttachments') {
@@ -2112,6 +2123,7 @@ async function main() {
     waypointController.destroy();
     photoViewer.destroy();
     overlayScrollbars?.destroy?.();
+    hostBridge.destroy();
   }, { once: true });
   const overlayScrollbars = installOverlayScrollbars();
   installViewerMessages(api, clipboardResult);

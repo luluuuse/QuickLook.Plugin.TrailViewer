@@ -355,7 +355,7 @@ internal sealed partial class TrailViewerPanel
                             ["newName"] = newFileName,
                         });
                     }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                     {
                         results.Add(new Dictionary<string, object>
                         {
@@ -368,6 +368,9 @@ internal sealed partial class TrailViewerPanel
                     }
                 }
             });
+
+            if (_disposed)
+                return;
 
             // Apply path state mutations and clear stale save approval on the UI thread.
             foreach (var renamed in succeededRenames)

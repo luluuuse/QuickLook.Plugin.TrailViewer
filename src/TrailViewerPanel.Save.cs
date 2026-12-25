@@ -124,6 +124,10 @@ internal sealed partial class TrailViewerPanel
         {
             result = await attachments.DownloadAsync(body);
         }
+        catch (OperationCanceledException) when (_disposed || _lifecycle.IsCancellationRequested)
+        {
+            return;
+        }
         catch (Exception ex) when (ex is InvalidDataException or FormatException or UriFormatException)
         {
             var parts = body.Split(new[] { '\t' }, 3);
@@ -262,7 +266,10 @@ internal sealed partial class TrailViewerPanel
             return;
         }
         if (picture == null)
+        {
+            FailExport("no active export");
             return;
+        }
 
         string target;
         try
@@ -357,7 +364,11 @@ internal sealed partial class TrailViewerPanel
             return;
         }
         if (payload == null)
+        {
+            if (!string.IsNullOrEmpty(id))
+                _ = PostToViewerMessageAsync(ViewerMessages.TrackSaveResult(id, 1, "", "no active save"));
             return;
+        }
 
         // Yield off CoreWebView2.WebMessageReceived before pumping a modal SaveFileDialog.
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Normal);

@@ -18,8 +18,8 @@ export function createPhotoViewer({
   formatters,
   formatCoord,
   t,
-  onNavigate = null,
-  getStopPosition = null,
+  onNavigate = /** @type {((delta: number) => void) | null} */ (null),
+  getStopPosition = /** @type {((point: any) => { position: number, total: number } | null) | null} */ (null),
 }) {
   let root = null;
   let stage = null;
@@ -352,6 +352,10 @@ export function createPhotoViewer({
     if (zoomOutput) paintZoom();
   }
 
+  /**
+   * @param {number} direction
+   * @param {MouseEvent | PointerEvent | WheelEvent | null} [originEvent]
+   */
   function setZoom(direction, originEvent = null) {
     if (!viewScale) return;
     const next = direction > 0

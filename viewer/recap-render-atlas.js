@@ -1439,8 +1439,8 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
 
   const spanPair = ds.spanPair;
   const isEW = spanPair?.axis === 'ew';
-  const fromTrack = spanPair?.from || ds.extremes.northTrack;
-  const toTrack = spanPair?.to || ds.extremes.southTrack;
+  const fromTrack = spanPair?.from || ds.extremes?.northTrack;
+  const toTrack = spanPair?.to || ds.extremes?.southTrack;
   const fromName = fromTrack ? trackTitle(fromTrack, zh) : '--';
   const toName = toTrack ? trackTitle(toTrack, zh) : '--';
   const fromPrefix = isEW ? (zh ? '最西 · ' : 'West · ') : (zh ? '最北 · ' : 'North · ');
@@ -1472,7 +1472,8 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
 
   ctx.font = `600 27px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
-  const evRatio = ds.everestRatio.toFixed(2);
+  const everestRatio = Number.isFinite(ds.everestRatio) ? ds.everestRatio : 0;
+  const evRatio = everestRatio.toFixed(2);
   const evHeight = isImperial() ? '29,031.7ft' : '8,848.86m';
   ctx.fillText(
     zh
@@ -1487,11 +1488,11 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
   const barY = 334;
   const barW = FULL_W - 112;
   const barH = 14;
-  const maxEverest = Math.max(1, Math.ceil(ds.everestRatio));
+  const maxEverest = Math.max(1, Math.ceil(everestRatio));
   drawRoundedRect(ctx, barX, barY, barW, barH, 7);
   ctx.fillStyle = skin.cardBgStrong;
   ctx.fill();
-  const fillFrac = Math.max(0.06, Math.min(1, ds.everestRatio / maxEverest));
+  const fillFrac = Math.max(0.06, Math.min(1, everestRatio / maxEverest));
   drawRoundedRect(ctx, barX, barY, barW * fillFrac, barH, 7);
   const barGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
   barGrad.addColorStop(0, skin.accentAlt);
@@ -1772,7 +1773,7 @@ function drawElevationCard(ctx, skin, ds, { zh }) {
 
       ctx.font = `500 14px ${FONT_SANS}`;
       ctx.fillStyle = skin.inkMute;
-      const metaStr = [fmtDateShort(tr.startTime, zh), fmtDist(tr.distanceMeters)].filter(Boolean).join(' · ');
+      const metaStr = [fmtDateShort(tr.dayKey, zh, tr.startTime), fmtDist(tr.distanceMeters)].filter(Boolean).join(' · ');
       ctx.fillText(truncateText(ctx, metaStr, 204), labelLeft + 30, cy + 18);
 
       // Middle dumbbell bar: true minEle -> maxEle
@@ -2039,8 +2040,8 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
           ? `当月 ${ds.peakMonthCount} 次出行（占全年 ${peakShare}%）· ${monthNamesZh[peakDistMonthIdx]} 里程峰值 ${fmtKmRound(peakDistMonthVal)}`
           : `${ds.peakMonthCount} trips (${peakShare}%) · ${monthNamesEn[peakDistMonthIdx]} distance peak ${fmtKmRound(peakDistMonthVal)}`)
         : (zh
-          ? `当月 ${ds.peakMonthCount} 次出行 · 累计 ${fmtKm(ds.monthlyDistKm[ds.peakMonthIndex])} · 占全年 ${peakShare}%`
-          : `${ds.peakMonthCount} trips · ${fmtKm(ds.monthlyDistKm[ds.peakMonthIndex])} · ${peakShare}% of annual total`)))
+          ? `当月 ${ds.peakMonthCount} 次出行 · 累计 ${fmtKm(ds.monthlyDistKm?.[ds.peakMonthIndex])} · 占全年 ${peakShare}%`
+          : `${ds.peakMonthCount} trips · ${fmtKm(ds.monthlyDistKm?.[ds.peakMonthIndex])} · ${peakShare}% of annual total`)))
     : (zh ? `全年累计移动时长 ${fmtHours(ds.totalMovingSeconds, true)}` : `${fmtHours(ds.totalMovingSeconds, false)} total moving time`);
   ctx.fillText(sub, 56, 304);
   ctx.restore();
@@ -2123,19 +2124,20 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   }
 
   const kmToDisplay = (km) => (isImperial() ? (km * 1000) / METERS_PER_MILE : km);
-  const monthlyDistDisp = ds.monthlyDistKm.map((km) => kmToDisplay(km || 0));
+  const monthlyDistKm = Array.isArray(ds.monthlyDistKm) ? ds.monthlyDistKm : new Array(12).fill(0);
+  const monthlyDistDisp = monthlyDistKm.map((km) => kmToDisplay(km || 0));
   const maxMonthDisp = Math.max(10, ...monthlyDistDisp);
   const distStep = maxMonthDisp > 160 ? 50 : (maxMonthDisp > 90 ? 30 : (maxMonthDisp > 45 ? 20 : 10));
   const maxAxisDisp = Math.max(distStep * 2, Math.ceil((maxMonthDisp * 1.06) / distStep) * distStep);
-  const totalYearKm = ds.monthlyDistKm.reduce((s, v) => s + (v || 0), 0);
+  const totalYearKm = monthlyDistKm.reduce((s, v) => s + (v || 0), 0);
   const avgMonthlyKm = totalYearKm / 12;
   const avgMonthlyDisp = kmToDisplay(avgMonthlyKm);
 
   let peakKmMonthIdx = -1;
   let peakKmVal = 0;
   for (let m = 0; m < 12; m++) {
-    if ((ds.monthlyDistKm[m] || 0) > peakKmVal) {
-      peakKmVal = ds.monthlyDistKm[m] || 0;
+    if ((monthlyDistKm[m] || 0) > peakKmVal) {
+      peakKmVal = monthlyDistKm[m] || 0;
       peakKmMonthIdx = m;
     }
   }
@@ -2230,9 +2232,10 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
 
   // Stacked per-trip KM bars + km top label + month/count bottom rows
   const normalBarColor = isNavy ? '#7B96BF' : (isDark ? 'rgba(56, 211, 159, 0.68)' : '#0e7c66');
+  const monthlyCounts = Array.isArray(ds.monthlyCounts) ? ds.monthlyCounts : new Array(12).fill(0);
   for (let m = 0; m < 12; m++) {
-    const cnt = ds.monthlyCounts[m] || 0;
-    const mKm = ds.monthlyDistKm[m] || 0;
+    const cnt = monthlyCounts[m] || 0;
+    const mKm = monthlyDistKm[m] || 0;
     const mTracks = monthlyTracks[m];
     const cx = plotLeft + m * colW + colW / 2;
     const bx = cx - barW / 2;
@@ -2437,10 +2440,10 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
     }
   }
 
-  // Render 53 weeks x 7 days (Mon..Sun)
-  const jan1 = new Date(heatYear, 0, 1);
-  const dec31 = new Date(heatYear, 11, 31);
-  const startDow = (jan1.getDay() + 6) % 7; // 0=Mon..6=Sun
+  // Render 53 weeks x 7 days (Mon..Sun) using pure UTC dates so DST transitions never skew day counts.
+  const jan1 = new Date(Date.UTC(heatYear, 0, 1));
+  const dec31 = new Date(Date.UTC(heatYear, 11, 31));
+  const startDow = (jan1.getUTCDay() + 6) % 7; // 0=Mon..6=Sun
   const totalDaysInYear = Math.round((dec31.getTime() - jan1.getTime()) / 86400000) + 1;
   const totalWeeks = Math.ceil((startDow + totalDaysInYear) / 7);
 
@@ -2467,8 +2470,8 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.textAlign = 'left';
   ctx.font = `600 13px ${FONT_MONO}`;
   for (let dayOff = 0; dayOff < totalDaysInYear; dayOff++) {
-    const d = new Date(heatYear, 0, 1 + dayOff);
-    const m = d.getMonth();
+    const d = new Date(Date.UTC(heatYear, 0, 1 + dayOff));
+    const m = d.getUTCMonth();
     const wk = Math.floor((startDow + dayOff) / 7);
     const dow = (startDow + dayOff) % 7;
 
@@ -2478,7 +2481,7 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
       ctx.fillText(zh ? `${m + 1}月` : monthNamesEn[m].slice(0, 3), gridLeft + wk * step, gridTop - 16);
     }
 
-    const dk = `${heatYear}-${String(m + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const dk = `${heatYear}-${String(m + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
     const st = dayStatus.get(dk);
     drawRoundedRect(ctx, gridLeft + wk * step, gridTop + dow * step, cellSize, cellSize, 3);
     ctx.fillStyle = st === 'multi' ? multiColor : (st === 'single' ? singleColor : restColor);
@@ -2508,17 +2511,18 @@ function drawRhythmCard(ctx, skin, ds, { zh }) {
   ctx.restore();
 
   // 3. Compact 4-Column Seasonal Breakdown Strip
+  const seasonCounts = Array.isArray(ds.seasonCounts) ? ds.seasonCounts : [0, 0, 0, 0];
   const seasonDist = [
-    (ds.monthlyDistKm[2] || 0) + (ds.monthlyDistKm[3] || 0) + (ds.monthlyDistKm[4] || 0),
-    (ds.monthlyDistKm[5] || 0) + (ds.monthlyDistKm[6] || 0) + (ds.monthlyDistKm[7] || 0),
-    (ds.monthlyDistKm[8] || 0) + (ds.monthlyDistKm[9] || 0) + (ds.monthlyDistKm[10] || 0),
-    (ds.monthlyDistKm[11] || 0) + (ds.monthlyDistKm[0] || 0) + (ds.monthlyDistKm[1] || 0),
+    (monthlyDistKm[2] || 0) + (monthlyDistKm[3] || 0) + (monthlyDistKm[4] || 0),
+    (monthlyDistKm[5] || 0) + (monthlyDistKm[6] || 0) + (monthlyDistKm[7] || 0),
+    (monthlyDistKm[8] || 0) + (monthlyDistKm[9] || 0) + (monthlyDistKm[10] || 0),
+    (monthlyDistKm[11] || 0) + (monthlyDistKm[0] || 0) + (monthlyDistKm[1] || 0),
   ];
   const seasons = [
-    { name: zh ? '春' : 'SPRING', sub: zh ? '3–5月' : 'MAR–MAY', count: ds.seasonCounts[0], km: seasonDist[0] },
-    { name: zh ? '夏' : 'SUMMER', sub: zh ? '6–8月' : 'JUN–AUG', count: ds.seasonCounts[1], km: seasonDist[1] },
-    { name: zh ? '秋' : 'AUTUMN', sub: zh ? '9–11月' : 'SEP–NOV', count: ds.seasonCounts[2], km: seasonDist[2] },
-    { name: zh ? '冬' : 'WINTER', sub: zh ? '12–2月' : 'DEC–FEB', count: ds.seasonCounts[3], km: seasonDist[3] },
+    { name: zh ? '春' : 'SPRING', sub: zh ? '3–5月' : 'MAR–MAY', count: seasonCounts[0] || 0, km: seasonDist[0] },
+    { name: zh ? '夏' : 'SUMMER', sub: zh ? '6–8月' : 'JUN–AUG', count: seasonCounts[1] || 0, km: seasonDist[1] },
+    { name: zh ? '秋' : 'AUTUMN', sub: zh ? '9–11月' : 'SEP–NOV', count: seasonCounts[2] || 0, km: seasonDist[2] },
+    { name: zh ? '冬' : 'WINTER', sub: zh ? '12–2月' : 'DEC–FEB', count: seasonCounts[3] || 0, km: seasonDist[3] },
   ];
   const maxSeasonCount = Math.max(1, ...seasons.map((s) => s.count));
   const totalSeasonCount = Math.max(1, seasons.reduce((a, b) => a + b.count, 0));

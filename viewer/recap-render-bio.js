@@ -333,8 +333,8 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
   const nameW = ctx.measureText(clampedName).width;
 
   const detailParts = [];
-  if (hr.maxHrTrack?.startTime) {
-    const dStr = fmtDateShort(hr.maxHrTrack.startTime, zh);
+  if (hr.maxHrTrack?.dayKey || hr.maxHrTrack?.startTime) {
+    const dStr = fmtDateShort(hr.maxHrTrack.dayKey, zh, hr.maxHrTrack.startTime);
     if (dStr) detailParts.push(dStr);
   }
   if (moment && Number.isFinite(moment.distanceMeters) && moment.distanceMeters > 0) {
@@ -521,7 +521,7 @@ function drawHeartCard(ctx, skin, ds, { zh }) {
     ctx.fillText(title, padX + 32, rowTop + 46);
 
     const subText = [
-      fmtDateShort(tr.startTime, zh),
+      fmtDateShort(tr.dayKey, zh, tr.startTime),
       fmtDist(tr.distanceMeters),
       `+${fmtEle(tr.ascent)}`,
     ].filter(Boolean).join(' · ');
@@ -809,9 +809,12 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   const arcWeightSum = Math.max(1, arcWeights.reduce((a, b) => a + b, 0));
 
   const getTrackSeason = (tr) => {
+    const dayKeyMonth = typeof tr.dayKey === 'string' && /^\d{4}-(\d{2})-\d{2}$/.test(tr.dayKey)
+      ? Number(tr.dayKey.slice(5, 7)) - 1
+      : -1;
     const m = Number.isFinite(tr.month)
       ? tr.month
-      : (tr.startTime instanceof Date ? tr.startTime.getMonth() : -1);
+      : (dayKeyMonth >= 0 ? dayKeyMonth : (tr.startTime instanceof Date ? tr.startTime.getMonth() : -1));
     if (m >= 2 && m <= 4) return 0; // Spring
     if (m >= 5 && m <= 7) return 1; // Summer
     if (m >= 8 && m <= 10) return 2; // Autumn

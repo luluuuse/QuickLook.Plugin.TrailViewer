@@ -143,13 +143,32 @@ function trackTitle(tr, zh) {
 
 function fmtClockHour(hourFloat) {
   if (!Number.isFinite(hourFloat)) return '--:--';
-  const totalMin = Math.round(hourFloat * 60);
-  const h = Math.floor(totalMin / 60) % 24;
+  const totalMin = ((Math.round(hourFloat * 60) % 1440) + 1440) % 1440;
+  const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-function fmtDateShort(date, zh) {
+/**
+ * Formats a track date, preferring the track's timezone-corrected `YYYY-MM-DD` dayKey
+ * so cross-timezone and cross-year tracks never drift to the viewer machine's local timezone.
+ * @param {string | Date | null | undefined} dateOrDayKey
+ * @param {boolean} zh
+ * @param {Date | null} [fallbackDate]
+ */
+function fmtDateShort(dateOrDayKey, zh, fallbackDate = null) {
+  if (typeof dateOrDayKey === 'string') {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOrDayKey.trim());
+    if (match) {
+      const y = Number(match[1]);
+      const m = Number(match[2]);
+      const d = Number(match[3]);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return zh ? `${m}月${d}日` : `${y}.${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}`;
+      }
+    }
+  }
+  const date = dateOrDayKey instanceof Date ? dateOrDayKey : fallbackDate;
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
   const m = date.getMonth() + 1;
   const d = date.getDate();

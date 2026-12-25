@@ -493,7 +493,7 @@ export function parseFit(source) {
       const point = { lat, lon };
       const elevation = Number.isFinite(values[78]) ? values[78] : values[2];
       if (Number.isFinite(elevation)) point.ele = elevation / 5 - 500;
-      if (Number.isFinite(values[3]) && values[3] > 0 && values[3] <= 255) {
+      if (Number.isFinite(values[3]) && values[3] > 0 && values[3] < 255) {
         point.heartRate = values[3];
       }
       if (time) point.time = time;

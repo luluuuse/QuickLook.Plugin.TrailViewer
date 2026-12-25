@@ -65,9 +65,11 @@ internal sealed class ViewerMessageRouter
 
     internal ViewerMessageRouter(ViewerMessageActions actions) => _actions = actions;
 
-    internal void Route(string message)
+    internal void Route(string? message)
     {
-        if (message.StartsWith("export\t", StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(message))
+            return;
+        if (message!.StartsWith("export\t", StringComparison.Ordinal))
             _actions.BeginExport(message.Substring("export\t".Length));
         else if (message.StartsWith("exportchunk\t", StringComparison.Ordinal))
             _actions.AppendExport(message.Substring("exportchunk\t".Length));

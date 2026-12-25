@@ -45,9 +45,42 @@ export function createHostBridge() {
   const hasHost = Boolean(
     window.chrome?.webview?.postMessage && window.chrome.webview.addEventListener,
   );
+  let destroyed = false;
+  /** @type {((event: any) => void) | null} */
+  let activeMessageListener = null;
+  /** @type {((event: any) => void) | null} */
+  let earlyBufferListener = null;
+  /** @type {any[]} */
+  const earlyMessageQueue = [];
+  const MAX_EARLY_MESSAGES = 64;
+  /** @type {Array<() => void>} */
+  const teardownCallbacks = [];
 
   function post(message) {
-    window.chrome?.webview?.postMessage(message);
+    if (destroyed) return false;
+    try {
+      const target = window.chrome?.webview;
+      if (!target?.postMessage) return false;
+      target.postMessage(message);
+      return true;
+    } catch (err) {
+      recordDiagnostic('protocol', 'post-message-failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Parses a required integer wire field strictly so empty strings ("") never coerce to 0.
+   * @param {string | undefined} raw
+   */
+  function parseStrictInt(raw) {
+    if (typeof raw !== 'string') return NaN;
+    const trimmed = raw.trim();
+    if (!/^-?\d+$/.test(trimmed)) return NaN;
+    const num = Number(trimmed);
+    return Number.isSafeInteger(num) ? num : NaN;
   }
 
   function decodeMessage(value) {
@@ -94,7 +127,11 @@ export function createHostBridge() {
         reject(new Error('the clipboard did not respond'));
       }, 4000);
       pendingClipboard.set(id, { resolve, reject, timer });
-      post(`clipboard\t${id}\t${encodeURIComponent(text)}`);
+      if (!post(`clipboard\t${id}\t${encodeURIComponent(text)}`)) {
+        clearTimeout(timer);
+        pendingClipboard.delete(id);
+        reject(new Error('host bridge is unavailable'));
+      }
     });
   }
 
@@ -245,15 +282,20 @@ export function createHostBridge() {
         resolve({ ok: false, cancelled: false, path: '', detail: 'save timed out' });
       }, effectivePackRemote ? 600000 : (effectiveOverwrite ? 30000 : 300000));
       pendingTrackSaves.set(id, { resolve, timer, onProgress });
-      post(
+      let ok = post(
         `trackbegin\t${id}\t${totalChunks}\t${effectiveOverwrite ? '1' : '0'}`
         + `\t${encodeURIComponent(fileName)}\t${safeFormat}\t${effectivePackRemote ? '1' : '0'}`,
       );
-      for (let i = 0; i < totalChunks; i += 1) {
+      for (let i = 0; ok && i < totalChunks; i += 1) {
         const chunk = base64.slice(i * chunkSize, (i + 1) * chunkSize);
-        post(`trackchunk\t${id}\t${i}\t${chunk}`);
+        ok = post(`trackchunk\t${id}\t${i}\t${chunk}`);
       }
-      post(`trackdone\t${id}`);
+      if (ok) ok = post(`trackdone\t${id}`);
+      if (!ok) {
+        clearTimeout(timer);
+        pendingTrackSaves.delete(id);
+        resolve({ ok: false, cancelled: false, path: '', detail: 'host bridge is unavailable' });
+      }
     });
   }
 
@@ -284,7 +326,11 @@ export function createHostBridge() {
         });
       }, boundedTimeout + 2000);
       pendingNodeProbes.set(id, { resolve, timer });
-      post(`probe-node\t${id}\t${boundedTimeout}\t${encodeURIComponent(url)}`);
+      if (!post(`probe-node\t${id}\t${boundedTimeout}\t${encodeURIComponent(url)}`)) {
+        clearTimeout(timer);
+        pendingNodeProbes.delete(id);
+        resolve({ ok: false, ms: 0, reason: 'host-unavailable' });
+      }
     });
   }
 
@@ -316,7 +362,11 @@ export function createHostBridge() {
         resolve([]);
       }, 5000);
       pendingTrackImportLists.set(id, { resolve, timer });
-      post(`track-import-list\t${id}`);
+      if (!post(`track-import-list\t${id}`)) {
+        clearTimeout(timer);
+        pendingTrackImportLists.delete(id);
+        resolve([]);
+      }
     });
   }
 
@@ -472,7 +522,11 @@ export function createHostBridge() {
       const pending = { resolve, timer: null, timeoutMs, mode, onItem };
       pendingTrackImports.set(id, pending);
       refreshImportTimeout(id, pending);
-      post(`track-import-read\t${id}\t${mode}\t${encodeURIComponent(name || '')}`);
+      if (!post(`track-import-read\t${id}\t${mode}\t${encodeURIComponent(name || '')}`)) {
+        if (pending.timer !== null) clearTimeout(pending.timer);
+        pendingTrackImports.delete(id);
+        resolve({ ok: false, cancelled: false, name: '', text: '', detail: 'host bridge is unavailable' });
+      }
     });
   }
 
@@ -500,10 +554,30 @@ export function createHostBridge() {
     return true;
   }
 
+  function bufferEarlyMessages() {
+    if (!hasHost || destroyed || activeMessageListener || earlyBufferListener) return;
+    earlyBufferListener = (event) => {
+      if (earlyMessageQueue.length >= MAX_EARLY_MESSAGES) earlyMessageQueue.shift();
+      earlyMessageQueue.push(event);
+    };
+    window.chrome?.webview?.addEventListener('message', earlyBufferListener);
+  }
+
   function installViewerMessages(api, clipboardResultHandler) {
-    window.chrome?.webview?.addEventListener('message', (event) => {
-      if (typeof event.data !== 'string') {
-        recordDiagnostic('protocol', 'non-string-host-message', { type: typeof event.data });
+    if (destroyed) return;
+    const webview = /** @type {any} */ (window.chrome?.webview);
+    if (earlyBufferListener) {
+      webview?.removeEventListener?.('message', earlyBufferListener);
+      earlyBufferListener = null;
+    }
+    if (activeMessageListener) {
+      webview?.removeEventListener?.('message', activeMessageListener);
+      activeMessageListener = null;
+    }
+    const handleEvent = (event) => {
+      if (destroyed) return;
+      if (typeof event?.data !== 'string') {
+        recordDiagnostic('protocol', 'non-string-host-message', { type: typeof event?.data });
         return;
       }
       const parts = event.data.split('\t');
@@ -512,7 +586,7 @@ export function createHostBridge() {
       } else if (parts[0] === 'attachmentResult') {
         api.attachments.result(
           parts[1],
-          Number(parts[2]),
+          parseStrictInt(parts[2]),
           parts[3] === '1',
           decodeMessage(parts[4]),
           decodeMessage(parts[5]),
@@ -522,43 +596,56 @@ export function createHostBridge() {
       } else if (parts[0] === 'overlayExported') {
         const exportedPath = decodeMessage(parts[1]);
         if (!settleOverlayExport(true, exportedPath)) {
-          api.exported(exportedPath);
+          api.exported?.(exportedPath);
         }
       } else if (parts[0] === 'overlayFailed') {
         const errDetail = decodeMessage(parts[1]);
         if (!settleOverlayExport(false, errDetail)) {
-          api.exportFailed(errDetail);
+          api.exportFailed?.(errDetail);
         }
       } else if (parts[0] === 'overlayClipboardResult') {
         overlayClipboardResult(parts[1], parts[2] === '1');
       } else if (parts[0] === 'tianditu-response') {
-        api.tiandituResponse(Number(parts[1]));
+        const status = parseStrictInt(parts[1]);
+        if (Number.isFinite(status)) api.tiandituResponse?.(status);
       } else if (parts[0] === 'setTiandituKey') {
-        api.setTiandituKey(decodeMessage(parts[1]));
+        api.setTiandituKey?.(decodeMessage(parts[1]));
       } else if (parts[0] === 'pressKey') {
-        api.pressKey(decodeMessage(parts[1]));
+        api.pressKey?.(decodeMessage(parts[1]));
       } else if (parts[0] === 'hostAction') {
         api.hostAction?.(decodeMessage(parts[1]));
       } else if (parts[0] === 'tileCacheStats') {
-        api.tileCacheStats?.(Number(parts[1]), Number(parts[2]));
+        const bytes = parseStrictInt(parts[1]);
+        const count = parseStrictInt(parts[2]);
+        if (Number.isFinite(bytes) && Number.isFinite(count)) api.tileCacheStats?.(bytes, count);
       } else if (parts[0] === 'tileCacheCleared') {
-        api.tileCacheCleared?.(Number(parts[1]), Number(parts[2]));
+        const bytes = parseStrictInt(parts[1]);
+        const count = parseStrictInt(parts[2]);
+        if (Number.isFinite(bytes) && Number.isFinite(count)) api.tileCacheCleared?.(bytes, count);
       } else if (parts[0] === 'trackSaveResult') {
-        trackSaveResult(parts[1], Number(parts[2]), parts[3], parts[4]);
+        trackSaveResult(parts[1], parseStrictInt(parts[2]), parts[3], parts[4]);
       } else if (parts[0] === 'trackSaveProgress') {
-        trackSaveProgress(parts[1], Number(parts[2]), Number(parts[3]), Number(parts[4]));
+        trackSaveProgress(parts[1], parseStrictInt(parts[2]), parseStrictInt(parts[3]), parseStrictInt(parts[4]));
       } else if (parts[0] === 'hostReveal') {
         api.revealViewer?.();
       } else if (parts[0] === 'nodeProbeResult') {
-        nodeProbeResult(parts[1], parts[2] === '1', Number(parts[3]), parts[4]);
+        nodeProbeResult(parts[1], parts[2] === '1', parseStrictInt(parts[3]), parts[4]);
       } else if (parts[0] === 'trackImportList') {
         trackImportListResult(parts[1], parts[2]);
       } else if (parts[0] === 'trackImportChunk') {
-        trackImportChunk(parts[1], Number(parts[2]), Number(parts[3]), parts[4]);
+        trackImportChunk(parts[1], parseStrictInt(parts[2]), parseStrictInt(parts[3]), parts[4]);
       } else if (parts[0] === 'trackImportItem') {
-        trackImportItem(parts[1], Number(parts[2]), Number(parts[3]), Number(parts[4]), parts[5], parts[6], parts[7]);
+        trackImportItem(
+          parts[1],
+          parseStrictInt(parts[2]),
+          parseStrictInt(parts[3]),
+          parseStrictInt(parts[4]),
+          parts[5],
+          parts[6],
+          parts[7],
+        );
       } else if (parts[0] === 'trackImportResult') {
-        trackImportResult(parts[1], Number(parts[2]), parts[3], parts[4]);
+        trackImportResult(parts[1], parseStrictInt(parts[2]), parts[3], parts[4]);
       } else if (parts[0] === 'updateStatus') {
         let parsed = null;
         try {
@@ -572,7 +659,9 @@ export function createHostBridge() {
         }
         if (parsed) api.updateStatus?.(parsed);
       } else if (parts[0] === 'updateProgress') {
-        api.updateProgress?.(Number(parts[1]), Number(parts[2]));
+        const done = parseStrictInt(parts[1]);
+        const total = parseStrictInt(parts[2]);
+        if (Number.isFinite(done) && Number.isFinite(total)) api.updateProgress?.(done, total);
       } else if (parts[0] === 'updateDownloadResult') {
         api.updateDownloadResult?.(parts[1] === '1', decodeMessage(parts[2]));
       } else if (parts[0] === 'recapPeaksData') {
@@ -585,7 +674,7 @@ export function createHostBridge() {
           parsed = null;
         }
         window.__TRAILVIEWER_RECAP_PEAKS__ = parsed;
-        window.dispatchEvent(new CustomEvent('trailviewer-recap-peaks', { detail: parsed }));
+        window.dispatchEvent?.(new CustomEvent('trailviewer-recap-peaks', { detail: parsed }));
       } else if (parts[0] === 'trackRenameResult') {
         let parsed = null;
         try {
@@ -609,7 +698,13 @@ export function createHostBridge() {
           partCount: parts.length,
         });
       }
-    });
+    };
+    activeMessageListener = handleEvent;
+    webview?.addEventListener('message', handleEvent);
+    if (earlyMessageQueue.length > 0) {
+      const queued = earlyMessageQueue.splice(0, earlyMessageQueue.length);
+      for (const ev of queued) handleEvent(ev);
+    }
   }
 
   let syncTextInputFn = () => {};
@@ -676,21 +771,34 @@ export function createHostBridge() {
       if (!active) reportComposing(false);
       report(active);
     };
-    document.addEventListener('focusin', (event) => report(isVisibleConnectedTextField(event.target)));
-    document.addEventListener('focusout', (event) => {
+    const onFocusIn = (event) => report(isVisibleConnectedTextField(event.target));
+    const onFocusOut = (event) => {
       if (!isVisibleConnectedTextField(event.relatedTarget)) {
         reportComposing(false);
         report(false);
       }
-    });
-    window.addEventListener?.('blur', () => {
+    };
+    const onWindowBlur = () => {
       reportComposing(false);
       report(false);
-    });
-    document.addEventListener('compositionstart', (event) => {
+    };
+    const onCompositionStart = (event) => {
       if (isVisibleConnectedTextField(event.target)) reportComposing(true);
+    };
+    const onCompositionEnd = () => reportComposing(false);
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    window.addEventListener?.('blur', onWindowBlur);
+    document.addEventListener('compositionstart', onCompositionStart);
+    document.addEventListener('compositionend', onCompositionEnd);
+    teardownCallbacks.push(() => {
+      stopObserving();
+      document.removeEventListener?.('focusin', onFocusIn);
+      document.removeEventListener?.('focusout', onFocusOut);
+      window.removeEventListener?.('blur', onWindowBlur);
+      document.removeEventListener?.('compositionstart', onCompositionStart);
+      document.removeEventListener?.('compositionend', onCompositionEnd);
     });
-    document.addEventListener('compositionend', () => reportComposing(false));
   }
 
   function syncTextInput() {
@@ -708,8 +816,76 @@ export function createHostBridge() {
         reject(new Error('rename timed out'));
       }, 15000);
       pendingTrackRenames.set(id, { resolve, reject, timer });
-      post(`rename-tracks\t${JSON.stringify({ id, items })}`);
+      if (!post(`rename-tracks\t${JSON.stringify({ id, items })}`)) {
+        clearTimeout(timer);
+        pendingTrackRenames.delete(id);
+        reject(new Error('host bridge is unavailable'));
+      }
     });
+  }
+
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    const webview = /** @type {any} */ (window.chrome?.webview);
+    if (earlyBufferListener) {
+      webview?.removeEventListener?.('message', earlyBufferListener);
+      earlyBufferListener = null;
+    }
+    if (activeMessageListener) {
+      webview?.removeEventListener?.('message', activeMessageListener);
+      activeMessageListener = null;
+    }
+    earlyMessageQueue.length = 0;
+    while (teardownCallbacks.length > 0) {
+      try { teardownCallbacks.pop()?.(); } catch { /* ignore */ }
+    }
+    if (queuedClipboardWrite) {
+      const q = queuedClipboardWrite;
+      queuedClipboardWrite = null;
+      q.reject(new Error('viewer closing'));
+    }
+    for (const p of pendingClipboard.values()) {
+      clearTimeout(p.timer);
+      p.reject(new Error('viewer closing'));
+    }
+    pendingClipboard.clear();
+    for (const p of pendingOverlayClipboard.values()) {
+      clearTimeout(p.timer);
+      p.resolve(false);
+    }
+    pendingOverlayClipboard.clear();
+    if (pendingOverlayExport) {
+      const p = pendingOverlayExport;
+      pendingOverlayExport = null;
+      clearTimeout(p.timer);
+      p.reject(new Error('viewer closing'));
+    }
+    for (const p of pendingTrackSaves.values()) {
+      clearTimeout(p.timer);
+      p.resolve({ ok: false, cancelled: true, path: '', detail: 'viewer closing' });
+    }
+    pendingTrackSaves.clear();
+    for (const p of pendingNodeProbes.values()) {
+      clearTimeout(p.timer);
+      p.resolve({ ok: false, ms: 0, reason: 'closed' });
+    }
+    pendingNodeProbes.clear();
+    for (const p of pendingTrackImportLists.values()) {
+      clearTimeout(p.timer);
+      p.resolve([]);
+    }
+    pendingTrackImportLists.clear();
+    for (const p of pendingTrackImports.values()) {
+      clearTimeout(p.timer);
+      p.resolve({ ok: false, cancelled: true, name: '', text: '', detail: 'viewer closing' });
+    }
+    pendingTrackImports.clear();
+    for (const p of pendingTrackRenames.values()) {
+      clearTimeout(p.timer);
+      p.reject(new Error('viewer closing'));
+    }
+    pendingTrackRenames.clear();
   }
 
   return {
@@ -734,7 +910,9 @@ export function createHostBridge() {
     downloadUpdate,
     ignoreUpdate,
     openUpdateRelease,
+    bufferEarlyMessages,
     installViewerMessages,
     installTextInputReporting,
+    destroy,
   };
 }

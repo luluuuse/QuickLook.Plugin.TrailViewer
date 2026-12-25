@@ -398,6 +398,10 @@ export async function openRecapStudio({
   const keepVehicleIds = new Set();
 
   await ensureRecapGeoMaps();
+  if (myToken !== openToken || loadingCancelled) {
+    cleanupLoading();
+    return;
+  }
   let dataset = buildRecapDataset(extracted, { year: selectedYear, includeExcludedIds, keepVehicleIds });
   selectedYear = dataset.activeYear;
   let cards = buildRecapCards(dataset, zh);
@@ -1552,9 +1556,12 @@ export async function openRecapStudio({
         ? t('recap.cleanBtnSummary', { included: includedCount, total: totalInputCount })
         : t('recap.cleanBtn', { count: detailTotal });
       cleanBtn.classList.toggle('is-active', cleanDrawerOpen);
-    } else if (cleanDrawerOpen) {
-      cleanDrawerOpen = false;
-      cleanDrawer.hidden = true;
+    } else {
+      if (cleanDrawerOpen) {
+        cleanDrawerOpen = false;
+        cleanDrawer.hidden = true;
+      }
+      cleanBtn.classList.remove('is-active');
     }
 
     if (!exporting) {

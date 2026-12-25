@@ -21,15 +21,19 @@ export function summarize(gpx, routeModel = null) {
   let routeEnd = null;
   let waypointStart = null;
   let waypointEnd = null;
+  const tracksList = Array.isArray(gpx?.tracks) ? gpx.tracks : [];
+  const routesList = Array.isArray(gpx?.routes) ? gpx.routes : [];
+  const waypointsList = Array.isArray(gpx?.waypoints) ? gpx.waypoints : [];
+  const areasList = Array.isArray(gpx?.areas) ? gpx.areas : [];
   const model = routeModel || createRouteModel(gpx);
   if (gpx.network) {
     const points = model.tracks.reduce((sum, line) => sum + line.points.length, 0);
     return {
-      tracks: gpx.tracks.length,
+      tracks: tracksList.length,
       segments: model.tracks.length,
-      routes: gpx.routes.length,
-      waypoints: gpx.waypoints.length,
-      areas: gpx.areas?.length || 0,
+      routes: routesList.length,
+      waypoints: waypointsList.length,
+      areas: areasList.length,
       points,
       distanceMeters: model.distanceMeters,
       start: null,
@@ -73,7 +77,7 @@ export function summarize(gpx, routeModel = null) {
       }
     }
   }
-  for (const point of gpx.waypoints) {
+  for (const point of waypointsList) {
     const t = point.time;
     if (!(t instanceof Date && Number.isFinite(t.getTime()))) continue;
     if (!waypointStart || t < waypointStart) waypointStart = t;
@@ -87,16 +91,21 @@ export function summarize(gpx, routeModel = null) {
   const timeline = trackPointCount > 0 ? 'track' : model.routes.length > 0 ? 'route' : 'waypoint';
   const start = timeline === 'track' ? trackStart : timeline === 'route' ? routeStart : waypointStart;
   const end = timeline === 'track' ? trackEnd : timeline === 'route' ? routeEnd : waypointEnd;
-  const movement = movementSummary(gpx.tracks);
-  const gaps = findTrackGaps(gpx.tracks);
+  const movement = movementSummary(tracksList);
+  const gaps = findTrackGaps(tracksList);
   const measuredDuration = start && end
-    ? Math.round((end.getTime() - start.getTime()) / 1000)
+    ? Math.max(0, Math.round((end.getTime() - start.getTime()) / 1000))
     : null;
-  const duration = typeof gpx.timeUsedSeconds === 'number' && Number.isFinite(gpx.timeUsedSeconds)
+  const duration = typeof gpx.timeUsedSeconds === 'number'
+    && Number.isFinite(gpx.timeUsedSeconds)
+    && gpx.timeUsedSeconds >= 0
     ? Math.round(gpx.timeUsedSeconds)
     : measuredDuration;
-  const metadataPause = typeof gpx.pauseSeconds === 'number' && Number.isFinite(gpx.pauseSeconds) && duration !== null
-    ? Math.min(duration, Math.max(0, Math.round(gpx.pauseSeconds)))
+  const metadataPause = typeof gpx.pauseSeconds === 'number'
+    && Number.isFinite(gpx.pauseSeconds)
+    && gpx.pauseSeconds >= 0
+    && duration !== null
+    ? Math.min(duration, Math.round(gpx.pauseSeconds))
     : null;
   const movingDuration = metadataPause !== null && duration !== null
     ? duration - metadataPause
@@ -106,11 +115,11 @@ export function summarize(gpx, routeModel = null) {
     : movement.pausedSeconds;
 
   return {
-    tracks: gpx.tracks.length,
+    tracks: tracksList.length,
     segments: segmentCount,
-    routes: gpx.routes.length,
-    waypoints: gpx.waypoints.length,
-    areas: gpx.areas?.length || 0,
+    routes: routesList.length,
+    waypoints: waypointsList.length,
+    areas: areasList.length,
     points: trackPointCount,
     distanceMeters: distance,
     start,

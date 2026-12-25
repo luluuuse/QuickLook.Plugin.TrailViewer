@@ -162,25 +162,38 @@ internal sealed class TrackSaveService : IDisposable
         if (_buffer == null || string.IsNullOrEmpty(_id))
             return;
 
-        var first = body.IndexOf('\t');
-        var second = first < 0 ? -1 : body.IndexOf('\t', first + 1);
-        if (first <= 0 || second <= first
-            || !int.TryParse(body.Substring(first + 1, second - first - 1), out var index))
+        try
         {
-            throw new InvalidDataException("a track chunk header was invalid");
+            var first = body.IndexOf('\t');
+            var second = first < 0 ? -1 : body.IndexOf('\t', first + 1);
+            if (first <= 0 || second <= first
+                || !int.TryParse(body.Substring(first + 1, second - first - 1), out var index))
+            {
+                throw new InvalidDataException("a track chunk header was invalid");
+            }
+
+            var id = body.Substring(0, first);
+            if (id != _id || index != _nextChunk)
+                throw new InvalidDataException("the track chunks arrived out of order");
+
+            var bytes = Convert.FromBase64String(body.Substring(second + 1));
+            if (_bytes + bytes.Length > _maxBytes)
+                throw new InvalidDataException($"the track is larger than {_maxBytes / (1024 * 1024)} MB");
+
+            _buffer.Write(bytes, 0, bytes.Length);
+            _bytes += bytes.Length;
+            _nextChunk++;
         }
-
-        var id = body.Substring(0, first);
-        if (id != _id || index != _nextChunk)
-            throw new InvalidDataException("the track chunks arrived out of order");
-
-        var bytes = Convert.FromBase64String(body.Substring(second + 1));
-        if (_bytes + bytes.Length > _maxBytes)
-            throw new InvalidDataException($"the track is larger than {_maxBytes / (1024 * 1024)} MB");
-
-        _buffer.Write(bytes, 0, bytes.Length);
-        _bytes += bytes.Length;
-        _nextChunk++;
+        catch (FormatException ex)
+        {
+            Reset();
+            throw new InvalidDataException("a track chunk was not valid base64", ex);
+        }
+        catch
+        {
+            Reset();
+            throw;
+        }
     }
 
     internal TrackSavePayload? Complete(string id)

@@ -45,6 +45,7 @@ internal static class SelfTests
             TestPanelStateMachines();
             TestRecapPeakStore(temporary);
             TestDnsValidationAndBuildId();
+            TestHostBoundaryRobustness(temporary);
         }
         finally
         {
@@ -1562,6 +1563,76 @@ internal static class SelfTests
         {
             try { if (File.Exists(tmpXml)) File.Delete(tmpXml); } catch { }
         }
+    }
+
+    private static void TestHostBoundaryRobustness(string temporary)
+    {
+        // 1. ViewerMessageRouter ignores null/empty messages safely without throwing
+        var unknownCount = 0;
+        var router = new ViewerMessageRouter(new ViewerMessageActions
+        {
+            UnknownMessage = _ => unknownCount++,
+        });
+        router.Route(null);
+        router.Route(string.Empty);
+        router.Route("unknown-cmd\tpayload");
+        Check("ViewerMessageRouter ignores null/empty messages and routes unknown ones", unknownCount == 1);
+
+        // 2. BuildViewerUrl preserves special characters (Unicode, brackets, quotes, %, #, &) safely
+        var specialDir = Path.Combine(temporary, "dir [测试] #1 & 100%");
+        Directory.CreateDirectory(specialDir);
+        var specialFile = Path.Combine(specialDir, "武功山 [Day 1] 'quoted' & 50% #top.gpx");
+        File.WriteAllText(specialFile, "<gpx/>");
+        var builtUrl = TrailViewerPanel.BuildViewerUrl(specialFile, Path.GetFileName(specialFile), specialDir);
+        var parsedUri = new Uri(builtUrl);
+        var queryParts = parsedUri.Query.TrimStart('?').Split('&')
+            .Select(p => p.Split(new[] { '=' }, 2))
+            .Where(kv => kv.Length == 2)
+            .ToDictionary(kv => Uri.UnescapeDataString(kv[0]), kv => Uri.UnescapeDataString(kv[1]));
+        var srcUri = new Uri(queryParts["src"]);
+        var decodedLeaf = Uri.UnescapeDataString(srcUri.AbsolutePath.TrimStart('/'));
+        Check("BuildViewerUrl round-trips Unicode, brackets, quotes, %, #, & cleanly",
+            queryParts["name"] == Path.GetFileName(specialFile)
+            && decodedLeaf == Path.GetFileName(specialFile),
+            builtUrl);
+
+        // 3. OverlayTransfer.SanitiseFileName caps ultra-long filenames while preserving extension
+        var longName = new string('山', 220) + "-overlay-9x16.png";
+        var sanitisedLong = OverlayTransfer.SanitiseFileName(longName);
+        Check("OverlayTransfer.SanitiseFileName caps ultra-long filenames and keeps extension",
+            sanitisedLong.Length <= 140 && sanitisedLong.EndsWith(".png", StringComparison.Ordinal),
+            $"len={sanitisedLong.Length} name={sanitisedLong}");
+
+        // 4. AtomicFile.Write handles long filenames using short .tv-<guid>.tmp temp names
+        var atomicLongDir = Path.Combine(temporary, "atomic-long");
+        Directory.CreateDirectory(atomicLongDir);
+        var longTarget = Path.Combine(atomicLongDir, new string('a', 120) + ".png");
+        AtomicFile.WriteBytes(longTarget, new byte[] { 0x89, 0x50, 0x4e, 0x47 });
+        Check("AtomicFile.Write publishes long filenames without leaving temp files",
+            File.Exists(longTarget) && Directory.GetFiles(atomicLongDir, "*.tmp").Length == 0);
+
+        // 5. TrackSaveService.Append fails closed and resets state on bad base64 / out-of-order chunks
+        using (var saver = new TrackSaveService())
+        {
+            saver.Begin("save-bad\t2\t0\troute.gpx\tgpx\t0");
+            ExpectInvalidData("TrackSaveService.Append rejects invalid base64", () =>
+                saver.Append("save-bad\t0\t!!!not-base64!!!"));
+            Check("TrackSaveService resets state after malformed Append",
+                string.IsNullOrEmpty(saver.CurrentId) && saver.Complete("save-bad") == null);
+
+            saver.Begin("save-ooo\t2\t0\troute.gpx\tgpx\t0");
+            ExpectInvalidData("TrackSaveService.Append rejects out-of-order chunk", () =>
+                saver.Append("save-ooo\t1\t" + Base64("<gpx/>")));
+            Check("TrackSaveService resets state after out-of-order Append",
+                string.IsNullOrEmpty(saver.CurrentId) && saver.Complete("save-ooo") == null);
+        }
+
+        // 6. SanitizeTrackBaseName handles Unicode, brackets, %, #, &, quotes, control chars, and >200 chars
+        var rawBase = "  \u0001[2026] 武功山 & 100% #1 'peak' " + new string('x', 180) + "...  ";
+        var cleanBase = TrailViewerPanel.SanitizeTrackBaseName(rawBase);
+        Check("SanitizeTrackBaseName strips controls/trailing dots and caps length <= 120",
+            cleanBase.Length > 0 && cleanBase.Length <= 120 && cleanBase.Contains("[2026]") && cleanBase.Contains("&") && !cleanBase.EndsWith("."),
+            cleanBase);
     }
 
     private static string FindRepositoryRoot()

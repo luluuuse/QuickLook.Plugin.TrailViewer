@@ -20,22 +20,22 @@ export function createToolbox({
   coordSystem = () => 'wgs84',
   setCoordSystem = /** @type {(next: string) => void} */ (() => {}),
   openExternal,
-  attachmentItems = [],
+  attachmentItems = /** @type {any[]} */ ([]),
   onExportAttachments,
   exportAvailable,
   mountExportView,
   onWeather,
   weatherAvailable,
-  weatherModes = [],
-  weatherCategories = [],
-  weatherProvidersByCategory = {},
+  weatherModes = /** @type {string[]} */ ([]),
+  weatherCategories = /** @type {string[]} */ ([]),
+  weatherProvidersByCategory = /** @type {Record<string, string[]>} */ ({}),
   weatherCategory = () => 'weather',
   setWeatherCategory = /** @type {(next: string) => void} */ (() => {}),
   weatherProviderForCategory = /** @type {(category: string) => string} */ (() => 'windy'),
   weatherProvider = () => 'windy',
   setWeatherProvider = /** @type {(category: string, next: string) => void} */ (() => {}),
   weatherHasElevation = () => true,
-  sunTimes = () => null,
+  sunTimes = /** @type {() => any} */ (() => null),
   editAvailable = () => true,
   onEdit,
   compareAvailable = () => true,
@@ -52,7 +52,7 @@ export function createToolbox({
   setLang = () => false,
   theme = () => 'classic',
   setTheme = /** @type {(next: string) => boolean} */ (() => false),
-  themeModes = [],
+  themeModes = /** @type {string[]} */ ([]),
   glassTint = /** @type {(tone: 'light' | 'dark') => number} */ (() => 1),
   setGlassTint = /** @type {(tone: 'light' | 'dark', next: number) => boolean} */ (() => false),
   unitSystem = () => 'metric',
@@ -474,7 +474,7 @@ export function createToolbox({
           weatherHasElevation,
           sunTimes,
           weatherModes,
-          weatherCategories,
+          weatherCategories: /** @type {any} */ (weatherCategories),
           weatherProvidersByCategory,
           initialWeatherCategory: fallbackWeatherCategory,
           initialWeatherProviders: { ...fallbackWeatherProviders },
@@ -489,7 +489,7 @@ export function createToolbox({
             coordinates.render();
           },
           theme: readTheme,
-          themeModes,
+          themeModes: /** @type {any} */ (themeModes),
           onMeasure: () => startMeasure(),
           onCoordinates: () => {
             if (measurement.active()) measurement.stop();
@@ -1091,7 +1091,8 @@ export function createToolbox({
       map.off('click', closePanel);
     },
     relabel() {
-      document.getElementById('toolbox-heading').textContent = t('toolbox.title');
+      const headingEl = document.getElementById('toolbox-heading');
+      if (headingEl) headingEl.textContent = t('toolbox.title');
       helpButton.title = t('toolbox.help');
       helpButton.setAttribute('aria-label', t('toolbox.help'));
       closeButton.title = t('toolbox.close');

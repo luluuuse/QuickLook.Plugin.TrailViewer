@@ -161,6 +161,8 @@ internal sealed class OverlayTransfer : IDisposable
         return ReservedWinDeviceNames.Contains(stem);
     }
 
+    private const int MaxSanitisedFileNameLength = 140;
+
     internal static string SanitiseFileName(string name, string fallback = "overlay.png")
     {
         var leaf = SafeLeafName(name ?? "");
@@ -181,6 +183,21 @@ internal sealed class OverlayTransfer : IDisposable
             if (changed) leaf = new string(chars);
         }
         leaf = leaf.Trim().TrimEnd('.', ' ');
+        if (leaf.Length > MaxSanitisedFileNameLength)
+        {
+            var dot = leaf.LastIndexOf('.');
+            if (dot > 0 && leaf.Length - dot <= 16)
+            {
+                var ext = leaf.Substring(dot);
+                var maxStem = Math.Max(1, MaxSanitisedFileNameLength - ext.Length);
+                var stem = leaf.Substring(0, Math.Min(dot, maxStem)).TrimEnd('.', ' ');
+                leaf = string.IsNullOrEmpty(stem) ? string.Empty : stem + ext;
+            }
+            else
+            {
+                leaf = leaf.Substring(0, MaxSanitisedFileNameLength).TrimEnd('.', ' ');
+            }
+        }
         return string.IsNullOrWhiteSpace(leaf) || leaf == "." || leaf == ".." || IsReservedWindowsDeviceName(leaf)
             ? string.IsNullOrWhiteSpace(fallback) ? "overlay.png" : fallback
             : leaf;
@@ -223,7 +240,7 @@ internal static class AtomicFile
             throw new IOException("the export folder is missing");
 
         var temporary = (string?)Path.Combine(folder,
-            "." + Path.GetFileName(target) + "." + Guid.NewGuid().ToString("n") + ".tmp");
+            ".tv-" + Guid.NewGuid().ToString("n") + ".tmp");
         try
         {
             source.Position = 0;
