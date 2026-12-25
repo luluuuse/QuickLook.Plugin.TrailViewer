@@ -177,8 +177,11 @@ internal static class CustomSourceStore
             .Replace("{S}", "0");
         if (!Uri.TryCreate(candidate, UriKind.Absolute, out var parsed)
             || !string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(parsed.UserInfo)
             || string.IsNullOrEmpty(parsed.DnsSafeHost)
             || parsed.DnsSafeHost.IndexOf('.') < 0
+            || parsed.DnsSafeHost.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || parsed.DnsSafeHost.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
             || parsed.IsLoopback)
         {
             return false;

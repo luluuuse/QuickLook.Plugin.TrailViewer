@@ -1512,6 +1512,56 @@ internal static class SelfTests
         router.Route("bogus-op\tpayload");
         Check("ViewerMessageRouter reports unrecognized message prefix",
             unknownPrefix == "bogus-op", unknownPrefix ?? "<null>");
+
+        // Wave 2/3 security & XML hygiene regressions
+        Check("IsBlocked rejects IPv4-compatible ::/96",
+            AttachmentExport.IsBlocked(System.Net.IPAddress.Parse("::127.0.0.1")));
+        Check("IsBlocked rejects NAT64 64:ff9b::/96",
+            AttachmentExport.IsBlocked(System.Net.IPAddress.Parse("64:ff9b::127.0.0.1")));
+        Check("IsBlocked rejects 6to4 2002::/16",
+            AttachmentExport.IsBlocked(System.Net.IPAddress.Parse("2002:7f00:0001::1")));
+        Check("IsBlocked rejects Teredo 2001:0000::/32",
+            AttachmentExport.IsBlocked(System.Net.IPAddress.Parse("2001:0000:4136:e378:8000:63bf:3fff:fdd2")));
+        Check("IsBlocked allows public IPv6",
+            !AttachmentExport.IsBlocked(System.Net.IPAddress.Parse("2606:4700:4700::1111")));
+
+        var badCustomJson = "[{\"id\":\"custom.a\",\"name\":\"A\",\"url\":\"https://user:pass@tiles.example.com/{z}/{x}/{y}.png\"},"
+            + "{\"id\":\"custom.b\",\"name\":\"B\",\"url\":\"https://sub.localhost/{z}/{x}/{y}.png\"},"
+            + "{\"id\":\"custom.ok\",\"name\":\"OK\",\"url\":\"https://tiles.example.com/{z}/{x}/{y}.png\"}]";
+        var tmpCustom = Path.Combine(Path.GetTempPath(), $"tv-custom-{Guid.NewGuid():n}.json");
+        try
+        {
+            CustomSourceStore.SaveJsonToFile(badCustomJson, tmpCustom);
+            var cleanedCustom = CustomSourceStore.LoadJsonFromFile(tmpCustom) ?? string.Empty;
+            Check("CustomSourceStore rejects userinfo and .localhost URLs",
+                !cleanedCustom.Contains("user:pass") && !cleanedCustom.Contains("sub.localhost") && cleanedCustom.Contains("custom.ok"),
+                cleanedCustom);
+        }
+        finally
+        {
+            try { if (File.Exists(tmpCustom)) File.Delete(tmpCustom); } catch { }
+        }
+
+        Check("UpdateChecker allows official API hosts only",
+            UpdateChecker.IsAllowedReleaseApiUrl("https://api.github.com/repos/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest")
+            && UpdateChecker.IsAllowedReleaseApiUrl("https://api.gitcode.com/api/v5/repos/luluse/QuickLook.Plugin.TrailViewer/releases")
+            && !UpdateChecker.IsAllowedReleaseApiUrl("https://evil.example.com/releases")
+            && !UpdateChecker.IsAllowedReleaseApiUrl("http://api.github.com/releases"));
+
+        var tmpXml = Path.Combine(Path.GetTempPath(), $"tv-rename-{Guid.NewGuid():n}.gpx");
+        try
+        {
+            File.WriteAllText(tmpXml, "<?xml version=\"1.0\"?><gpx><!-- <trk><name>Comment</name></trk> --><trk><name>Old</name><trkseg/></trk></gpx>");
+            var updated = TrailViewerPanel.TryUpdateXmlTrackName(tmpXml, "NewPeak");
+            var content = File.ReadAllText(tmpXml);
+            Check("TryUpdateXmlTrackName skips XML comments and updates real <trk><name>",
+                updated && content.Contains("<!-- <trk><name>Comment</name></trk> -->") && content.Contains("<trk><name>NewPeak</name>"),
+                content);
+        }
+        finally
+        {
+            try { if (File.Exists(tmpXml)) File.Delete(tmpXml); } catch { }
+        }
     }
 
     private static string FindRepositoryRoot()

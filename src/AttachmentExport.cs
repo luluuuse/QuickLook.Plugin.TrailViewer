@@ -319,10 +319,17 @@ internal sealed class AttachmentExport : IDisposable
         if (string.IsNullOrWhiteSpace(relativePath) || relativePath.IndexOf('\0') >= 0)
             throw new InvalidDataException("the local attachment path was empty");
 
+        var normalised = relativePath.Replace('/', Path.DirectorySeparatorChar);
+        if (Path.IsPathRooted(normalised)
+            || normalised.StartsWith("\\", StringComparison.Ordinal)
+            || normalised.IndexOf(':') >= 0)
+        {
+            throw new InvalidDataException("the local attachment path must be relative");
+        }
+
         var root = _fileRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
-        var target = Path.GetFullPath(Path.Combine(_fileRoot,
-            relativePath.Replace('/', Path.DirectorySeparatorChar)));
+        var target = Path.GetFullPath(Path.Combine(_fileRoot, normalised));
         if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("the local attachment escaped the track folder");
         if (!File.Exists(target))
@@ -549,6 +556,60 @@ internal sealed class AttachmentExport : IDisposable
     /// </summary>
     internal static Func<string, IPAddress[]>? DnsResolverForTest;
 
+    private static readonly TimeSpan SharedHostCheckTtl = TimeSpan.FromSeconds(120);
+    private static readonly TimeSpan InstanceHostCheckTtl = TimeSpan.FromSeconds(60);
+    private static readonly ConcurrentDictionary<string, HostCheckCacheEntry> SharedHostChecks =
+        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, DateTime> InstanceHostCheckExpiries =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed class HostCheckCacheEntry
+    {
+        internal HostCheckCacheEntry(DateTime expiresUtc, Task<bool> task)
+        {
+            ExpiresUtc = expiresUtc;
+            Task = task;
+        }
+
+        internal DateTime ExpiresUtc { get; }
+        internal Task<bool> Task { get; }
+    }
+
+    internal static async Task<bool> ValidatePublicHostCachedAsync(string host, CancellationToken cancel)
+    {
+        if (DnsResolverForTest != null)
+            return await ValidatePublicHostAsync(host, cancel).ConfigureAwait(false);
+        if (IPAddress.TryParse(host, out var literal))
+            return !IsBlocked(literal);
+
+        var now = DateTime.UtcNow;
+        if (SharedHostChecks.TryGetValue(host, out var existing) && existing.ExpiresUtc > now)
+        {
+            var cachedResult = await WaitWithCancellationAsync(existing.Task, cancel).ConfigureAwait(false);
+            if (cachedResult) return true;
+            SharedHostChecks.TryRemove(host, out _);
+            return false;
+        }
+
+        if (SharedHostChecks.Count > 256)
+        {
+            foreach (var kv in SharedHostChecks)
+            {
+                if (kv.Value.ExpiresUtc <= now)
+                    SharedHostChecks.TryRemove(kv.Key, out _);
+            }
+        }
+
+        var created = new HostCheckCacheEntry(
+            now + SharedHostCheckTtl,
+            ValidatePublicHostAsync(host, CancellationToken.None));
+        SharedHostChecks[host] = created;
+        var result = await WaitWithCancellationAsync(created.Task, cancel).ConfigureAwait(false);
+        if (!result)
+            SharedHostChecks.TryRemove(host, out _);
+        return result;
+    }
+
     /// <summary>
     /// shortcut: DNS is checked before HttpClient resolves it again. Upgrade to a pinned-IP connector if hostile
     /// DNS rebinding becomes part of the threat model.
@@ -557,13 +618,25 @@ internal sealed class AttachmentExport : IDisposable
         Uri uri, ConcurrentDictionary<string, Task<bool>> hostChecks, CancellationToken cancel)
     {
         string host = uri.DnsSafeHost;
+        var now = DateTime.UtcNow;
+        var expiryKey = $"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(hostChecks)}:{host}";
+        if (InstanceHostCheckExpiries.TryGetValue(expiryKey, out var expiresAt) && expiresAt <= now)
+        {
+            hostChecks.TryRemove(host, out _);
+            InstanceHostCheckExpiries.TryRemove(expiryKey, out _);
+        }
         // Decouple the shared DNS lookup from any single caller's CancellationToken so cancelling one
         // concurrent download never poisons other in-flight requests to the same host.
-        var check = hostChecks.GetOrAdd(host, _ => ValidatePublicHostAsync(host, CancellationToken.None));
+        var check = hostChecks.GetOrAdd(host, _ =>
+        {
+            InstanceHostCheckExpiries[expiryKey] = now + InstanceHostCheckTtl;
+            return ValidatePublicHostAsync(host, CancellationToken.None);
+        });
         if (!await WaitWithCancellationAsync(check, cancel).ConfigureAwait(false))
         {
             // A DNS timeout is transient. Do not poison every later image from this host in the batch.
             hostChecks.TryRemove(host, out _);
+            InstanceHostCheckExpiries.TryRemove(expiryKey, out _);
             throw new InvalidDataException("the image host did not resolve to a public address");
         }
     }
@@ -622,7 +695,24 @@ internal sealed class AttachmentExport : IDisposable
                 || (bytes[0] == 203 && bytes[1] == 0 && bytes[2] == 113)
                 || bytes[0] >= 224;
         }
+        // Block special-purpose IPv6 translation/tunneling prefixes used in SSRF bypasses:
+        // ::/96 (deprecated IPv4-compatible), 64:ff9b::/96 (NAT64), 2002::/16 (6to4), 2001:0000::/32 (Teredo).
+        var isZeroPrefix96 = true;
+        for (var i = 0; i < 12; i++)
+        {
+            if (bytes[i] != 0) { isZeroPrefix96 = false; break; }
+        }
+        var isNat64 = bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xff && bytes[3] == 0x9b
+            && bytes[4] == 0 && bytes[5] == 0 && bytes[6] == 0 && bytes[7] == 0
+            && bytes[8] == 0 && bytes[9] == 0 && bytes[10] == 0 && bytes[11] == 0;
+        var is6to4 = bytes[0] == 0x20 && bytes[1] == 0x02;
+        var isTeredo = bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00;
+
         return bytes.All(value => value == 0)
+            || isZeroPrefix96
+            || isNat64
+            || is6to4
+            || isTeredo
             || (bytes[0] & 0xfe) == 0xfc
             || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80)
             || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0xc0)

@@ -141,7 +141,7 @@ function assertFreshReleaseBuild(root, release) {
     inputs,
   );
   collectFilesRecursive(path.join(root, 'viewer'), 'viewer', () => true, inputs);
-  for (const rel of ['Directory.Build.props', 'QuickLook.Plugin.Metadata.config']) {
+  for (const rel of ['Directory.Build.props', 'Directory.Build.targets', 'QuickLook.Plugin.Metadata.config']) {
     const full = path.join(root, rel);
     if (fs.existsSync(full)) inputs.push({ full, rel });
   }
@@ -173,9 +173,13 @@ async function packRelease(root, release, out, version, { dryRun = false, strict
   if (!fs.existsSync(release)) throw new Error(`no build output at ${release}; build the Release first`);
   assertFreshReleaseBuild(root, release);
   checkReleasedTag(root, version, strictVersion);
-  await buildViewer(root, path.join(release, 'viewer'));
+  const packViewerDir = path.join(root, 'bin', 'Pack', 'viewer');
+  await buildViewer(root, packViewerDir);
 
-  const entries = walk(release);
+  const releaseEntries = walk(release).filter((entry) => !entry.name.startsWith('viewer/'));
+  const viewerEntries = walk(packViewerDir, 'viewer');
+  const entries = [...releaseEntries, ...viewerEntries]
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   if (entries.length === 0) throw new Error(`${release} is empty`);
 
   const entryNames = new Set(entries.map((entry) => entry.name));

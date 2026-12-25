@@ -158,6 +158,78 @@ internal sealed partial class TrailViewerPanel
         }
     }
 
+    private sealed class TileRefreshOutcome
+    {
+        internal int StatusCode;
+        internal string? ReasonPhrase;
+        internal byte[]? Bytes;
+        internal string? DetectedType;
+    }
+
+    private async Task<TileRefreshOutcome?> FetchRefreshedTileAsync(
+        Uri uri,
+        string? userAgent,
+        string? referer,
+        TileCacheOptions options,
+        string key,
+        System.Threading.CancellationToken cancel)
+    {
+        if (uri.IsLoopback
+            || (System.Net.IPAddress.TryParse(uri.DnsSafeHost, out var hostIp) && AttachmentExport.IsBlocked(hostIp))
+            || !await AttachmentExport.ValidatePublicHostCachedAsync(uri.DnsSafeHost, cancel).ConfigureAwait(false))
+        {
+            return null;
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        if (!string.IsNullOrEmpty(userAgent))
+            request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
+        if (!string.IsNullOrEmpty(referer))
+            request.Headers.TryAddWithoutValidation("Referer", referer);
+
+        using var response = await TileCache.RefreshHttpClient.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false);
+        if (_disposed) return null;
+
+        if (response.StatusCode == HttpStatusCode.OK)
+        {
+            using var bodyCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            bodyCts.CancelAfter(TimeSpan.FromSeconds(15));
+            using var bodyAbort = bodyCts.Token.Register(() =>
+            {
+                try { response.Dispose(); } catch { }
+            });
+            using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            var bytes = await ReadBoundedBytesAsync(stream, TileCache.MaxTileBytes, bodyCts.Token).ConfigureAwait(false);
+            if (_disposed) return null;
+            var headerContentType = response.Content.Headers.ContentType?.MediaType;
+            if (bytes != null && TileCache.TryDetectImageContentType(
+                bytes, headerContentType, out _, out var detectedType))
+            {
+                _ = Task.Run(() => TileCache.Shared.Store(
+                    key, bytes, detectedType, options, DateTime.UtcNow));
+                return new TileRefreshOutcome
+                {
+                    StatusCode = 200,
+                    ReasonPhrase = "OK",
+                    Bytes = bytes,
+                    DetectedType = detectedType,
+                };
+            }
+            return null;
+        }
+        if (IsTiandituTileUri(uri.AbsoluteUri)
+            && (response.StatusCode == HttpStatusCode.Unauthorized
+                || response.StatusCode == HttpStatusCode.Forbidden))
+        {
+            return new TileRefreshOutcome
+            {
+                StatusCode = (int)response.StatusCode,
+                ReasonPhrase = response.ReasonPhrase ?? "Forbidden",
+            };
+        }
+        return null;
+    }
+
     private async Task RefreshExpiredTileAsync(
         CoreWebView2 core,
         CoreWebView2WebResourceRequestedEventArgs args,
@@ -170,22 +242,17 @@ internal sealed partial class TrailViewerPanel
         var responseSet = false;
         try
         {
-            if (uri.IsLoopback
-                || (System.Net.IPAddress.TryParse(uri.DnsSafeHost, out var hostIp) && AttachmentExport.IsBlocked(hostIp))
-                || !await AttachmentExport.ValidatePublicHostAsync(uri.DnsSafeHost, _lifecycle.Token).ConfigureAwait(false))
-            {
-                return;
-            }
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            // Read STA COM request headers BEFORE awaiting any off-thread work.
+            string? userAgent = null;
+            string? referer = null;
             try
             {
                 foreach (var header in args.Request.Headers)
                 {
-                    if (string.Equals(header.Key, "User-Agent", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(header.Key, "Referer", StringComparison.OrdinalIgnoreCase))
-                    {
-                        request.Headers.TryAddWithoutValidation(header.Key, header.Value);
-                    }
+                    if (string.Equals(header.Key, "User-Agent", StringComparison.OrdinalIgnoreCase))
+                        userAgent = header.Value;
+                    else if (string.Equals(header.Key, "Referer", StringComparison.OrdinalIgnoreCase))
+                        referer = header.Value;
                 }
             }
             catch (Exception ex) when (IsViewerShutdown(ex))
@@ -193,53 +260,29 @@ internal sealed partial class TrailViewerPanel
                 return;
             }
 
-            using var response = await TileCache.RefreshHttpClient.SendAsync(
-                request, HttpCompletionOption.ResponseHeadersRead, _lifecycle.Token);
-            if (_disposed) return;
+            // Offload DNS + HTTP fetch cleanly; resume on the UI/STA context before touching WebView2 COM objects.
+            var outcome = await FetchRefreshedTileAsync(uri, userAgent, referer, options, key, _lifecycle.Token);
+            if (_disposed || outcome == null) return;
 
-            if (response.StatusCode == HttpStatusCode.OK)
+            if (outcome.StatusCode == 200 && outcome.Bytes != null && !string.IsNullOrEmpty(outcome.DetectedType))
             {
-                using var bodyCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_lifecycle.Token);
-                bodyCts.CancelAfter(TimeSpan.FromSeconds(15));
-                using var bodyAbort = bodyCts.Token.Register(() =>
-                {
-                    try { response.Dispose(); } catch { }
-                });
-                using var stream = await response.Content.ReadAsStreamAsync();
-                var bytes = await ReadBoundedBytesAsync(stream, TileCache.MaxTileBytes, bodyCts.Token);
-                if (_disposed) return;
-                var headerContentType = response.Content.Headers.ContentType?.MediaType;
-                if (bytes != null && TileCache.TryDetectImageContentType(
-                    bytes, headerContentType, out _, out var detectedType))
-                {
-                    _ = Task.Run(() => TileCache.Shared.Store(
-                        key, bytes, detectedType, options, DateTime.UtcNow));
-                    if (!_disposed)
-                    {
-                        args.Response = core.Environment.CreateWebResourceResponse(
-                            new MemoryStream(bytes, writable: false),
-                            200,
-                            "OK",
-                            $"Content-Type: {detectedType}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nX-TrailViewer-Cache: refreshed");
-                        responseSet = true;
-                    }
-                    return;
-                }
+                args.Response = core.Environment.CreateWebResourceResponse(
+                    new MemoryStream(outcome.Bytes, writable: false),
+                    200,
+                    "OK",
+                    $"Content-Type: {outcome.DetectedType}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nX-TrailViewer-Cache: refreshed");
+                responseSet = true;
+                return;
             }
-            else if (IsTiandituTileUri(uri.AbsoluteUri)
-                && (response.StatusCode == HttpStatusCode.Unauthorized
-                    || response.StatusCode == HttpStatusCode.Forbidden))
+            if (outcome.StatusCode == 401 || outcome.StatusCode == 403)
             {
-                _ = PostTiandituResponseAsync(core, (int)response.StatusCode);
-                if (!_disposed)
-                {
-                    args.Response = core.Environment.CreateWebResourceResponse(
-                        Stream.Null,
-                        (int)response.StatusCode,
-                        response.ReasonPhrase ?? "Forbidden",
-                        "Cache-Control: no-store\r\nX-TrailViewer-Cache: error");
-                    responseSet = true;
-                }
+                _ = PostTiandituResponseAsync(core, outcome.StatusCode);
+                args.Response = core.Environment.CreateWebResourceResponse(
+                    Stream.Null,
+                    outcome.StatusCode,
+                    outcome.ReasonPhrase ?? "Forbidden",
+                    "Cache-Control: no-store\r\nX-TrailViewer-Cache: error");
+                responseSet = true;
                 return;
             }
         }
@@ -334,6 +377,8 @@ internal sealed partial class TrailViewerPanel
     }
 
     private static readonly System.Threading.SemaphoreSlim TileCacheBufferGate = new(6, 6);
+    private const int MaxPendingTileCacheWrites = 64;
+    private static int _pendingTileCacheWrites;
 
     private async Task CacheResponseBodyAsync(
         CoreWebView2WebResourceResponseView response,
@@ -341,12 +386,17 @@ internal sealed partial class TrailViewerPanel
         string? contentType,
         TileCacheOptions options)
     {
+        if (System.Threading.Interlocked.Increment(ref _pendingTileCacheWrites) > MaxPendingTileCacheWrites)
+        {
+            System.Threading.Interlocked.Decrement(ref _pendingTileCacheWrites);
+            return;
+        }
         var entered = false;
         try
         {
-            if (!await TileCacheBufferGate.WaitAsync(0, _lifecycle.Token))
-                return;
+            await TileCacheBufferGate.WaitAsync(_lifecycle.Token);
             entered = true;
+            if (_disposed) return;
             byte[]? bytes;
             using (var stream = await response.GetContentAsync())
             {
@@ -369,6 +419,7 @@ internal sealed partial class TrailViewerPanel
         {
             if (entered)
                 TileCacheBufferGate.Release();
+            System.Threading.Interlocked.Decrement(ref _pendingTileCacheWrites);
         }
     }
 

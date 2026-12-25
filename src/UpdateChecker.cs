@@ -88,7 +88,7 @@ internal static class UpdateChecker
         RegexOptions.CultureInvariant);
 
     private static readonly object StateLock = new();
-    private static readonly HttpClient ApiClient = CreateHttpClient(TimeSpan.FromSeconds(8), allowAutoRedirect: true);
+    private static readonly HttpClient ApiClient = CreateHttpClient(TimeSpan.FromSeconds(8), allowAutoRedirect: false);
     private static readonly HttpClient DownloadClient = CreateHttpClient(TimeSpan.FromSeconds(120), allowAutoRedirect: false);
 
     private static HttpClient CreateHttpClient(TimeSpan timeout, bool allowAutoRedirect)
@@ -100,6 +100,7 @@ internal static class UpdateChecker
             AllowAutoRedirect = allowAutoRedirect,
             MaxAutomaticRedirections = MaxRedirects,
             UseProxy = true,
+            UseCookies = false,
         };
         var client = new HttpClient(handler) { Timeout = timeout };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(
@@ -472,10 +473,11 @@ internal static class UpdateChecker
 
         if (!force
             && DateTimeOffset.TryParse(state.LastCheckedUtc, out var lastChecked)
-            && DateTimeOffset.UtcNow - lastChecked < CheckInterval
             && !string.IsNullOrEmpty(state.LatestVersion))
         {
-            return BuildStatusFromState(state, current, fromCache: true);
+            var elapsed = DateTimeOffset.UtcNow - lastChecked;
+            if (elapsed >= TimeSpan.Zero && elapsed < CheckInterval)
+                return BuildStatusFromState(state, current, fromCache: true);
         }
 
         try
@@ -649,12 +651,44 @@ internal static class UpdateChecker
         };
     }
 
+    internal static bool IsAllowedReleaseApiUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)
+            || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return false;
+        }
+        var host = uri.DnsSafeHost;
+        return string.Equals(host, "api.github.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "github.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "api.gitcode.com", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "gitcode.com", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static async Task<string> FetchJsonAsync(string url, CancellationToken cancel)
     {
-        using var response = await ApiClient.GetAsync(url, cancel).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"HTTP {(int)response.StatusCode}");
-        return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        var current = url;
+        for (var hop = 0; hop <= MaxRedirects; hop++)
+        {
+            if (!IsAllowedReleaseApiUrl(current))
+                throw new InvalidDataException("release API host is not allowed");
+            using var response = await ApiClient.GetAsync(current, cancel).ConfigureAwait(false);
+            var status = (int)response.StatusCode;
+            if (status >= 300 && status < 400 && response.Headers.Location != null)
+            {
+                var next = response.Headers.Location.IsAbsoluteUri
+                    ? response.Headers.Location
+                    : new Uri(new Uri(current), response.Headers.Location);
+                current = next.AbsoluteUri;
+                continue;
+            }
+            if (!response.IsSuccessStatusCode)
+                throw new HttpRequestException($"HTTP {status}");
+            return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        }
+        throw new InvalidDataException("too many release API redirects");
     }
 
     internal static async Task<string> DownloadPackageAsync(

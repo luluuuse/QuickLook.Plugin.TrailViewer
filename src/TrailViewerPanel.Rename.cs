@@ -49,6 +49,11 @@ internal sealed partial class TrailViewerPanel
                 _path = newPath;
             _sourcePath = newPath;
             _name = Path.GetFileName(newPath);
+            if (!string.IsNullOrEmpty(_fileRoot))
+            {
+                _attachments?.Dispose();
+                _attachments = new AttachmentExport(newPath, _fileRoot);
+            }
             Dispatcher.BeginInvoke(new Action(UpdateHostTitle));
             return;
         }
@@ -89,34 +94,111 @@ internal sealed partial class TrailViewerPanel
         return sb.ToString().Trim();
     }
 
+    private readonly struct XmlIgnoredSpan
+    {
+        internal readonly int Start;
+        internal readonly int End;
+
+        internal XmlIgnoredSpan(int start, int end)
+        {
+            Start = start;
+            End = end;
+        }
+    }
+
+    private static List<XmlIgnoredSpan> FindIgnoredXmlSpans(string xml)
+    {
+        var spans = new List<XmlIgnoredSpan>();
+        var idx = 0;
+        var len = xml.Length;
+        while (idx < len)
+        {
+            var lt = xml.IndexOf('<', idx);
+            if (lt < 0 || lt + 3 >= len) break;
+            if (xml[lt + 1] == '!')
+            {
+                if (string.CompareOrdinal(xml, lt, "<!--", 0, 4) == 0)
+                {
+                    var end = xml.IndexOf("-->", lt + 4, StringComparison.Ordinal);
+                    var spanEnd = end >= 0 ? end + 3 : len;
+                    spans.Add(new XmlIgnoredSpan(lt, spanEnd));
+                    idx = spanEnd;
+                    continue;
+                }
+                if (lt + 9 <= len && string.CompareOrdinal(xml, lt, "<![CDATA[", 0, 9) == 0)
+                {
+                    var end = xml.IndexOf("]]>", lt + 9, StringComparison.Ordinal);
+                    var spanEnd = end >= 0 ? end + 3 : len;
+                    spans.Add(new XmlIgnoredSpan(lt, spanEnd));
+                    idx = spanEnd;
+                    continue;
+                }
+            }
+            idx = lt + 1;
+        }
+        return spans;
+    }
+
+    private static bool IsInsideSpans(List<XmlIgnoredSpan> spans, int position)
+    {
+        for (var i = 0; i < spans.Count; i++)
+        {
+            if (position < spans[i].Start) return false;
+            if (position < spans[i].End) return true;
+        }
+        return false;
+    }
+
+    private static Match? MatchOutsideIgnored(string xml, int startIndex, int length, string pattern, List<XmlIgnoredSpan> ignored)
+    {
+        var regex = new Regex(pattern, RegexOptions.IgnoreCase);
+        var match = regex.Match(xml, startIndex, length);
+        while (match.Success)
+        {
+            if (!IsInsideSpans(ignored, match.Index))
+                return match;
+            var nextPos = match.Index + Math.Max(1, match.Length);
+            if (nextPos >= startIndex + length) break;
+            match = regex.Match(xml, nextPos, (startIndex + length) - nextPos);
+        }
+        return null;
+    }
+
     private static string? ReplaceOrInsertDirectName(
         string xml,
         string containerTag,
         string stopTagsPattern,
         string escapedName,
-        bool allowInsert)
+        bool allowInsert,
+        List<XmlIgnoredSpan> ignored)
     {
-        var openMatch = Regex.Match(
+        var openMatch = MatchOutsideIgnored(
             xml,
+            0,
+            xml.Length,
             $@"<\s*(?:[\w.-]+:)?{containerTag}\b[^>]*>",
-            RegexOptions.IgnoreCase);
-        if (!openMatch.Success) return null;
+            ignored);
+        if (openMatch == null) return null;
 
         var startPos = openMatch.Index + openMatch.Length;
-        var stopMatch = Regex.Match(
-            xml.Substring(startPos),
+        var scanLen = Math.Min(xml.Length - startPos, 65536);
+        var stopMatch = MatchOutsideIgnored(
+            xml,
+            startPos,
+            scanLen,
             $@"<\s*/\s*(?:[\w.-]+:)?{containerTag}\s*>|<\s*(?:[\w.-]+:)?(?:{stopTagsPattern})\b",
-            RegexOptions.IgnoreCase);
-        var limitLen = stopMatch.Success ? stopMatch.Index : Math.Min(xml.Length - startPos, 16384);
-        var headerSlice = xml.Substring(startPos, limitLen);
+            ignored);
+        var limitLen = stopMatch != null ? (stopMatch.Index - startPos) : Math.Min(xml.Length - startPos, 16384);
 
-        var nameMatch = Regex.Match(
-            headerSlice,
+        var nameMatch = MatchOutsideIgnored(
+            xml,
+            startPos,
+            limitLen,
             @"<\s*(?:[\w.-]+:)?name\b[^>]*>[\s\S]*?<\s*/\s*(?:[\w.-]+:)?name\s*>|<\s*(?:[\w.-]+:)?name\b[^>]*/>",
-            RegexOptions.IgnoreCase);
-        if (nameMatch.Success)
+            ignored);
+        if (nameMatch != null)
         {
-            var absStart = startPos + nameMatch.Index;
+            var absStart = nameMatch.Index;
             return xml.Substring(0, absStart)
                 + $"<name>{escapedName}</name>"
                 + xml.Substring(absStart + nameMatch.Length);
@@ -146,6 +228,7 @@ internal sealed partial class TrailViewerPanel
                 return false;
 
             var xml = File.ReadAllText(filePath, Encoding.UTF8);
+            var ignored = FindIgnoredXmlSpans(xml);
             var escaped = SecurityElement.Escape(cleanName) ?? cleanName;
             string? updated = null;
 
@@ -156,20 +239,22 @@ internal sealed partial class TrailViewerPanel
                     "Document",
                     "Folder|Placemark|Style|StyleMap|NetworkLink|GroundOverlay|ScreenOverlay",
                     escaped,
-                    allowInsert: true)
+                    allowInsert: true,
+                    ignored)
                     ?? ReplaceOrInsertDirectName(
                         xml,
                         "Placemark",
                         "Point|LineString|Polygon|MultiGeometry|Track",
                         escaped,
-                        allowInsert: true);
+                        allowInsert: true,
+                        ignored);
             }
             else
             {
-                updated = ReplaceOrInsertDirectName(xml, "metadata", "bounds|link|author|copyright|extensions", escaped, allowInsert: false)
-                    ?? ReplaceOrInsertDirectName(xml, "gpx", "metadata|wpt|rte|trk|extensions", escaped, allowInsert: false)
-                    ?? ReplaceOrInsertDirectName(xml, "trk", "trkseg|extensions", escaped, allowInsert: true)
-                    ?? ReplaceOrInsertDirectName(xml, "rte", "rtept|extensions", escaped, allowInsert: true);
+                updated = ReplaceOrInsertDirectName(xml, "metadata", "bounds|link|author|copyright|extensions", escaped, allowInsert: false, ignored)
+                    ?? ReplaceOrInsertDirectName(xml, "gpx", "metadata|wpt|rte|trk|extensions", escaped, allowInsert: false, ignored)
+                    ?? ReplaceOrInsertDirectName(xml, "trk", "trkseg|extensions", escaped, allowInsert: true, ignored)
+                    ?? ReplaceOrInsertDirectName(xml, "rte", "rtept|extensions", escaped, allowInsert: true, ignored);
             }
 
             if (updated == null || string.Equals(updated, xml, StringComparison.Ordinal))

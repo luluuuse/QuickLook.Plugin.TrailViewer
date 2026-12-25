@@ -256,14 +256,19 @@ internal sealed partial class TrailViewerPanel
             return;
         if (IsTextComposing || IsTextInputActive || IsNativeModalActive)
             return;
+
+        var window = Window.GetWindow(this);
+        if (window == null || !window.IsActive)
+            return;
+
         var modifiers = key.KeyboardDevice.Modifiers;
         if (IsEditorActive)
         {
-            // Keep Ctrl+S save and F5 dirty guard protected while editor is active, never stealing other editor keys.
+            // Keep Ctrl+S save, F5 dirty guard, and edit exit/navigation guards protected while editor is active.
             if (key.Key == Key.S && modifiers == ModifierKeys.Control)
             {
                 key.Handled = true;
-                SendKeyToViewer("ctrl-s");
+                SendKeyToViewer("ctrl+s");
                 return;
             }
             if (key.Key == Key.F5 && modifiers == ModifierKeys.None && IsEditorDirty)
@@ -271,6 +276,26 @@ internal sealed partial class TrailViewerPanel
                 key.Handled = true;
                 SendKeyToViewer("f5-blocked");
                 return;
+            }
+            if (modifiers == ModifierKeys.None)
+            {
+                var isGuardKey = key.Key == Key.Enter
+                    || key.Key == Key.Space
+                    || (IsEditorDirty && (key.Key == Key.Escape
+                        || key.Key == Key.Left || key.Key == Key.Up || key.Key == Key.Right || key.Key == Key.Down));
+                if (isGuardKey)
+                {
+                    key.Handled = true;
+                    if (IsEditorDirty)
+                        SendKeyToViewer("edit-guard-blocked");
+                    return;
+                }
+                if (key.Key == Key.Escape)
+                {
+                    key.Handled = true;
+                    SendKeyToViewer("escape");
+                    return;
+                }
             }
             return;
         }
@@ -282,31 +307,6 @@ internal sealed partial class TrailViewerPanel
             return;
         if (measureHistory && !_measureActive)
             return;
-
-        var window = Window.GetWindow(this);
-        if (window == null || !window.IsActive)
-            return;
-
-        if (key.Key == Key.F5 && modifiers == ModifierKeys.None && IsEditorDirty)
-        {
-            key.Handled = true;
-            SendKeyToViewer("f5-blocked");
-            return;
-        }
-        if (modifiers == ModifierKeys.None && IsEditorActive)
-        {
-            var isGuardKey = key.Key == Key.Enter
-                || key.Key == Key.Space
-                || (IsEditorDirty && (key.Key == Key.Escape
-                    || key.Key == Key.Left || key.Key == Key.Up || key.Key == Key.Right || key.Key == Key.Down));
-            if (isGuardKey && (!IsTextInputActive || key.Key == Key.Escape))
-            {
-                key.Handled = true;
-                if (IsEditorDirty)
-                    SendKeyToViewer("edit-guard-blocked");
-                return;
-            }
-        }
 
         if (key.Key == Key.Escape && modifiers == ModifierKeys.None && !IsTextInputActive)
         {

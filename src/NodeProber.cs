@@ -65,6 +65,7 @@ internal static class NodeProber
         {
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
             UseProxy = true,
+            UseCookies = false,
             AllowAutoRedirect = false,
         })
     {

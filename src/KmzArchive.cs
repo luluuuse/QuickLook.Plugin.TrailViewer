@@ -638,25 +638,39 @@ internal static class KmzArchive
                 return false;
 
             using var source = new FileStream(diskPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024);
+            var maxAllowed = Math.Min(MaxResourceBytes, MaxTotalResourceBytes - totalBytes);
+            if (maxAllowed <= 0)
+                return false;
+            // Fail closed before creating the ZIP entry if the file exceeds per-file or total budget,
+            // avoiding truncated/corrupt image entries in the archive.
+            if (source.Length <= 0 || source.Length > maxAllowed)
+                return false;
+
             var buffer = new byte[64 * 1024];
             var firstRead = source.Read(buffer, 0, buffer.Length);
             if (firstRead <= 0 || AttachmentExport.ImageExtensionFor(buffer, firstRead) == null)
                 return false;
 
-            var entry = archive.CreateEntry(entryName, CompressionLevel.NoCompression);
-            using var dest = entry.Open();
-            dest.Write(buffer, 0, firstRead);
+            using var staged = new MemoryStream((int)Math.Min(source.Length, maxAllowed));
+            staged.Write(buffer, 0, firstRead);
             long copied = firstRead;
             int read;
             while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
             {
-                if (copied + read > MaxResourceBytes || totalBytes + copied + read > MaxTotalResourceBytes)
-                    break;
-                dest.Write(buffer, 0, read);
+                if (copied + read > maxAllowed)
+                    return false;
+                staged.Write(buffer, 0, read);
                 copied += read;
             }
+            if (copied <= 0)
+                return false;
+
+            staged.Position = 0;
+            var entry = archive.CreateEntry(entryName, CompressionLevel.NoCompression);
+            using var dest = entry.Open();
+            staged.CopyTo(dest);
             writtenBytes = copied;
-            return copied > 0;
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -745,48 +759,63 @@ internal static class KmzArchive
         if (lookup.Count == 0)
             return kmlText;
 
-        var keys = new List<string>(lookup.Keys);
-        keys.Sort((a, b) => b.Length.CompareTo(a.Length));
-        var current = kmlText;
-        foreach (var key in keys)
+        // Single-pass bounded replacement grouped by leading character (O(N) instead of O(K*N) LOH copies).
+        var byFirstChar = new Dictionary<char, List<KeyValuePair<string, string>>>();
+        foreach (var pair in lookup)
         {
-            if (string.IsNullOrEmpty(key) || !lookup.TryGetValue(key, out var replacement))
+            if (string.IsNullOrEmpty(pair.Key))
                 continue;
-            current = ReplaceBoundedOrdinal(current, key, replacement);
+            var first = pair.Key[0];
+            if (!byFirstChar.TryGetValue(first, out var bucket))
+            {
+                bucket = new List<KeyValuePair<string, string>>();
+                byFirstChar[first] = bucket;
+            }
+            bucket.Add(pair);
         }
-        return current;
+        foreach (var bucket in byFirstChar.Values)
+            bucket.Sort((a, b) => b.Key.Length.CompareTo(a.Key.Length));
+
+        var len = kmlText.Length;
+        StringBuilder? sb = null;
+        var cursor = 0;
+        var i = 0;
+        while (i < len)
+        {
+            var leftOk = i == 0 || IsKmlRefDelimiter(kmlText[i - 1]);
+            if (leftOk && byFirstChar.TryGetValue(kmlText[i], out var candidates))
+            {
+                var matched = false;
+                for (var c = 0; c < candidates.Count; c++)
+                {
+                    var key = candidates[c].Key;
+                    var after = i + key.Length;
+                    if (after <= len
+                        && (after == len || IsKmlRefDelimiter(kmlText[after]))
+                        && string.CompareOrdinal(kmlText, i, key, 0, key.Length) == 0)
+                    {
+                        sb ??= new StringBuilder(len);
+                        sb.Append(kmlText, cursor, i - cursor);
+                        sb.Append(candidates[c].Value);
+                        cursor = after;
+                        i = after;
+                        matched = true;
+                        break;
+                    }
+                }
+                if (matched)
+                    continue;
+            }
+            i++;
+        }
+        if (sb == null)
+            return kmlText;
+        sb.Append(kmlText, cursor, len - cursor);
+        return sb.ToString();
     }
 
     private static bool IsKmlRefDelimiter(char c) =>
         char.IsWhiteSpace(c) || c == '"' || c == '\'' || c == '<' || c == '>';
-
-    private static string ReplaceBoundedOrdinal(string text, string key, string replacement)
-    {
-        var index = text.IndexOf(key, 0, StringComparison.Ordinal);
-        if (index < 0) return text;
-        var sb = new StringBuilder(text.Length);
-        var cursor = 0;
-        while (index >= 0)
-        {
-            var after = index + key.Length;
-            var leftOk = index == 0 || IsKmlRefDelimiter(text[index - 1]);
-            var rightOk = after == text.Length || IsKmlRefDelimiter(text[after]);
-            if (leftOk && rightOk)
-            {
-                sb.Append(text, cursor, index - cursor);
-                sb.Append(replacement);
-                cursor = after;
-                index = text.IndexOf(key, after, StringComparison.Ordinal);
-            }
-            else
-            {
-                index = text.IndexOf(key, index + 1, StringComparison.Ordinal);
-            }
-        }
-        if (cursor == 0) return text;
-        sb.Append(text, cursor, text.Length - cursor);
-        return sb.ToString();
-    }
 
     private static string NormalizeDirectoryPath(string path)
     {
@@ -983,7 +1012,8 @@ internal static class KmzArchive
                 parts.RemoveAt(parts.Count - 1);
                 continue;
             }
-            if (part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            if (part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || OverlayTransfer.IsReservedWindowsDeviceName(part))
                 return false;
             parts.Add(part);
         }

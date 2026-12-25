@@ -318,7 +318,8 @@ internal static partial class TrackPickerDialog
                 return null;
             }
             if (raw.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
-                || raw == "." || raw == "..")
+                || raw == "." || raw == ".."
+                || OverlayTransfer.IsReservedWindowsDeviceName(raw))
             {
                 error = english
                     ? "File name contains invalid characters."
@@ -449,7 +450,10 @@ internal static partial class TrackPickerDialog
         void CommitNewFolder()
         {
             var name = (newFolderBox.Text ?? string.Empty).Trim();
-            if (string.IsNullOrEmpty(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name == "." || name == "..")
+            if (string.IsNullOrEmpty(name)
+                || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || name == "." || name == ".."
+                || OverlayTransfer.IsReservedWindowsDeviceName(name))
             {
                 statusLabel.Text = english ? "Enter a valid folder name." : "请输入有效的文件夹名称。";
                 statusLabel.Foreground = palette.ErrorText;

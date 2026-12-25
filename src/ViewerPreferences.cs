@@ -327,14 +327,33 @@ internal static class ViewerPreferences
         }
     }
 
+    private static string? _cachedPath;
+    private static long _cachedWriteTicks = -1;
+    private static Dictionary<string, string>? _cachedValues;
+
     private static Dictionary<string, string> Load(string path)
     {
-        var values = new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
             if (!File.Exists(path))
-                return values;
+            {
+                if (string.Equals(_cachedPath, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    _cachedValues = null;
+                    _cachedWriteTicks = -1;
+                }
+                return new Dictionary<string, string>(StringComparer.Ordinal);
+            }
 
+            var ticks = File.GetLastWriteTimeUtc(path).Ticks;
+            if (_cachedValues != null
+                && _cachedWriteTicks == ticks
+                && string.Equals(_cachedPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                return new Dictionary<string, string>(_cachedValues, StringComparer.Ordinal);
+            }
+
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var line in File.ReadAllLines(path, Encoding.UTF8))
             {
                 var split = line.IndexOf('=');
@@ -348,12 +367,16 @@ internal static class ViewerPreferences
                     values[key] = value;
                 }
             }
+            _cachedPath = path;
+            _cachedWriteTicks = ticks;
+            _cachedValues = new Dictionary<string, string>(values, StringComparer.Ordinal);
+            return values;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Defaults are safe: the page starts in Map and still works.
+            return new Dictionary<string, string>(StringComparer.Ordinal);
         }
-        return values;
     }
 
     private static void Save(string path, Dictionary<string, string> values)
@@ -371,6 +394,9 @@ internal static class ViewerPreferences
                 lines[i] = keys[i] + "=" + values[keys[i]];
 
             AtomicFile.WriteText(path, string.Join(Environment.NewLine, lines) + Environment.NewLine);
+            _cachedPath = path;
+            _cachedWriteTicks = File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : -1;
+            _cachedValues = new Dictionary<string, string>(values, StringComparer.Ordinal);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

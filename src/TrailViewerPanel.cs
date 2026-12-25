@@ -557,10 +557,29 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
                 ?? Environment.GetEnvironmentVariable(PluginIdentity.LegacyUserDataEnvironment);
             if (!string.IsNullOrWhiteSpace(overridden)) return Path.GetFullPath(overridden);
 
-            var current = Path.Combine(SettingHelper.LocalDataPath, PluginIdentity.WebViewProfile);
-            var legacy = Path.Combine(SettingHelper.LocalDataPath, PluginIdentity.LegacyWebViewProfile);
-            MigrateLegacyProfile(legacy, current);
-            return current;
+            var roamingCurrent = Path.Combine(SettingHelper.LocalDataPath, PluginIdentity.WebViewProfile);
+            var roamingLegacy = Path.Combine(SettingHelper.LocalDataPath, PluginIdentity.LegacyWebViewProfile);
+            if (SettingHelper.IsPortableVersion())
+            {
+                MigrateLegacyProfile(roamingLegacy, roamingCurrent);
+                return roamingCurrent;
+            }
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(localAppData))
+            {
+                MigrateLegacyProfile(roamingLegacy, roamingCurrent);
+                return roamingCurrent;
+            }
+            var localCurrent = Path.Combine(localAppData, PluginIdentity.Name, PluginIdentity.WebViewProfile);
+            var localParent = Path.GetDirectoryName(localCurrent);
+            if (!string.IsNullOrEmpty(localParent))
+            {
+                try { Directory.CreateDirectory(localParent); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            if (!MigrateLegacyProfile(roamingCurrent, localCurrent))
+                MigrateLegacyProfile(roamingLegacy, localCurrent);
+            return localCurrent;
         }
     }
 

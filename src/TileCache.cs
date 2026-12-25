@@ -107,8 +107,33 @@ internal sealed class TileCache
     private static readonly byte[] Magic = { 0x54, 0x56, 0x43, 0x31 }; // "TVC1"
     private static readonly TimeSpan TouchThreshold = TimeSpan.FromHours(1);
 
-    private static readonly string DefaultDirectory = Path.Combine(
-        SettingHelper.LocalDataPath, PluginIdentity.Name, "tile-cache");
+    private static readonly string DefaultDirectory = ResolveDefaultDirectory();
+
+    private static string ResolveDefaultDirectory()
+    {
+        var legacyRoaming = Path.Combine(SettingHelper.LocalDataPath, PluginIdentity.Name, "tile-cache");
+        if (SettingHelper.IsPortableVersion())
+            return legacyRoaming;
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(localAppData))
+            return legacyRoaming;
+        var localTarget = Path.Combine(localAppData, PluginIdentity.Name, "tile-cache");
+        try
+        {
+            if (Directory.Exists(legacyRoaming) && !Directory.Exists(localTarget))
+            {
+                var parent = Path.GetDirectoryName(localTarget);
+                if (!string.IsNullOrEmpty(parent))
+                    Directory.CreateDirectory(parent);
+                Directory.Move(legacyRoaming, localTarget);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort migration from roaming %APPDATA% to %LOCALAPPDATA%.
+        }
+        return localTarget;
+    }
 
     private static JavaScriptSerializer CreateSerializer() => new()
     {
@@ -128,6 +153,7 @@ internal sealed class TileCache
             {
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
                 UseProxy = true,
+                UseCookies = false,
                 AllowAutoRedirect = false,
             })
         {
@@ -138,11 +164,36 @@ internal sealed class TileCache
     private readonly string _rootDirectory;
     private int _writeCount;
     private long _approxBytes;
+    private int _approxBytesInitialized;
     private bool _pruning;
 
     internal TileCache(string rootDirectory)
     {
         _rootDirectory = rootDirectory;
+    }
+
+    private void EnsureApproxBytesInitialized()
+    {
+        if (Interlocked.CompareExchange(ref _approxBytesInitialized, 1, 0) != 0)
+            return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (!Directory.Exists(_rootDirectory)) return;
+                long total = 0;
+                foreach (var info in new DirectoryInfo(_rootDirectory).EnumerateFiles("*.tile", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        if (info.Exists) total += info.Length;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+                Interlocked.Exchange(ref _approxBytes, total);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        });
     }
 
     private static readonly string[] BuiltInTileFilterPatterns =
@@ -512,6 +563,7 @@ internal sealed class TileCache
             return false;
         }
 
+        EnsureApproxBytesInitialized();
         var approxNow = Interlocked.Add(ref _approxBytes, envelope.Length);
         var writes = Interlocked.Increment(ref _writeCount);
         var budgetThreshold = options.MaxBytes > 0 ? (long)(options.MaxBytes * 1.05) : 0L;
@@ -666,34 +718,98 @@ internal sealed class TileCache
 
         if (!options.IsUnlimited && totalBytes > options.MaxBytes && remaining.Count > 0)
         {
+            var targetBytes = options.MaxBytes > 0 ? (long)(options.MaxBytes * 0.90) : 0L;
+            remaining = EvictOldestToTarget(remaining, ref totalBytes, targetBytes);
+        }
+
+        RemoveEmptyShardDirectories();
+        var finalBytes = Math.Max(0, totalBytes);
+        Interlocked.Exchange(ref _approxBytes, finalBytes);
+        Interlocked.Exchange(ref _approxBytesInitialized, 1);
+        return new TileCacheStats(finalBytes, remaining.Count);
+    }
+
+    private static List<TileFileRecord> EvictOldestToTarget(
+        List<TileFileRecord> remaining, ref long totalBytes, long targetBytes)
+    {
+        // Bucket files across 64 access-time slices so eviction stays O(N) without sorting 100k+ entries;
+        // only the single boundary slice crossing targetBytes needs sorting.
+        const int BucketCount = 64;
+        long minTick = long.MaxValue;
+        long maxTick = long.MinValue;
+        foreach (var file in remaining)
+        {
+            var t = file.AccessUtc.Ticks;
+            if (t < minTick) minTick = t;
+            if (t > maxTick) maxTick = t;
+        }
+
+        if (maxTick <= minTick || remaining.Count <= 256)
+        {
             remaining.Sort((a, b) =>
             {
                 var access = a.AccessUtc.CompareTo(b.AccessUtc);
                 return access != 0 ? access : a.WrittenUtc.CompareTo(b.WrittenUtc);
             });
-            var targetBytes = options.MaxBytes > 0 ? (long)(options.MaxBytes * 0.90) : 0L;
-            var kept = new List<TileFileRecord>(remaining.Count);
+            var keptDirect = new List<TileFileRecord>(remaining.Count);
             foreach (var file in remaining)
             {
-                if (totalBytes > targetBytes)
+                if (totalBytes > targetBytes && TryDeleteFile(file.Path))
+                    totalBytes -= file.Length;
+                else
+                    keptDirect.Add(file);
+            }
+            return keptDirect;
+        }
+
+        var span = (double)(maxTick - minTick);
+        var buckets = new List<TileFileRecord>[BucketCount];
+        var bucketBytes = new long[BucketCount];
+        foreach (var file in remaining)
+        {
+            var idx = (int)(((file.AccessUtc.Ticks - minTick) / span) * (BucketCount - 1));
+            if (idx < 0) idx = 0;
+            else if (idx >= BucketCount) idx = BucketCount - 1;
+            buckets[idx] ??= new List<TileFileRecord>();
+            buckets[idx].Add(file);
+            bucketBytes[idx] += file.Length;
+        }
+
+        var kept = new List<TileFileRecord>(remaining.Count);
+        for (var b = 0; b < BucketCount; b++)
+        {
+            var slice = buckets[b];
+            if (slice == null || slice.Count == 0) continue;
+            if (totalBytes <= targetBytes)
+            {
+                kept.AddRange(slice);
+                continue;
+            }
+            if (totalBytes - bucketBytes[b] > targetBytes)
+            {
+                foreach (var file in slice)
                 {
                     if (TryDeleteFile(file.Path))
                         totalBytes -= file.Length;
                     else
                         kept.Add(file);
                 }
-                else
-                {
-                    kept.Add(file);
-                }
+                continue;
             }
-            remaining = kept;
+            slice.Sort((a, c) =>
+            {
+                var access = a.AccessUtc.CompareTo(c.AccessUtc);
+                return access != 0 ? access : a.WrittenUtc.CompareTo(c.WrittenUtc);
+            });
+            foreach (var file in slice)
+            {
+                if (totalBytes > targetBytes && TryDeleteFile(file.Path))
+                    totalBytes -= file.Length;
+                else
+                    kept.Add(file);
+            }
         }
-
-        RemoveEmptyShardDirectories();
-        var finalBytes = Math.Max(0, totalBytes);
-        Interlocked.Exchange(ref _approxBytes, finalBytes);
-        return new TileCacheStats(finalBytes, remaining.Count);
+        return kept;
     }
 
     internal TileCacheStats GetStats()

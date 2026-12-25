@@ -39,14 +39,22 @@ async function apiRequest(method, url, body) {
 }
 
 function pushTagToMirror(tag) {
-  const remoteUrl = `https://oauth2:${encodeURIComponent(TOKEN)}@gitcode.com/${OWNER}/${REPO}.git`;
+  const remoteUrl = `https://gitcode.com/${OWNER}/${REPO}.git`;
+  const basicAuth = Buffer.from(`oauth2:${TOKEN}`, 'utf8').toString('base64');
+  const gitEnv = {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'http.https://gitcode.com/.extraheader',
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: Basic ${basicAuth}`,
+  };
   try {
-    execFileSync('git', ['push', remoteUrl, 'HEAD:refs/heads/main'], { stdio: 'pipe' });
+    execFileSync('git', ['push', remoteUrl, 'HEAD:refs/heads/main'], { stdio: 'pipe', env: gitEnv });
   } catch (error) {
     console.warn(`gitcode sync: pushing main branch warning: ${maskToken(error.stderr || error.message)}`);
   }
   try {
-    execFileSync('git', ['push', remoteUrl, `refs/tags/${tag}:refs/tags/${tag}`], { stdio: 'pipe' });
+    execFileSync('git', ['push', remoteUrl, `refs/tags/${tag}:refs/tags/${tag}`], { stdio: 'pipe', env: gitEnv });
     console.log(`gitcode sync: pushed tag ${tag}`);
   } catch (error) {
     const detail = maskToken(error.stderr || error.message);

@@ -122,5 +122,9 @@ jobs:
             echo "GITCODE_TOKEN not set; skipping GitCode main sync."
             exit 0
           fi
-          encoded=$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["GITCODE_TOKEN"], safe=""))')
-          git push "https://oauth2:${encoded}@gitcode.com/luluse/QuickLook.Plugin.TrailViewer.git" HEAD:refs/heads/main
+          auth_b64=$(python3 -c 'import base64, os; print(base64.b64encode(("oauth2:" + os.environ["GITCODE_TOKEN"]).encode("utf-8")).decode("ascii"))')
+          GIT_TERMINAL_PROMPT=0 \
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.https://gitcode.com/.extraheader" \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: Basic ${auth_b64}" \
+          git push "https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer.git" HEAD:refs/heads/main
