@@ -321,7 +321,10 @@ async function main() {
 
     // Verify Reset button restores both tints to 100% and posts updated host settings.
     await page.click('[data-glass-tint-reset]');
-    await page.waitForTimeout(260);
+    await page.waitForFunction(
+      () => getComputedStyle(document.documentElement).getPropertyValue('--lg-tint-scale').trim() === '1',
+      { timeout: 2000 },
+    ).catch(() => {});
     await waitForLayout(page);
     const afterReset = await page.evaluate(() => ({
       tintScale: getComputedStyle(document.documentElement).getPropertyValue('--lg-tint-scale').trim(),
