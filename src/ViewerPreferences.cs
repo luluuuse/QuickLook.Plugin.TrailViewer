@@ -329,25 +329,30 @@ internal static class ViewerPreferences
 
     private static string? _cachedPath;
     private static long _cachedWriteTicks = -1;
+    private static long _cachedLength = -1;
     private static Dictionary<string, string>? _cachedValues;
 
     private static Dictionary<string, string> Load(string path)
     {
         try
         {
-            if (!File.Exists(path))
+            var info = new FileInfo(path);
+            if (!info.Exists)
             {
                 if (string.Equals(_cachedPath, path, StringComparison.OrdinalIgnoreCase))
                 {
                     _cachedValues = null;
                     _cachedWriteTicks = -1;
+                    _cachedLength = -1;
                 }
                 return new Dictionary<string, string>(StringComparer.Ordinal);
             }
 
-            var ticks = File.GetLastWriteTimeUtc(path).Ticks;
+            var ticks = info.LastWriteTimeUtc.Ticks;
+            var length = info.Length;
             if (_cachedValues != null
                 && _cachedWriteTicks == ticks
+                && _cachedLength == length
                 && string.Equals(_cachedPath, path, StringComparison.OrdinalIgnoreCase))
             {
                 return new Dictionary<string, string>(_cachedValues, StringComparer.Ordinal);
@@ -369,6 +374,7 @@ internal static class ViewerPreferences
             }
             _cachedPath = path;
             _cachedWriteTicks = ticks;
+            _cachedLength = length;
             _cachedValues = new Dictionary<string, string>(values, StringComparer.Ordinal);
             return values;
         }
@@ -394,8 +400,10 @@ internal static class ViewerPreferences
                 lines[i] = keys[i] + "=" + values[keys[i]];
 
             AtomicFile.WriteText(path, string.Join(Environment.NewLine, lines) + Environment.NewLine);
+            var info = new FileInfo(path);
             _cachedPath = path;
-            _cachedWriteTicks = File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : -1;
+            _cachedWriteTicks = info.Exists ? info.LastWriteTimeUtc.Ticks : -1;
+            _cachedLength = info.Exists ? info.Length : -1;
             _cachedValues = new Dictionary<string, string>(values, StringComparer.Ordinal);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
