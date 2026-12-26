@@ -13,55 +13,45 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 新增
 
-- **年度轨迹总结「液态」主题（Glass）与预览台交互精修**：为 8 张 `1080×1920` 年度回顾海报新增第 4 套 **液态** 皮肤，采用深空极光等高线背板与基于同源 Canvas 像素采样的 6 层毛玻璃卡片（含边缘厚板折射与 ±14% 色散、按背板亮度自适应着色浓度、左上角镜面内光与双层玻璃倒角描边），预览与导出 PNG 效果完全一致；同时为年度回顾预览台加入 3D 微倾斜与随光标流动的镜面扫光、翻页与换肤连续过渡动效、窄窗口缩略图条动态边缘渐隐遮罩、超椭圆连续曲率圆角、等宽数字对齐，以及 01 封面 / 07 心率榜长路线名保留 `D1/D2/环线` 尾缀的智能省略。
-- **液态玻璃独立浓度调节**：在工具箱「外观主题」页选择 **液态玻璃** 时，在「瑞士纸境」右侧并排显示采用定制水滴胶囊滑块与柔光玻璃凹槽的浅色/深色底图独立浓度调节（`0%–150%`，默认 `100%` 带基准微点与一键重置），按底图明暗各自记忆并持久化，切图时通过 `@property` 平滑过渡。
-- **Chromium 厚玻璃边缘折射透镜**：为液态玻璃模式下的信息卡、每公里分段、多轨迹选择、海拔剖面、对比条与照片气泡增加边缘位移与柔和 RGB 色散折射效果，贴图按尺寸缓存复用；拖动地图时自动暂停折射并保留轻量模糊以维持 60fps 流畅度。
-- **年度轨迹总结隐私模式**：顶栏原「显示地区」升级为眼睛图标的 **隐私模式**（窄屏自动收入菜单并保留文字说明），开启后隐藏足迹地图地区名称、经纬网格与起终点坐标，将各张海报中的具体日期简化为月份，并将 04 节律卡的 52 周热力图切换为随 4 套主题配色的周一至周日出行偏好曲线图（附周末占比与平均间隔）。
+- **年度回顾「液态」主题**：8 张海报新增液态毛玻璃主题，预览台支持悬停微倾斜、翻页动效与长路线名省略。
+- **年度回顾隐私模式**：支持一键隐藏地图地名、坐标与具体日期（仅留月份），并将周热力图切换为周一至周日出行分布图。
+- **液态玻璃浓度调节**：工具箱「外观主题」页新增浅色/深色底图独立浓度滑块（支持一键重置）与卡片边缘折射效果。
 
 #### 优化
 
-- **统一图源管理、分类排序与全量本机加密**：将天地图（路网 / 卫星，含底图与中文地名标注双层联动）统一收口至「添加图源 → 专业 Key」预设并移除独立密钥入口，所有自定义图源（含 API Key）均使用当前 Windows 用户凭据加密保存；内置图源与自定义图源统一在「地图设置 → 图源管理」中以紧凑单行列表管理，支持按 **全部 / 路网 / 地形 / 卫星 / 定制** 筛选、自由调整分类与排序、一键隐藏或从「内置」预设恢复、悬停快捷操作与一键测速刷新；添加图源页支持连续添加不跳转，并在搜索栏同行提供 **自动归类** 开关；规范全量图源名称（国外图源采用国际官方英文名，大中华区采用简洁中文名），区域标签收整为单行（`全部 / 内置 / 东亚 / 欧洲 / 北美 / 澳新 / 全球`）。
-- **年度轨迹总结风化路牌版头、文案精简与隐私模式里程结构升级**：8 张海报版头路牌加入 8 套主题专属底纹线条、轻度风化金属质感（每页独立微倾角、边缘缺口、风沙划痕、风化立柱与自然岩石碎石底座）及落地水平刻度线；精简海报文案去除冗余中英混排与生硬用词，修复等宽字体内中文回退宋体的问题；隐私模式下的「里程结构」改为无框 2×2 居中十字准线排版，替换重复计数为 **日均里程 / 日均爬升 / 日均用时 / 20km+ 长线**（跨日轨迹按活跃天数折算，单日用时按含休息总用时统计并过滤碎片与极端异常值）。
-- **全局 UI 与导出图片排版升级**：统一全界面标题层级、正文与长文行高、平衡断行与中英文自动混排空隙，保护单行图源名英文字母降部不裁切；年度报告海报大数字与角标应用精细字距与中英四分空隙；叠加图导出同步升级 PNG / SVG 字体栈与字距，并自动剥离标准命名中的日期前缀与里程/爬升后缀以提取纯路线主名。
-- **图层菜单排版与交互精修**：图层面板选中图源的对勾移至右侧，保证所有图源名称左侧严格齐平；四个地图分类按钮悬停提示精简为无过时清单的统一说明。
-- **主界面细节统一与液态玻璃可读性升级**：将递进圆角、超椭圆连续曲率、等宽数字对齐与列表滚动边缘渐隐推广至信息卡、工具箱、每公里分段和选轨器；统一信息卡、工具箱顶栏与海拔剖面顶栏图标按钮尺寸（爬坡/天数改为图标旁显示数量，心率按钮改为纯图标高亮），多轨迹列表宽度改为按内容自适应；叠入参考轨迹后自动将左上角信息卡收起为精简模式，对比条与展开列表按顶栏空隙自适应避让不再向下跳动；非经典主题的轨迹描边随底图明暗自动切换柔和深/浅边并在切图时实时刷新（2D/3D 同步）；微调液态玻璃通透度、浅底图悬停高亮及缩放按钮按压反馈（屏蔽原生拖拽残留框），拖曳或旋转地图时自动降低次要浮层模糊开销。
-- **年度轨迹总结全屏显示、过渡动效与路牌版头**：年度报告改为全屏覆盖展示，加入先绘后播的平滑淡入淡出进退场过渡（适配系统「减弱动画效果」），打开时暂停背景地图渲染并在关闭或加载失败时恢复，缩放窗口不再触发后台瓦片加载；顶栏 4 套主题按钮精简为带悬停反馈的色点，「路标互助」常驻显示文字避免展开挤压左侧按钮；8 张海报版头升级为带三色尖端涂装的立柱指向登山路牌与 2 字页题（封面 / 版图 / 海拔 / 四季 / 巅峰 / 昼夜 / 心率 / 画像），06 昼夜时段海报背景统一适配全部 4 套主题。
-- **冷启动、长轨迹编辑与回放更流畅**：压缩并按需解码年度回顾地图与离线山峰数据，加快空格预览首屏打开速度；长轨迹编辑自动启用画布渲染与分级抽稀，优化剖面悬停、地图缩放和 3D 回放帧率并清理切换与关闭时的残留资源；非便携版 QuickLook 的瓦片缓存与浏览器缓存自动迁至本机 `%LOCALAPPDATA%`，避免占用漫游配置目录。
-- **云端路标互助匹配更省流**：未匹配到的路线记住本地未命中状态不再反复查询，已规范命名的单条轨迹跳过多余匹配请求，并与云端统一名称清洗、山名提取及高差匹配规则。
+- **统一图源管理与本机加密**：内置与自定义图源统一在「图源管理」中单行管理，支持分类筛选、排序、隐藏恢复、自动归类、连续添加与一键测速；天地图移入「添加图源 → 专业 Key」，自定义图源使用 Windows 本机凭据加密保存，并规范全部图源命名。
+- **年度回顾版头、文案与全屏展示**：年度报告改为全屏显示并加入进退场过渡；8 张海报版头改为带主题底纹与做旧细节的登山路牌，精简海报文案；隐私模式「里程结构」改为 2×2 居中排版，展示日均里程、日均爬升、日均用时与 20km+ 长线。
+- **界面与导出图片排版**：统一界面行高、字号与中英文间距；叠加图导出同步优化字体排版，并自动去掉标准命名中的日期与里程后缀；图层菜单选中对勾移至右侧对齐。
+- **主界面细节统一**：统一信息卡、工具箱与海拔剖面按钮样式，多轨迹列表自适应宽度，叠入参考轨迹时自动收起信息卡；轨迹描边随底图明暗自动切换。
+- **启动、编辑与云端匹配提速**：按需加载年度回顾与离线山峰数据，长轨迹编辑自动抽稀，缓存迁至 `%LOCALAPPDATA%`；云端路标互助记住未命中记录，减少重复请求。
 
 #### 修复
 
-- **修复区域图源测速误判与航点跨屏回跳**：为 17 个区域官方图源配置本土测速坐标，修复测速时因境外坐标返回 `404/400` 被误判为不可达的问题，并修正香港地政总署瓦片地址大小写（自动兼容旧配置）；修复选中航点后放大移至远处点击另一航点时，因误量正在淡出的旧弹窗而导致地图回跳的问题，同时将地图直点航点改为仅在被遮挡时做最小距离轻推。
-- **修复无航点起终点气泡、无海拔布局与编辑态快捷键**：没有航点的轨迹点开起终点气泡时首屏即正常显示样式；切换回无海拔轨迹或退出编辑后底部面板自动回落贴底；编辑态 `Ctrl+S` 保存稳定生效且不再误触回放或剖面热键，文本框隐藏后自动释放输入态不再卡住空格与单键。
-- **修复跨日界线、跨时区与极端文件边界问题**：修复跨 ±180° 经线轨迹的吸附、中心坐标与路线指纹识别；修复年度回顾跨年跨时区日期错位及切回「全部年份」后筛选按钮高亮残留；补齐空/单点轨迹、非法时间戳、超长文件名与系统保留名、不同目录同名参考轨覆盖、XML 改名避开注释以及外链图片与更新下载跳转校验。
-- **无地图与无障碍模式兜底**：液态玻璃在「无底图模式」、系统「降低透明度」与「高对比度」下自动回退为实底卡片并关闭边缘折射效果。
+- **图源测速与航点定位**：修复 17 个区域图源测速误报不可达的问题，修正香港地政总署瓦片地址；修复点击远处航点时地图回跳的问题。
+- **气泡样式、布局与快捷键**：修复无航点轨迹起终点气泡缺样式、无海拔轨迹底部留白、编辑态 `Ctrl+S` 冲突及隐藏输入框卡住按键的问题。
+- **跨日界线与边界场景**：修复跨 ±180° 经线轨迹异常、跨年跨时区日期错位及异常文件边界问题；无底图与无障碍模式下液态玻璃自动回退为实底卡片。
 
 ### English
 
 #### Added
 
-- **Annual Trail Recap "Glass" Skin & Preview Studio Polish:** Added a 4th **Glass** skin to the 8-poster `1080×1920` Annual Trail Recap studio, pairing a luminous alpine aurora topographic backdrop with 6-layer same-origin Canvas 2D frosted glass cards (edge rim refraction with ±14% RGB chromatic split, backdrop-luminance adaptive tinting, specular top-left inner glow, and dual beveled glass rims) rendered identically in live preview and exported PNGs; also added subtle 3D tilt + cursor-following specular glare on the preview card, directional page/skin continuity transitions, dynamic edge-fade scroll masks on the thumbnail strip, progressive superellipse continuous corners, tabular numerals, and suffix-preserving middle truncation for multi-day route names on Cover and Heart Rate posters.
-- **Independent Liquid Glass Tint Sliders:** When **Liquid Glass** is active, the Appearance subview displays compact side-by-side **Light map** and **Dark map** custom Liquid Glass droplet-capsule sliders (`0%–150%`, default `100%` reference tick, with frosted track and one-click reset) beside the Swiss Paper card, persisted per map tone and smoothly animated via CSS `@property`.
-- **Chromium Rim-Lens Refraction:** Added cached SVG displacement and subtle RGB chromatic split rim lenses to static Liquid Glass cards (summary, splits, track selector, elevation profile, comparison banner, and photo popups), automatically pausing the lens during map dragging to keep panning at 60fps.
-- **Annual Trail Recap Privacy Mode:** Upgraded the region toggle to an eye-icon **Privacy mode** button (showing its text label inside the narrow-screen menu) that hides footprint region names, graticule lines, and coordinates, simplifies dates to month-only across cards, and swaps the 52-week heatmap on Card 04 for a Mon–Sun weekday preference curve styled per poster theme (with weekend share and average interval).
+- **Annual Recap "Glass" Theme:** Added a frosted-glass theme for all 8 annual recap posters, with subtle hover tilt, page transitions, and smart truncation for long route names in the preview.
+- **Annual Recap Privacy Mode:** Added a one-click toggle to hide map region names, coordinates, and exact dates (month only), switching the weekly heatmap to a Mon–Sun activity chart.
+- **Liquid Glass Tint Sliders:** Added separate light/dark basemap opacity sliders (with one-click reset) and subtle card-edge refraction under Appearance settings.
 
 #### Changed
 
-- **Unified Map Source Management, Reordering & Local Encryption:** Consolidated Tianditu (Road & Satellite, with paired base and label layers) into **Add map source → API Key** and removed the standalone key row, encrypting all custom sources (including API keys) with the current Windows user's credentials; unified built-in and custom sources in **Map settings → Sources** as a compact single-row list with category filter pills (**All / Road / Terrain / Satellite / Custom**), category reassignment, reordering, hide/restore from the **Built-in** preset tab, hover actions, and one-click connectivity refresh; kept the preset picker open for consecutive additions with an inline **Auto-sort** pill beside search, standardized all source names (official international English names for global/overseas sources and concise Chinese names for Greater China), and tightened region tabs onto a single row.
-- **Annual Recap Weathered Signpost Headers, Cleaner Copy & Privacy Distance Profile:** Added per-theme line motifs inside all 8 signpost blades, light weathered metal details (per-page tilt, edge nicks, wear marks, weathered pole, and stone base mound), and a grounded horizon tick line; removed redundant bilingual mashups and awkward phrasing across posters and fixed monospace Chinese serif fallback; redesigned the Privacy Mode **Distance Profile** into a centered 2×2 faded-crosshair grid showing **Daily Distance / Daily Ascent / Daily Time / 20km+ Hikes** (with multi-day normalization, single-day elapsed duration, and outlier trimming).
-- **Typography Polish Across UI, Recap Posters & Overlay Exports:** Unified heading scale, body/prose line heights, balanced/pretty line wrapping, CJK-Latin auto-spacing, and descender-safe single-line labels across panels; applied display tracking, uppercase label spacing, and CJK-Latin spacing to Annual Recap posters; synced modern font stacks and tracking across PNG and SVG overlay exports while automatically stripping standardized date prefixes and distance/ascent suffixes from exported overlay titles.
-- **Layer Menu Alignment & Cleaner Category Tooltips:** Moved the selected-source checkmark to the right edge of layer rows so all source labels align cleanly on the left, and simplified the four map category tooltips.
-- **Unified Main-UI Polish & Liquid Glass Legibility:** Promoted progressive border radii, continuous superellipse corners, tabular numerals, and dynamic scroll edge-fade masks to the summary card, toolbox, per-kilometer splits, and track selector; unified icon button geometry across the summary header, toolbox header, and elevation profile header (inline counts beside Climbs/Days icons, icon-only Heart Rate toggle), and made the multi-track selector width fit its content; auto-collapsed the summary card to minimal mode when overlaying reference tracks while clamping the comparison banner and expanded list inside the top bar gap without downward jumps; adapted non-classic track casing to light/dark basemaps with live 2D/3D refresh on basemap switches; tuned Liquid Glass clarity, light-map hover tints, and zoom button press feedback (blocking native link drag).
-- **Full-Screen Annual Recap, Smooth Transitions & Trail Signpost Headers:** Expanded Annual Trail Recap to full-screen coverage with pre-painted fade-in/fade-out transitions (respecting reduced-motion preferences) and paused background map rendering while open (safely restoring on close or load failure) so window resizing stops fetching background tiles; simplified the 4 theme switchers to color dots with hover feedback, kept the Trail Share label visible on standard widths to prevent left-side layout shifts, upgraded all 8 poster headers to a Swiss mountain-trail arrow signpost style with concise chapter titles and right-aligned page counters, and unified Card 06 (Day & Night) backgrounds across all 4 poster skins.
-- **Faster Cold Start, Smoother Long-Track Editing & Playback:** Compressed and lazily decoded Annual Trail Recap map geometry and offline peak data for faster Space-key preview startup; enabled canvas rendering and zoom-based simplification for large tracks in the editor, reduced frame drops during elevation scrubbing and 3D playback, and moved non-portable QuickLook tile and WebView caches to local `%LOCALAPPDATA%`.
-- **Leaner Cloud Trail Share Matching:** Cached unmatched cloud route lookups locally to prevent repeated queries, skipped redundant cloud lookups for already well-named single tracks, and aligned route title sanitization, core mountain extraction, and elevation-gap checks with the cloud service.
+- **Unified Map Source Management & Encryption:** Managed built-in and custom sources together in a compact single-row list with category filtering, sorting, hide/restore, auto-sort, continuous adding, and one-click speed checks; moved Tianditu into **Add map source → API Key**, encrypted all custom sources with Windows user credentials, and standardized source names.
+- **Annual Recap Signpost Headers, Copy & Full-Screen View:** Expanded Annual Recap to full-screen with smooth transitions; updated all 8 poster headers to a weathered trail-signpost style with theme line motifs and cleaner copy; redesigned the Privacy Mode Distance Profile into a centered 2×2 grid showing Daily Distance, Daily Ascent, Daily Time, and 20km+ Hikes.
+- **UI & Export Typography:** Unified line heights, heading scale, and CJK-Latin spacing across the UI; synced typography for overlay exports while automatically stripping date and distance/ascent suffixes from route titles; moved the layer-menu checkmark to the right edge for clean left alignment.
+- **Main UI Polish:** Unified button styles across the summary card, toolbox, and elevation header, auto-sized the multi-track list, auto-collapsed the summary card when overlaying reference tracks, and adapted track casing to light/dark basemaps.
+- **Faster Startup, Editing & Cloud Matching:** Loaded recap and peak data on demand, simplified long tracks during editing, moved caches to `%LOCALAPPDATA%`, and cached unmatched cloud route lookups to cut redundant requests.
 
 #### Fixed
 
-- **Fixed Regional Node Probe False Positives & Distant Waypoint Jump-Back:** Configured local tile coordinates for 17 regional map presets so connectivity probes no longer misreport them as unreachable, and fixed the case-sensitive Hong Kong LandsD tile URL (with automatic upgrade for saved entries); fixed maps jumping back to a previously selected off-screen waypoint when clicking a distant waypoint by measuring only the newly opened popup, and switched direct map pin clicks to gentle clip-only nudging.
-- **Start/End Popups, Elevation-Free Layout & Editor Shortcuts:** Fixed missing card styling on start/end popups for zero-waypoint tracks, cleared residual bottom spacing when switching to tracks without elevation or exiting the editor, aligned editor `Ctrl+S` saving while blocking background playback/profile shortcuts, and automatically reset host text-input focus when inputs hide or unmount.
-- **Antimeridian, Cross-Timezone & File-Boundary Edge Cases:** Fixed ±180° antimeridian snapping, center coordinates, and route fingerprinting; fixed cross-year/cross-timezone date labels and stale filter-button highlight in Annual Trail Recap; hardened handling for empty/single-point tracks, invalid timestamps, ultra-long or Windows-reserved filenames, same-name comparison tracks from different folders, XML comment-safe renaming, and remote image/update redirect validation.
-- **No-Map & Accessibility Fallbacks:** Liquid Glass cleanly falls back to opaque solid surfaces without lens refraction in No-Map mode, reduced-transparency mode, and high-contrast mode.
+- **Source Probes & Waypoint Jump-Back:** Fixed false unreachable statuses for 17 regional map sources, corrected the Hong Kong LandsD tile URL casing, and fixed maps jumping back when clicking a distant waypoint.
+- **Popups, Layout & Editor Shortcuts:** Fixed missing card styling on zero-waypoint start/end popups, leftover bottom spacing on tracks without elevation, editor `Ctrl+S` conflicts, and stuck keys after inputs hide.
+- **Antimeridian & Edge Cases:** Fixed ±180° antimeridian tracks, cross-year/cross-timezone date labels, and file boundary edge cases; Liquid Glass now falls back to solid cards in No-Map and accessibility modes.
 
 ## 1.74.0 — 2026-12-25
 
