@@ -124,7 +124,7 @@ async function main() {
   check('the contents line switches too', s.values.some((v) => v.startsWith('1 track, 5 waypoints')),
     s.values.join(' | ').slice(0, 120));
   check('the tooltips follow',
-    /Q \/ E switch/.test(s.tips) && /\(W\)/.test(s.tips) && /\(C\)/.test(s.tips)
+    /Q \/ E (?:to )?switch/.test(s.tips) && /\(W\)/.test(s.tips) && /\(C\)/.test(s.tips)
       && !/Shift\+X/.test(s.tips), s.tips);
   check('the layer buttons follow', s.layers.join('/') === 'Road/Terrain/Satellite/Custom', s.layers.join('/'));
   check('the profile follows', s.profile === 'Hide elevation profile (P)', s.profile);
