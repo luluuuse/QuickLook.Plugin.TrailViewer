@@ -442,21 +442,21 @@ test('host-bridge rejects empty status codes, buffers early messages, preserves 
     // 1. Buffer early messages before installViewerMessages()
     bridge.bufferEarlyMessages();
     emit('hostReveal');
-    emit(`setTiandituKey\t${encodeURIComponent('key_early_123')}`);
+    emit(`hostAction\t${encodeURIComponent('toggle-3d')}`);
     emit(`pressKey\t${encodeURIComponent('[')}`);
 
     const received = [];
     bridge.installViewerMessages({
       attachments: { result: (...a) => received.push(['att', ...a]) },
       revealViewer: () => received.push(['reveal']),
-      setTiandituKey: (k) => received.push(['key', k]),
+      hostAction: (a) => received.push(['action', a]),
       pressKey: (k) => received.push(['press', k]),
       exported: (p) => received.push(['exported', p]),
     }, () => {});
 
     assert.deepEqual(received, [
       ['reveal'],
-      ['key', 'key_early_123'],
+      ['action', 'toggle-3d'],
       ['press', '['],
     ]);
 

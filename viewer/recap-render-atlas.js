@@ -24,6 +24,8 @@ import {
   truncateText,
   truncateTrackTitle,
   drawTopoBackground,
+  fillTrackedText,
+  fillAutoSpacedText,
   drawNormalizedPolyline,
 } from './recap-render-core.js';
 
@@ -41,11 +43,11 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date', 
   ctx.save();
   ctx.font = `800 124px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(yearLabel, 72, 246);
+  fillTrackedText(ctx, yearLabel, 72, 246, -3.5);
 
   ctx.font = `700 40px ${FONT_SANS}`;
   ctx.fillStyle = skin.id === 'navy' ? skin.ink : skin.accent;
-  ctx.fillText(zh ? '年度徒步轨迹' : 'ANNUAL TRAIL LOG', 72, 306);
+  fillTrackedText(ctx, zh ? '年度徒步轨迹' : 'ANNUAL TRAIL LOG', 72, 306, zh ? -0.5 : 1.2);
 
   ctx.font = `500 24px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
@@ -57,7 +59,7 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date', 
     : (zh
       ? `收录全部 ${ds.trackCount} 条轨迹 · 累计 ${ds.tripCount} 次出行`
       : `All ${ds.trackCount} recorded tracks · ${ds.tripCount} trips`);
-  ctx.fillText(sub, 72, 352);
+  fillAutoSpacedText(ctx, sub, 72, 352);
   ctx.restore();
 
   const highlights = zh
@@ -617,8 +619,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   ctx.save();
   ctx.font = `800 112px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(heroDist, 56, 248);
-  const numW = ctx.measureText(heroDist).width;
+  const numW = fillTrackedText(ctx, heroDist, 56, 248, -3.0);
   ctx.font = `700 40px ${FONT_SANS}`;
   ctx.fillStyle = skin.accent;
   ctx.fillText(distUnit(), 56 + numW + 14, 248);
@@ -641,7 +642,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
       ? `全年累计轨迹里程 · 最大地理跨度 ${fmtKmRound(ds.spanKm)}`
       : `Total trail distance · ${fmtKmRound(ds.spanKm)} geographic span`;
   }
-  ctx.fillText(subtitle, 56, 314);
+  fillAutoSpacedText(ctx, subtitle, 56, 314);
   ctx.restore();
 
   // National / Focused Footprint Map Stage (Swiss cartographic proportions)
@@ -758,12 +759,12 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     }
 
     // Subtle map badge top-left (measured first so top longitude ticks never collide with it)
-    ctx.font = `700 16px ${FONT_MONO}`;
+    ctx.font = `700 16px ${zh ? FONT_SANS : FONT_MONO}`;
     const provBadge = visitedSet.size > 0
       ? (zh
-        ? `CHINA · 已点亮 ${visitedSet.size} / 34 个省级行政区${isFocusedChina ? ' · 聚焦视野' : ''}`
-        : `CHINA · ${visitedSet.size} / 34 PROVINCES LIT${isFocusedChina ? ' · FOCUSED' : ''}`)
-      : (zh ? 'CHINA · 中国轨迹分布' : 'CHINA · NATIONAL FOOTPRINT');
+        ? `已点亮 ${visitedSet.size} / 34 个省市${isFocusedChina ? ' · 聚焦视野' : ''}`
+        : `${visitedSet.size} / 34 PROVINCES LIT${isFocusedChina ? ' · FOCUSED' : ''}`)
+      : (zh ? '中国轨迹分布' : 'NATIONAL FOOTPRINT');
     const provBadgeW = ctx.measureText(provBadge).width;
     const provBadgeRightX = mapX + 24 + provBadgeW + (isDark ? 26 : 44);
 
@@ -801,7 +802,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     }
     ctx.restore();
 
-    ctx.font = `700 16px ${FONT_MONO}`;
+    ctx.font = `700 16px ${zh ? FONT_SANS : FONT_MONO}`;
     if (!isDark) {
       ctx.save();
       drawRoundedRect(ctx, mapX + 16, mapY + 14, provBadgeW + 24, 30, 15);
@@ -889,12 +890,12 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     }
 
     // Subtle map badge top-left (measured first so top longitude ticks never collide with it)
-    ctx.font = `700 16px ${FONT_MONO}`;
+    ctx.font = `700 16px ${zh ? FONT_SANS : FONT_MONO}`;
     const worldBadge = visitedCountrySet.size > 0
       ? (zh
-        ? `WORLD · 已点亮 ${visitedCountrySet.size} 个国家/地区${isFocusedWorld ? ' · 聚焦视野' : ''}`
-        : `WORLD · ${visitedCountrySet.size} ${visitedCountrySet.size === 1 ? 'COUNTRY' : 'COUNTRIES'} LIT${isFocusedWorld ? ' · FOCUSED' : ''}`)
-      : (zh ? 'WORLD · 全球轨迹分布' : 'WORLD · GLOBAL FOOTPRINT');
+        ? `已点亮 ${visitedCountrySet.size} 个国家/地区${isFocusedWorld ? ' · 聚焦视野' : ''}`
+        : `${visitedCountrySet.size} ${visitedCountrySet.size === 1 ? 'COUNTRY' : 'COUNTRIES'} LIT${isFocusedWorld ? ' · FOCUSED' : ''}`)
+      : (zh ? '全球轨迹分布' : 'GLOBAL FOOTPRINT');
     const wbW = ctx.measureText(worldBadge).width;
     const worldBadgeRightX = mapX + 24 + wbW + (isDark ? 26 : 44);
 
@@ -934,7 +935,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     }
     ctx.restore();
 
-    ctx.font = `700 16px ${FONT_MONO}`;
+    ctx.font = `700 16px ${zh ? FONT_SANS : FONT_MONO}`;
     if (!isDark) {
       ctx.save();
       drawRoundedRect(ctx, mapX + 16, mapY + 14, wbW + 24, 30, 15);
@@ -1347,36 +1348,162 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     });
   } else {
     ctx.fillText(zh ? '里程结构' : 'DISTANCE PROFILE', rightX + 20, midY + 41);
-    const avgDistStr = ds.trackCount > 0 ? fmtDist(ds.totalDistanceMeters / ds.trackCount) : '--';
-    const avgAsc = ds.trackCount > 0 ? Math.round(ds.totalAscent / ds.trackCount) : 0;
+    const tracks = ds.tracks || [];
+    const trimmedMean = (arr) => {
+      if (!arr || arr.length === 0) return null;
+      const sorted = arr.slice().sort((a, b) => a - b);
+      const cut = sorted.length >= 6 ? Math.max(1, Math.floor(sorted.length * 0.1)) : 0;
+      const slice = sorted.slice(cut, sorted.length - cut);
+      return slice.reduce((a, b) => a + b, 0) / slice.length;
+    };
+
+    const hasMultiDay = tracks.some((tr) => tr.isMultiDay || (Number(tr.daySpan) || 1) >= 2);
+    const perDaySamples = tracks.map((tr) => {
+      const span = Math.max(1, Number(tr.daySpan) || (Array.isArray(tr.activeDays) ? tr.activeDays.length : 1));
+      const dist = (tr.distanceMeters || 0) / span;
+      const asc = (tr.ascent || 0) / span;
+      // Single-day tracks use total elapsed time (<= 18 h, matching real-world trip feel including breaks);
+      // multi-day tracks use pure moving time divided by active days to exclude overnight camp sleep.
+      const singleElapsed = span === 1 && tr.durationSeconds >= 900 && tr.durationSeconds <= 64800
+        ? tr.durationSeconds
+        : 0;
+      const rawSec = singleElapsed || (tr.movingSeconds > 60 ? tr.movingSeconds : 0);
+      const dur = rawSec > 0 ? rawSec / span : 0;
+      return { dist, asc, dur };
+    });
+
+    const validDistSamples = perDaySamples.filter((s) => s.dist >= 1000);
+    const distPool = validDistSamples.length > 0
+      ? validDistSamples
+      : perDaySamples.filter((s) => s.dist > 0);
+    const avgDistM = trimmedMean(distPool.map((s) => s.dist));
+    const avgAscM = trimmedMean(distPool.map((s) => s.asc));
+
+    // Valid hiking duration: 15 min – 18 h per day and realistic hiking speed (0.4 – 10 km/h)
+    const validDurs = distPool
+      .filter((s) => {
+        if (s.dur < 900 || s.dur > 64800) return false;
+        const speedKmh = (s.dist / 1000) / (s.dur / 3600);
+        return speedKmh >= 0.4 && speedKmh <= 10;
+      })
+      .map((s) => s.dur);
+    const avgDurSec = trimmedMean(validDurs);
+
+    const avgDistVal = avgDistM !== null ? fmtDistVal(avgDistM) : '--';
+    const avgAscVal = avgAscM !== null ? `+${fmtEleVal(Math.round(avgAscM))}` : '--';
+
+    const distLabel = hasMultiDay ? (zh ? '日均里程' : 'DAILY DIST') : (zh ? '场均里程' : 'AVG DIST');
+    const ascLabel = hasMultiDay ? (zh ? '日均爬升' : 'DAILY ASCENT') : (zh ? '场均爬升' : 'AVG ASCENT');
+    const durLabel = hasMultiDay ? (zh ? '日均用时' : 'DAILY TIME') : (zh ? '场均用时' : 'AVG TIME');
+
+    let cell3;
+    if (avgDurSec !== null) {
+      cell3 = { label: durLabel, num: (avgDurSec / 3600).toFixed(1), unit: 'h', accent: false };
+    } else {
+      const sortedDist = distPool.map((s) => s.dist).sort((a, b) => a - b);
+      const medM = sortedDist.length > 0 ? sortedDist[Math.floor(sortedDist.length / 2)] : 0;
+      cell3 = {
+        label: zh ? '中位里程' : 'MEDIAN DIST',
+        num: medM > 0 ? fmtDistVal(medM) : '--',
+        unit: medM > 0 ? distUnit() : '',
+        accent: false,
+      };
+    }
+
+    // Long-distance hikes count (>= 20 km in metric / >= 12 mi in imperial)
+    const longThresholdM = isImperial() ? 12 * METERS_PER_MILE : 20000;
+    const longCount = tracks.filter((tr) => (tr.distanceMeters || 0) >= longThresholdM).length;
+    const longLabel = isImperial()
+      ? (zh ? '12mi+ 长线' : '12mi+ HIKES')
+      : (zh ? '20km+ 长线' : '20km+ HIKES');
+
     const miniStats = [
-      { label: zh ? '场均里程' : 'AVG DIST', val: avgDistStr },
-      { label: zh ? '场均爬升' : 'AVG ASCENT', val: `+${fmtEle(avgAsc)}` },
-      { label: zh ? '累计行程' : 'TRIPS', val: zh ? `${ds.tripCount} 次` : String(ds.tripCount) },
-      { label: zh ? '轨迹总数' : 'TRACKS', val: zh ? `${ds.trackCount} 条` : String(ds.trackCount) },
+      { label: distLabel, num: avgDistVal, unit: avgDistM !== null ? distUnit() : '', accent: true },
+      { label: ascLabel, num: avgAscVal, unit: avgAscM !== null ? eleUnit() : '', accent: false },
+      cell3,
+      { label: longLabel, num: String(longCount), unit: zh ? '次' : (longCount === 1 ? 'trip' : 'trips'), accent: false },
     ];
-    const gapX = 14;
-    const gapY = 14;
-    const cellW = Math.floor((rightW - gapX) / 2);
-    const cellH = 82;
-    const gridY = midY + 68;
+
+    const gridY = midY + 62;
+    const gridH = 188;
+    const halfW = rightW / 2;
+    const halfH = gridH / 2;
+    const mx = rightX + halfW;
+    const my = gridY + halfH;
+    const notch = 10;
+
+    // Faded-end crosshair with crisp open center notch
+    ctx.save();
+    ctx.lineWidth = 1;
+    const hLeft = ctx.createLinearGradient(rightX, 0, mx - notch, 0);
+    hLeft.addColorStop(0, 'transparent');
+    hLeft.addColorStop(1, skin.cardBorder);
+    ctx.strokeStyle = hLeft;
+    ctx.beginPath();
+    ctx.moveTo(rightX, my);
+    ctx.lineTo(mx - notch, my);
+    ctx.stroke();
+
+    const hRight = ctx.createLinearGradient(mx + notch, 0, rightX + rightW, 0);
+    hRight.addColorStop(0, skin.cardBorder);
+    hRight.addColorStop(1, 'transparent');
+    ctx.strokeStyle = hRight;
+    ctx.beginPath();
+    ctx.moveTo(mx + notch, my);
+    ctx.lineTo(rightX + rightW, my);
+    ctx.stroke();
+
+    const vTop = ctx.createLinearGradient(0, gridY, 0, my - notch);
+    vTop.addColorStop(0, 'transparent');
+    vTop.addColorStop(1, skin.cardBorder);
+    ctx.strokeStyle = vTop;
+    ctx.beginPath();
+    ctx.moveTo(mx, gridY);
+    ctx.lineTo(mx, my - notch);
+    ctx.stroke();
+
+    const vBot = ctx.createLinearGradient(0, my + notch, 0, gridY + gridH);
+    vBot.addColorStop(0, skin.cardBorder);
+    vBot.addColorStop(1, 'transparent');
+    ctx.strokeStyle = vBot;
+    ctx.beginPath();
+    ctx.moveTo(mx, my + notch);
+    ctx.lineTo(mx, gridY + gridH);
+    ctx.stroke();
+    ctx.restore();
+
+    // Centered quadrant typography (34px hero number + 16px muted unit)
     miniStats.forEach((st, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
-      const cx = rightX + col * (cellW + gapX);
-      const cy = gridY + row * (cellH + gapY);
-      drawRoundedRect(ctx, cx, cy, cellW, cellH, 10);
-      ctx.fillStyle = skin.cardBgStrong;
-      ctx.fill();
-      ctx.strokeStyle = skin.cardBorder;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.font = `600 14px ${FONT_SANS}`;
+      const qCenterX = rightX + col * halfW + halfW / 2;
+      const qCenterY = gridY + row * halfH + halfH / 2;
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = `600 15px ${FONT_SANS}`;
       ctx.fillStyle = skin.inkMute;
-      ctx.fillText(st.label, cx + 16, cy + 28);
-      ctx.font = `800 26px ${FONT_SANS}`;
-      ctx.fillStyle = skin.ink;
-      ctx.fillText(st.val, cx + 16, cy + 64);
+      ctx.fillText(st.label, qCenterX, qCenterY - 14);
+
+      ctx.font = `800 34px ${FONT_SANS}`;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '-0.9px';
+      const numW = ctx.measureText(st.num).width;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      ctx.font = `600 16px ${FONT_SANS}`;
+      const unitW = st.unit ? ctx.measureText(st.unit).width : 0;
+      const unitGap = st.unit ? 6 : 0;
+      const startX = qCenterX - (numW + unitGap + unitW) / 2;
+
+      ctx.textAlign = 'left';
+      ctx.font = `800 34px ${FONT_SANS}`;
+      ctx.fillStyle = st.accent ? skin.accent : skin.ink;
+      fillTrackedText(ctx, st.num, startX, qCenterY + 24, -0.9);
+      if (st.unit) {
+        ctx.font = `600 16px ${FONT_SANS}`;
+        ctx.fillStyle = skin.inkMute;
+        ctx.fillText(st.unit, startX + numW + unitGap, qCenterY + 24);
+      }
+      ctx.restore();
     });
   }
   ctx.restore();
@@ -1405,7 +1532,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   const tripDistM = trip ? trip.totalDistanceMeters : (ds.longestTrack ? ds.longestTrack.distanceMeters : null);
   ctx.font = `800 54px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(tripDistM !== null ? fmtDist(tripDistM) : '--', 84, bY + 120);
+  fillTrackedText(ctx, tripDistM !== null ? fmtDist(tripDistM) : '--', 84, bY + 120, -1.4);
 
   const rawTripTitle = trackTitle(trip?.primaryTrack || ds.longestTrack, zh);
   const tripTitle = isMultiTrip
@@ -1438,7 +1565,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   ctx.fillText(zh ? '最远跨度' : 'GEOGRAPHIC SPAN', rx + 28, bY + 46);
   ctx.font = `800 54px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(fmtKmRound(ds.spanKm), rx + 28, bY + 120);
+  fillTrackedText(ctx, fmtKmRound(ds.spanKm), rx + 28, bY + 120, -1.4);
 
   const spanPair = ds.spanPair;
   const isEW = spanPair?.axis === 'ew';
@@ -1467,8 +1594,7 @@ function drawElevationCard(ctx, skin, ds, { zh, privacyMode = false }) {
   ctx.font = `800 108px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
   const ascStr = `+${fmtEleVal(ds.totalAscent)}`;
-  ctx.fillText(ascStr, 56, 242);
-  const wNum = ctx.measureText(ascStr).width;
+  const wNum = fillTrackedText(ctx, ascStr, 56, 242, -3.0);
   ctx.font = `700 38px ${FONT_SANS}`;
   ctx.fillStyle = skin.accent;
   ctx.fillText(eleUnit(), 56 + wNum + 14, 242);
@@ -1478,7 +1604,8 @@ function drawElevationCard(ctx, skin, ds, { zh, privacyMode = false }) {
   const everestRatio = Number.isFinite(ds.everestRatio) ? ds.everestRatio : 0;
   const evRatio = everestRatio.toFixed(2);
   const evHeight = isImperial() ? '29,031.7ft' : '8,848.86m';
-  ctx.fillText(
+  fillAutoSpacedText(
+    ctx,
     zh
       ? `相当于攀登了 ${evRatio} 座珠穆朗玛峰（${evHeight}）`
       : `Equivalent to climbing ${evRatio}× Mt. Everest (${evHeight})`,
@@ -2028,7 +2155,7 @@ function drawRhythmCard(ctx, skin, ds, { zh, privacyMode = false }) {
         ? (zh ? `${monthNamesZh[ds.peakMonthIndex]} · 出行最频繁` : `${monthNamesEn[ds.peakMonthIndex]} · MOST ACTIVE`)
         : (zh ? `${monthNamesZh[ds.peakMonthIndex]} · 出行峰值` : `${monthNamesEn[ds.peakMonthIndex]} · PEAK MONTH`)))
     : (zh ? '四季出行节律' : 'SEASONAL RHYTHM');
-  ctx.fillText(heroTitle, 56, 240);
+  fillTrackedText(ctx, heroTitle, 56, 240, -2.0);
 
   ctx.font = `600 27px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;

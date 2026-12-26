@@ -15,26 +15,6 @@ export const LAYERS = {
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
         },
       },
-      tianditu: {
-        key: 'road.tianditu',
-        label: 'layer.tiandituRoad',
-        requiresKey: 'tianditu',
-        layers: [
-          {
-            layer: 'vec',
-            options: {
-              maxZoom: 19,
-              maxNativeZoom: 18,
-              zIndex: 5,
-              attribution: '&copy; <a href="https://www.tianditu.gov.cn/" target="_blank">天地图</a>',
-            },
-          },
-          {
-            layer: 'cva',
-            options: { maxZoom: 19, maxNativeZoom: 18, zIndex: 10 },
-          },
-        ],
-      },
     },
   },
   terrain: {
@@ -118,26 +98,6 @@ export const LAYERS = {
           attribution: 'Sentinel-2 cloudless by EOX',
         },
       },
-      tianditu: {
-        key: 'satellite.tianditu',
-        label: 'layer.tiandituSatellite',
-        requiresKey: 'tianditu',
-        layers: [
-          {
-            layer: 'img',
-            options: {
-              maxZoom: 19,
-              maxNativeZoom: 18,
-              zIndex: 5,
-              attribution: '&copy; <a href="https://www.tianditu.gov.cn/" target="_blank">天地图</a>',
-            },
-          },
-          {
-            layer: 'cia',
-            options: { maxZoom: 19, maxNativeZoom: 18, zIndex: 10 },
-          },
-        ],
-      },
     },
   },
   // Filled at runtime from the user's own list. The plugin ships no third-party endpoint, so this category is
@@ -178,22 +138,141 @@ const LEGACY_LAYERS = {
   'terrain.esriNatGeo': 'terrain.openTopo',
 };
 
+export const BUILTIN_PROVIDERS = Object.freeze(
+  ['road', 'terrain', 'satellite'].flatMap((category) =>
+    Object.values(LAYERS[category].providers).map((provider) => ({
+      key: provider.key,
+      defaultCategory: category,
+      provider,
+    }))),
+);
+
+const SOURCE_LAYOUT_KEY = 'sourceLayout';
+const MANAGED_CATEGORIES = Object.freeze(['road', 'terrain', 'satellite', 'custom']);
+
+/**
+ * @typedef {{
+ *   hidden: string[],
+ *   categories: Record<string, string>,
+ *   order: Record<string, string[]>,
+ * }} SourceLayout
+ */
+
+/** @returns {SourceLayout} */
+export function loadSourceLayout(read = readStored) {
+  try {
+    const raw = JSON.parse(read?.(SOURCE_LAYOUT_KEY) || '{}');
+    const validBuiltinKeys = new Set(BUILTIN_PROVIDERS.map((b) => b.key));
+    const hidden = Array.isArray(raw?.hidden)
+      ? [...new Set(raw.hidden.filter((k) => typeof k === 'string' && validBuiltinKeys.has(k)))]
+      : [];
+    /** @type {Record<string, string>} */
+    const categories = {};
+    if (raw?.categories && typeof raw.categories === 'object') {
+      for (const [k, v] of Object.entries(raw.categories)) {
+        if (validBuiltinKeys.has(k) && typeof v === 'string' && MANAGED_CATEGORIES.includes(v)) {
+          categories[k] = v;
+        }
+      }
+    }
+    /** @type {Record<string, string[]>} */
+    const order = {};
+    if (raw?.order && typeof raw.order === 'object') {
+      for (const cat of MANAGED_CATEGORIES) {
+        if (Array.isArray(raw.order[cat])) {
+          order[cat] = [...new Set(raw.order[cat].filter((k) => typeof k === 'string' && k.length > 0))];
+        }
+      }
+    }
+    return { hidden, categories, order };
+  } catch {
+    return { hidden: [], categories: {}, order: {} };
+  }
+}
+
+/** @param {any} write @param {SourceLayout} layout */
+export function saveSourceLayout(write, layout) {
+  try {
+    write?.(SOURCE_LAYOUT_KEY, JSON.stringify({
+      hidden: Array.isArray(layout?.hidden) ? layout.hidden : [],
+      categories: layout?.categories && typeof layout.categories === 'object' ? layout.categories : {},
+      order: layout?.order && typeof layout.order === 'object' ? layout.order : {},
+    }));
+  } catch {
+    // Ignore restricted storage contexts.
+  }
+}
+
 export const PROVIDERS = Object.fromEntries(Object.entries(LAYERS).flatMap(([category, definition]) =>
   Object.values(definition.providers).map((provider) => [provider.key, { category, provider }])));
 
-/** Registers one user entry so the rest of the switcher can treat it like any other provider. */
+/**
+ * Rebuilds all 4 managed categories (road/terrain/satellite/custom) from built-ins + custom entries + user layout.
+ * @param {any[]} [customEntries]
+ * @param {SourceLayout} [layout]
+ */
+export function applySourceLayout(customEntries = [], layout = { hidden: [], categories: {}, order: {} }) {
+  const hiddenSet = new Set(Array.isArray(layout?.hidden) ? layout.hidden : []);
+  const catOverrides = layout?.categories && typeof layout.categories === 'object' ? layout.categories : {};
+  const orderMap = layout?.order && typeof layout.order === 'object' ? layout.order : {};
+
+  // Clear managed categories while keeping 'none' intact.
+  for (const cat of MANAGED_CATEGORIES) {
+    LAYERS[cat].providers = {};
+  }
+  for (const key of Object.keys(PROVIDERS)) {
+    if (key !== 'none') delete PROVIDERS[key];
+  }
+
+  /** @type {Record<string, Array<{ key: string, provider: any }>>} */
+  const buckets = { road: [], terrain: [], satellite: [], custom: [] };
+
+  for (const item of BUILTIN_PROVIDERS) {
+    if (hiddenSet.has(item.key)) continue;
+    const cat = MANAGED_CATEGORIES.includes(catOverrides[item.key]) ? catOverrides[item.key] : item.defaultCategory;
+    buckets[cat].push({ key: item.key, provider: item.provider });
+  }
+
+  for (const entry of customEntries || []) {
+    if (!entry?.id) continue;
+    const cat = MANAGED_CATEGORIES.includes(entry.category) ? entry.category : 'custom';
+    buckets[cat].push({
+      key: entry.id,
+      provider: {
+        key: entry.id,
+        label: customEntryLabelKey(entry) || entry.name,
+        custom: entry,
+      },
+    });
+  }
+
+  for (const cat of MANAGED_CATEGORIES) {
+    const preferred = Array.isArray(orderMap[cat]) ? orderMap[cat] : [];
+    /** @type {Map<string, number>} */
+    const rank = new Map(preferred.map((k, idx) => [k, idx]));
+    buckets[cat].sort((a, b) => {
+      const ra = rank.has(a.key) ? /** @type {number} */ (rank.get(a.key)) : Number.MAX_SAFE_INTEGER;
+      const rb = rank.has(b.key) ? /** @type {number} */ (rank.get(b.key)) : Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+    for (const item of buckets[cat]) {
+      LAYERS[cat].providers[item.key] = item.provider;
+      PROVIDERS[item.key] = { category: cat, provider: item.provider };
+    }
+  }
+}
+
+/** Registers one user entry into its chosen category so the switcher treats it like any other provider. */
 export function registerCustomProvider(entry) {
-  LAYERS.custom.providers[entry.id] = {
+  const category = entry?.category && Object.hasOwn(LAYERS, entry.category) && entry.category !== 'none'
+    ? entry.category
+    : 'custom';
+  LAYERS[category].providers[entry.id] = {
     key: entry.id,
     label: customEntryLabelKey(entry) || entry.name,
     custom: entry,
   };
-  PROVIDERS[entry.id] = { category: 'custom', provider: LAYERS.custom.providers[entry.id] };
-}
-
-export function unregisterCustomProvider(id) {
-  delete LAYERS.custom.providers[id];
-  delete PROVIDERS[id];
+  PROVIDERS[entry.id] = { category, provider: LAYERS[category].providers[entry.id] };
 }
 
 export function defaultProvider(category) {
@@ -349,7 +428,6 @@ export const SINGLE_NODE_SOURCES = Object.freeze([
   { id: 'satellite.eoxS2', labelKey: 'layer.eoxS2', url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg' },
   { id: 'overlay.waymarked', labelKey: 'layer.overlay.hiking', url: 'https://tile.waymarkedtrails.org/hiking/10/534/359.png' },
   { id: 'overlay.pistes', labelKey: 'layer.overlay.pistes', url: 'https://tiles.opensnowmap.org/pistes/10/534/359.png' },
-  { id: 'tianditu', labelKey: 'layer.tiandituRoad', requiresKey: 'tianditu' },
 ]);
 
 /** Returns a provider spec merged with the user's selected node when multiple nodes exist. */

@@ -77,24 +77,15 @@ export function expandSubdomains(url, subdomains) {
   return chars.map((sub) => url.replace(/\{s\}/g, sub));
 }
 
-function tiandituWmtsUrl(layer, key) {
-  return `https://t{s}.tianditu.gov.cn/${layer}_w/wmts`
-    + '?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0'
-    + `&LAYER=${layer}&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles`
-    + '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}'
-    + `&tk=${encodeURIComponent(key)}`;
-}
-
 /**
  * Convert the active 2D layer specification into MapLibre raster sources and layers.
- * Supports single-layer XYZ/ArcGIS, Tianditu dual-layer WMTS, custom sources, overlays, and no-map mode.
+ * Supports single-layer XYZ/ArcGIS, dual-layer custom sources (base + label overlay), overlays, and no-map mode.
  */
 export function buildRasterSourcesAndLayers(layerSpec) {
   const sources = {};
   const layers = [];
   const key = layerSpec?.key || 'none';
   const provider = layerSpec?.provider || null;
-  const directKey = layerSpec?.directKey || '';
   const overlays = Array.isArray(layerSpec?.overlays) ? layerSpec.overlays : [];
   const noMap = key === 'none' || !provider;
   const customMeta = `${provider?.custom?.name || ''} ${provider?.custom?.url || ''}`;
@@ -127,23 +118,23 @@ export function buildRasterSourcesAndLayers(layerSpec) {
         source: sourceId,
         paint: { 'raster-fade-duration': 0 },
       });
-    } else if (provider.requiresKey === 'tianditu' && directKey && Array.isArray(provider.layers)) {
-      provider.layers.forEach((item, index) => {
-        const sourceId = `tv-base-${index}`;
-        const maxzoom = item.options?.maxNativeZoom || item.options?.maxZoom || 18;
-        sources[sourceId] = {
+      if (custom.overlayUrl) {
+        const labelSourceId = 'tv-base-1';
+        sources[labelSourceId] = {
           type: 'raster',
-          tiles: expandSubdomains(tiandituWmtsUrl(item.layer, directKey), '01234567'),
-          tileSize: 256,
+          tiles: expandSubdomains(custom.overlayUrl, custom.subdomains),
+          tileSize,
+          minzoom,
           maxzoom,
+          ...(custom.tms === true ? { scheme: 'tms' } : {}),
         };
         layers.push({
-          id: sourceId,
+          id: labelSourceId,
           type: 'raster',
-          source: sourceId,
+          source: labelSourceId,
           paint: { 'raster-fade-duration': 0 },
         });
-      });
+      }
     } else if (provider.url) {
       const sourceId = 'tv-base-0';
       const maxzoom = provider.options?.maxNativeZoom || provider.options?.maxZoom || 18;

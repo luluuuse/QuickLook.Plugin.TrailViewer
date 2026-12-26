@@ -47,7 +47,7 @@ function emitWebMessage(data) {
   }
 }
 
-test('installViewerMessages routes pressKey, setTiandituKey, attachmentResult and overlay errors safely', () => {
+test('installViewerMessages routes pressKey, cache stats, attachmentResult and overlay errors safely', () => {
   posted.length = 0;
   webviewListeners.clear();
   const bridge = createHostBridge();
@@ -57,8 +57,6 @@ test('installViewerMessages routes pressKey, setTiandituKey, attachmentResult an
     attachmentResume: (...args) => calls.push(['resume', ...args]),
     exported: (path) => calls.push(['exported', path]),
     exportFailed: (detail) => calls.push(['exportFailed', detail]),
-    tiandituResponse: (status) => calls.push(['tianditu', status]),
-    setTiandituKey: (key) => calls.push(['setKey', key]),
     pressKey: (key) => calls.push(['key', key]),
     tileCacheStats: (bytes, count) => calls.push(['cacheStats', bytes, count]),
     tileCacheCleared: (bytes, count) => calls.push(['cacheCleared', bytes, count]),
@@ -67,9 +65,6 @@ test('installViewerMessages routes pressKey, setTiandituKey, attachmentResult an
 
   emitWebMessage({ unexpected: true });
   emitWebMessage('pressKey\tm');
-  emitWebMessage('setTiandituKey\tabcd1234');
-  emitWebMessage('setTiandituKey\t');
-  emitWebMessage('tianditu-response\t403');
   emitWebMessage('tileCacheStats\t5242880\t120');
   emitWebMessage('tileCacheCleared\t0\t0');
   emitWebMessage('clipboardResult\tc1\t0\tdenied%20access');
@@ -80,9 +75,6 @@ test('installViewerMessages routes pressKey, setTiandituKey, attachmentResult an
 
   assert.deepEqual(calls, [
     ['key', 'm'],
-    ['setKey', 'abcd1234'],
-    ['setKey', ''],
-    ['tianditu', 403],
     ['cacheStats', 5242880, 120],
     ['cacheCleared', 0, 0],
     ['clipboard', 'c1', false, 'denied%20access'],

@@ -139,8 +139,6 @@ test('contract: Host -> Viewer wire schema round-trips all ViewerMessages payloa
       attachmentResume: (...args) => calls.push(['attachmentResume', ...args]),
       exported: (p) => calls.push(['overlayExported', p]),
       exportFailed: (d) => calls.push(['overlayFailed', d]),
-      tiandituResponse: (code) => calls.push(['tianditu-response', code]),
-      setTiandituKey: (k) => calls.push(['setTiandituKey', k]),
       pressKey: (k) => calls.push(['pressKey', k]),
       hostAction: (a) => calls.push(['hostAction', a]),
       tileCacheStats: (b, c) => calls.push(['tileCacheStats', b, c]),
@@ -162,7 +160,6 @@ test('contract: Host -> Viewer wire schema round-trips all ViewerMessages payloa
     emit(`attachmentResume\tbatch-1\t0,1,2\t${enc('C:\\Downloads\\轨迹')}`);
     emit(`overlayExported\t${enc(specialPath)}`);
     emit(`overlayFailed\t${enc('disk full')}`);
-    emit(`setTiandituKey\t${enc('tk_abc+123')}`);
     emit(`pressKey\t${enc('ArrowRight')}`);
     emit(`hostAction\t${enc('toggle-3d')}`);
     emit('tileCacheStats\t1048576\t42');
@@ -178,7 +175,6 @@ test('contract: Host -> Viewer wire schema round-trips all ViewerMessages payloa
       ['attachmentResume', 'batch-1', '0,1,2', 'C:\\Downloads\\轨迹'],
       ['overlayExported', specialPath],
       ['overlayFailed', 'disk full'],
-      ['setTiandituKey', 'tk_abc+123'],
       ['pressKey', 'ArrowRight'],
       ['hostAction', 'toggle-3d'],
       ['tileCacheStats', 1048576, 42],

@@ -23,6 +23,33 @@ export function overlayComposerUrl(zh = isChinese()) {
   return zh ? 'https://overlayimage.app/zh' : 'https://overlayimage.app/';
 }
 
+/**
+ * Strips standardized filename affixes (leading YYYY-MM-DD date and trailing distance/ascent metrics)
+ * so the overlay title shows only the core route name without duplicating the date or hero distance.
+ * @param {string} raw
+ */
+export function cleanOverlayTitle(raw) {
+  const stem = String(raw || '')
+    .replace(/\.[^.]+$/, '')
+    .trim()
+    .replace(/\s*-\s*\d{10,}$/, '')
+    .trim();
+  if (!stem) return '';
+  let cleaned = stem
+    .replace(/^\d{4}[-._]?\d{2}[-._]?\d{2}[\s_-]+/, '')
+    .trim();
+  // Strip trailing elevation gain and/or distance suffixes in either order.
+  for (let i = 0; i < 2; i += 1) {
+    const next = cleaned
+      .replace(/[\s_-]+\+?\d+(?:\.\d+)?(?:m|ft)$/i, '')
+      .replace(/[\s_-]+\d+(?:\.\d+)?(?:km|mi)$/i, '')
+      .trim();
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+  return cleaned || stem;
+}
+
 function remembered(params, key, allowed, fallback) {
   const fromHost = params.get(key);
   if (allowed.includes(fromHost)) return fromHost;
@@ -146,8 +173,7 @@ export function createOverlayExport({
     const named = currentGpx.name
       || currentGpx.tracks.find((track) => track.name)?.name
       || currentGpx.routes?.find((route) => route.name)?.name;
-    const value = String(named || fileName || '').replace(/\.[^.]+$/, '').trim();
-    return value.replace(/\s*-\s*\d{10,}$/, '').trim() || t('export.untitled');
+    return cleanOverlayTitle(named || fileName || '') || t('export.untitled');
   }
 
   function dateLabel() {

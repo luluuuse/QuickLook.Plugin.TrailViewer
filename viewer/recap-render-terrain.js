@@ -25,6 +25,8 @@ import {
   releaseCanvas,
   setBoundedMap,
   drawTopoBackground,
+  fillTrackedText,
+  fillAutoSpacedText,
   unwrapLonPolyline,
   unwrapLonNear,
   HARDEST_DEM_RENDER_CACHE,
@@ -493,7 +495,7 @@ function drawHardestCard(ctx, skin, ds, { zh, privacyMode = false }) {
   ctx.font = `800 70px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(truncateText(ctx, title, contentW), padX, 268);
+  fillTrackedText(ctx, truncateText(ctx, title, contentW), padX, 268, -1.6);
 
   const metaParts = [];
   const hardestDate = fmtDateShort(tr.dayKey, zh, tr.startTime, privacyMode);
@@ -502,7 +504,7 @@ function drawHardestCard(ctx, skin, ds, { zh, privacyMode = false }) {
   if (tr.maxEle) metaParts.push(zh ? `最高海拔 ${fmtEle(tr.maxEle)}` : `Peak ${fmtEle(tr.maxEle)}`);
   ctx.font = `600 24px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(metaParts.join(' · '), padX, 314);
+  fillAutoSpacedText(ctx, metaParts.join(' · '), padX, 314);
   ctx.restore();
 
   // Upper Visual Stage: Real DEM Topographic Contours + Hillshade + Slope-Colored Route + Milestones
@@ -810,10 +812,10 @@ function drawHardestCard(ctx, skin, ds, { zh, privacyMode = false }) {
   }
 
   // Header & top-right legend (drawn on top of contours)
-  ctx.font = `700 18px ${FONT_MONO}`;
+  ctx.font = `700 18px ${zh ? FONT_SANS : FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(zh ? 'ROUTE GEOMETRY · 真实轨迹线形' : 'ROUTE GEOMETRY', mapX + 26, mapY + 36);
+  ctx.fillText(zh ? '轨迹路线' : 'ROUTE GEOMETRY', mapX + 26, mapY + 36);
 
   const legendItems = [
     { type: 'dot', col: startCol, label: zh ? '起点' : 'Start' },
@@ -854,9 +856,9 @@ function drawHardestCard(ctx, skin, ds, { zh, privacyMode = false }) {
     fill: skin.isGlass ? null : solidStageBg,
   });
 
-  ctx.font = `700 18px ${FONT_MONO}`;
+  ctx.font = `700 18px ${zh ? FONT_SANS : FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
-  ctx.fillText(zh ? 'ELEVATION & GRADE PROFILE · 海拔与坡度剖面' : 'ELEVATION & GRADE PROFILE', profX + 26, profY + 36);
+  ctx.fillText(zh ? '海拔与坡度剖面' : 'ELEVATION & GRADE PROFILE', profX + 26, profY + 36);
 
   // Top-right slope color legend (aligned with gradeRidgelineColor thresholds: 8% / 16% / 24%)
   const gradeStops = [
@@ -1113,7 +1115,7 @@ function drawHardestCard(ctx, skin, ds, { zh, privacyMode = false }) {
       color: skin.inkSoft,
     },
     {
-      label: zh ? '最大坡度 · 含爬量' : 'MAX GRADE',
+      label: zh ? '最大坡度 · 爬升强度' : 'MAX GRADE',
       val: maxGradePct > 0 ? `${maxGradePct}%` : '--',
       unit: '',
       sub: fmtClimbRate(tr.ascentPerKm || 0),
@@ -1309,7 +1311,7 @@ function drawSolarCard(ctx, skin, ds, { zh, privacyMode = false }) {
 
   ctx.font = `800 72px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(truncateText(ctx, heroTitle, contentW), padX, 236);
+  fillTrackedText(ctx, truncateText(ctx, heroTitle, contentW), padX, 236, -1.8);
 
   const subParts = [];
   if (histTotal > 0) {
@@ -1326,7 +1328,7 @@ function drawSolarCard(ctx, skin, ds, { zh, privacyMode = false }) {
   }
   ctx.font = `600 24px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(truncateText(ctx, subParts.join(' · ') || (zh ? '24 小时出发与活跃时段分布' : '24-hour activity distribution'), contentW), padX, 294);
+  fillAutoSpacedText(ctx, subParts.join(' · ') || (zh ? '24 小时出发与活跃时段分布' : '24-hour activity distribution'), padX, 294, { maxWidth: contentW });
   ctx.restore();
 
   // Centerpiece Card: Precision 24H Swiss Astronomical Chronometer Dial
@@ -1426,9 +1428,9 @@ function drawSolarCard(ctx, skin, ds, { zh, privacyMode = false }) {
   }
 
   // Card header
-  ctx.font = `700 19px ${FONT_MONO}`;
+  ctx.font = `700 19px ${zh ? FONT_SANS : FONT_MONO}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(zh ? 'SOLAR CHRONOGRAPH · 24H 轨迹星盘' : 'SOLAR CHRONOGRAPH · 24H POLAR DIAL', cardX + 30, cardY + 42);
+  ctx.fillText(zh ? '24 小时轨迹分布' : '24H ACTIVITY DIAL', cardX + 30, cardY + 42);
 
   const fmtLatDeg = (v) => `${Math.round(Math.abs(v))}°${v >= 0 ? 'N' : 'S'}`;
   const latTag = !privacyMode && latCnt > 0

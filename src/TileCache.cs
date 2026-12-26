@@ -247,55 +247,58 @@ internal sealed class TileCache
             {
                 if (!(item is IDictionary<string, object> source))
                     continue;
-                if (!source.TryGetValue("url", out var urlValue) || urlValue == null)
-                    continue;
-                var rawUrl = Convert.ToString(urlValue) ?? string.Empty;
-                if (!rawUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                    continue;
-
                 var subdomains = source.TryGetValue("subdomains", out var subValue) && subValue != null
                     ? Convert.ToString(subValue) ?? string.Empty
                     : string.Empty;
 
-                var candidate = rawUrl
-                    .Replace("{z}", "1")
-                    .Replace("{x}", "1")
-                    .Replace("{y}", "1");
-
-                var hasSubToken = candidate.IndexOf("{s}", StringComparison.OrdinalIgnoreCase) >= 0;
-                var normalizedUrl = hasSubToken
-                    ? candidate.Replace("{s}", "0").Replace("{S}", "0")
-                    : candidate.Replace("%7Bs%7D", "0").Replace("%7BS%7D", "0");
-
-                if (!Uri.TryCreate(normalizedUrl, UriKind.Absolute, out var parsed)
-                    || string.IsNullOrEmpty(parsed.Host))
-                    continue;
-
-                var rawAuthorityEnd = rawUrl.IndexOfAny(new[] { '/', '?', '#' }, "https://".Length);
-                var rawAuthority = (rawAuthorityEnd > 0
-                    ? rawUrl.Substring("https://".Length, rawAuthorityEnd - "https://".Length)
-                    : rawUrl.Substring("https://".Length)).ToLowerInvariant();
-                if (rawAuthority.IndexOf('@') >= 0)
-                    continue;
-
-                var tokenIndex = rawAuthority.IndexOf("{s}", StringComparison.OrdinalIgnoreCase);
-                if (tokenIndex >= 0)
+                foreach (var urlField in new[] { "url", "overlayUrl" })
                 {
-                    var prefix = rawAuthority.Substring(0, tokenIndex);
-                    var suffix = rawAuthority.Substring(tokenIndex + 3);
-                    var colon = suffix.IndexOf(':');
-                    if (colon >= 0)
-                        suffix = suffix.Substring(0, colon);
-                    var canonical = NormalizeCustomHost(prefix + suffix);
-                    var trimmedCanonical = canonical.TrimStart('.');
-                    if (string.IsNullOrEmpty(trimmedCanonical) || trimmedCanonical.IndexOf('.') < 0)
+                    if (!source.TryGetValue(urlField, out var urlValue) || urlValue == null)
                         continue;
-                    matchers.Add(new CustomHostMatcher(prefix, suffix, canonical, subdomains));
-                }
-                else
-                {
-                    var host = parsed.Host.ToLowerInvariant();
-                    matchers.Add(new CustomHostMatcher(host, NormalizeCustomHost(host)));
+                    var rawUrl = Convert.ToString(urlValue) ?? string.Empty;
+                    if (!rawUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var candidate = rawUrl
+                        .Replace("{z}", "1")
+                        .Replace("{x}", "1")
+                        .Replace("{y}", "1");
+
+                    var hasSubToken = candidate.IndexOf("{s}", StringComparison.OrdinalIgnoreCase) >= 0;
+                    var normalizedUrl = hasSubToken
+                        ? candidate.Replace("{s}", "0").Replace("{S}", "0")
+                        : candidate.Replace("%7Bs%7D", "0").Replace("%7BS%7D", "0");
+
+                    if (!Uri.TryCreate(normalizedUrl, UriKind.Absolute, out var parsed)
+                        || string.IsNullOrEmpty(parsed.Host))
+                        continue;
+
+                    var rawAuthorityEnd = rawUrl.IndexOfAny(new[] { '/', '?', '#' }, "https://".Length);
+                    var rawAuthority = (rawAuthorityEnd > 0
+                        ? rawUrl.Substring("https://".Length, rawAuthorityEnd - "https://".Length)
+                        : rawUrl.Substring("https://".Length)).ToLowerInvariant();
+                    if (rawAuthority.IndexOf('@') >= 0)
+                        continue;
+
+                    var tokenIndex = rawAuthority.IndexOf("{s}", StringComparison.OrdinalIgnoreCase);
+                    if (tokenIndex >= 0)
+                    {
+                        var prefix = rawAuthority.Substring(0, tokenIndex);
+                        var suffix = rawAuthority.Substring(tokenIndex + 3);
+                        var colon = suffix.IndexOf(':');
+                        if (colon >= 0)
+                            suffix = suffix.Substring(0, colon);
+                        var canonical = NormalizeCustomHost(prefix + suffix);
+                        var trimmedCanonical = canonical.TrimStart('.');
+                        if (string.IsNullOrEmpty(trimmedCanonical) || trimmedCanonical.IndexOf('.') < 0)
+                            continue;
+                        matchers.Add(new CustomHostMatcher(prefix, suffix, canonical, subdomains));
+                    }
+                    else
+                    {
+                        var host = parsed.Host.ToLowerInvariant();
+                        matchers.Add(new CustomHostMatcher(host, NormalizeCustomHost(host)));
+                    }
                 }
             }
         }

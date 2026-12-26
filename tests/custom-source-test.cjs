@@ -127,7 +127,7 @@ async function main() {
   await page.waitForFunction(() => window.trailViewer.layer().startsWith('custom.'));
   await page.waitForFunction(() => [...document.querySelectorAll('.leaflet-tile-pane img')]
     .some((image) => image.src.includes('tiles.windy.com/v1/maptiles/outdoor/')));
-  await page.waitForFunction(() => document.querySelector('.layer-custom-status')?.textContent === '已加载');
+  await page.waitForFunction(() => Boolean(document.querySelector('.layer-custom-row[data-source-kind="custom"] .layer-custom-status-dot.ready')));
 
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('trailviewer.customLayers')));
   check('the Windy source is stored locally',
@@ -135,9 +135,9 @@ async function main() {
       && stored[0].minZoom === 1 && stored[0].maxZoom === 20,
     JSON.stringify(stored));
   check('the custom list marks the active source and keeps add in the header',
-    await page.locator('[data-custom-select]').getAttribute('aria-checked') === 'true'
+    await page.locator('.layer-custom-row[data-source-kind="custom"] [data-custom-select]').getAttribute('aria-checked') === 'true'
       && await page.locator('[data-custom-add]').evaluate((node) => !node.hidden)
-      && await page.locator('.layer-custom-status').textContent() === '已加载');
+      && await page.locator('.layer-custom-row[data-source-kind="custom"] .layer-custom-status-dot.ready').count() === 1);
   check('the layer entry follows the custom category while the tooltip keeps the source name',
     await page.locator('.layer-menu-toggle').evaluate((node) =>
       node.querySelector('.layer-menu-label').textContent === '定制'
@@ -150,7 +150,9 @@ async function main() {
     await page.evaluate(() => [...document.querySelectorAll('.leaflet-tile-pane img')]
       .filter((image) => image.src.includes('tiles.windy.com'))
       .every((image) => image.style.width === '512px' && image.style.height === '512px')));
-  await page.locator('[data-custom-edit]').click();
+  const customRow = page.locator('.layer-custom-row[data-source-kind="custom"]');
+  await customRow.hover();
+  await customRow.locator('[data-custom-edit]').click();
   await waitForLayout(page);
   await page.locator('[name="name"]').fill('Windy Outdoor');
   await page.locator('[data-custom-save]').click();
@@ -159,7 +161,8 @@ async function main() {
     await page.evaluate(() => window.trailViewer.layer().startsWith('custom.'))
       && /\bWindy Outdoor\b/.test(await page.getAttribute('.layer-menu-toggle', 'title')));
 
-  await page.locator('[data-custom-edit]').click();
+  await customRow.hover();
+  await customRow.locator('[data-custom-edit]').click();
   await waitForLayout(page);
   await page.setViewportSize({ width: 360, height: 740 });
   await waitForLayout(page);
@@ -175,11 +178,11 @@ async function main() {
 
   await page.reload();
   await page.waitForFunction(() => document.body.classList.contains('loaded'));
-  await page.waitForFunction(() => document.querySelector('.layer-custom-status')?.textContent === '已加载');
+  await page.waitForFunction(() => Boolean(document.querySelector('.layer-custom-row[data-source-kind="custom"] .layer-custom-status-dot.ready')));
   check('the custom source survives a reload',
     await page.evaluate(() => window.trailViewer.layer().startsWith('custom.'))
       && (await page.getAttribute('.layer-menu-toggle', 'title')).includes('Windy Outdoor')
-      && await page.locator('.layer-custom-status').textContent() === '已加载');
+      && await page.locator('.layer-custom-row[data-source-kind="custom"] .layer-custom-status-dot.ready').count() === 1);
 
   await page.locator('.layer-menu-toggle').click();
   await waitForLayout(page);
@@ -222,11 +225,12 @@ async function main() {
       && !/来源与授权说明|Source and licence/.test(
         await page.locator('.layer-custom-view').textContent(),
       ));
-  await page.locator('[data-custom-select]').click();
+  await customRow.locator('[data-custom-select]').click();
   check('switching a saved source keeps the custom management page open',
     await page.locator('.layer-custom-view').evaluate((node) => !node.hidden)
-      && await page.locator('[data-custom-select]').getAttribute('aria-checked') === 'true');
-  await page.locator('[data-custom-remove]').click();
+      && await customRow.locator('[data-custom-select]').getAttribute('aria-checked') === 'true');
+  await customRow.hover();
+  await customRow.locator('[data-custom-remove]').click();
   await page.waitForFunction(() => window.trailViewer.layer() === 'road.osm');
   check('deleting a custom source executes immediately and offers an inline undo toast',
     await page.locator('#toast.has-action [data-toast-action="primary"]').count() === 1
@@ -235,8 +239,9 @@ async function main() {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('trailviewer.customLayers') || '[]').length === 1);
   check('clicking undo in the toast restores the deleted custom source and re-activates it',
     await page.evaluate(() => JSON.parse(localStorage.getItem('trailviewer.customLayers')).length === 1)
-      && await page.locator('[data-custom-select]').getAttribute('aria-checked') === 'true');
-  await page.locator('[data-custom-remove]').click();
+      && await customRow.locator('[data-custom-select]').getAttribute('aria-checked') === 'true');
+  await customRow.hover();
+  await customRow.locator('[data-custom-remove]').click();
   await page.waitForFunction(() => window.trailViewer.layer() === 'road.osm');
   check('removing the active custom source falls back to a map source',
     await page.evaluate(() => window.trailViewer.layer()) === 'road.osm'
@@ -287,7 +292,9 @@ async function main() {
     secondSettingsMessage);
   await hostedPage.locator('.layer-menu-toggle').click();
   await hostedPage.locator('.layer-settings-button').click();
-  await hostedPage.locator('[data-custom-edit]').click();
+  const hostedCustomRow = hostedPage.locator('.layer-custom-row[data-source-kind="custom"]');
+  await hostedCustomRow.hover();
+  await hostedCustomRow.locator('[data-custom-edit]').click();
   await hostedPage.locator('[name="name"]').fill('Hosted edit');
   await hostedPage.locator('[data-custom-save]').click();
   await hostedPage.waitForFunction(() => window.__hostedMessages

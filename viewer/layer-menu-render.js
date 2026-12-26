@@ -47,9 +47,8 @@ export function updateChoiceButtons({ categoryButtons, providerButtons, provider
 }
 
 export function renderLayerMenu({
-  currentCategory, keyReady, providers, providerButtons, providerList, sourceEmpty, sourceSection,
-  keyStatus, removeButton, relabelKeyActions,
-  updateChoiceButtons, renderCustomList, t,
+  currentCategory, providers, providerButtons, providerList, sourceEmpty, sourceSection,
+  updateChoiceButtons, renderCustomList,
 }) {
   if (!currentCategory) return;
   providerList?.closest('.layer-source-menu')?.setAttribute('data-active-category', currentCategory);
@@ -57,21 +56,14 @@ export function renderLayerMenu({
   for (const [key, button] of Object.entries(providerButtons)) {
     const visible = providers[key].category === currentCategory;
     button.hidden = !visible;
-    const locked = Boolean(visible && providers[key].provider.requiresKey && !keyReady);
-    button.classList.toggle('locked', locked);
-    button.dataset.locked = String(locked);
+    button.classList.remove('locked');
+    delete button.dataset.locked;
     button.removeAttribute('aria-disabled');
   }
   const noSource = currentCategory === 'none';
   if (providerList) providerList.hidden = noSource;
   if (sourceEmpty) sourceEmpty.hidden = !noSource;
   if (sourceSection) sourceSection.hidden = noSource;
-  if (keyStatus) {
-    keyStatus.textContent = t(keyReady ? 'layer.keyConfigured' : 'layer.keyMissing');
-    keyStatus.dataset.configured = String(keyReady);
-  }
-  if (removeButton) removeButton.hidden = !keyReady;
-  relabelKeyActions();
   renderCustomList();
 }
 
@@ -155,7 +147,7 @@ export function relabelLayerSwitcher({
   categoryButtons, categoryLabels, layers, t, menuHeading, customManager,
   inSettingsView, backButton, settingsButton, closeButton, providerButtons, providerLabels,
   providers, menu, sourceEmpty, categoryKey, updateNoMapButton, updateMenuButton,
-  relabelKeyActions, renderTileCache, renderMenu,
+  renderTileCache, renderMenu,
 }) {
   for (const [key, button] of Object.entries(categoryButtons)) {
     categoryLabels[key].textContent = t(layers[key].label);
@@ -197,7 +189,6 @@ export function relabelLayerSwitcher({
   }
   updateNoMapButton();
   updateMenuButton();
-  relabelKeyActions();
   renderTileCache?.();
   customManager.renderList();
   if (menu && !menu.hidden) renderMenu();

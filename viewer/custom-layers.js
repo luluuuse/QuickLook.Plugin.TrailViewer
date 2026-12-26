@@ -12,231 +12,112 @@ const TILE_SIZES = Object.freeze([256, 512]);
 const MIN_ZOOM = 0;
 const MAX_ZOOM_LIMIT = 22;
 
+export const CUSTOM_CATEGORIES = Object.freeze(['road', 'terrain', 'satellite', 'custom']);
+
+/** @param {unknown} raw */
+export function normalizeCustomCategory(raw) {
+  const value = String(raw || '').trim().toLowerCase();
+  return CUSTOM_CATEGORIES.includes(value) ? value : 'custom';
+}
+
+const PRESET_DEFAULT_CATEGORIES = Object.freeze({
+  'amap-road': 'road',
+  'tianditu-road': 'road',
+  'hk-landsd': 'road',
+  'at-basemap': 'road',
+  'nl-pdok': 'road',
+  'carto-dark': 'road',
+  'carto-light': 'road',
+  gsi: 'terrain',
+  rudy: 'terrain',
+  swisstopo: 'terrain',
+  'fr-ign': 'terrain',
+  'no-kartverket': 'terrain',
+  'es-ign': 'terrain',
+  'eu-freemap': 'terrain',
+  'de-bkg': 'terrain',
+  usgs: 'terrain',
+  'usgs-classic': 'terrain',
+  'ca-nrcan': 'terrain',
+  'au-nsw': 'terrain',
+  'google-terrain': 'terrain',
+  'esri-natgeo': 'terrain',
+  tracestrack: 'terrain',
+  thunderforest: 'terrain',
+  stadia: 'terrain',
+  'stadia-outdoors': 'terrain',
+  maptiler: 'terrain',
+  'mapy-outdoor': 'terrain',
+  'nz-linz': 'terrain',
+  'gsi-photo': 'satellite',
+  'amap-sat': 'satellite',
+  swissimage: 'satellite',
+  'google-sat': 'satellite',
+  'google-hybrid': 'satellite',
+  'esri-clarity': 'satellite',
+  'eox-s2': 'satellite',
+  'tianditu-sat': 'satellite',
+});
+
+/** @param {string} presetId */
+export function presetDefaultCategory(presetId) {
+  if (!presetId) return 'custom';
+  return Object.hasOwn(PRESET_DEFAULT_CATEGORIES, presetId)
+    ? PRESET_DEFAULT_CATEGORIES[presetId]
+    : 'custom';
+}
+
 /** Placeholders Leaflet needs to build a tile address. */
 const REQUIRED_TOKENS = Object.freeze(['{z}', '{x}', '{y}']);
 
 /** Built-in preset metadata used to keep unrenamed preset sources localized across language switches. */
 const KNOWN_PRESETS = Object.freeze([
-  {
-    id: 'gsi',
-    labelKey: 'layer.preset.gsi',
-    urlMatch: 'cyberjapandata.gsi.go.jp/xyz/std/',
-    defaultNames: ['Japan GSI', 'Japan · GSI Topo', '日本 GSI 地形', '日本 · 国土地理院 (GSI)'],
-  },
-  {
-    id: 'gsi-photo',
-    labelKey: 'layer.preset.gsiPhoto',
-    urlMatch: 'cyberjapandata.gsi.go.jp/xyz/seamlessphoto/',
-    defaultNames: ['Japan · GSI Imagery', '日本 · 国土地理院航拍'],
-  },
-  {
-    id: 'rudy',
-    labelKey: 'layer.preset.rudy',
-    urlMatch: 'tile.happyman.idv.tw/',
-    defaultNames: ['Taiwan RudyMap', 'Taiwan · RudyMap', '台湾鲁地图', '台湾 · 鲁地图 (RudyMap)'],
-  },
-  {
-    id: 'hk-landsd',
-    labelKey: 'layer.preset.hkLandsd',
-    urlMatch: 'mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/',
-    defaultNames: ['Hong Kong · LandsD', '香港 · 地政总署'],
-  },
-  {
-    id: 'amap-road',
-    labelKey: 'layer.preset.amapRoad',
-    urlMatch: 'is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8',
-    defaultNames: ['China · Amap Road (GCJ-02)', '中国 · 高德路网 (GCJ-02)'],
-  },
-  {
-    id: 'amap-sat',
-    labelKey: 'layer.preset.amapSat',
-    urlMatch: 'is.autonavi.com/appmaptile?style=6',
-    defaultNames: ['China · Amap Satellite (GCJ-02)', '中国 · 高德卫星 (GCJ-02)'],
-  },
-  {
-    id: 'fr-ign',
-    labelKey: 'layer.preset.frIgn',
-    urlMatch: 'data.geopf.fr/wmts',
-    defaultNames: ['France · IGN Plan v2', '法国 · IGN 地形'],
-  },
-  {
-    id: 'no-kartverket',
-    labelKey: 'layer.preset.noKartverket',
-    urlMatch: 'cache.kartverket.no/v1/wmts/1.0.0/topo/',
-    defaultNames: ['Norway · Kartverket Topo', '挪威 · Kartverket 地形'],
-  },
-  {
-    id: 'es-ign',
-    labelKey: 'layer.preset.esIgn',
-    urlMatch: 'www.ign.es/wmts/mapa-raster',
-    defaultNames: ['Spain · IGN MTN Topo', '西班牙 · IGN 地形'],
-  },
-  {
-    id: 'at-basemap',
-    labelKey: 'layer.preset.atBasemap',
-    urlMatch: 'mapsneu.wien.gv.at/basemap/bmaphidpi/',
-    defaultNames: ['Austria · basemap.at', '奥地利 · basemap.at'],
-  },
-  {
-    id: 'eu-freemap',
-    labelKey: 'layer.preset.euFreemap',
-    urlMatch: 'outdoor.tiles.freemap.sk/',
-    defaultNames: ['Central Europe · Freemap Outdoor', '中欧 · Freemap 户外'],
-  },
-  {
-    id: 'nl-pdok',
-    labelKey: 'layer.preset.nlPdok',
-    urlMatch: 'service.pdok.nl/brt/achtergrondkaart/',
-    defaultNames: ['Netherlands · PDOK BRT', '荷兰 · PDOK 地形'],
-  },
-  {
-    id: 'de-bkg',
-    labelKey: 'layer.preset.deBkg',
-    urlMatch: 'sgx.geodatenzentrum.de/wmts_topplus_open/',
-    defaultNames: ['Germany · BKG TopPlusOpen', '德国 · BKG 地形'],
-  },
-  {
-    id: 'usgs',
-    labelKey: 'layer.preset.usgs',
-    urlMatch: 'basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/',
-    defaultNames: ['US USGS Topo', 'US · USGS Topo', '美国 USGS 新版', '美国 · USGS 地形'],
-  },
-  {
-    id: 'usgs-classic',
-    labelKey: 'layer.preset.usgsClassic',
-    urlMatch: 'server.arcgisonline.com/ArcGIS/rest/services/USA_Topo_Maps/',
-    defaultNames: ['US USGS Classic (Esri)', 'US · USGS Classic (Esri)', '美国 USGS 经典 (镜像)', '美国 · USGS 经典 (Esri)'],
-  },
-  {
-    id: 'ca-nrcan',
-    labelKey: 'layer.preset.caNrcan',
-    urlMatch: 'maps-cartes.services.geo.ca/server2_serveur2/rest/services/BaseMaps/CBMT_CBCT_GEOM_3857/',
-    defaultNames: ['Canada · NRCan CBMT', '加拿大 · NRCan 地形'],
-  },
-  {
-    id: 'au-nsw',
-    labelKey: 'layer.preset.auNsw',
-    urlMatch: 'maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Base_Map/',
-    defaultNames: ['Australia · NSW Topo', '澳大利亚 · 新州地形'],
-  },
-  {
-    id: 'swisstopo',
-    labelKey: 'layer.preset.swisstopo',
-    urlMatch: 'wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/',
-    defaultNames: ['Swiss swisstopo Topo', 'Switzerland · swisstopo Topo', '瑞士 swisstopo 地形', '瑞士 · swisstopo 地形'],
-  },
-  {
-    id: 'swissimage',
-    labelKey: 'layer.preset.swissimage',
-    urlMatch: 'wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/',
-    defaultNames: ['Swiss swisstopo Imagery', 'Switzerland · swisstopo Imagery', '瑞士 swisstopo 航拍', '瑞士 · swisstopo 航拍'],
-  },
-  {
-    id: 'google-sat',
-    labelKey: 'layer.preset.googleSat',
-    urlMatch: 'google.com/vt/lyrs=s',
-    defaultNames: ['Google Satellite', 'Global · Google Satellite', 'Google 卫星', '全球 · Google 卫星'],
-  },
-  {
-    id: 'google-hybrid',
-    labelKey: 'layer.preset.googleHybrid',
-    urlMatch: 'google.com/vt/lyrs=y',
-    defaultNames: ['Global · Google Hybrid', '全球 · Google 卫星混合'],
-  },
-  {
-    id: 'google-terrain',
-    labelKey: 'layer.preset.googleTerrain',
-    urlMatch: 'google.com/vt/lyrs=p',
-    defaultNames: ['Global · Google Terrain', '全球 · Google 地形'],
-  },
-  {
-    id: 'carto-dark',
-    labelKey: 'layer.preset.cartoDark',
-    urlMatch: 'basemaps.cartocdn.com/dark_all/',
-    defaultNames: ['Global · Carto Dark Matter', '全球 · Carto 极简暗色'],
-  },
-  {
-    id: 'carto-light',
-    labelKey: 'layer.preset.cartoLight',
-    urlMatch: 'basemaps.cartocdn.com/light_all/',
-    defaultNames: ['Global · Carto Positron Light', '全球 · Carto 极简浅色'],
-  },
-  {
-    id: 'esri-clarity',
-    labelKey: 'layer.preset.esriClarity',
-    urlMatch: 'clarity.maptiles.arcgis.com/arcgis/rest/services/world_imagery/',
-    defaultNames: ['Global · Esri Clarity Imagery', '全球 · Esri 无云卫星'],
-  },
-  {
-    id: 'eox-s2',
-    labelKey: 'layer.preset.eoxS2',
-    urlMatch: 'tiles.maps.eox.at/wmts/1.0.0/s2cloudless',
-    defaultNames: ['Global · Sentinel-2 Cloudless', '全球 · Sentinel-2 无云卫星'],
-  },
-  {
-    id: 'esri-natgeo',
-    labelKey: 'layer.preset.esriNatGeo',
-    urlMatch: 'server.arcgisonline.com/arcgis/rest/services/natgeo_world_map/',
-    defaultNames: ['Global · Esri NatGeo', '全球 · Esri 国家地理'],
-  },
-  {
-    id: 'tracestrack',
-    labelKey: 'layer.preset.tracestrack',
-    urlMatch: 'tile.tracestrack.com/',
-    defaultNames: ['Tracestrack Topo'],
-  },
-  {
-    id: 'thunderforest',
-    labelKey: 'layer.preset.thunderforest',
-    urlMatch: 'api.thunderforest.com/',
-    defaultNames: ['Thunderforest Outdoors'],
-  },
-  {
-    id: 'stadia',
-    labelKey: 'layer.preset.stadia',
-    urlMatch: 'tiles.stadiamaps.com/tiles/stamen_terrain/',
-    defaultNames: ['Stadia Stamen Terrain'],
-  },
-  {
-    id: 'stadia-outdoors',
-    labelKey: 'layer.preset.stadiaOutdoors',
-    urlMatch: 'tiles.stadiamaps.com/tiles/outdoors/',
-    defaultNames: ['Stadia Outdoors', 'Stadia 户外'],
-  },
-  {
-    id: 'maptiler',
-    labelKey: 'layer.preset.maptiler',
-    urlMatch: 'api.maptiler.com/',
-    defaultNames: ['MapTiler Outdoor'],
-  },
-  {
-    id: 'mapy-outdoor',
-    labelKey: 'layer.preset.mapyOutdoor',
-    urlMatch: 'api.mapy.com/v1/maptiles/outdoor/',
-    defaultNames: ['Mapy.com Outdoor', 'Mapy.com 户外'],
-  },
-  {
-    id: 'nz-linz',
-    labelKey: 'layer.preset.nzLinz',
-    urlMatch: 'data-cdn.linz.govt.nz/',
-    defaultNames: ['New Zealand · LINZ Topo50', '新西兰 · LINZ 地形'],
-  },
+  { id: 'gsi', labelKey: 'layer.preset.gsi', urlMatch: 'cyberjapandata.gsi.go.jp/xyz/std/' },
+  { id: 'gsi-photo', labelKey: 'layer.preset.gsiPhoto', urlMatch: 'cyberjapandata.gsi.go.jp/xyz/seamlessphoto/' },
+  { id: 'rudy', labelKey: 'layer.preset.rudy', urlMatch: 'tile.happyman.idv.tw/' },
+  { id: 'hk-landsd', labelKey: 'layer.preset.hkLandsd', urlMatch: 'mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/' },
+  { id: 'amap-road', labelKey: 'layer.preset.amapRoad', urlMatch: 'is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8' },
+  { id: 'amap-sat', labelKey: 'layer.preset.amapSat', urlMatch: 'is.autonavi.com/appmaptile?style=6' },
+  { id: 'fr-ign', labelKey: 'layer.preset.frIgn', urlMatch: 'data.geopf.fr/wmts' },
+  { id: 'no-kartverket', labelKey: 'layer.preset.noKartverket', urlMatch: 'cache.kartverket.no/v1/wmts/1.0.0/topo/' },
+  { id: 'es-ign', labelKey: 'layer.preset.esIgn', urlMatch: 'www.ign.es/wmts/mapa-raster' },
+  { id: 'at-basemap', labelKey: 'layer.preset.atBasemap', urlMatch: 'mapsneu.wien.gv.at/basemap/bmaphidpi/' },
+  { id: 'eu-freemap', labelKey: 'layer.preset.euFreemap', urlMatch: 'outdoor.tiles.freemap.sk/' },
+  { id: 'nl-pdok', labelKey: 'layer.preset.nlPdok', urlMatch: 'service.pdok.nl/brt/achtergrondkaart/' },
+  { id: 'de-bkg', labelKey: 'layer.preset.deBkg', urlMatch: 'sgx.geodatenzentrum.de/wmts_topplus_open/' },
+  { id: 'usgs', labelKey: 'layer.preset.usgs', urlMatch: 'basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/' },
+  { id: 'usgs-classic', labelKey: 'layer.preset.usgsClassic', urlMatch: 'server.arcgisonline.com/ArcGIS/rest/services/USA_Topo_Maps/' },
+  { id: 'ca-nrcan', labelKey: 'layer.preset.caNrcan', urlMatch: 'maps-cartes.services.geo.ca/server2_serveur2/rest/services/BaseMaps/CBMT_CBCT_GEOM_3857/' },
+  { id: 'au-nsw', labelKey: 'layer.preset.auNsw', urlMatch: 'maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Base_Map/' },
+  { id: 'swisstopo', labelKey: 'layer.preset.swisstopo', urlMatch: 'wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/' },
+  { id: 'swissimage', labelKey: 'layer.preset.swissimage', urlMatch: 'wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/' },
+  { id: 'google-sat', labelKey: 'layer.preset.googleSat', urlMatch: 'google.com/vt/lyrs=s' },
+  { id: 'google-hybrid', labelKey: 'layer.preset.googleHybrid', urlMatch: 'google.com/vt/lyrs=y' },
+  { id: 'google-terrain', labelKey: 'layer.preset.googleTerrain', urlMatch: 'google.com/vt/lyrs=p' },
+  { id: 'carto-dark', labelKey: 'layer.preset.cartoDark', urlMatch: 'basemaps.cartocdn.com/dark_all/' },
+  { id: 'carto-light', labelKey: 'layer.preset.cartoLight', urlMatch: 'basemaps.cartocdn.com/light_all/' },
+  { id: 'esri-clarity', labelKey: 'layer.preset.esriClarity', urlMatch: 'clarity.maptiles.arcgis.com/arcgis/rest/services/world_imagery/' },
+  { id: 'eox-s2', labelKey: 'layer.preset.eoxS2', urlMatch: 'tiles.maps.eox.at/wmts/1.0.0/s2cloudless' },
+  { id: 'esri-natgeo', labelKey: 'layer.preset.esriNatGeo', urlMatch: 'server.arcgisonline.com/arcgis/rest/services/natgeo_world_map/' },
+  { id: 'tianditu-road', labelKey: 'layer.preset.tiandituRoad', urlMatch: 'tianditu.gov.cn/vec_w/' },
+  { id: 'tianditu-sat', labelKey: 'layer.preset.tiandituSat', urlMatch: 'tianditu.gov.cn/img_w/' },
+  { id: 'tracestrack', labelKey: 'layer.preset.tracestrack', urlMatch: 'tile.tracestrack.com/' },
+  { id: 'thunderforest', labelKey: 'layer.preset.thunderforest', urlMatch: 'api.thunderforest.com/' },
+  { id: 'stadia', labelKey: 'layer.preset.stadia', urlMatch: 'tiles.stadiamaps.com/tiles/stamen_terrain/' },
+  { id: 'stadia-outdoors', labelKey: 'layer.preset.stadiaOutdoors', urlMatch: 'tiles.stadiamaps.com/tiles/outdoors/' },
+  { id: 'maptiler', labelKey: 'layer.preset.maptiler', urlMatch: 'api.maptiler.com/' },
+  { id: 'mapy-outdoor', labelKey: 'layer.preset.mapyOutdoor', urlMatch: 'api.mapy.com/v1/maptiles/outdoor/' },
+  { id: 'nz-linz', labelKey: 'layer.preset.nzLinz', urlMatch: 'data-cdn.linz.govt.nz/' },
 ]);
 
 const PRESET_BY_ID = new Map(KNOWN_PRESETS.map((item) => [item.id, item]));
 
-function detectPresetId(rawPresetId, url, name) {
-  const lowerName = (name || '').trim().toLocaleLowerCase();
-  const explicit = rawPresetId ? PRESET_BY_ID.get(rawPresetId) : null;
-  if (explicit && explicit.defaultNames.some((n) => n.toLocaleLowerCase() === lowerName)) {
-    return explicit.id;
-  }
+function detectPresetId(rawPresetId, url) {
+  if (rawPresetId === '') return '';
+  if (rawPresetId && PRESET_BY_ID.has(rawPresetId)) return rawPresetId;
   const lowerUrl = (url || '').toLocaleLowerCase();
   for (const preset of KNOWN_PRESETS) {
-    if (!lowerUrl.includes(preset.urlMatch.toLocaleLowerCase())) continue;
-    if (preset.defaultNames.some((n) => n.toLocaleLowerCase() === lowerName)) {
-      return preset.id;
-    }
+    if (lowerUrl.includes(preset.urlMatch.toLocaleLowerCase())) return preset.id;
   }
   return '';
 }
@@ -316,10 +197,14 @@ export function inferCustomCrs(rawCrs, url = '') {
 /** Normalises one stored or submitted entry; returns null when the entry cannot be rendered. */
 export function normalizeEntry(raw, index = 0) {
   if (!raw || typeof raw !== 'object') return null;
-  const checked = validateTemplate(raw.url);
+  const rawUrl = typeof raw.url === 'string'
+    ? raw.url.replace('mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/', 'mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/')
+    : raw.url;
+  const checked = validateTemplate(rawUrl);
   if (!checked.ok) return null;
   const name = cleanText(raw.name, MAX_NAME_LENGTH) || `Source ${index + 1}`;
-  const presetId = detectPresetId(cleanText(raw.presetId, 40), checked.url, name);
+  const rawPresetId = raw.presetId === '' ? '' : cleanText(raw.presetId, 40) || undefined;
+  const presetId = detectPresetId(rawPresetId, checked.url);
   const tileSize = TILE_SIZES.includes(Number(raw.tileSize)) ? Number(raw.tileSize) : 256;
   const minZoom = clampInt(raw.minZoom, MIN_ZOOM, MAX_ZOOM_LIMIT, 1);
   const maxZoom = clampInt(raw.maxZoom, MIN_ZOOM, MAX_ZOOM_LIMIT, 19);
@@ -338,7 +223,12 @@ export function normalizeEntry(raw, index = 0) {
     attribution: cleanText(raw.attribution, MAX_ATTRIBUTION_LENGTH),
     tms: raw.tms === true,
     crs: inferCustomCrs(raw.crs, checked.url),
+    category: normalizeCustomCategory(raw.category),
   };
+  if (raw.overlayUrl) {
+    const overlayChecked = validateTemplate(raw.overlayUrl);
+    if (overlayChecked.ok) entry.overlayUrl = overlayChecked.url;
+  }
   if (presetId) entry.presetId = presetId;
   return entry;
 }
@@ -465,10 +355,23 @@ export function createCustomLayer(L, entry) {
   };
   if (entry.subdomains) options.subdomains = entry.subdomains;
   if (entry.tileSize === 512) options.zoomOffset = -1;
-  if (entry.crs === 'gcj02' && typeof L?.TileLayer?.extend === 'function') {
-    return createGcj02TileLayer(L, entry.url, options);
+  /**
+   * @param {string} url
+   * @param {Record<string, any> | null} [extra]
+   */
+  const makeLayer = (url, extra = null) => {
+    const layerOpts = extra ? { ...options, ...extra } : options;
+    if (entry.crs === 'gcj02' && typeof L?.TileLayer?.extend === 'function') {
+      return createGcj02TileLayer(L, url, layerOpts);
+    }
+    return L.tileLayer(url, layerOpts);
+  };
+  const baseLayer = makeLayer(entry.url);
+  if (entry.overlayUrl && typeof L?.layerGroup === 'function') {
+    const overlayLayer = makeLayer(entry.overlayUrl, { attribution: '', zIndex: 10 });
+    return L.layerGroup([baseLayer, overlayLayer]);
   }
-  return L.tileLayer(entry.url, options);
+  return baseLayer;
 }
 
 export const CUSTOM_LIMITS = Object.freeze({

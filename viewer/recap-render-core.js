@@ -30,7 +30,7 @@ const FULL_W = RECAP_FULL_W;
 const FULL_H = RECAP_FULL_H;
 
 const FONT_SANS = '"Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif';
-const FONT_MONO = '"Cascadia Mono", "Consolas", ui-monospace, monospace';
+const FONT_MONO = '"Cascadia Mono", "Consolas", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace';
 
 const SKINS = {
   night: {
@@ -1047,26 +1047,117 @@ function drawHeaderFooter(ctx, skin, {
   const postX = 78;
   const y = 74;
   const bh = 42;
-  const top = y - bh / 2;
+  const horizonY = 122;
 
-  // Cylindrical metallic pole with specular highlight strip & soft bottom fade
-  const poleGrad = ctx.createLinearGradient(0, 34, 0, 118);
-  poleGrad.addColorStop(0, skin.inkSoft);
-  poleGrad.addColorStop(0.74, skin.inkMute);
-  poleGrad.addColorStop(1, 'transparent');
+  // Grounded horizon baseline with subtle left/right fade + micro cartographic ticks
+  const lineGrad = ctx.createLinearGradient(52, 0, FULL_W - 52, 0);
+  lineGrad.addColorStop(0, 'transparent');
+  lineGrad.addColorStop(0.05, skin.cardBorder);
+  lineGrad.addColorStop(0.93, skin.cardBorder);
+  lineGrad.addColorStop(1, 'transparent');
+  ctx.strokeStyle = lineGrad;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(52, horizonY);
+  ctx.lineTo(FULL_W - 52, horizonY);
+  ctx.stroke();
+
+  ctx.strokeStyle = skin.cardBorder;
+  ctx.lineWidth = 1.2;
+  for (let tx = 240; tx <= FULL_W - 80; tx += 72) {
+    const tickH = tx % 144 === 0 ? 7 : 4;
+    ctx.beginPath();
+    ctx.moveTo(tx, horizonY);
+    ctx.lineTo(tx, horizonY - tickH);
+    ctx.stroke();
+  }
+
+  // Deterministic subtle per-page weathering variation so all 8 pages feel like distinct trailhead signs
+  const pageSeed = Math.abs(Number(pageIndex) || 0) % 8;
+  const poleTilt = [0.016, -0.012, 0.020, -0.015, 0.018, -0.010, 0.014, -0.016][pageSeed];
+  const bladeTilt = [-0.036, -0.028, -0.042, -0.032, -0.040, -0.030, -0.038, -0.034][pageSeed];
+  const topNickX = 30 + ((pageSeed * 19) % 72);
+  const botNickX = 48 + ((pageSeed * 27 + 23) % 66);
+
+  // Slightly tilted weathered metallic pole anchored cleanly onto the horizon baseline
+  ctx.save();
+  ctx.translate(postX, horizonY);
+  ctx.rotate(poleTilt);
+  const poleH = horizonY - 36;
+  const tracePole = () => {
+    ctx.beginPath();
+    ctx.moveTo(-4, -poleH + 4);
+    ctx.quadraticCurveTo(-4, -poleH, 0, -poleH);
+    ctx.quadraticCurveTo(4, -poleH, 4, -poleH + 4);
+    ctx.lineTo(4, -poleH + 26);
+    ctx.lineTo(2.7, -poleH + 29);
+    ctx.lineTo(4, -poleH + 32);
+    ctx.lineTo(4, -18);
+    ctx.lineTo(3.0, -15);
+    ctx.lineTo(4, -12);
+    ctx.lineTo(4, 0);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-4, -46);
+    ctx.lineTo(-2.8, -49);
+    ctx.lineTo(-4, -52);
+    ctx.closePath();
+  };
+  const poleGrad = ctx.createLinearGradient(-4, 0, 4, 0);
+  poleGrad.addColorStop(0, skin.inkMute);
+  poleGrad.addColorStop(0.45, skin.inkSoft);
+  poleGrad.addColorStop(1, skin.isDark ? 'rgba(65, 86, 118, 0.72)' : 'rgba(65, 82, 98, 0.62)');
+  tracePole();
   ctx.fillStyle = poleGrad;
-  drawRoundedRect(ctx, postX - 4, 36, 8, 82, 4);
   ctx.fill();
 
-  ctx.fillStyle = skin.isDark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.85)';
-  ctx.fillRect(postX - 2, 40, 1.8, 56);
+  // Clip inside pole for brushed specular highlight + weathered scratches & base patina
+  ctx.save();
+  tracePole();
+  ctx.clip();
+  ctx.fillStyle = skin.isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.80)';
+  ctx.fillRect(-2, -poleH + 4, 1.6, poleH - 12);
+  // Subtle diagonal wear marks & scuff bands on the pole shaft
+  ctx.strokeStyle = skin.isDark ? 'rgba(0, 0, 0, 0.32)' : 'rgba(24, 34, 46, 0.22)';
+  ctx.lineWidth = 1.1;
+  [[-4, -64, 4, -61], [-4, -34, 4, -37], [-3, -22, 4, -19], [-4, -10, 3, -8]].forEach(([x1, y1, x2, y2]) => {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  });
+  // Slight oxidized/soil patina near the pole base
+  const patinaGrad = ctx.createLinearGradient(0, -18, 0, 0);
+  patinaGrad.addColorStop(0, 'transparent');
+  patinaGrad.addColorStop(1, skin.isDark ? 'rgba(180, 120, 68, 0.34)' : 'rgba(128, 86, 46, 0.28)');
+  ctx.fillStyle = patinaGrad;
+  ctx.fillRect(-5, -18, 10, 18);
+  ctx.restore();
+  ctx.restore();
 
-  // Metal mounting bracket collars
-  ctx.fillStyle = skin.ink;
-  drawRoundedRect(ctx, postX - 5.5, top + 6, 11, 4.5, 1.5);
+  // Grounded natural rock/slate cairn mound + tiny pebbles at the pole base
+  ctx.save();
+  const stoneFill = skin.isDark ? 'rgba(132, 152, 178, 0.46)' : 'rgba(92, 108, 124, 0.44)';
+  const stoneHighlight = skin.isDark ? 'rgba(186, 206, 232, 0.28)' : 'rgba(255, 255, 255, 0.42)';
+  ctx.fillStyle = stoneFill;
+  ctx.beginPath();
+  ctx.moveTo(postX - 16, horizonY + 1);
+  ctx.quadraticCurveTo(postX - 7, horizonY - 7, postX, horizonY - 5.5);
+  ctx.quadraticCurveTo(postX + 8, horizonY - 6.5, postX + 17, horizonY + 1);
+  ctx.closePath();
   ctx.fill();
-  drawRoundedRect(ctx, postX - 5.5, top + bh - 10.5, 11, 4.5, 1.5);
+  ctx.fillStyle = stoneHighlight;
+  ctx.beginPath();
+  ctx.ellipse(postX - 4, horizonY - 3.2, 5.5, 1.5, -0.18, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = stoneFill;
+  ctx.globalAlpha = 0.65;
+  ctx.beginPath();
+  ctx.ellipse(postX + 24, horizonY - 0.5, 4, 1.8, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(postX - 22, horizonY - 0.4, 3, 1.4, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
   // F2 trail signpost font (Noto Sans SC / DengXian / SimHei) with airy letter spacing for 2-char Chinese
   const titleFont = zh
@@ -1077,17 +1168,31 @@ function drawHeaderFooter(ctx, skin, {
   const chars = [...titleText];
   const textW = chars.reduce((sum, ch, idx) => sum + ctx.measureText(ch).width + (idx > 0 ? tracking : 0), 0);
 
-  const bx = postX + 4;
+  // Tilted lightly weathered blade (W1) pivoted at the pole mount
+  ctx.save();
+  ctx.translate(postX, y);
+  ctx.rotate(bladeTilt);
+
+  const bx = 4;
+  const bTop = -bh / 2;
+  const bBot = bh / 2;
   const bodyW = Math.max(158, Math.ceil(28 + textW + 40));
   const tipW = 24;
 
   const traceBlade = () => {
     ctx.beginPath();
-    ctx.moveTo(bx, top);
-    ctx.lineTo(bx + bodyW, top);
-    ctx.lineTo(bx + bodyW + tipW, y);
-    ctx.lineTo(bx + bodyW, top + bh);
-    ctx.lineTo(bx, top + bh);
+    ctx.moveTo(bx, bTop);
+    ctx.lineTo(bx + topNickX, bTop);
+    ctx.lineTo(bx + topNickX + 3.5, bTop + 2.6);
+    ctx.lineTo(bx + topNickX + 7.5, bTop);
+    ctx.lineTo(bx + bodyW, bTop);
+    ctx.lineTo(bx + bodyW + tipW - 1.8, -1.2);
+    ctx.lineTo(bx + bodyW + tipW - 3.6, 1.8);
+    ctx.lineTo(bx + bodyW, bBot);
+    ctx.lineTo(bx + botNickX + 7.5, bBot);
+    ctx.lineTo(bx + botNickX + 3.5, bBot - 2.8);
+    ctx.lineTo(bx + botNickX, bBot);
+    ctx.lineTo(bx, bBot);
     ctx.closePath();
   };
 
@@ -1097,27 +1202,125 @@ function drawHeaderFooter(ctx, skin, {
   ctx.shadowBlur = 14;
   ctx.shadowOffsetY = 5;
   traceBlade();
-  const bGrad = ctx.createLinearGradient(0, top, 0, top + bh);
+  const bGrad = ctx.createLinearGradient(0, bTop, 0, bBot);
   bGrad.addColorStop(0, blade.top);
   bGrad.addColorStop(1, blade.bot);
   ctx.fillStyle = bGrad;
   ctx.fill();
   ctx.restore();
 
-  // Clip inside blade to paint subtle top inner bevel + Swiss Bergweg accent-white-accent tip
+  // Clip inside blade to paint subtle per-theme line motif, top bevel, Swiss Bergweg tip, and subtle wear scratches
   ctx.save();
   traceBlade();
   ctx.clip();
+
+  // Per-theme signature micro line motif behind the signpost title
+  const mw = bodyW - 16;
+  ctx.save();
+  ctx.strokeStyle = accent;
+  ctx.globalAlpha = skin.isDark ? 0.22 : 0.16;
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (cardId === 'cover') {
+    for (let i = 0; i < 3; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(bx - 6, bTop + bh * (0.28 + i * 0.24));
+      ctx.bezierCurveTo(
+        bx + mw * 0.32, bTop + bh * (0.10 + i * 0.22),
+        bx + mw * 0.65, bTop + bh * (0.50 + i * 0.20),
+        bx + mw + 6, bTop + bh * (0.24 + i * 0.22),
+      );
+      ctx.stroke();
+    }
+  } else if (cardId === 'distance') {
+    for (let gx = bx + 20; gx < bx + mw; gx += 22) {
+      ctx.beginPath();
+      ctx.moveTo(gx, bTop);
+      ctx.lineTo(gx, bBot);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(bx, 0);
+    ctx.lineTo(bx + mw, 0);
+    ctx.stroke();
+  } else if (cardId === 'elevation') {
+    ctx.beginPath();
+    ctx.moveTo(bx, bTop + bh * 0.82);
+    ctx.lineTo(bx + mw * 0.24, bTop + bh * 0.42);
+    ctx.lineTo(bx + mw * 0.42, bTop + bh * 0.58);
+    ctx.lineTo(bx + mw * 0.66, bTop + bh * 0.18);
+    ctx.lineTo(bx + mw * 0.85, bTop + bh * 0.52);
+    ctx.lineTo(bx + mw, bTop + bh * 0.36);
+    ctx.stroke();
+  } else if (cardId === 'rhythm') {
+    ctx.beginPath();
+    for (let step = 0; step <= 40; step += 1) {
+      const px = bx + (mw * step) / 40;
+      const py = bTop + bh * 0.52 + Math.sin(step * 0.42) * bh * 0.26;
+      if (step === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  } else if (cardId === 'hardest') {
+    ctx.beginPath();
+    ctx.moveTo(bx, bTop + bh * 0.86);
+    ctx.lineTo(bx + mw * 0.30, bTop + bh * 0.22);
+    ctx.lineTo(bx + mw * 0.48, bTop + bh * 0.60);
+    ctx.lineTo(bx + mw * 0.72, bTop + bh * 0.14);
+    ctx.lineTo(bx + mw, bTop + bh * 0.78);
+    ctx.stroke();
+  } else if (cardId === 'solar') {
+    ctx.beginPath();
+    ctx.arc(bx + mw * 0.56, bTop + bh * 1.18, bh * 1.15, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(bx + mw * 0.56, bTop + bh * 1.18, bh * 0.80, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(bx + mw * 0.82, bTop + bh * 0.34, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cardId === 'heart') {
+    ctx.beginPath();
+    ctx.moveTo(bx, bTop + bh * 0.54);
+    ctx.lineTo(bx + mw * 0.28, bTop + bh * 0.54);
+    ctx.lineTo(bx + mw * 0.36, bTop + bh * 0.22);
+    ctx.lineTo(bx + mw * 0.44, bTop + bh * 0.84);
+    ctx.lineTo(bx + mw * 0.54, bTop + bh * 0.16);
+    ctx.lineTo(bx + mw * 0.62, bTop + bh * 0.64);
+    ctx.lineTo(bx + mw * 0.70, bTop + bh * 0.54);
+    ctx.lineTo(bx + mw, bTop + bh * 0.54);
+    ctx.stroke();
+  } else {
+    for (let r = 12; r <= 44; r += 10) {
+      ctx.beginPath();
+      ctx.arc(bx + mw * 0.5, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
   ctx.fillStyle = blade.inner;
-  ctx.fillRect(bx, top, bodyW + tipW, 2);
+  ctx.fillRect(bx, bTop, bodyW + tipW, 2);
 
   const tipStart = bx + bodyW - 12;
   ctx.fillStyle = accent;
-  ctx.fillRect(tipStart, top, 11, bh);
+  ctx.fillRect(tipStart, bTop - 2, 11, bh + 4);
   ctx.fillStyle = skin.isDark ? 'rgba(255, 255, 255, 0.92)' : '#ffffff';
-  ctx.fillRect(tipStart + 11, top, 9, bh);
+  ctx.fillRect(tipStart + 11, bTop - 2, 9, bh + 4);
   ctx.fillStyle = accent;
-  ctx.fillRect(tipStart + 20, top, tipW + 6, bh);
+  ctx.fillRect(tipStart + 20, bTop - 2, tipW + 8, bh + 4);
+
+  // Subtle diagonal wind/enamel wear scratches kept clear of the central title text
+  ctx.strokeStyle = skin.isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(24, 34, 46, 0.14)';
+  ctx.lineWidth = 0.95;
+  [[bodyW - 18, -13, bodyW - 4, 4], [bodyW + 3, -4, bodyW + 14, 7], [16, -15, 25, -6], [19, 9, 27, 17]].forEach(([x1, y1, x2, y2]) => {
+    ctx.beginPath();
+    ctx.moveTo(bx + x1, y1);
+    ctx.lineTo(bx + x2, y2);
+    ctx.stroke();
+  });
   ctx.restore();
 
   // Crisp metallic rim
@@ -1126,13 +1329,20 @@ function drawHeaderFooter(ctx, skin, {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
+  // Metal mounting bracket collars (tilted with the blade mount)
+  ctx.fillStyle = skin.ink;
+  drawRoundedRect(ctx, -5.5, bTop + 6, 11, 4.5, 1.5);
+  ctx.fill();
+  drawRoundedRect(ctx, -5.5, bBot - 10.5, 11, 4.5, 1.5);
+  ctx.fill();
+
   // Two subtle rivets near the pole mount
   ctx.fillStyle = skin.inkMute;
   ctx.beginPath();
-  ctx.arc(bx + 10, top + 9, 1.5, 0, Math.PI * 2);
+  ctx.arc(bx + 10, bTop + 9, 1.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(bx + 10, top + bh - 9, 1.5, 0, Math.PI * 2);
+  ctx.arc(bx + 10, bBot - 9, 1.5, 0, Math.PI * 2);
   ctx.fill();
 
   // Centered spaced title inside blade
@@ -1143,15 +1353,16 @@ function drawHeaderFooter(ctx, skin, {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   chars.forEach((ch) => {
-    ctx.fillText(ch, cx, y + 1);
+    ctx.fillText(ch, cx, 1);
     cx += ctx.measureText(ch).width + tracking;
   });
+  ctx.restore();
 
   // Right trailhead English marker & page counter aligned with arrow direction
   ctx.textAlign = 'right';
   ctx.fillStyle = skin.inkMute;
   ctx.font = `600 15px ${FONT_MONO}`;
-  ctx.fillText(rightNote, FULL_W - 72, y + 1);
+  fillTrackedText(ctx, rightNote, FULL_W - 72, y + 1, 1.2);
   ctx.restore();
 
   // Bottom brand signature
@@ -1166,13 +1377,131 @@ function drawHeaderFooter(ctx, skin, {
   ctx.font = `700 22px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
   ctx.textBaseline = 'middle';
-  ctx.fillText(zh ? '一瞥山 · TRAILVIEWER' : 'TRAILVIEWER · ANNUAL RECAP', 72, FULL_H - 54);
+  fillTrackedText(ctx, zh ? '一瞥山 · TRAILVIEWER' : 'TRAILVIEWER · ANNUAL RECAP', 72, FULL_H - 54, 1.2);
 
   ctx.font = `600 20px ${FONT_MONO}`;
   ctx.fillStyle = skin.inkMute;
   ctx.textAlign = 'right';
-  ctx.fillText(yearLabel, FULL_W - 72, FULL_H - 54);
+  fillTrackedText(ctx, yearLabel, FULL_W - 72, FULL_H - 54, 1.4);
   ctx.restore();
+}
+
+const CJK_CHAR_RE = /[\u4e00-\u9fff]/;
+const ALNUM_CHAR_RE = /[A-Za-z0-9]/;
+const CJK_RUN_SPLIT_RE = /([\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]+|[^\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]+)/g;
+
+/**
+ * Draws text with explicit letter-spacing (in CSS px) and restores the previous context state.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {string} text
+ * @param {number} x
+ * @param {number} y
+ * @param {number} trackingPx
+ * @returns {number} Measured width with tracking applied.
+ */
+function fillTrackedText(ctx, text, x, y, trackingPx) {
+  ctx.save();
+  if ('letterSpacing' in ctx && Number.isFinite(trackingPx)) {
+    ctx.letterSpacing = `${trackingPx}px`;
+  }
+  ctx.fillText(text, x, y);
+  const width = ctx.measureText(text).width;
+  ctx.restore();
+  return width;
+}
+
+/**
+ * Draws CJK-Latin mixed copy with ~0.18em quarter-space gaps at Chinese/Latin-digit boundaries.
+ * Respects current ctx.textAlign ('left' | 'center' | 'right').
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {string} text
+ * @param {number} x
+ * @param {number} y
+ * @param {{ maxWidth?: number }} [opts]
+ */
+function fillAutoSpacedText(ctx, text, x, y, { maxWidth = 0 } = {}) {
+  const safeText = maxWidth > 0 ? truncateText(ctx, text, maxWidth) : String(text || '');
+  const runs = safeText.match(CJK_RUN_SPLIT_RE);
+  if (!runs || runs.length <= 1) {
+    ctx.fillText(safeText, x, y);
+    return;
+  }
+  const fontMatch = /([0-9.]+)px/.exec(ctx.font);
+  const px = fontMatch ? parseFloat(fontMatch[1]) : 24;
+  const gap = px * 0.18;
+  /** @type {Array<{ text: string, gapBefore: number, width: number }>} */
+  const parts = [];
+  let totalW = 0;
+  for (let i = 0; i < runs.length; i += 1) {
+    const raw = runs[i];
+    const trimmed = raw.replace(/^\s+|\s+$/g, (ws) => (i > 0 && i < runs.length - 1 ? '' : ws));
+    if (!trimmed) continue;
+    let gapBefore = 0;
+    if (parts.length > 0) {
+      const prev = parts[parts.length - 1].text;
+      const prevLast = prev[prev.length - 1] || '';
+      const curFirst = trimmed[0] || '';
+      const rawHasSpace = /^\s/.test(raw) || /\s$/.test(runs[i - 1] || '');
+      if (rawHasSpace && ((CJK_CHAR_RE.test(prevLast) && ALNUM_CHAR_RE.test(curFirst))
+        || (ALNUM_CHAR_RE.test(prevLast) && CJK_CHAR_RE.test(curFirst)))) {
+        gapBefore = gap;
+      } else if ((CJK_CHAR_RE.test(prevLast) && ALNUM_CHAR_RE.test(curFirst))
+        || (ALNUM_CHAR_RE.test(prevLast) && CJK_CHAR_RE.test(curFirst))) {
+        gapBefore = gap;
+      } else if (rawHasSpace) {
+        gapBefore = ctx.measureText(' ').width;
+      }
+    }
+    const width = ctx.measureText(trimmed).width;
+    parts.push({ text: trimmed, gapBefore, width });
+    totalW += gapBefore + width;
+  }
+  const align = ctx.textAlign || 'left';
+  let cursor = align === 'center' ? x - totalW / 2 : (align === 'right' ? x - totalW : x);
+  ctx.save();
+  ctx.textAlign = 'left';
+  for (const part of parts) {
+    cursor += part.gapBefore;
+    ctx.fillText(part.text, cursor, y);
+    cursor += part.width;
+  }
+  ctx.restore();
+}
+
+/**
+ * Wraps multi-line copy into balanced lines (matching greedy line count while avoiding 1-2 char runts).
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {string} text
+ * @param {number} maxWidth
+ * @returns {string[]}
+ */
+function wrapBalancedText(ctx, text, maxWidth) {
+  const chars = [...String(text || '')];
+  const greedy = (limit) => {
+    const out = [];
+    let cur = '';
+    for (const ch of chars) {
+      const next = cur + ch;
+      if (cur && ctx.measureText(next).width > limit) {
+        out.push(cur.trimEnd());
+        cur = ch.trimStart();
+      } else {
+        cur = next;
+      }
+    }
+    if (cur) out.push(cur.trimEnd());
+    return out;
+  };
+  const base = greedy(maxWidth);
+  if (base.length <= 1) return base;
+  let lo = maxWidth * 0.58;
+  let hi = maxWidth;
+  for (let i = 0; i < 9; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (greedy(mid).length <= base.length) hi = mid;
+    else lo = mid;
+  }
+  return greedy(hi);
 }
 
 function unwrapLonPolyline(points) {
@@ -1298,6 +1627,9 @@ export {
   drawTopoBackground,
   drawTopSpectrumRuler,
   drawHeaderFooter,
+  fillTrackedText,
+  fillAutoSpacedText,
+  wrapBalancedText,
   unwrapLonPolyline,
   unwrapLonNear,
   drawNormalizedPolyline,

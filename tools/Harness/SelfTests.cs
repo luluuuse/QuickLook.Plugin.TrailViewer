@@ -33,7 +33,7 @@ internal static class SelfTests
             TestCustomSources(temporary);
             TestTileCache(temporary);
             TestProductIdentity(temporary);
-            TestTianditu(temporary);
+            TestCustomSourceEncryption(temporary);
             TestViewerBuildId(temporary);
             TestOverlayTransfer();
             TestTrackSaveService(temporary);
@@ -354,7 +354,7 @@ internal static class SelfTests
         Check("invalid lines on disk are ignored",
             ViewerPreferences.QueryFromFile(path) == "exportSize=4%3A3&lang=zh&layer=terrain&pins=1",
             ViewerPreferences.QueryFromFile(path));
-        ViewerPreferences.SaveFromQueryToFile("layer=satellite.tianditu", path);
+        ViewerPreferences.SaveFromQueryToFile("layer=satellite.eoxS2", path);
         ViewerPreferences.SaveFromQueryToFile("exportContent=track&exportProfile=ele", path);
         Check("export content and profile preferences persist valid values",
             ViewerPreferences.QueryFromFile(path).Contains("exportContent=track")
@@ -364,8 +364,8 @@ internal static class SelfTests
         Check("invalid export content/profile values are ignored",
             ViewerPreferences.QueryFromFile(path).Contains("exportContent=track")
             && ViewerPreferences.QueryFromFile(path).Contains("exportProfile=ele"));
-        Check("Tianditu provider IDs are valid map preferences",
-            ViewerPreferences.QueryFromFile(path).Contains("layer=satellite.tianditu"),
+        Check("built-in satellite provider IDs are valid map preferences",
+            ViewerPreferences.QueryFromFile(path).Contains("layer=satellite.eoxS2"),
             ViewerPreferences.QueryFromFile(path));
         ViewerPreferences.SaveFromQueryToFile("layer=custom.mwkubd7l0", path);
         Check("custom source IDs are persisted across previews",
@@ -604,22 +604,28 @@ internal static class SelfTests
             && File.Exists(currentLog) && !File.Exists(legacyLog));
     }
 
-    private static void TestTianditu(string temporary)
+    private static void TestCustomSourceEncryption(string temporary)
     {
         const string fakeKey = "0123456789abcdef0123456789abcdef";
-        var keyFile = Path.Combine(temporary, "tianditu", "key.bin");
-        Check("Tianditu accepts a 32-character hexadecimal key", TiandituKeyStore.IsValid(fakeKey));
-        Check("Tianditu rejects a malformed key", !TiandituKeyStore.IsValid("not-a-key"));
-        Check("Tianditu encrypts the saved key", TiandituKeyStore.Save(fakeKey, keyFile) && File.Exists(keyFile));
-        var storedText = Convert.ToBase64String(File.ReadAllBytes(keyFile));
-        Check("the encrypted key file does not contain the plaintext key", !storedText.Contains(fakeKey));
-        Check("the encrypted key round-trips for the current Windows user",
-            TiandituKeyStore.LoadFromFile(keyFile) == fakeKey);
-        Check("Tianditu deletes a saved key", TiandituKeyStore.Delete(keyFile) && !File.Exists(keyFile));
-        Check("TrailViewer recognizes Tianditu tile response URLs",
-            TrailViewerPanel.IsTiandituTileUri("https://t3.tianditu.gov.cn/vec_w/wmts?tk=irrelevant"));
-        Check("TrailViewer ignores lookalike Tianditu response hosts",
-            !TrailViewerPanel.IsTiandituTileUri("https://tianditu.gov.cn.example.test/vec_w/wmts"));
+        var binFile = Path.Combine(temporary, "secrets", "custom-sources.bin");
+        var json = "[{\"id\":\"custom.tdt1\",\"name\":\"Tianditu Road\","
+            + $"\"url\":\"https://t{{s}}.tianditu.gov.cn/vec_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=vec&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={{z}}&TILEROW={{y}}&TILECOL={{x}}&tk={fakeKey}\","
+            + $"\"overlayUrl\":\"https://t{{s}}.tianditu.gov.cn/cva_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=cva&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={{z}}&TILEROW={{y}}&TILECOL={{x}}&tk={fakeKey}\","
+            + "\"subdomains\":\"01234567\",\"minZoom\":1,\"maxZoom\":18,\"tileSize\":256}]";
+        Check("CustomSourceStore encrypts saved custom sources",
+            CustomSourceStore.SaveJsonToFile(json, binFile) && File.Exists(binFile));
+        var storedText = Encoding.UTF8.GetString(File.ReadAllBytes(binFile));
+        Check("encrypted custom sources file does not contain plaintext API key",
+            !storedText.Contains(fakeKey));
+        var loaded = CustomSourceStore.LoadJsonFromFile(binFile) ?? string.Empty;
+        Check("encrypted custom sources round-trip URL and overlayUrl for current Windows user",
+            loaded.Contains("vec_w/wmts") && loaded.Contains("cva_w/wmts") && loaded.Contains(fakeKey));
+
+        var legacyFile = Path.Combine(temporary, "legacy-custom-sources.json");
+        File.WriteAllText(legacyFile, json, new UTF8Encoding(false));
+        var loadedLegacy = CustomSourceStore.LoadJsonFromFile(legacyFile) ?? string.Empty;
+        Check("CustomSourceStore still reads legacy plaintext JSON files",
+            loadedLegacy.Contains("custom.tdt1") && loadedLegacy.Contains("overlayUrl"));
     }
 
     private static void TestOverlayTransfer()
@@ -1122,10 +1128,8 @@ internal static class SelfTests
             ViewerMessages.OverlayExported("/tmp/a b.png") == "overlayExported\t%2Ftmp%2Fa%20b.png"
             && ViewerMessages.OverlayFailed("bad 'file'")
                 == "overlayFailed\tbad%20%27file%27");
-        Check("key and Tianditu callbacks use URL-encoded WebMessages",
-            ViewerMessages.PressKey("m") == "pressKey\tm"
-            && ViewerMessages.SetTiandituKey("0123abcd") == "setTiandituKey\t0123abcd"
-            && ViewerMessages.SetTiandituKey(null) == "setTiandituKey\t");
+        Check("key callbacks use URL-encoded WebMessages",
+            ViewerMessages.PressKey("m") == "pressKey\tm");
 
         // >70 KB UTF-8 JSON payloads must not crash .NET 4.6.2 Uri.EscapeDataString (65519 char limit)
         var longChinese = string.Concat(Enumerable.Repeat("武功山反穿大环线轨迹更新日志说明。", 1800));

@@ -105,34 +105,19 @@ async function main() {
     await page.textContent('.layer-section-heading-row .control-key') === 'Q / E');
   await page.click('.layer-category-button[data-layer="road"]');
   await waitForLayout(page);
-  check('the road menu offers OSM and Tianditu',
+  check('the road menu offers key-free OSM only',
     (await page.$$eval('.layer-source-menu button[data-provider]:not([hidden])',
       (nodes) => nodes.map((node) => node.textContent))).join('/')
-      === 'OpenStreetMap HOT/Tianditu road');
+      === 'OpenStreetMap');
   check('the layer menu exposes all three transparent overlays',
     (await page.$$eval('.layer-overlay-chip', (nodes) => nodes.map((node) => node.dataset.overlay))).join('/')
       === 'hiking/cycling/pistes');
-  check('Tianditu is marked as requiring a key before setup',
-    await page.locator('.layer-source-menu button[data-provider="road.tianditu"]')
-      .evaluate((node) => node.classList.contains('locked') && node.dataset.locked === 'true'));
-  check('the layer list leaves key management to map settings',
-    await page.locator('.layer-main-view .layer-key-actions .layer-key-action').count() === 0);
   await page.locator('.layer-settings-button').click();
   await waitForLayout(page);
   check('no-map control is no longer inside map settings',
     await page.locator('.layer-settings-view [data-no-map]').count() === 0);
-  check('map settings no longer shows the key scope or encryption note',
-    await page.locator('.layer-settings-view:not([hidden]) .layer-settings-section .layer-setting-note').count() === 0);
-  // The settings page now also holds the custom-source form, so scope the key assertions to its own section.
-  check('map settings still hides key removal before setup',
-    await page.locator('.layer-settings-view:not([hidden]) .layer-key-actions .layer-key-action:visible')
-      .evaluateAll((nodes) => nodes.length === 1
-        && nodes[0].textContent === ''
-        && nodes[0].title === 'Configure Tianditu key…'
-        && nodes[0].querySelector('svg')?.dataset.icon === 'plus'));
-  check('map settings reports the key as missing',
-    await page.locator('.layer-setting-status').getAttribute('data-configured') === 'false'
-      && await page.locator('.layer-setting-status').textContent() === 'Not configured');
+  check('map settings no longer has a standalone Tianditu key row',
+    await page.locator('.layer-settings-view .layer-key-row').count() === 0);
   await page.keyboard.press('Escape');
   check('Escape returns from settings to the layer list',
     await page.locator('.layer-settings-view').evaluate((node) => node.hidden)
@@ -272,7 +257,7 @@ async function main() {
     await page.locator('.layer-source-menu button[data-provider="road.osm"]').textContent() === 'OpenStreetMap');
   const zhTitle = await page.getAttribute('.layer-menu-toggle', 'title');
   check('the layer entry names the current type and source', /地形/.test(zhTitle)
-    && /CyclOSM/.test(zhTitle), zhTitle);
+    && /OpenTopoMap/.test(zhTitle), zhTitle);
 
   await chooseSource('terrain', 'terrain.cyclosm');
   await waitForTiles(page, 'cyclosm');
@@ -288,129 +273,30 @@ async function main() {
     JSON.stringify(narrowMenu));
   await page.screenshot({ path: shot || path.join(root, 'terrain-layer.png') });
 
-  const tiandituBefore = requestsFor('tianditu.gov.cn').length;
-  await page.evaluate(() => window.trailViewer.selectLayer('road.tianditu'));
+  // Unified API Key preset flow: add Tianditu Road from Map Settings -> Add source -> API Key.
+  await page.setViewportSize({ width: 1000, height: 720 });
+  if (await page.locator('.layer-source-menu').evaluate((node) => node.hidden)) {
+    await openLayers();
+  }
+  await page.locator('.layer-settings-button').click();
   await waitForLayout(page);
-  check('Tianditu does not switch layers without a configured key',
-    await page.evaluate(() => window.trailViewer.layer()) === 'terrain.cyclosm'
-      && requestsFor('tianditu.gov.cn').length === tiandituBefore);
-
-  await page.evaluate(() => window.trailViewer.setTiandituKey('0123456789abcdef0123456789abcdef'));
+  await page.locator('.layer-custom-add-btn').click();
+  await waitForLayout(page);
+  await page.locator('.layer-custom-mode-tab[data-custom-mode="keyed"]').click();
+  await waitForLayout(page);
+  await page.locator('.layer-custom-preset-chip[data-custom-preset="tianditu-road"]').click();
+  await page.locator('input[data-custom-api-key]').fill('0123456789abcdef0123456789abcdef');
+  await page.locator('.layer-custom-save').click();
   await waitForTiles(page, 'vec_w/wmts');
-  check('configuring the key completes the pending Tianditu selection',
-    await page.evaluate(() => window.trailViewer.layer()) === 'road.tianditu');
-  const roadDirect = requestsFor('tianditu.gov.cn').filter((request) => {
+  const roadCustom = requestsFor('tianditu.gov.cn').filter((request) => {
     const url = new URL(request.url);
     return url.pathname.includes('_w/wmts')
       && url.searchParams.get('tk') === '0123456789abcdef0123456789abcdef';
   });
-  check('Tianditu road requests its official base and label layers',
-    roadDirect.some((request) => request.url.includes('/vec_w/wmts'))
-      && roadDirect.some((request) => request.url.includes('/cva_w/wmts')));
-  await openLayers();
-  await waitForLayout(page);
-  await page.locator('.layer-settings-button').click();
-  await waitForLayout(page);
-  check('a configured key exposes change and remove actions',
-    await page.locator('.layer-settings-view:not([hidden]) .layer-key-actions .layer-key-action:visible')
-      .evaluateAll((nodes) => nodes.length === 2
-        && nodes.every((node) => node.textContent === '')
-        && /^(Change Tianditu key…|更换天地图密钥…)$/.test(nodes[0].title)
-        && nodes[0].querySelector('svg')?.dataset.icon === 'edit'
-        && /^(Remove saved key|移除已保存密钥)$/.test(nodes[1].title)
-        && nodes[1].querySelector('svg')?.dataset.icon === 'clear'));
-  check('map settings reports the key as configured',
-    await page.locator('.layer-setting-status').getAttribute('data-configured') === 'true'
-      && /^(Configured|已配置)$/.test(await page.locator('.layer-setting-status').textContent()));
-  await page.keyboard.press('Escape');
-
-  await page.evaluate(() => window.trailViewer.selectLayer('satellite.tianditu'));
-  await waitForTiles(page, 'img_w/wmts');
-  check('Tianditu satellite requests its official imagery and label layers',
-    await page.evaluate(() => window.trailViewer.layer()) === 'satellite.tianditu'
-      && requestsFor('img_w/wmts').length > 0
-      && requestsFor('cia_w/wmts').length > 0);
-  await page.evaluate(() => window.trailViewer.tiandituKeyRejected());
-  await waitForLayout(page);
-  check('a rejected Tianditu key falls back to the default satellite source',
-    await page.evaluate(() => window.trailViewer.layer()) === 'satellite.esri');
-  check('the rejected key warning is visible',
-    await page.locator('#toast').evaluate((node) => !node.hidden && node.textContent.includes('天地图')));
-
-  await page.goto(`${base}/viewer/index.html?src=../tests/fixtures/${fixture}&layer=road.tianditu`);
-  await page.waitForFunction(() => document.body.classList.contains('loaded'));
-  check('a standalone browser falls back from Tianditu to the road source',
-    await page.evaluate(() => window.trailViewer.layer()) === 'road.osm');
-  await openLayers();
-  await page.locator('.layer-source-menu button[data-provider="road.tianditu"]').click();
-  await waitForLayout(page);
-  check('selecting an unconfigured Tianditu source opens map settings',
-    await page.locator('.layer-settings-view').evaluate((node) => !node.hidden));
-  await page.locator('.layer-settings-view .layer-key-actions .layer-key-action:not([hidden])').first().click();
-  await waitForLayout(page);
-  check('a standalone browser explains that Tianditu needs the QuickLook host',
-    await page.locator('#toast').evaluate((node) => !node.hidden
-      && node.textContent.includes('QuickLook') && node.textContent.includes('宿主')));
-
-  const runtimePage = await browser.newPage({ viewport: { width: 1000, height: 720 }, locale: 'zh-CN' });
-  const runtimeRequests = [];
-  await runtimePage.route(/t\d\.tianditu\.gov\.cn/, (route) => {
-    runtimeRequests.push(route.request().url());
-    route.fulfill({ body: tile, contentType: 'image/png' });
-  });
-  await runtimePage.goto(`${base}/viewer/index.html?src=../tests/fixtures/${fixture}`);
-  await runtimePage.waitForFunction(() => document.body.classList.contains('loaded'));
-  await runtimePage.evaluate(() => window.trailViewer.setTiandituKey('0123456789abcdef0123456789abcdef'));
-  check('runtime key injection switches Tianditu to direct transport',
-    await runtimePage.evaluate(() => window.trailViewer.tiandituTransport()) === 'direct');
-  await runtimePage.evaluate(() => window.trailViewer.selectLayer('road.tianditu'));
-  await waitForTiles(runtimePage, 'vec_w/wmts');
-  check('runtime direct mode requests official Tianditu road layers',
-    await runtimePage.evaluate(() => window.trailViewer.layer()) === 'road.tianditu'
-      && runtimeRequests.some((url) => url.includes('/vec_w/wmts'))
-      && runtimeRequests.some((url) => url.includes('/cva_w/wmts')));
-  await runtimePage.locator('.layer-menu-toggle').click();
-  await waitForLayout(runtimePage);
-  await runtimePage.locator('.layer-settings-button').click();
-  await waitForLayout(runtimePage);
-  check('runtime direct mode keeps Tianditu key management available',
-    await runtimePage.locator('.layer-settings-view:not([hidden]) .layer-key-actions .layer-key-action:visible')
-      .evaluateAll((nodes) => nodes.length === 2
-        && nodes.every((node) => node.textContent === '')
-        && /^(Change Tianditu key…|更换天地图密钥…)$/.test(nodes[0].title)
-        && /^(Remove saved key|移除已保存密钥)$/.test(nodes[1].title)));
-  await runtimePage.evaluate(() => window.trailViewer.tiandituResponse(503));
-  check('a temporary Tianditu response keeps the key and layer',
-    await runtimePage.evaluate(() => window.trailViewer.tiandituTransport()) === 'direct'
-      && await runtimePage.evaluate(() => window.trailViewer.layer()) === 'road.tianditu');
-  check('the temporary failure warning does not ask for a new key',
-    await runtimePage.locator('#toast').evaluate((node) => !node.hidden
-      && node.textContent.includes('暂时无法加载') && !node.textContent.includes('输入')));
-  await runtimePage.close();
-
-  const directErrorPage = await browser.newPage({ viewport: { width: 1000, height: 720 }, locale: 'zh-CN' });
-  await directErrorPage.addInitScript(() => {
-    window.__TRAILVIEWER_RUNTIME_CONFIG__ = Object.freeze({
-      tiandituKey: '0123456789abcdef0123456789abcdef',
-      direct: true,
-    });
-  });
-  await directErrorPage.route(/t\d\.tianditu\.gov\.cn/, (route) => route.fulfill({ status: 403, body: '' }));
-  await directErrorPage.route(/tile\.openstreetmap\.fr\/hot/, (route) => route.fulfill({ body: tile, contentType: 'image/png' }));
-  await directErrorPage.goto(`${base}/viewer/index.html?src=../tests/fixtures/${fixture}&layer=road.tianditu`);
-  await directErrorPage.waitForFunction(() => document.body.classList.contains('loaded'));
-  await directErrorPage.waitForFunction(() => {
-    const toast = document.querySelector('#toast');
-    return toast && !toast.hidden && toast.textContent.includes('暂时无法加载');
-  });
-  check('a tile error alone does not clear the direct key',
-    await directErrorPage.evaluate(() => window.trailViewer.tiandituTransport()) === 'direct'
-      && await directErrorPage.evaluate(() => window.trailViewer.layer()) === 'road.tianditu');
-  await directErrorPage.evaluate(() => window.trailViewer.tiandituResponse(403));
-  await directErrorPage.waitForFunction(() => window.trailViewer.layer() === 'road.osm');
-  check('a confirmed 403 rejects the direct key and falls back to OSM',
-    await directErrorPage.evaluate(() => window.trailViewer.layer()) === 'road.osm');
-  await directErrorPage.close();
+  check('Tianditu road preset activates as a custom source with both base and label layers',
+    await page.evaluate(() => String(window.trailViewer.layer()).startsWith('custom.'))
+      && roadCustom.some((request) => request.url.includes('/vec_w/wmts'))
+      && roadCustom.some((request) => request.url.includes('/cva_w/wmts')));
 
   check('no page errors', pageErrors.length === 0, pageErrors[0]);
   check('no CSP violations', cspViolations.length === 0, cspViolations[0]);

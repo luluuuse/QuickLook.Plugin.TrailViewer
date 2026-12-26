@@ -642,6 +642,7 @@
   display: grid;
   width: var(--icon-size-compact);
   height: var(--icon-size-compact);
+  margin-left: auto;
   flex: none;
   place-items: center;
 }

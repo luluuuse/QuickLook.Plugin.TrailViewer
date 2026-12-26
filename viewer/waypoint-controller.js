@@ -284,9 +284,14 @@ export function createWaypointController({
     return stop ? focusNode(stop.navigationIndex) : null;
   }
 
+  let pendingFocusCenter = false;
+
   function selectNode(index) {
     const node = focusNode(index);
-    if (node && !node.marker.isPopupOpen()) node.marker.openPopup();
+    if (node && !node.marker.isPopupOpen()) {
+      pendingFocusCenter = true;
+      node.marker.openPopup();
+    }
     return node;
   }
 
@@ -444,8 +449,12 @@ export function createWaypointController({
         marker.on('click', () => focusNode(node.navIndex));
         // The one and only reveal. By the time this fires the popup exists and has a measurable box, so the pan
         // is computed against real geometry instead of a rectangle that is still animating open.
-        marker.on('popupopen', () => {
-          requestAnimationFrame(() => onFocus?.(node, true));
+        // Direct map clicks pass gentle=true so visible pins only nudge if clipped rather than jumping to center.
+        marker.on('popupopen', (event) => {
+          const gentle = !pendingFocusCenter;
+          pendingFocusCenter = false;
+          const popupEl = event?.popup?.getElement?.() || null;
+          requestAnimationFrame(() => onFocus?.(node, true, { gentle, popupEl }));
         });
       }
       if (node.stop && node.anchors.length > 0) {

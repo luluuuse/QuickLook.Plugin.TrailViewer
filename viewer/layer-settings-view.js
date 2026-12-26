@@ -1,3 +1,4 @@
+import { customEntryDisplayName } from './custom-layers.js';
 import { iconElement, iconMarkup, setIcon } from './icons.js';
 import { MAP_OVERLAYS, PROVIDER_NODES, SINGLE_NODE_SOURCES } from './layer-registry.js';
 
@@ -12,7 +13,6 @@ export function createLayerSettingsView({
   el, t, layers, categoryIcons,
   onToggle, onBack, onSettings, onNoMap, onClose, onCategory,
   onCustomAdd, onClearCustom, onSubmitCustom, onQuickAddCustom, getSavedPresetIds,
-  onConfigureTianditu, onRemoveTianditu,
   onToggleTileCache, onSelectTileCacheMaxMb, onSelectTileCacheDays, onClearTileCache,
   onSelectProviderNode, onCheckProviderNodes, onToggleOverlay,
   onToggleOverlayOpacity, onStepOverlayOpacity, onChangeOverlayOpacity, onSelectSettingsTab,
@@ -226,31 +226,6 @@ export function createLayerSettingsView({
 
   const settingsView = el('section', 'layer-settings-view');
   settingsView.hidden = true;
-  const keySection = el('section', 'layer-settings-section');
-  const keyRow = el('div', 'layer-key-row');
-  const keyIdentity = el('div', 'layer-key-identity');
-  const keyHeading = el('span', 'layer-section-label', t('layer.keyHeading'));
-  keyHeading.dataset.labelKey = 'layer.keyHeading';
-  const keyStatus = el('span', 'layer-setting-status', t('layer.keyMissing'));
-  keyStatus.dataset.configured = 'false';
-  keyIdentity.append(keyHeading, keyStatus);
-  const settingsActions = el('div', 'layer-key-actions');
-  const configureButton = el('button', 'layer-key-action');
-  configureButton.type = 'button';
-  setIcon(configureButton, 'plus');
-  configureButton.title = t('layer.configureTiandituKey');
-  configureButton.setAttribute('aria-label', configureButton.title);
-  configureButton.addEventListener('click', onConfigureTianditu);
-  const removeButton = el('button', 'layer-key-action danger');
-  removeButton.type = 'button';
-  removeButton.hidden = true;
-  setIcon(removeButton, 'clear');
-  removeButton.title = t('layer.removeTiandituKey');
-  removeButton.setAttribute('aria-label', removeButton.title);
-  removeButton.addEventListener('click', onRemoveTianditu);
-  settingsActions.append(configureButton, removeButton);
-  keyRow.append(keyIdentity, settingsActions);
-  keySection.append(keyRow);
 
   const cacheSection = el('section', 'layer-settings-section layer-cache-section');
   const cacheHeader = el('div', 'layer-cache-header');
@@ -407,6 +382,36 @@ export function createLayerSettingsView({
     nodeStatuses[statusKey] = { dot, metric, target: pill, descKey };
     singleList.append(pill);
   }
+  /** @type {string[]} */
+  let customSingleKeys = [];
+  function syncCustomSingleNodes(customEntries = []) {
+    for (const key of customSingleKeys) {
+      nodeStatuses[key]?.target?.remove?.();
+      delete nodeStatuses[key];
+    }
+    customSingleKeys = [];
+    for (const entry of customEntries || []) {
+      if (!entry?.id) continue;
+      const statusKey = `custom:${entry.id}`;
+      const displayName = customEntryDisplayName(entry, t);
+      const pill = el('div', 'layer-node-single-pill');
+      pill.dataset.customNode = entry.id;
+      let host = '';
+      try { host = new URL(entry.url.replaceAll('{s}', 'a')).host; } catch { host = entry.url; }
+      pill.title = `${displayName} · ${host}`;
+      const label = el('span', 'layer-node-label', displayName);
+      const statusWrap = el('span', 'layer-node-single-status');
+      const dot = el('span', 'layer-node-dot');
+      dot.dataset.state = 'idle';
+      const metric = el('span', 'layer-node-metric');
+      statusWrap.append(dot, metric);
+      pill.append(label, statusWrap);
+      nodeStatuses[statusKey] = { dot, metric, target: pill, descKey: '' };
+      customSingleKeys.push(statusKey);
+      singleList.append(pill);
+    }
+    updateSingleNodesSummary(false);
+  }
   function setSingleNodesExpanded(next) {
     singleExpanded = Boolean(next);
     singleList.hidden = !singleExpanded;
@@ -414,7 +419,11 @@ export function createLayerSettingsView({
     singleRow.classList.toggle('is-expanded', singleExpanded);
   }
   function updateSingleNodesSummary(probing = false) {
-    singleHeading.textContent = t('layer.nodesSingleHeading', { count: SINGLE_NODE_SOURCES.length });
+    const allSingleKeys = [
+      ...SINGLE_NODE_SOURCES.map((src) => `single:${src.id}`),
+      ...customSingleKeys,
+    ];
+    singleHeading.textContent = t('layer.nodesSingleHeading', { count: allSingleKeys.length });
     if (probing) {
       singleSummary.textContent = t('layer.nodesChecking');
       singleSummary.dataset.state = 'testing';
@@ -423,8 +432,8 @@ export function createLayerSettingsView({
     let ok = 0;
     let fail = 0;
     let tested = 0;
-    for (const src of SINGLE_NODE_SOURCES) {
-      const state = nodeStatuses[`single:${src.id}`]?.dot?.dataset?.state;
+    for (const statusKey of allSingleKeys) {
+      const state = nodeStatuses[statusKey]?.dot?.dataset?.state;
       if (state === 'ok' || state === 'warn' || state === 'slow') {
         ok += 1;
         tested += 1;
@@ -458,6 +467,14 @@ export function createLayerSettingsView({
   customHeading.dataset.labelKey = 'layer.customHeading';
   const customCount = el('span', 'layer-custom-count');
   customHeaderTitle.append(customHeading, customCount);
+  const customHeaderActions = el('div', 'layer-custom-header-actions');
+  const customRefreshButton = /** @type {HTMLButtonElement} */ (el('button', 'layer-custom-refresh-btn'));
+  customRefreshButton.type = 'button';
+  customRefreshButton.dataset.customRefresh = '';
+  customRefreshButton.title = t('layer.nodesCheckTitle');
+  customRefreshButton.setAttribute('aria-label', customRefreshButton.title);
+  customRefreshButton.append(iconElement('refresh-cw', { size: 12 }));
+  customRefreshButton.addEventListener('click', () => onCheckProviderNodes?.());
   const customAddButton = el('button', 'layer-custom-add-btn');
   customAddButton.type = 'button';
   customAddButton.dataset.customAdd = '';
@@ -467,7 +484,8 @@ export function createLayerSettingsView({
   customAddLabel.dataset.labelKey = 'layer.customAdd';
   customAddButton.append(iconElement('plus', { size: 12 }), customAddLabel);
   customAddButton.addEventListener('click', onCustomAdd);
-  customHeader.append(customHeaderTitle, customAddButton);
+  customHeaderActions.append(customRefreshButton, customAddButton);
+  customHeader.append(customHeaderTitle, customHeaderActions);
 
   const customSection = el('section', 'layer-custom-section');
   const customEmpty = el('div', 'layer-custom-empty');
@@ -587,7 +605,7 @@ export function createLayerSettingsView({
   const generalPane = el('div', 'layer-settings-pane');
   generalPane.setAttribute('role', 'tabpanel');
   generalPane.dataset.settingsPane = 'general';
-  generalPane.append(customView, keySection);
+  generalPane.append(customView);
 
   const nodesPane = el('div', 'layer-settings-pane');
   nodesPane.setAttribute('role', 'tabpanel');
@@ -662,15 +680,15 @@ export function createLayerSettingsView({
     bar, menuToggle, menuIcon, menuLabel, menu, mainView, settingsView, customView,
     menuHeading, backButton, settingsButton, closeButton, noMapButton, categoryKey,
     categoryButtons, categoryLabels, syncCategoryLens, sourceSection, sourceEmpty, providerList,
-    customHeader, customCount, customEmpty, customList, customAddButton,
-    keySection, settingsTabs, selectSettingsTab,
-    configureButton, removeButton, keyStatus, customForm,
+    customHeader, customCount, customEmpty, customList, customAddButton, customRefreshButton,
+    settingsTabs, selectSettingsTab,
+    customForm,
     customFormView: customForm,
     tileCacheToggle, tileCacheOptions, tileCacheLimitButtons, tileCacheDaysButtons,
     tileCacheStatus, tileCacheClearButton, tileCacheClearLabel,
     nodesCheckButton, nodeButtons, nodeStatuses, overlayButtons,
     overlayRow, overlayList, overlayOpacityDivider, overlayOpacityToggle, overlayOpacityToggleValue,
     overlayOpacityRow, overlayOpacitySlider,
-    setSingleNodesExpanded, updateSingleNodesSummary,
+    setSingleNodesExpanded, updateSingleNodesSummary, syncCustomSingleNodes,
   };
 }

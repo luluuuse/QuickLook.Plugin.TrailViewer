@@ -54,6 +54,7 @@ const UI_ICONS = Object.freeze({
     + '<path d="M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/>',
   'layer-custom': '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/>'
     + '<circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  'chevron-up': '<path d="m18 15-6-6-6 6"/>',
   'chevron-down': '<path d="m6 9 6 6 6-6"/>',
   'chevron-left': '<path d="m15 18-6-6 6-6"/>',
   'chevron-right': '<path d="m9 18 6-6-6-6"/>',
@@ -102,6 +103,7 @@ const UI_ICONS = Object.freeze({
     + '<circle class="rs-dot-b" cx="18.8" cy="8.5" r="2.1" stroke="none"/>',
   warning: '<path d="M12 3 2.8 20h18.4Z"/><path d="M12 9v5"/><path d="M12 17.5v.01"/>',
   activity: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
+  'refresh-cw': '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1'
     + 'a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/>',
   'circle-help': '<circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.5 2.5 0 1 1 3.7 2.2'

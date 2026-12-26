@@ -1450,7 +1450,7 @@ function resolvePersona(stats) {
   const subPartsEn = [];
   const usedSubTopics = new Set();
   if (medianAscentPerKm >= 40) {
-    subPartsZh.push(`中位含爬 ${fmtRate(medianAscentPerKm)}`);
+    subPartsZh.push(`平均爬升强度 ${fmtRate(medianAscentPerKm)}`);
     subPartsEn.push(`Median ${fmtRate(medianAscentPerKm)} climb`);
     usedSubTopics.add('climbRate');
   }
@@ -1491,7 +1491,7 @@ function resolvePersona(stats) {
   /** @type {{ topic: string, priority: number, zh: string, en: string }[]} */
   const candidates = [];
   if (medianAscentPerKm >= 48) {
-    candidates.push({ topic: 'climbRate', priority: 86 + medianAscentPerKm * 0.4, zh: `${fmtRate(medianAscentPerKm)} 高含爬`, en: `${fmtRate(medianAscentPerKm)} Climb` });
+    candidates.push({ topic: 'climbRate', priority: 86 + medianAscentPerKm * 0.4, zh: `${fmtRate(medianAscentPerKm)} 高爬升`, en: `${fmtRate(medianAscentPerKm)} Climb` });
   }
   if (bigClimbCount >= 3) {
     candidates.push({ topic: 'bigClimb', priority: 82 + bigClimbCount * 3, zh: `${bigClimbCount} 次 ${fmtEleTight(1500)}+ 爬升`, en: `${bigClimbCount}× ${fmtEleTight(1500)}+ Climb` });

@@ -127,13 +127,6 @@ const {
 if (hasQuickLookHost) document.body.classList.add('ql-host');
 const runtimeConfig = window.__TRAILVIEWER_RUNTIME_CONFIG__ || {};
 const initialTileCache = savedTileCache(params, runtimeConfig.tileCache);
-let runtimeTiandituKey = runtimeConfig.direct === true
-  && /^[0-9a-fA-F]{32}$/.test(runtimeConfig.tiandituKey || '')
-  ? runtimeConfig.tiandituKey
-  : '';
-const initialDirectTiandituKey = runtimeTiandituKey;
-let tiandituTransientShown = false;
-let tiandituRejectedShown = false;
 let photoAttachments = [];
 let buildAttachmentItems = null;
 let attachmentExporter = null;
@@ -611,14 +604,14 @@ const waypointController = createWaypointController({
     editorSession?.getOverlay()?.setWaypointsVisible?.(visible);
     active3D()?.setWaypointsVisible?.(visible);
   },
-  onFocus: (stop, popup) => {
+  onFocus: (stop, popup, opts) => {
     if (is3DActive(viewMode) && stop?.point) {
       open3DWaypointCard(stop.point, { focus: true });
       return;
     }
     mapViewController?.focusSelection(
       [stop.point.lat, stop.point.lon],
-      { popup },
+      { popup, gentle: Boolean(opts?.gentle), popupEl: opts?.popupEl || null },
     );
   },
   onLayoutChange: () => {
@@ -1588,19 +1581,6 @@ async function main() {
   });
   let regionalSuggestDone = false;
   let regionalSuggestSuppressed = false;
-  const warnTiandituTemporarily = () => {
-    regionalSuggestSuppressed = true;
-    if (tiandituTransientShown) return;
-    tiandituTransientShown = true;
-    showToast(t('layer.tiandituUnavailable'), 5000);
-  };
-  const rejectTiandituKey = () => {
-    if (tiandituRejectedShown) return;
-    tiandituRejectedShown = true;
-    runtimeTiandituKey = '';
-    layerSwitch?.keyRejected();
-    showToast(t('layer.tiandituRejected'), 5000);
-  };
   // The user's own sources must be registered before the switcher builds its provider list. The host file wins;
   // ordinary browser runs keep using localStorage.
   const initialCustomSources = loadCustomProviders(undefined, /** @type {any} */ (runtimeConfig.customSources));
@@ -1625,8 +1605,6 @@ async function main() {
       activeTrackLayer?.refreshTheme?.();
       trackViewController?.refreshTheme?.();
     },
-    tiandituDirectKey: initialDirectTiandituKey,
-    onTiandituDirectError: () => queueMicrotask(warnTiandituTemporarily),
     onCustomError: () => showToast(t('layer.customError'), 5000),
     onOpen: () => {
       toolboxController?.close();
@@ -1634,13 +1612,6 @@ async function main() {
     },
     onCustomSave: persistCustomSources,
     customSources: initialCustomSources,
-    onConfigureTianditu: () => {
-      if (hasQuickLookHost) post(`tianditu-key\tconfigure\t${getLang()}`);
-      else showToast(t('layer.tiandituHostOnly'), 5000);
-    },
-    onRemoveTianditu: () => {
-      if (hasQuickLookHost) post(`tianditu-key\tremove\t${getLang()}`);
-    },
     hasHost: hasQuickLookHost,
     tileCacheConfig: initialTileCache,
     onTileCacheChange: () => syncPreferences(),
@@ -1874,13 +1845,7 @@ async function main() {
   const api = createTestApi({
     gpx, summary, map, scrub, photoViewer, hikeEstimate, tracks, timing, loadSplitsData,
     localizedNodes, splitController, elevations, waypointController, switcher,
-    getRuntimeTiandituKey: () => runtimeTiandituKey,
-    setRuntimeTiandituKey: (key) => { runtimeTiandituKey = key; },
-    clearTiandituFlags: () => {
-      tiandituTransientShown = false;
-      tiandituRejectedShown = false;
-    },
-    warnTiandituTemporarily, rejectTiandituKey, mapViewController, pressKey, overlayExport,
+    mapViewController, pressKey, overlayExport,
     toolboxController, showToast, t, fileName, clipboardResult, copyText, photoAttachments,
     attachmentExporter, decodeMessage, measurement,
     theme: { get: getTheme, set: setTheme, modes: [...THEMES] },

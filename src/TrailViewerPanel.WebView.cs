@@ -65,15 +65,9 @@ internal sealed partial class TrailViewerPanel
             core.SetVirtualHostNameToFolderMapping(FileHost, _fileRoot,
                 CoreWebView2HostResourceAccessKind.Allow);
 
-            var tiandituKey = TiandituKeyStore.Load();
             _tileCacheOptions = ViewerPreferences.ReadTileCacheOptions();
             var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 256 * 1024 };
             var runtimeConfigObj = new System.Collections.Generic.Dictionary<string, object>();
-            if (!string.IsNullOrEmpty(tiandituKey))
-            {
-                runtimeConfigObj["tiandituKey"] = tiandituKey!;
-                runtimeConfigObj["direct"] = true;
-            }
             var customSources = CustomSourceStore.LoadJson();
             _customHostMatchers = TileCache.BuildCustomHostMatchers(customSources);
             RegisterTileCacheFilters(core, _customHostMatchers);

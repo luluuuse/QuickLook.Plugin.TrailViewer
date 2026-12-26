@@ -5,8 +5,7 @@ import { trackSummaryText } from './summary-view.js';
 export function createTestApi({
   gpx, summary, map, scrub, photoViewer, hikeEstimate, tracks, timing, loadSplitsData,
   localizedNodes, splitController, elevations, waypointController, switcher,
-  getRuntimeTiandituKey, setRuntimeTiandituKey, clearTiandituFlags,
-  warnTiandituTemporarily, rejectTiandituKey, mapViewController, pressKey, overlayExport,
+  mapViewController, pressKey, overlayExport,
   toolboxController, showToast, t, fileName, clipboardResult, copyText, photoAttachments,
   attachmentExporter, decodeMessage, measurement, theme,
 }) {
@@ -59,27 +58,6 @@ export function createTestApi({
       count: waypointController.count,
     },
     selectLayer: (key) => switcher.select(key, true),
-    setTiandituKey: (key) => {
-      const normalized = /^[0-9a-fA-F]{32}$/.test(key || '') ? key : '';
-      setRuntimeTiandituKey(normalized);
-      clearTiandituFlags();
-      switcher.setDirectKey(normalized);
-      return Boolean(normalized);
-    },
-    tiandituResponse: (status) => {
-      const code = Number(status);
-      if (code === 401 || code === 403) {
-        rejectTiandituKey();
-        return 'rejected';
-      }
-      if (code >= 400) {
-        warnTiandituTemporarily();
-        return 'temporary';
-      }
-      return 'ok';
-    },
-    tiandituKeyRejected: rejectTiandituKey,
-    tiandituTransport: () => getRuntimeTiandituKey() ? 'direct' : 'none',
     layer: switcher.current,
     layerCategory: switcher.currentCategory,
     tileCache: {

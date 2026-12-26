@@ -605,11 +605,6 @@ export function createHostBridge() {
         }
       } else if (parts[0] === 'overlayClipboardResult') {
         overlayClipboardResult(parts[1], parts[2] === '1');
-      } else if (parts[0] === 'tianditu-response') {
-        const status = parseStrictInt(parts[1]);
-        if (Number.isFinite(status)) api.tiandituResponse?.(status);
-      } else if (parts[0] === 'setTiandituKey') {
-        api.setTiandituKey?.(decodeMessage(parts[1]));
       } else if (parts[0] === 'pressKey') {
         api.pressKey?.(decodeMessage(parts[1]));
       } else if (parts[0] === 'hostAction') {

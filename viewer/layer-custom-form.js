@@ -1,8 +1,42 @@
-import { CUSTOM_LIMITS, validateTemplate } from './custom-layers.js';
+import {
+  CUSTOM_CATEGORIES,
+  CUSTOM_LIMITS,
+  normalizeCustomCategory,
+  presetDefaultCategory,
+  validateTemplate,
+} from './custom-layers.js';
+import { readStored, writeStored } from './storage.js';
+import { BUILTIN_PROVIDERS } from './layer-registry.js';
 import { PRESET_REGIONS, REGIONAL_PRESETS } from './regional-presets-data.js';
 export { PRESET_REGIONS, REGIONAL_PRESETS };
 
+const AUTO_CAT_STORAGE_KEY = 'customAutoCategorize';
+
 export const KEYED_PRESETS = Object.freeze([
+  {
+    id: 'tianditu-road',
+    labelKey: 'layer.preset.tiandituRoad',
+    url: 'https://t{s}.tianditu.gov.cn/vec_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=vec&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=YOUR_KEY',
+    overlayUrl: 'https://t{s}.tianditu.gov.cn/cva_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=cva&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=YOUR_KEY',
+    tileSize: 256,
+    minZoom: 1,
+    maxZoom: 18,
+    subdomains: '01234567',
+    attribution: '天地图 · GS(2024)0568号',
+    tms: false,
+  },
+  {
+    id: 'tianditu-sat',
+    labelKey: 'layer.preset.tiandituSat',
+    url: 'https://t{s}.tianditu.gov.cn/img_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=img&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=YOUR_KEY',
+    overlayUrl: 'https://t{s}.tianditu.gov.cn/cia_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=cia&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=YOUR_KEY',
+    tileSize: 256,
+    minZoom: 1,
+    maxZoom: 18,
+    subdomains: '01234567',
+    attribution: '天地图 · GS(2024)0568号',
+    tms: false,
+  },
   {
     id: 'tracestrack',
     labelKey: 'layer.preset.tracestrack',
@@ -95,6 +129,10 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
   form.hidden = true;
 
   let activePresetId = '';
+  let initialPresetName = '';
+  let activeOverlayUrl = '';
+  let activeCategory = 'custom';
+  let autoCategorize = readStored(AUTO_CAT_STORAGE_KEY) !== '0';
   let activeRegion = 'all';
   let activeMode = 'regional';
   let activeKeyedPreset = KEYED_PRESETS[0];
@@ -119,20 +157,47 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
   }
   form.append(modeBar);
 
-  // --- Mode 1: Regional key-free presets (search + region tabs + 1-click quick add) ---
+  // --- Mode 1: Regional key-free presets (search + auto-categorize pill + region tabs + 1-click quick add) ---
   const regionalPane = el('div', 'layer-custom-mode-pane');
   regionalPane.dataset.customPane = 'regional';
 
+  const searchRow = el('div', 'layer-custom-search-row');
   const searchInput = /** @type {HTMLInputElement} */ (el('input', 'layer-custom-search'));
   searchInput.type = 'search';
   searchInput.placeholder = t('layer.customSearchPlaceholder');
   searchInput.setAttribute('aria-label', t('layer.customSearchPlaceholder'));
   searchInput.dataset.customPresetSearch = '';
 
+  const autoCatBtn = el('button', 'layer-custom-autocat-pill');
+  autoCatBtn.type = 'button';
+  autoCatBtn.dataset.customAutoCategorize = '';
+  const autoCatDot = el('span', 'layer-custom-autocat-dot');
+  autoCatDot.setAttribute('aria-hidden', 'true');
+  const autoCatLabel = el('span', null, t('layer.customAutoCategorizeShort'));
+  autoCatLabel.dataset.labelKey = 'layer.customAutoCategorizeShort';
+  autoCatBtn.append(autoCatDot, autoCatLabel);
+  function syncAutoCatUi() {
+    autoCatBtn.classList.toggle('active', autoCategorize);
+    autoCatBtn.setAttribute('aria-pressed', String(autoCategorize));
+    autoCatBtn.title = t('layer.customAutoCategorize');
+  }
+  syncAutoCatUi();
+  autoCatBtn.addEventListener('click', () => {
+    autoCategorize = !autoCategorize;
+    writeStored(AUTO_CAT_STORAGE_KEY, autoCategorize ? '1' : '0');
+    syncAutoCatUi();
+  });
+  searchRow.append(searchInput, autoCatBtn);
+
   const regionBar = el('div', 'layer-custom-region-tabs');
   regionBar.setAttribute('role', 'tablist');
   const regionButtons = [];
-  for (const region of PRESET_REGIONS) {
+  const allRegions = [
+    PRESET_REGIONS[0],
+    { id: 'builtin', labelKey: 'layer.region.builtin' },
+    ...PRESET_REGIONS.slice(1),
+  ];
+  for (const region of allRegions) {
     const tab = el('button', `layer-custom-region-tab${region.id === activeRegion ? ' active' : ''}`, t(region.labelKey));
     tab.type = 'button';
     tab.setAttribute('role', 'tab');
@@ -152,6 +217,32 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
   regionalEmpty.dataset.labelKey = 'layer.customSearchEmpty';
   regionalEmpty.hidden = true;
   const regionalRows = [];
+  for (const builtin of BUILTIN_PROVIDERS) {
+    const row = el('div', 'layer-custom-preset-row');
+    row.dataset.region = 'builtin';
+    row.dataset.presetId = builtin.key;
+    const labelEl = el('span', 'layer-custom-preset-row-name', t(builtin.provider.label));
+    labelEl.dataset.labelKey = builtin.provider.label;
+    const addBtn = /** @type {HTMLButtonElement} */ (el('button', 'layer-custom-preset-add', t('layer.customQuickAdd')));
+    addBtn.type = 'button';
+    addBtn.dataset.presetQuickAdd = builtin.key;
+    addBtn.addEventListener('click', () => {
+      if (addBtn.disabled) return;
+      const category = autoCategorize ? builtin.defaultCategory : 'custom';
+      if (typeof onQuickAdd === 'function') {
+        const ok = onQuickAdd({ builtinKey: builtin.key, category });
+        if (ok !== false) refreshQuickAddStates();
+      }
+    });
+    row.append(labelEl, addBtn);
+    regionalRows.push({
+      row,
+      preset: { id: builtin.key, region: 'builtin', attribution: 'Built-in' },
+      labelEl,
+      addBtn,
+    });
+    regionalList.append(row);
+  }
   for (const preset of REGIONAL_PRESETS) {
     const row = el('div', 'layer-custom-preset-row');
     row.dataset.region = preset.region;
@@ -163,11 +254,13 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     addBtn.dataset.presetQuickAdd = preset.id;
     addBtn.addEventListener('click', () => {
       if (addBtn.disabled) return;
+      const category = autoCategorize ? presetDefaultCategory(preset.id) : 'custom';
       if (typeof onQuickAdd === 'function') {
-        const ok = onQuickAdd({ ...preset, presetId: preset.id, name: t(preset.labelKey) });
+        const ok = onQuickAdd({ ...preset, presetId: preset.id, name: t(preset.labelKey), category });
         if (ok === false) showError('limit');
+        else refreshQuickAddStates();
       } else {
-        fillEntry({ ...preset, presetId: preset.id, name: t(preset.labelKey) });
+        fillEntry({ ...preset, presetId: preset.id, name: t(preset.labelKey), category });
         setMode('manual');
       }
     });
@@ -176,7 +269,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     regionalList.append(row);
   }
   searchInput.addEventListener('input', () => filterRegionalRows());
-  regionalPane.append(searchInput, regionBar, regionalList, regionalEmpty);
+  regionalPane.append(searchRow, regionBar, regionalList, regionalEmpty);
   form.append(regionalPane);
 
   function refreshQuickAddStates() {
@@ -246,14 +339,23 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
   function syncKeyedUrl() {
     if (!activeKeyedPreset) return;
     const rawKey = apiKeyInput.value.trim();
-    const resolvedUrl = rawKey
-      ? activeKeyedPreset.url.replace('YOUR_KEY', encodeURIComponent(rawKey))
+    const encodedKey = rawKey ? encodeURIComponent(rawKey) : '';
+    const resolvedUrl = encodedKey
+      ? activeKeyedPreset.url.replace('YOUR_KEY', encodedKey)
       : activeKeyedPreset.url;
+    const rawOverlay = 'overlayUrl' in activeKeyedPreset && typeof activeKeyedPreset.overlayUrl === 'string'
+      ? activeKeyedPreset.overlayUrl
+      : '';
+    const resolvedOverlay = rawOverlay
+      ? (encodedKey ? rawOverlay.replace('YOUR_KEY', encodedKey) : rawOverlay)
+      : '';
     fillEntry({
       ...activeKeyedPreset,
       presetId: activeKeyedPreset.id,
       name: t(activeKeyedPreset.labelKey),
       url: resolvedUrl,
+      overlayUrl: resolvedOverlay,
+      category: autoCategorize ? presetDefaultCategory(activeKeyedPreset.id) : 'custom',
     });
     error.hidden = true;
   }
@@ -295,6 +397,43 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     required: '',
   });
   manualPane.append(nameField.wrap, urlField.wrap);
+
+  const categoryWrap = el('div', 'layer-custom-field');
+  const categoryLabel = el('span', null, t('layer.customCategoryLabel'));
+  categoryLabel.dataset.labelKey = 'layer.customCategoryLabel';
+  const categorySeg = el('div', 'layer-custom-cat-seg');
+  categorySeg.setAttribute('role', 'radiogroup');
+  const categoryButtons = {};
+  const categoryLabelKeys = {
+    road: 'layer.road',
+    terrain: 'layer.terrain',
+    satellite: 'layer.satellite',
+    custom: 'layer.custom',
+  };
+  function syncCategoryButtons() {
+    for (const [cat, btn] of Object.entries(categoryButtons)) {
+      const selected = cat === activeCategory;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-checked', String(selected));
+    }
+  }
+  for (const cat of CUSTOM_CATEGORIES) {
+    const btn = el('button', 'layer-custom-cat-btn', t(categoryLabelKeys[cat]));
+    btn.type = 'button';
+    btn.setAttribute('role', 'radio');
+    btn.dataset.customCategory = cat;
+    btn.dataset.labelKey = categoryLabelKeys[cat];
+    btn.addEventListener('click', () => {
+      activeCategory = cat;
+      syncCategoryButtons();
+    });
+    categoryButtons[cat] = btn;
+    categorySeg.append(btn);
+  }
+  syncCategoryButtons();
+  categoryWrap.append(categoryLabel, categorySeg);
+  manualPane.append(categoryWrap);
+
   const urlHint = el('p', 'layer-setting-note', t('layer.customUrlHint'));
   urlHint.dataset.labelKey = 'layer.customUrlHint';
   manualPane.append(urlHint);
@@ -448,6 +587,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     keyedPane.hidden = activeMode !== 'keyed';
     manualPane.hidden = activeMode !== 'manual';
     saveButton.hidden = activeMode === 'regional';
+    formActions.classList.toggle('is-single', activeMode === 'regional');
     error.hidden = true;
     if (activeMode === 'regional') {
       refreshQuickAddStates();
@@ -463,6 +603,9 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
 
   function reset() {
     activePresetId = '';
+    initialPresetName = '';
+    activeOverlayUrl = '';
+    activeCategory = 'custom';
     activeRegion = 'all';
     for (const field of form.querySelectorAll('input')) {
       if (field.type === 'checkbox') field.checked = false;
@@ -471,6 +614,8 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
       else if (field.name === 'maxZoom') field.value = '19';
       else field.value = '';
     }
+    syncAutoCatUi();
+    syncCategoryButtons();
     urlStatus.hidden = true;
     urlField.input.removeAttribute('data-invalid');
     error.hidden = true;
@@ -480,6 +625,10 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
 
   function fillEntry(entry) {
     activePresetId = entry.presetId || '';
+    initialPresetName = activePresetId ? String(entry.name || '').trim() : '';
+    activeOverlayUrl = entry.overlayUrl || '';
+    activeCategory = normalizeCustomCategory(entry.category);
+    syncCategoryButtons();
     const set = (name, next) => {
       const field = form.querySelector(`[name="${name}"]`);
       if (field) field.value = next;
@@ -506,11 +655,22 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
   }
 
   function read(editingId) {
+    const url = value('url').trim();
+    let overlayUrl = activeOverlayUrl;
+    // If editing a paired Tianditu source manually and updating tk=, sync the token into its label overlay URL too.
+    if (overlayUrl && /[?&]tk=([^&]+)/i.test(url) && /[?&]tk=([^&]+)/i.test(overlayUrl)) {
+      const nextTk = url.match(/[?&]tk=([^&]+)/i)?.[1] || '';
+      if (nextTk) overlayUrl = overlayUrl.replace(/([?&]tk=)[^&]+/i, `$1${nextTk}`);
+    }
+    const name = value('name').trim();
+    const renamedPreset = Boolean(activePresetId && initialPresetName && name !== initialPresetName);
     return {
       id: editingId || undefined,
-      presetId: activePresetId || undefined,
-      name: value('name').trim(),
-      url: value('url').trim(),
+      presetId: renamedPreset ? '' : (activePresetId || undefined),
+      name,
+      url,
+      overlayUrl: overlayUrl || undefined,
+      category: activeCategory,
       tileSize: Number(form.querySelector('[name="tileSize"]:checked')?.value || 256),
       minZoom: Number(value('minZoom') || 1),
       maxZoom: Number(value('maxZoom') || 19),
@@ -542,6 +702,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     searchInput.placeholder = t('layer.customSearchPlaceholder');
     searchInput.setAttribute('aria-label', t('layer.customSearchPlaceholder'));
     apiKeyInput.placeholder = t('layer.customApiKeyPlaceholder');
+    syncAutoCatUi();
     refreshQuickAddStates();
   }
 

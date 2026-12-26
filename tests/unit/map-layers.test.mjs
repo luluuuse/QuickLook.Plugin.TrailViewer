@@ -14,18 +14,13 @@ import {
   BASE_LAYER_TRANSITION_Z_INDEX,
   BASE_LAYER_Z_INDEX,
   LAYERS,
-  applyTiandituKey,
   createLayerMenuState,
   createNodeProbeState,
-  createTiandituKeyState,
   finishNodeProbe,
   isLayerCustomView,
   isLayerMenuOpen,
   isLayerSettingsView,
   normalizeLayer,
-  normalizeTiandituKey,
-  rejectTiandituKey,
-  requestTiandituProvider,
   resolveMapTone,
   savedTileCache,
   startNodeProbe,
@@ -66,16 +61,9 @@ test('the former map category now belongs to the road group', () => {
   assert.equal(LAYERS.road.providers.osm.url, 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
 });
 
-test('Tianditu sources describe official WMTS layer pairs without embedded keys', () => {
-  assert.deepEqual(Object.keys(LAYERS.road.providers), ['osm', 'tianditu']);
-  assert.deepEqual(Object.keys(LAYERS.satellite.providers), ['esri', 'esriClarity', 'eoxS2', 'tianditu']);
-  assert.deepEqual(LAYERS.road.providers.tianditu.layers.map((layer) => layer.layer), ['vec', 'cva']);
-  assert.deepEqual(LAYERS.satellite.providers.tianditu.layers.map((layer) => layer.layer), ['img', 'cia']);
-  const specs = [
-    ...LAYERS.road.providers.tianditu.layers,
-    ...LAYERS.satellite.providers.tianditu.layers,
-  ];
-  assert.equal(specs.every((layer) => !('url' in layer) && !('hostLayer' in layer)), true);
+test('built-in road and satellite categories expose key-free providers only', () => {
+  assert.deepEqual(Object.keys(LAYERS.road.providers), ['osm']);
+  assert.deepEqual(Object.keys(LAYERS.satellite.providers), ['esri', 'esriClarity', 'eoxS2']);
 });
 
 test('unknown and missing layer values are rejected', () => {
@@ -148,33 +136,6 @@ test('LayerMenuState transitions keep menu, settings, and tab state structurally
   assert.equal(isLayerMenuOpen(state), false);
   assert.equal(isLayerSettingsView(state), false);
   assert.equal(isLayerCustomView(state), false);
-});
-
-test('TiandituKeyState enforces valid 32-hex keys and atomic pending-provider activation', () => {
-  const validKey = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
-  assert.equal(normalizeTiandituKey('short'), '');
-  assert.equal(normalizeTiandituKey(validKey), validKey);
-
-  let state = createTiandituKeyState('invalid-key');
-  assert.deepEqual(state, { status: 'missing', pendingProvider: null });
-
-  state = requestTiandituProvider(state, 'road.tianditu');
-  assert.deepEqual(state, { status: 'missing', pendingProvider: 'road.tianditu' });
-
-  // Applying a valid key transitions to ready and atomically consumes pendingProvider.
-  const applied = applyTiandituKey(state, validKey);
-  assert.deepEqual(applied.state, { status: 'ready', key: validKey });
-  assert.equal(applied.activateProvider, 'road.tianditu');
-
-  // Once ready, requesting a provider does not create a pendingProvider.
-  const unchanged = requestTiandituProvider(applied.state, 'satellite.tianditu');
-  assert.deepEqual(unchanged, { status: 'ready', key: validKey });
-
-  // Clearing or rejecting returns to missing with no pendingProvider.
-  const cleared = applyTiandituKey(applied.state, '');
-  assert.deepEqual(cleared.state, { status: 'missing', pendingProvider: null });
-  assert.equal(cleared.activateProvider, null);
-  assert.deepEqual(rejectTiandituKey(), { status: 'missing', pendingProvider: null });
 });
 
 test('NodeProbeState prevents overlapping runs and ignores stale completions', () => {

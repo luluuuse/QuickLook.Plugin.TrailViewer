@@ -5,6 +5,26 @@ import {
   MIN_OVERLAY_OPACITY,
   PROVIDER_NODES,
 } from './layer-registry.js';
+import { REGIONAL_PRESETS } from './regional-presets-data.js';
+
+const DEFAULT_PROBE_TILE = Object.freeze([10, 832, 404]);
+const PRESET_PROBE_BY_ID = new Map(
+  REGIONAL_PRESETS.filter((p) => Array.isArray(p.probeTile)).map((p) => [p.id, p.probeTile]),
+);
+const PRESET_PROBE_BY_PREFIX = REGIONAL_PRESETS
+  .filter((p) => Array.isArray(p.probeTile))
+  .map((p) => ({ prefix: p.url.split('{')[0].toLowerCase(), tile: p.probeTile }));
+
+function resolveProbeTile(spec) {
+  if (Array.isArray(spec?.probeTile) && spec.probeTile.length === 3) return spec.probeTile;
+  if (spec?.presetId && PRESET_PROBE_BY_ID.has(spec.presetId)) return PRESET_PROBE_BY_ID.get(spec.presetId);
+  const lowered = String(spec?.url || '').toLowerCase();
+  if (lowered) {
+    const matched = PRESET_PROBE_BY_PREFIX.find((item) => lowered.startsWith(item.prefix));
+    if (matched) return matched.tile;
+  }
+  return DEFAULT_PROBE_TILE;
+}
 
 const STORAGE_KEY = 'layerNodes';
 const OVERLAYS_STORAGE_KEY = 'layerOverlays';
@@ -90,21 +110,20 @@ export function saveNodePreferences(write, prefs) {
   }
 }
 
-/** Builds one concrete z=10 tile URL for connectivity probing. */
-export function probeUrlFor(spec, directKey = '') {
-  if (spec?.requiresKey === 'tianditu') {
-    if (!directKey) return null;
-    return 'https://t0.tianditu.gov.cn/vec_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0'
-      + '&LAYER=vec&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX=10&TILEROW=404&TILECOL=832'
-      + `&tk=${encodeURIComponent(directKey)}`;
-  }
+/** Builds one concrete tile URL for connectivity probing using regional coordinates when applicable. */
+export function probeUrlFor(spec) {
   const template = spec?.url;
   if (!template) return null;
+  const rawSubs = spec?.subdomains || spec?.options?.subdomains;
+  const sub = Array.isArray(rawSubs)
+    ? String(rawSubs[0] || 'a')
+    : (typeof rawSubs === 'string' && rawSubs.length > 0 ? rawSubs[0] : 'a');
+  const [z, x, y] = resolveProbeTile(spec);
   return template
-    .replace('{s}', 'a')
-    .replace('{z}', '10')
-    .replace('{x}', '832')
-    .replace('{y}', '404');
+    .replace(/\{s\}/gi, sub)
+    .replace('{z}', String(z))
+    .replace('{x}', String(x))
+    .replace('{y}', String(y));
 }
 
 export const DEFAULT_PROBE_TIMEOUT_MS = 10000;

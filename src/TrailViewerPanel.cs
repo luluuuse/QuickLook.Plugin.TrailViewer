@@ -271,8 +271,6 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
                     Log.Event("WARN", "state", "text-composing-while-unfocused");
                 _textInputState = TransitionTextComposing(_textInputState, active);
             },
-            ConfigureTiandituKey = value => ConfigureTiandituKey(IsEnglishMessage(value)),
-            RemoveTiandituKey = value => RemoveTiandituKey(IsEnglishMessage(value)),
             RequestTileCacheStats = RequestTileCacheStats,
             ClearTileCache = ClearTileCache,
             ProbeNode = ProbeNodeAsync,

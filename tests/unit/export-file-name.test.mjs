@@ -3,7 +3,7 @@ import test from 'node:test';
 
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: undefined });
 
-import { overlayComposerUrl, overlayFileName } from '../../viewer/overlay-export.js';
+import { cleanOverlayTitle, overlayComposerUrl, overlayFileName } from '../../viewer/overlay-export.js';
 
 test('overlay file names keep every visual option distinct', () => {
   assert.equal(
@@ -55,4 +55,13 @@ test('overlay file names keep every visual option distinct', () => {
   assert.ok(longOut.endsWith('.png'));
   assert.ok(longOut.includes('9x16-black-none'));
   assert.ok(!/[<>:"/\\|?*]/.test(longOut));
+});
+
+test('cleanOverlayTitle strips standard date prefixes and trailing distance/ascent suffixes', () => {
+  assert.equal(cleanOverlayTitle('2026-09-25_武功山丘明线D1_26.47km.gpx'), '武功山丘明线D1');
+  assert.equal(cleanOverlayTitle('2026-09-25_武功山丘明线D1_26.47km_1951m.gpx'), '武功山丘明线D1');
+  assert.equal(cleanOverlayTitle('2026-09-25_武功山丘明线D1'), '武功山丘明线D1');
+  assert.equal(cleanOverlayTitle('20260925-Yosemite Loop-12.5mi-3200ft.kml'), 'Yosemite Loop');
+  assert.equal(cleanOverlayTitle('2026-09-25.gpx'), '2026-09-25');
+  assert.equal(cleanOverlayTitle('天堂寨八字环 - 1793781751910'), '天堂寨八字环');
 });

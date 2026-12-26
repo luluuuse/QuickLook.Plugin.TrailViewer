@@ -217,16 +217,6 @@ internal sealed partial class TrailViewerPanel
             }
             return null;
         }
-        if (IsTiandituTileUri(uri.AbsoluteUri)
-            && (response.StatusCode == HttpStatusCode.Unauthorized
-                || response.StatusCode == HttpStatusCode.Forbidden))
-        {
-            return new TileRefreshOutcome
-            {
-                StatusCode = (int)response.StatusCode,
-                ReasonPhrase = response.ReasonPhrase ?? "Forbidden",
-            };
-        }
         return null;
     }
 
@@ -274,17 +264,6 @@ internal sealed partial class TrailViewerPanel
                 responseSet = true;
                 return;
             }
-            if (outcome.StatusCode == 401 || outcome.StatusCode == 403)
-            {
-                _ = PostTiandituResponseAsync(core, outcome.StatusCode);
-                args.Response = core.Environment.CreateWebResourceResponse(
-                    Stream.Null,
-                    outcome.StatusCode,
-                    outcome.ReasonPhrase ?? "Forbidden",
-                    "Cache-Control: no-store\r\nX-TrailViewer-Cache: error");
-                responseSet = true;
-                return;
-            }
         }
         catch (OperationCanceledException) when (_disposed)
         {
@@ -327,15 +306,11 @@ internal sealed partial class TrailViewerPanel
             $"Content-Type: {entry.ContentType}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nX-TrailViewer-Cache: {cacheHeader}");
 
     /// <summary>
-    /// Image loads do not expose an HTTP status to the page. Observe Tianditu responses out of band so only an
-    /// explicit authentication failure can invalidate the in-page key; transient failures remain retryable.
-    /// Also persists newly fetched valid map tiles into the host disk cache.
+    /// Persists newly fetched valid map tiles into the host disk cache.
     /// </summary>
     private void OnWebResourceResponseReceived(
         object? sender, CoreWebView2WebResourceResponseReceivedEventArgs args)
     {
-        ObserveTiandituResponse(args);
-
         var options = _tileCacheOptions;
         if (!options.Enabled || _disposed) return;
         if ((int)args.Response.StatusCode != 200) return;
@@ -448,69 +423,5 @@ internal sealed partial class TrailViewerPanel
             buffer.Write(chunk, 0, read);
         }
         return total > 0 ? buffer.ToArray() : null;
-    }
-
-    private void ObserveTiandituResponse(CoreWebView2WebResourceResponseReceivedEventArgs args)
-    {
-        if (!IsTiandituTileUri(args.Request.Uri)) return;
-        var status = (int)args.Response.StatusCode;
-        if (status < 400) return;
-        var core = _webView?.CoreWebView2;
-        if (core != null) _ = PostTiandituResponseAsync(core, status);
-    }
-
-    internal static bool IsTiandituTileUri(string value) =>
-        Uri.TryCreate(value, UriKind.Absolute, out var uri)
-        && uri.Scheme == Uri.UriSchemeHttps
-        && (uri.Host.Equals("tianditu.gov.cn", StringComparison.OrdinalIgnoreCase)
-            || uri.Host.EndsWith(".tianditu.gov.cn", StringComparison.OrdinalIgnoreCase));
-
-    private async System.Threading.Tasks.Task PostTiandituResponseAsync(CoreWebView2 core, int status)
-    {
-        try
-        {
-            await Dispatcher.InvokeAsync(() =>
-                core.PostWebMessageAsString($"tianditu-response\t{status}"));
-        }
-        catch (Exception ex) when (IsViewerShutdown(ex))
-        {
-            // The preview closed while the response was in flight.
-        }
-    }
-
-    private void ConfigureTiandituKey(bool english)
-    {
-        _ = Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (_disposed) return;
-            bool saved;
-            using (BeginModalTextInput())
-            {
-                saved = TiandituKeyDialog.Show(Window.GetWindow(this), english);
-            }
-            if (saved)
-                NotifyTiandituKeyState();
-        }));
-    }
-
-    private void RemoveTiandituKey(bool english)
-    {
-        _ = Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (_disposed) return;
-            bool removed;
-            using (BeginModalTextInput())
-            {
-                removed = TiandituKeyDialog.Remove(Window.GetWindow(this), english);
-            }
-            if (removed)
-                NotifyTiandituKeyState();
-        }));
-    }
-
-    private void NotifyTiandituKeyState()
-    {
-        var key = TiandituKeyStore.Load() ?? string.Empty;
-        ViewerBridge.PostMessage(_webView?.CoreWebView2, ViewerMessages.SetTiandituKey(key));
     }
 }

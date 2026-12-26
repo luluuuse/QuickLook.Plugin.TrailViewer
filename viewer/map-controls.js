@@ -14,9 +14,7 @@ import {
   SINGLE_NODE_SOURCES,
   defaultProvider,
   normalizeLayer,
-  registerCustomProvider,
   resolveProvider,
-  unregisterCustomProvider,
 } from './layer-registry.js';
 import {
   DEFAULT_PROBE_TIMEOUT_MS,
@@ -101,54 +99,6 @@ export function isLayerSettingsView(state) {
 /** @param {LayerMenuState} state */
 export function isLayerCustomView(state) {
   return state.view === 'settings' && state.tab === 'general';
-}
-
-/**
- * @typedef {{ status: 'ready', key: string }
- *   | { status: 'missing', pendingProvider: string | null }} TiandituKeyState
- */
-
-/** @param {unknown} rawKey */
-export function normalizeTiandituKey(rawKey) {
-  return typeof rawKey === 'string' && /^[0-9a-fA-F]{32}$/.test(rawKey) ? rawKey : '';
-}
-
-/**
- * @param {unknown} rawKey
- * @returns {TiandituKeyState}
- */
-export function createTiandituKeyState(rawKey) {
-  const key = normalizeTiandituKey(rawKey);
-  return key ? { status: 'ready', key } : { status: 'missing', pendingProvider: null };
-}
-
-/**
- * @param {TiandituKeyState} state
- * @param {string} providerKey
- * @returns {TiandituKeyState}
- */
-export function requestTiandituProvider(state, providerKey) {
-  if (state.status === 'ready') return state;
-  return { status: 'missing', pendingProvider: providerKey || null };
-}
-
-/**
- * @param {TiandituKeyState} state
- * @param {unknown} rawKey
- * @returns {{ state: TiandituKeyState, activateProvider: string | null }}
- */
-export function applyTiandituKey(state, rawKey) {
-  const key = normalizeTiandituKey(rawKey);
-  if (!key) {
-    return { state: { status: 'missing', pendingProvider: null }, activateProvider: null };
-  }
-  const activateProvider = state.status === 'missing' ? state.pendingProvider : null;
-  return { state: { status: 'ready', key }, activateProvider };
-}
-
-/** @returns {TiandituKeyState} */
-export function rejectTiandituKey() {
-  return { status: 'missing', pendingProvider: null };
 }
 
 /**
@@ -318,9 +268,8 @@ export function savedTileCache(params, hosted = null) {
 /**
  * @param {{
  *   L: any, map: any, el: any, t: any, initial: any, onRemember: any,
- *   onLayerChange?: (() => void) | null, tiandituDirectKey?: string,
- *   onConfigureTianditu?: () => void, onRemoveTianditu?: () => void,
- *   onTiandituDirectError?: () => void, onCustomError?: () => void,
+ *   onLayerChange?: (() => void) | null,
+ *   onCustomError?: () => void,
  *   onOpen?: () => void, onCustomSave?: any, customSources?: any,
  *   hasHost?: boolean, tileCacheConfig?: { enabled?: boolean, maxMb?: number, maxAgeDays?: number } | null,
  *   onTileCacheChange?: any, onRequestTileCacheStats?: any, onClearTileCache?: any,
@@ -332,9 +281,8 @@ export function savedTileCache(params, hosted = null) {
  * }} opts
  */
 export function createLayerSwitcher({
-  L, map, el, t, initial, onRemember, onLayerChange = null, tiandituDirectKey = '',
-  onConfigureTianditu = () => {}, onRemoveTianditu = () => {},
-  onTiandituDirectError = () => {}, onCustomError = () => {},
+  L, map, el, t, initial, onRemember, onLayerChange = null,
+  onCustomError = () => {},
   onOpen = () => {}, onCustomSave, customSources = null,
   hasHost = false, tileCacheConfig = null,
   onTileCacheChange = () => {}, onRequestTileCacheStats = () => {}, onClearTileCache = () => {},
@@ -345,9 +293,6 @@ export function createLayerSwitcher({
   getRegionalSuggestion = null,
 }) {
   const lifecycle = new AbortController();
-  let keyState = createTiandituKeyState(tiandituDirectKey);
-  const directKey = () => (keyState.status === 'ready' ? keyState.key : '');
-  const isKeyReady = () => keyState.status === 'ready';
   const nodePrefs = loadNodePreferences(readStored);
   const activeOverlays = loadOverlayPreferences(readStored);
   let overlayOpacity = loadOverlayOpacity(readStored);
@@ -357,14 +302,10 @@ export function createLayerSwitcher({
     if (activeOverlays.has(overlay.id)) overlayLayers[overlay.id].addTo(map);
   }
   const layers = {};
-  const keyedProviders = Object.entries(PROVIDERS)
-    .filter(([, entry]) => entry.provider.requiresKey === 'tianditu');
   for (const definition of Object.values(LAYERS)) {
     for (const provider of Object.values(definition.providers)) {
       if (provider.custom) continue;
-      layers[provider.key] = createProviderLayer(
-        L, map, resolveProvider(provider, nodePrefs), directKey(), onTiandituDirectError,
-      );
+      layers[provider.key] = createProviderLayer(L, map, resolveProvider(provider, nodePrefs));
     }
   }
   const initialKey = normalizeLayer(initial) || DEFAULT_LAYER;
@@ -389,12 +330,9 @@ export function createLayerSwitcher({
   let settingsButton;
   let closeButton;
   let noMapButton;
-  let keyStatus;
   let sourceSection;
   let sourceEmpty;
   let providerList;
-  let configureButton;
-  let removeButton;
   let tileCacheUi = null;
   let nodesUi = null;
   let overlayButtons = null;
@@ -434,6 +372,12 @@ export function createLayerSwitcher({
       nodesUi.nodesCheckButton.textContent = t(probing ? 'layer.nodesChecking' : 'layer.nodesCheck');
       nodesUi.nodesCheckButton.title = t('layer.nodesCheckTitle');
       nodesUi.nodesCheckButton.setAttribute('aria-label', nodesUi.nodesCheckButton.title);
+      if (nodesUi.customRefreshButton) {
+        nodesUi.customRefreshButton.disabled = probing;
+        nodesUi.customRefreshButton.classList.toggle('is-probing', probing);
+        nodesUi.customRefreshButton.title = t(probing ? 'layer.nodesChecking' : 'layer.nodesCheckTitle');
+        nodesUi.customRefreshButton.setAttribute('aria-label', nodesUi.customRefreshButton.title);
+      }
       nodesUi.updateSingleNodesSummary?.(probing);
     }
   }
@@ -533,9 +477,7 @@ export function createLayerSwitcher({
       if ((provider.nodeGroup || provider.key) !== providerKey) continue;
       const wasActive = current === key;
       if (wasActive && layers[key]) map.removeLayer(layers[key]);
-      layers[key] = createProviderLayer(
-        L, map, resolveProvider(provider, nodePrefs), directKey(), onTiandituDirectError,
-      );
+      layers[key] = createProviderLayer(L, map, resolveProvider(provider, nodePrefs));
       if (wasActive) {
         layers[key].addTo(map);
         attachTileHealth(layers[key], key);
@@ -550,38 +492,53 @@ export function createLayerSwitcher({
     if (!nextProbe) return;
     probeState = nextProbe;
     const { runId } = nextProbe;
-    const key = directKey();
     renderNodes();
     const jobs = [];
     for (const [providerKey, nodes] of Object.entries(PROVIDER_NODES)) {
+      const chosenId = nodePrefs[providerKey] || nodes[0]?.id;
       for (const node of nodes) {
         const statusKey = `${providerKey}:${node.id}`;
         setNodeStatus(statusKey, 'testing', '…');
-        jobs.push({ statusKey, url: probeUrlFor(node, key) });
+        if (node.id === chosenId) customManager.setProviderStatus(providerKey, 'loading');
+        jobs.push({ statusKey, providerKey: node.id === chosenId ? providerKey : '', url: probeUrlFor(node) });
       }
     }
     for (const src of SINGLE_NODE_SOURCES) {
       const statusKey = `single:${src.id}`;
-      if (src.requiresKey === 'tianditu' && !key) {
-        setNodeStatus(statusKey, 'idle', t('layer.node.noKey'));
-        continue;
-      }
       setNodeStatus(statusKey, 'testing', '…');
-      jobs.push({ statusKey, url: probeUrlFor(src, key) });
+      const isBaseProvider = Boolean(PROVIDERS[src.id]);
+      if (isBaseProvider) customManager.setProviderStatus(src.id, 'loading');
+      jobs.push({ statusKey, providerKey: isBaseProvider ? src.id : '', url: probeUrlFor(src) });
     }
-    await runWithConcurrency(jobs, PROBE_CONCURRENCY, async ({ statusKey, url }) => {
+    for (const entry of customManager.entries()) {
+      const statusKey = `custom:${entry.id}`;
+      setNodeStatus(statusKey, 'testing', '…');
+      customManager.setProviderStatus(entry.id, 'loading');
+      jobs.push({
+        statusKey,
+        providerKey: entry.id,
+        url: probeUrlFor({ url: entry.url, subdomains: entry.subdomains, presetId: entry.presetId }),
+      });
+    }
+    await runWithConcurrency(jobs, PROBE_CONCURRENCY, async ({ statusKey, providerKey, url }) => {
       if (probeState.status !== 'probing' || probeState.runId !== runId) return;
       const result = url
         ? await probeTileNode(url, { timeoutMs: DEFAULT_PROBE_TIMEOUT_MS, hostProbe: onProbeNode })
         : { ok: false, ms: 0, reason: 'error' };
       if (probeState.status !== 'probing' || probeState.runId !== runId) return;
       const failText = result.reason === 'timeout' ? t('layer.node.timeout') : t('layer.node.failed');
+      const lat = result.ok ? latencyState(result.ms) : 'fail';
+      const detail = result.ok ? `${result.ms} ms` : failText;
       setNodeStatus(
         statusKey,
-        result.ok ? latencyState(result.ms) : 'fail',
+        lat,
         result.ok ? formatProbeLatency(result.ms) : failText,
-        result.ok ? `${result.ms} ms` : failText,
+        detail,
       );
+      if (providerKey) {
+        const mapped = !result.ok ? 'error' : (lat === 'slow' ? 'limited' : 'ready');
+        customManager.setProviderStatus(providerKey, mapped, detail);
+      }
     });
     if (probeState.status !== 'probing' || probeState.runId !== runId) return;
     probeState = finishNodeProbe(probeState, runId);
@@ -607,8 +564,6 @@ export function createLayerSwitcher({
     PROVIDERS,
     layers,
     initialEntries: customSources || loadCustomLayers(readStored),
-    registerProvider: registerCustomProvider,
-    unregisterProvider: unregisterCustomProvider,
     getCurrent: () => current,
     getCurrentCategory: () => currentCategory,
     getNoMapReturn: () => noMapReturn,
@@ -620,6 +575,10 @@ export function createLayerSwitcher({
     showCustomView,
     onCustomSave,
     onCustomError,
+    onEntriesChanged: (list) => {
+      nodesUi?.syncCustomSingleNodes?.(list);
+      renderNodes();
+    },
     showToast,
   });
   function updateMenuButton() {
@@ -642,11 +601,11 @@ export function createLayerSwitcher({
 
   function attachTileHealth(layer, key) {
     if (!layer || layer._tvHealthBound || key === 'none') return;
-    const hasDedicatedErrorFlow = Boolean(PROVIDERS[key]?.provider?.requiresKey);
     layer._tvHealthBound = true;
     const bindTarget = (target) => {
       if (!target || typeof target.on !== 'function') return;
       target.on('tileload', () => {
+        if (!PROVIDERS[key]?.provider?.custom) customManager.setProviderStatus(key, 'ready');
         if (current !== key) return;
         tileErrorCount = 0;
         if (tileErrorNotifiedKey === key) tileErrorNotifiedKey = '';
@@ -655,10 +614,12 @@ export function createLayerSwitcher({
           onFirstTileLoad?.(key);
         }
       });
-      if (hasDedicatedErrorFlow) return;
       target.on('tileerror', () => {
         if (current !== key) return;
         tileErrorCount += 1;
+        if (!PROVIDERS[key]?.provider?.custom && tileErrorCount >= 4) {
+          customManager.setProviderStatus(key, 'error');
+        }
         if (tileErrorCount >= 4 && tileErrorNotifiedKey !== key && typeof showToast === 'function') {
           tileErrorNotifiedKey = key;
           onTileErrorAlert?.(key);
@@ -710,15 +671,9 @@ export function createLayerSwitcher({
     if (!key || !Object.hasOwn(PROVIDERS, key)) return false;
     const target = PROVIDERS[key];
     if (!target) return false;
-    if (target.provider.requiresKey && !isKeyReady()) {
-      keyState = requestTiandituProvider(keyState, key);
-      openMenu({ focus: false });
-      showSettings({ focus: true });
-      return false;
-    }
     const changed = key !== current;
     if (changed) {
-      if (target.category === 'custom') customManager.ensureLayer(key);
+      if (target.provider.custom) customManager.ensureLayer(key);
       if (!layers[key]) return false;
       const prevKey = current;
       const prevLayer = prevKey ? layers[prevKey] : null;
@@ -798,7 +753,7 @@ export function createLayerSwitcher({
     if (hasHost) onRequestTileCacheStats?.();
     if (focus) {
       if (focusAdd) customManager.focusAdd();
-      else configureButton?.focus({ preventScroll: true });
+      else customManager.addButton()?.focus({ preventScroll: true });
     }
   }
 
@@ -819,14 +774,12 @@ export function createLayerSwitcher({
   function renderMenu({ instantLens = false } = {}) {
     if (!menu) return;
     renderLayerMenu({
-      currentCategory, keyReady: isKeyReady(), providers: PROVIDERS, providerButtons, providerList,
-      sourceEmpty, sourceSection, keyStatus, removeButton,
-      relabelKeyActions,
+      currentCategory, providers: PROVIDERS, providerButtons, providerList,
+      sourceEmpty, sourceSection,
       updateChoiceButtons: () => updateChoiceButtons({
         categoryButtons, providerButtons, providerLabels, currentCategory, current,
       }),
       renderCustomList: customManager.renderList,
-      t,
     });
     syncCategoryLens?.(currentCategory, { instant: instantLens });
     renderTileCache();
@@ -838,7 +791,7 @@ export function createLayerSwitcher({
     ensureStylesheet('css/layer-settings.css');
     menu.hidden = false;
     menuToggle?.setAttribute('aria-expanded', 'true');
-    if (currentCategory === 'custom' && customManager.entries().length === 0) {
+    if (currentCategory === 'custom' && Object.keys(LAYERS.custom.providers).length === 0) {
       showCustomView({ focus });
     } else {
       showLayers({ focus, instantLens: true });
@@ -846,49 +799,6 @@ export function createLayerSwitcher({
         providerList?.querySelector?.('button.selected')?.scrollIntoView?.({ block: 'nearest' });
       });
     }
-  }
-
-  function relabelKeyActions() {
-    const ready = isKeyReady();
-    if (configureButton) {
-      setIcon(configureButton, ready ? 'edit' : 'plus');
-      configureButton.title = t(ready ? 'layer.changeTiandituKey' : 'layer.configureTiandituKey');
-      configureButton.setAttribute('aria-label', configureButton.title);
-    }
-    if (removeButton) {
-      removeButton.title = t('layer.removeTiandituKey');
-      removeButton.setAttribute('aria-label', removeButton.title);
-    }
-  }
-
-  function rebuildKeyedProviders() {
-    const key = directKey();
-    for (const [providerKey, entry] of keyedProviders) {
-      const previous = layers[providerKey];
-      const active = current === providerKey && previous && map.hasLayer(previous);
-      if (active) map.removeLayer(previous);
-      layers[providerKey] = createProviderLayer(L, map, entry.provider, key, onTiandituDirectError);
-      if (active) {
-        layers[providerKey].addTo(map);
-        attachTileHealth(layers[providerKey], providerKey);
-      }
-    }
-  }
-
-  function setDirectKey(rawKey) {
-    const transition = applyTiandituKey(keyState, rawKey);
-    keyState = transition.state;
-    rebuildKeyedProviders();
-    if (!isKeyReady() && current && PROVIDERS[current]?.provider?.requiresKey) {
-      select(defaultProvider(currentCategory), true);
-    } else if (isKeyReady() && current && PROVIDERS[current]?.provider?.requiresKey) {
-      onLayerChange?.();
-    }
-    if (transition.activateProvider) {
-      select(transition.activateProvider, true);
-    }
-    if (isLayerMenuOpen(menuState)) renderMenu();
-    else relabelKeyActions();
   }
 
   function toggleNoMap(enabled) {
@@ -917,7 +827,7 @@ export function createLayerSwitcher({
         onNoMap: () => toggleNoMap(current !== 'none'),
         onClose: () => closeMenu({ restoreFocus: true }),
         onCategory: (category) => {
-          if (category === 'custom' && customManager.entries().length === 0) {
+          if (category === 'custom' && Object.keys(LAYERS.custom.providers).length === 0) {
             showCustomView();
             return;
           }
@@ -928,8 +838,6 @@ export function createLayerSwitcher({
         onSubmitCustom: () => customManager.submit(),
         onQuickAddCustom: (preset) => customManager.quickAdd(preset),
         getSavedPresetIds: () => customManager.savedPresetIds(),
-        onConfigureTianditu: () => onConfigureTianditu(),
-        onRemoveTianditu: () => onRemoveTianditu(),
         onToggleTileCache: () => {
           tileCacheState.enabled = !tileCacheState.enabled;
           tileCacheState.clearArmed = false;
@@ -997,9 +905,6 @@ export function createLayerSwitcher({
       sourceSection = view.sourceSection;
       sourceEmpty = view.sourceEmpty;
       providerList = view.providerList;
-      configureButton = view.configureButton;
-      removeButton = view.removeButton;
-      keyStatus = view.keyStatus;
       tileCacheUi = {
         tileCacheToggle: view.tileCacheToggle,
         tileCacheOptions: view.tileCacheOptions,
@@ -1012,11 +917,14 @@ export function createLayerSwitcher({
       renderTileCache();
       nodesUi = {
         nodesCheckButton: view.nodesCheckButton,
+        customRefreshButton: view.customRefreshButton,
         nodeButtons: view.nodeButtons,
         nodeStatuses: view.nodeStatuses,
         setSingleNodesExpanded: view.setSingleNodesExpanded,
         updateSingleNodesSummary: view.updateSingleNodesSummary,
+        syncCustomSingleNodes: view.syncCustomSingleNodes,
       };
+      nodesUi?.syncCustomSingleNodes?.(customManager.entries());
       renderNodes();
       overlayButtons = view.overlayButtons;
       overlayOpacityUi = {
@@ -1036,7 +944,6 @@ export function createLayerSwitcher({
         empty: view.customEmpty,
         count: view.customCount,
         customHeader: view.customHeader,
-        keySection: view.keySection,
         settingsTabs: view.settingsTabs,
         addButton: view.customAddButton,
         menuHeading,
@@ -1064,10 +971,7 @@ export function createLayerSwitcher({
     },
   });
   map.addControl(new Control());
-  const safeInitial = PROVIDERS[initialKey].provider.requiresKey && !isKeyReady()
-    ? defaultProvider(PROVIDERS[initialKey].category)
-    : initialKey;
-  select(safeInitial, false);
+  select(initialKey, false);
 
   return {
     select,
@@ -1090,16 +994,6 @@ export function createLayerSwitcher({
     },
     activateCustomPreset: (preset) => customManager.ensurePresetActive(preset),
     customEntries: () => customManager.entries(),
-    setDirectKey,
-    keyRejected() {
-      keyState = rejectTiandituKey();
-      rebuildKeyedProviders();
-      if (current && PROVIDERS[current]?.provider?.requiresKey) {
-        select(defaultProvider(currentCategory), true);
-      }
-      if (isLayerMenuOpen(menuState)) renderMenu();
-      else relabelKeyActions();
-    },
     current: () => current,
     currentCategory: () => currentCategory,
     getLayerSpec() {
@@ -1113,7 +1007,6 @@ export function createLayerSwitcher({
       return {
         key: current || 'none',
         provider,
-        directKey: directKey(),
         overlays,
       };
     },
@@ -1150,9 +1043,10 @@ export function createLayerSwitcher({
         customManager, inSettingsView: isLayerSettingsView(menuState), backButton, settingsButton, closeButton,
         providerButtons, providerLabels, providers: PROVIDERS, menu, sourceEmpty, categoryKey,
         updateNoMapButton: () => renderNoMapButton({ noMapButton, current, t }),
-        updateMenuButton, relabelKeyActions, renderTileCache,
+        updateMenuButton, renderTileCache,
         renderMenu: () => renderMenu({ instantLens: true }),
       });
+      nodesUi?.syncCustomSingleNodes?.(customManager.entries());
       renderNodes();
       renderOverlays();
     },

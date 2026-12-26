@@ -33,56 +33,8 @@ function graticule(L, map) {
   return group;
 }
 
-function tiandituDirectUrl(layer, key) {
-  return `https://t{s}.tianditu.gov.cn/${layer}_w/wmts`
-    + '?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0'
-    + `&LAYER=${layer}&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles`
-    + '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}'
-    + `&tk=${encodeURIComponent(key)}`;
-}
-
-export function createProviderLayer(L, map, provider, directKey, onDirectError) {
+export function createProviderLayer(L, map, provider) {
   if (provider.custom) return createCustomLayer(L, provider.custom);
-  if (provider.requiresKey === 'tianditu') {
-    if (!directKey) return L.layerGroup();
-    const tileLayers = provider.layers.map(({ layer, options }) =>
-      L.tileLayer(tiandituDirectUrl(layer, directKey), {
-        ...(options || {}),
-        subdomains: '01234567',
-      }));
-    const retryDelays = [800, 2500];
-    let consecutiveErrors = 0;
-    let retryAttempt = 0;
-    let retryTimer = null;
-    const retry = () => {
-      if (retryTimer || retryAttempt >= retryDelays.length) return;
-      const delay = retryDelays[retryAttempt];
-      retryAttempt += 1;
-      retryTimer = setTimeout(() => {
-        retryTimer = null;
-        for (const layer of tileLayers) {
-          if (layer._map) layer.redraw();
-        }
-      }, delay);
-    };
-    const failed = () => {
-      consecutiveErrors += 1;
-      if (consecutiveErrors < 3) return;
-      onDirectError({ count: consecutiveErrors, retrying: retryAttempt < retryDelays.length });
-      retry();
-    };
-    const loaded = () => {
-      consecutiveErrors = 0;
-      retryAttempt = 0;
-      if (retryTimer) clearTimeout(retryTimer);
-      retryTimer = null;
-    };
-    for (const layer of tileLayers) {
-      layer.on('tileerror', failed);
-      layer.on('tileload', loaded);
-    }
-    return L.layerGroup(tileLayers);
-  }
   if (!provider.url) return graticule(L, map);
   return L.tileLayer(provider.url, { ...(provider.options || {}) });
 }

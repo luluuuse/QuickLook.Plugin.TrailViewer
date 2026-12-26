@@ -37,7 +37,15 @@ const DEFAULT_SIZE = '9:16';
 const DEFAULT_INK = 'black';
 export const INKS = ['black', 'white', 'swiss'];
 
-const FONT = '"Segoe UI", "Microsoft YaHei", sans-serif';
+const FONT = '"Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif';
+
+function setTracking(ctx, px) {
+  if ('letterSpacing' in ctx) ctx.letterSpacing = px ? `${px.toFixed(2)}px` : '0px';
+}
+
+function labelTracking(text, size) {
+  return /[\u4e00-\u9fff]/.test(String(text || '')) ? size * 0.04 : size * 0.06;
+}
 
 // Everything the type and the rules are drawn with, per ink. The shadow is the one that is not symmetric: white
 // type on a bright photo needs a dark edge to hold it, black type needs nothing at all -- a halo behind it only
@@ -427,12 +435,15 @@ function heading(ctx, title, meta, box, pen) {
   ctx.fillStyle = pen.text;
   ctx.textAlign = isLeft ? 'left' : 'right';
   ctx.font = `700 ${size}px ${FONT}`;
+  setTracking(ctx, -size * 0.02);
   ctx.fillText(ellipsize(ctx, title, maxWidth), textEdge, top);
   if (meta) {
     ctx.fillStyle = pen.faint;
     ctx.font = `500 ${metaSize}px ${FONT}`;
+    setTracking(ctx, metaSize * 0.02);
     ctx.fillText(ellipsize(ctx, meta, maxWidth), edge, top + size * 1.05);
   }
+  setTracking(ctx, 0);
   ctx.restore();
 }
 
@@ -493,16 +504,20 @@ function separate(a, b, gap) {
 function pair(ctx, row, size, unitSize, baseline, textX, pen, weight = 700) {
   const { value, unit } = row;
   ctx.font = `${weight} ${size}px ${FONT}`;
+  setTracking(ctx, -size * 0.025);
   const wide = ctx.measureText(value).width;
   const gap = unit ? size * 0.12 : 0;
   ctx.font = `600 ${unitSize}px ${FONT}`;
+  setTracking(ctx, 0);
   const narrow = unit ? ctx.measureText(unit).width : 0;
   const left = textX - wide - gap - narrow;
 
   ctx.textAlign = 'left';
   ctx.font = `${weight} ${size}px ${FONT}`;
+  setTracking(ctx, -size * 0.025);
   ctx.fillStyle = pen.text;
   ctx.fillText(value, left, baseline);
+  setTracking(ctx, 0);
   if (unit) {
     ctx.font = `600 ${unitSize}px ${FONT}`;
     ctx.fillStyle = pen.label;
@@ -513,7 +528,9 @@ function pair(ctx, row, size, unitSize, baseline, textX, pen, weight = 700) {
 /** How wide a value and its unit will be at a given size, for fitting a block to the room it has. */
 function widthOf(ctx, row, size, unitSize, weight = 700) {
   ctx.font = `${weight} ${size}px ${FONT}`;
+  setTracking(ctx, -size * 0.025);
   const wide = ctx.measureText(row.value).width;
+  setTracking(ctx, 0);
   if (!row.unit) return wide;
   ctx.font = `600 ${unitSize}px ${FONT}`;
   return wide + size * 0.12 + ctx.measureText(row.unit).width;
@@ -525,10 +542,12 @@ function leftPair(ctx, row, size, unitSize, baseline, x, pen, weight = 700) {
   const gap = unit ? size * 0.12 : 0;
   ctx.textAlign = 'left';
   ctx.font = `${weight} ${size}px ${FONT}`;
+  setTracking(ctx, -size * 0.025);
   ctx.fillStyle = pen.text;
   ctx.fillText(value, x, baseline);
+  const wide = ctx.measureText(value).width;
+  setTracking(ctx, 0);
   if (unit) {
-    const wide = ctx.measureText(value).width;
     ctx.font = `600 ${unitSize}px ${FONT}`;
     ctx.fillStyle = pen.label;
     ctx.fillText(unit, x + wide + gap, baseline);
@@ -572,9 +591,11 @@ function column(ctx, rows, box, pen) {
 
     const top = startY + slot * i;
     ctx.font = `500 ${labelSize}px ${FONT}`;
+    setTracking(ctx, labelTracking(row.label, labelSize));
     ctx.fillStyle = pen.label;
     ctx.textAlign = isLeft ? 'left' : 'right';
     ctx.fillText(row.label, textX, top + labelSize);
+    setTracking(ctx, 0);
 
     if (isLeft) leftPair(ctx, row, size, unitSize, top + labelSize + size * 0.96, textX, pen, weight);
     else pair(ctx, row, size, unitSize, top + labelSize + size * 0.96, textX, pen, weight);
@@ -617,16 +638,20 @@ function figures(ctx, rows, box, pen, { title = '', meta = '', reserveRight = 0 
     ctx.textAlign = 'left';
     if (title) {
       ctx.font = `700 ${titleSize}px ${FONT}`;
+      setTracking(ctx, -titleSize * 0.02);
       ctx.fillStyle = pen.text;
       const maxTitleW = meta ? availWidth * 0.65 : availWidth - (cursorX - pad);
       const shownTitle = ellipsize(ctx, title, maxTitleW);
       ctx.fillText(shownTitle, cursorX, titleBaseline);
       cursorX += ctx.measureText(shownTitle).width + 18;
+      setTracking(ctx, 0);
     }
     if (meta && cursorX < maxRight - 40) {
       ctx.font = `500 ${metaSize}px ${FONT}`;
+      setTracking(ctx, metaSize * 0.02);
       ctx.fillStyle = pen.faint;
       ctx.fillText(ellipsize(ctx, meta, maxRight - cursorX), cursorX, titleBaseline);
+      setTracking(ctx, 0);
     }
   }
 
@@ -669,9 +694,11 @@ function figures(ctx, rows, box, pen, { title = '', meta = '', reserveRight = 0 
       const lw = ctx.measureText(row.label).width;
       leftPair(ctx, row, subSize, subUnit, valueBaseline, x, pen, 700);
       ctx.font = `500 ${cellLabelSize}px ${FONT}`;
+      setTracking(ctx, labelTracking(row.label, cellLabelSize));
       ctx.fillStyle = pen.label;
       ctx.textAlign = 'left';
       ctx.fillText(row.label, x, valueBaseline + labelOffset);
+      setTracking(ctx, 0);
       x += Math.max(vw, lw) + gap;
     });
   }
@@ -925,9 +952,10 @@ function svgStop(offset, raw) {
   return `<stop offset="${offset}" ${svgColorAttrs('stop-color', 'stop-opacity', raw)}/>`;
 }
 
-function svgText(x, y, text, { size, weight = 400, fill, anchor = 'start', filter = '' }) {
+function svgText(x, y, text, { size, weight = 400, fill, anchor = 'start', filter = '', tracking = 0 }) {
   const f = filter ? ` filter="${filter}"` : '';
-  return `<text x="${num(x)}" y="${num(y)}" ${svgColorAttrs('fill', 'fill-opacity', fill)} font-family="${escXml(FONT)}" font-size="${num(size)}" font-weight="${weight}" text-anchor="${anchor}"${f}>${escXml(text)}</text>`;
+  const ls = tracking ? ` letter-spacing="${num(tracking)}px"` : '';
+  return `<text x="${num(x)}" y="${num(y)}" ${svgColorAttrs('fill', 'fill-opacity', fill)} font-family="${escXml(FONT)}" font-size="${num(size)}" font-weight="${weight}" text-anchor="${anchor}"${ls}${f}>${escXml(text)}</text>`;
 }
 
 /**
@@ -1014,13 +1042,17 @@ export function buildOverlaySvg({
     }
     if (title) {
       mctx.font = `700 ${hSize}px ${FONT}`;
+      setTracking(mctx, -hSize * 0.02);
       const shownTitle = ellipsize(mctx, title, maxWidth);
-      body.push(svgText(textEdge, top, shownTitle, { size: hSize, weight: 700, fill: pen.text, anchor, filter: shadowAttr }));
+      setTracking(mctx, 0);
+      body.push(svgText(textEdge, top, shownTitle, { size: hSize, weight: 700, fill: pen.text, anchor, filter: shadowAttr, tracking: -hSize * 0.02 }));
     }
     if (meta) {
       mctx.font = `500 ${metaSize}px ${FONT}`;
+      setTracking(mctx, metaSize * 0.02);
       const shownMeta = ellipsize(mctx, meta, maxWidth);
-      body.push(svgText(edge, top + hSize * 1.05, shownMeta, { size: metaSize, weight: 500, fill: pen.faint, anchor, filter: shadowAttr }));
+      setTracking(mctx, 0);
+      body.push(svgText(edge, top + hSize * 1.05, shownMeta, { size: metaSize, weight: 500, fill: pen.faint, anchor, filter: shadowAttr, tracking: metaSize * 0.02 }));
     }
   }
 
@@ -1135,21 +1167,25 @@ export function buildOverlaySvg({
     const textParts = [];
     const emitRightPair = (row, sizeVal, unitSizeVal, baseline, textX, weight) => {
       mctx.font = `${weight} ${sizeVal}px ${FONT}`;
+      setTracking(mctx, -sizeVal * 0.025);
       const wide = mctx.measureText(row.value).width;
+      setTracking(mctx, 0);
       const gap = row.unit ? sizeVal * 0.12 : 0;
       mctx.font = `600 ${unitSizeVal}px ${FONT}`;
       const narrow = row.unit ? mctx.measureText(row.unit).width : 0;
       const left = textX - wide - gap - narrow;
-      textParts.push(svgText(left, baseline, row.value, { size: sizeVal, weight, fill: pen.text, filter: shadowAttr }));
+      textParts.push(svgText(left, baseline, row.value, { size: sizeVal, weight, fill: pen.text, filter: shadowAttr, tracking: -sizeVal * 0.025 }));
       if (row.unit) {
         textParts.push(svgText(left + wide + gap, baseline, row.unit, { size: unitSizeVal, weight: 600, fill: pen.label, filter: shadowAttr }));
       }
     };
     const emitLeftPair = (row, sizeVal, unitSizeVal, baseline, x, weight) => {
       mctx.font = `${weight} ${sizeVal}px ${FONT}`;
+      setTracking(mctx, -sizeVal * 0.025);
       const wide = mctx.measureText(row.value).width;
+      setTracking(mctx, 0);
       const gap = row.unit ? sizeVal * 0.12 : 0;
-      textParts.push(svgText(x, baseline, row.value, { size: sizeVal, weight, fill: pen.text, filter: shadowAttr }));
+      textParts.push(svgText(x, baseline, row.value, { size: sizeVal, weight, fill: pen.text, filter: shadowAttr, tracking: -sizeVal * 0.025 }));
       if (row.unit) {
         textParts.push(svgText(x + wide + gap, baseline, row.unit, { size: unitSizeVal, weight: 600, fill: pen.label, filter: shadowAttr }));
       }
@@ -1174,7 +1210,7 @@ export function buildOverlaySvg({
         const lSize = Math.round((big ? 22 : 20) * fit);
         const top = startY + slot * i;
         textParts.push(svgText(textX, top + lSize, row.label, {
-          size: lSize, weight: 500, fill: pen.label, anchor: isLeft ? 'start' : 'end', filter: shadowAttr,
+          size: lSize, weight: 500, fill: pen.label, anchor: isLeft ? 'start' : 'end', filter: shadowAttr, tracking: labelTracking(row.label, lSize),
         }));
         if (isLeft) emitLeftPair(row, fSize, uSize, top + lSize + fSize * 0.96, textX, weight);
         else emitRightPair(row, fSize, uSize, top + lSize + fSize * 0.96, textX, weight);
@@ -1197,15 +1233,19 @@ export function buildOverlaySvg({
         }
         if (title) {
           mctx.font = `700 ${titleSize}px ${FONT}`;
+          setTracking(mctx, -titleSize * 0.02);
           const maxTitleW = meta ? availWidth * 0.65 : availWidth - (cursorX - pad);
           const shownTitle = ellipsize(mctx, title, maxTitleW);
-          textParts.push(svgText(cursorX, titleBaseline, shownTitle, { size: titleSize, weight: 700, fill: pen.text, filter: shadowAttr }));
+          textParts.push(svgText(cursorX, titleBaseline, shownTitle, { size: titleSize, weight: 700, fill: pen.text, filter: shadowAttr, tracking: -titleSize * 0.02 }));
           cursorX += mctx.measureText(shownTitle).width + 18;
+          setTracking(mctx, 0);
         }
         if (meta && cursorX < maxRight - 40) {
           mctx.font = `500 ${metaSize}px ${FONT}`;
+          setTracking(mctx, metaSize * 0.02);
           const shownMeta = ellipsize(mctx, meta, maxRight - cursorX);
-          textParts.push(svgText(cursorX, titleBaseline, shownMeta, { size: metaSize, weight: 500, fill: pen.faint, filter: shadowAttr }));
+          setTracking(mctx, 0);
+          textParts.push(svgText(cursorX, titleBaseline, shownMeta, { size: metaSize, weight: 500, fill: pen.faint, filter: shadowAttr, tracking: metaSize * 0.02 }));
         }
       }
 
@@ -1246,7 +1286,7 @@ export function buildOverlaySvg({
           mctx.font = `500 ${cellLabelSize}px ${FONT}`;
           const lw = mctx.measureText(row.label).width;
           emitLeftPair(row, subSize, subUnit, valueBaseline, x, 700);
-          textParts.push(svgText(x, valueBaseline + labelOffset, row.label, { size: cellLabelSize, weight: 500, fill: pen.label, filter: shadowAttr }));
+          textParts.push(svgText(x, valueBaseline + labelOffset, row.label, { size: cellLabelSize, weight: 500, fill: pen.label, filter: shadowAttr, tracking: labelTracking(row.label, cellLabelSize) }));
           x += Math.max(vw, lw) + gap;
         });
       }

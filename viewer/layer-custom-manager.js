@@ -1,24 +1,42 @@
-import { CUSTOM_LIMITS, createCustomLayer, customEntryDisplayName, normalizeEntry, saveCustomLayers } from './custom-layers.js';
+import {
+  CUSTOM_CATEGORIES,
+  CUSTOM_LIMITS,
+  createCustomLayer,
+  customEntryDisplayName,
+  normalizeEntry,
+  saveCustomLayers,
+} from './custom-layers.js';
+import {
+  BUILTIN_PROVIDERS,
+  applySourceLayout,
+  loadSourceLayout,
+  saveSourceLayout,
+} from './layer-registry.js';
 import { iconElement, setIcon } from './icons.js';
-import { writeStored } from './storage.js';
+import { readStored, writeStored } from './storage.js';
 
 /**
- * Owns custom-source entries, form state, persistence and status rendering.
+ * Owns custom-source entries, built-in layout/order/visibility, form state, persistence and status rendering.
  * @param {any} opts
  */
 export function createCustomSourceManager({
   L, el, t, map, LAYERS, PROVIDERS, layers, initialEntries,
-  registerProvider, unregisterProvider, getCurrent, getCurrentCategory,
+  getCurrent, getCurrentCategory,
   getNoMapReturn, setNoMapReturn, select, renderMenu, getMenuOpen,
   updateMenuButton, showCustomView, onCustomSave, onCustomError,
+  onEntriesChanged = null,
   showToast = null,
 }) {
   /** @type {((msg: string, ms?: number, kind?: string, opts?: any) => void) | null} */
   const notifyToast = typeof showToast === 'function' ? showToast : null;
   let entries = initialEntries || [];
+  const sourceLayout = loadSourceLayout(readStored);
   const errors = new Set();
+  /** @type {Map<string, { state: string, detail?: string }>} */
   const states = new Map();
   let editingId = null;
+  let editingBuiltinKey = null;
+  let activeListFilter = 'all';
   let ui = null;
 
   function bind(next) {
@@ -26,15 +44,40 @@ export function createCustomSourceManager({
     refreshProviders();
     renderProviderList();
     renderList();
+    onEntriesChanged?.(entries);
   }
 
+  function setProviderStatus(key, state, detail = '') {
+    if (!key) return;
+    const prev = states.get(key);
+    if (prev && prev.state === state && (prev.detail || '') === (detail || '')) return;
+    if (!state) states.delete(key);
+    else states.set(key, { state, detail });
+    renderList();
+  }
   function inCustomView() {
     return Boolean(ui?.isCustomView?.());
   }
 
   function refreshProviders() {
-    for (const id of Object.keys(LAYERS.custom.providers)) unregisterProvider(id);
-    for (const entry of entries) registerProvider(entry);
+    applySourceLayout(entries, sourceLayout);
+  }
+
+  function saveLayout() {
+    saveSourceLayout(writeStored, sourceLayout);
+    refreshProviders();
+    renderProviderList();
+    updateMenuButton();
+    renderList();
+    if (getMenuOpen()) renderMenu();
+  }
+
+  function firstVisibleProviderKey() {
+    for (const cat of CUSTOM_CATEGORIES) {
+      const first = Object.keys(LAYERS[cat]?.providers || {})[0];
+      if (first) return first;
+    }
+    return 'none';
   }
 
   function providerLayer(entry) {
@@ -43,12 +86,12 @@ export function createCustomSourceManager({
     let loadedTiles = 0;
     let failedTiles = 0;
     const setState = (state) => {
-      if (states.get(entry.id) === state) return;
-      states.set(entry.id, state);
+      if (states.get(entry.id)?.state === state) return;
+      states.set(entry.id, { state });
       renderList();
     };
     setState('loading');
-    layer.on('tileerror', () => {
+    const onTileError = () => {
       failedTiles += 1;
       errors.add(entry.id);
       setState(loadedTiles > 0 ? 'limited' : 'error');
@@ -58,19 +101,27 @@ export function createCustomSourceManager({
         warned = true;
         onCustomError();
       }
-    });
-    layer.on('tileload', () => {
+    };
+    const onTileLoad = () => {
       loadedTiles += 1;
       errors.delete(entry.id);
       setState(failedTiles > 0 ? 'limited' : 'ready');
       renderList();
       renderMenu();
-    });
+    };
+    if (typeof layer.getLayers === 'function') {
+      const baseChild = layer.getLayers()[0];
+      baseChild?.on?.('tileerror', onTileError);
+      baseChild?.on?.('tileload', onTileLoad);
+    } else {
+      layer.on('tileerror', onTileError);
+      layer.on('tileload', onTileLoad);
+    }
     return layer;
   }
 
   function ensureLayer(id) {
-    const entry = LAYERS.custom.providers[id]?.custom;
+    const entry = PROVIDERS[id]?.provider?.custom;
     if (!entry) return null;
     if (!layers[id]) layers[id] = providerLayer(entry);
     return layers[id];
@@ -89,13 +140,14 @@ export function createCustomSourceManager({
     onCustomSave?.(entries);
     refreshProviders();
     renderProviderList();
+    onEntriesChanged?.(entries);
     if (wasCurrent && PROVIDERS[current]) {
       delete layers[current];
       ensureLayer(current).addTo(map);
       updateMenuButton();
     }
     if (getCurrentCategory() === 'custom' && !PROVIDERS[current]) {
-      select('road.osm', true, { keepMenu: true });
+      select(firstVisibleProviderKey(), true, { keepMenu: true });
     }
     renderMenu();
   }
@@ -105,7 +157,6 @@ export function createCustomSourceManager({
     if (!ui?.form) return;
     ui.formView.reset();
     ui.form.hidden = true;
-    if (ui.keySection) ui.keySection.hidden = false;
     if (ui.customHeader) ui.customHeader.hidden = false;
     if (ui.settingsTabs) ui.settingsTabs.hidden = false;
     if (ui.menuHeading) ui.menuHeading.textContent = t('layer.settingsTitle');
@@ -132,10 +183,12 @@ export function createCustomSourceManager({
       return;
     }
     const previousId = editingId;
-    const next = entries.filter((entry) => entry.id !== editingId);
-    const saved = normalizeEntry(draft, next.length);
+    const saved = normalizeEntry(draft, entries.length);
     if (!saved) { ui.formView.showError('token'); return; }
-    next.push(saved);
+    const existingIdx = previousId ? entries.findIndex((entry) => entry.id === previousId) : -1;
+    const next = entries.slice();
+    if (existingIdx >= 0) next[existingIdx] = saved;
+    else next.push(saved);
     entries = next;
     persist(previousId);
     clearForm();
@@ -170,15 +223,16 @@ export function createCustomSourceManager({
     const current = getCurrent();
     const wasCurrent = current === id;
     const remaining = entries.filter((entry) => entry.id !== id);
-    if (getNoMapReturn() === id) setNoMapReturn(remaining[0]?.id || 'road.osm');
-    if (wasCurrent) {
-      select(remaining[0]?.id || 'road.osm', true, { keepMenu: true });
-    }
     delete layers[id];
     errors.delete(id);
     states.delete(id);
     entries = remaining;
     persist();
+    const fallback = remaining[0]?.id || firstVisibleProviderKey();
+    if (getNoMapReturn() === id) setNoMapReturn(fallback);
+    if (wasCurrent) {
+      select(fallback, true, { keepMenu: true });
+    }
     renderList();
     if (getMenuOpen()) renderMenu();
     if (!silent && removedEntry && notifyToast) {
@@ -191,29 +245,89 @@ export function createCustomSourceManager({
   }
 
   function savedPresetIds() {
-    return new Set(entries.map((entry) => entry.presetId).filter(Boolean));
+    const ids = new Set(entries.map((entry) => entry.presetId).filter(Boolean));
+    const hiddenSet = new Set(sourceLayout.hidden);
+    for (const item of BUILTIN_PROVIDERS) {
+      if (!hiddenSet.has(item.key)) ids.add(item.key);
+    }
+    return ids;
+  }
+
+  function restoreBuiltin(key, category) {
+    const item = BUILTIN_PROVIDERS.find((b) => b.key === key);
+    if (!item) return false;
+    sourceLayout.hidden = sourceLayout.hidden.filter((k) => k !== key);
+    const targetCat = category && CUSTOM_CATEGORIES.includes(category) ? category : item.defaultCategory;
+    if (targetCat === item.defaultCategory) delete sourceLayout.categories[key];
+    else sourceLayout.categories[key] = targetCat;
+    saveLayout();
+    ui?.formView?.refreshQuickAddStates?.();
+    return true;
+  }
+
+  function removeBuiltin(key) {
+    const item = BUILTIN_PROVIDERS.find((b) => b.key === key);
+    if (!item || sourceLayout.hidden.includes(key)) return;
+    const wasCurrent = getCurrent() === key;
+    const prevCategory = sourceLayout.categories[key] || item.defaultCategory;
+    if (editingBuiltinKey === key) editingBuiltinKey = null;
+    sourceLayout.hidden = [...sourceLayout.hidden, key];
+    saveLayout();
+    const fallback = firstVisibleProviderKey();
+    if (getNoMapReturn() === key) setNoMapReturn(fallback);
+    if (wasCurrent) select(fallback, true, { keepMenu: true });
+    if (notifyToast) {
+      notifyToast(t('toast.customRemoved', { name: t(item.provider.label) }), 5000, 'info', {
+        actionLabel: t('toast.undo'),
+        onAction: () => {
+          restoreBuiltin(key, prevCategory);
+          if (wasCurrent) select(key, true, { keepMenu: getMenuOpen() });
+        },
+      });
+    }
+  }
+
+  function setBuiltinCategory(key, nextCategory) {
+    const item = BUILTIN_PROVIDERS.find((b) => b.key === key);
+    if (!item || !CUSTOM_CATEGORIES.includes(nextCategory)) return;
+    if (nextCategory === item.defaultCategory) delete sourceLayout.categories[key];
+    else sourceLayout.categories[key] = nextCategory;
+    editingBuiltinKey = null;
+    saveLayout();
   }
 
   function quickAdd(preset) {
     if (!preset) return false;
+    if (preset.builtinKey) {
+      return restoreBuiltin(preset.builtinKey, preset.category);
+    }
     const existing = entries.find((entry) => (preset.presetId && entry.presetId === preset.presetId)
       || (preset.url && entry.url === preset.url));
-    if (existing) {
-      clearForm();
-      select(existing.id, true, { keepMenu: true });
-      showCustomView({ focus: false });
-      return true;
-    }
+    if (existing) return true;
     if (entries.length >= CUSTOM_LIMITS.maxEntries) return false;
     const saved = normalizeEntry(preset, entries.length);
     if (!saved) return false;
     entries = [...entries, saved];
     persist();
-    clearForm();
-    select(saved.id, true, { keepMenu: true });
-    showCustomView({ focus: false });
-    ui?.addButton?.focus({ preventScroll: true });
+    // Stay on the presets page so the user can add multiple sources in a row without jumping away.
+    ui?.formView?.refreshQuickAddStates?.();
     return true;
+  }
+
+  function moveWithinCategory(key, delta) {
+    const meta = PROVIDERS[key];
+    if (!meta) return;
+    const cat = meta.category;
+    const keys = Object.keys(LAYERS[cat]?.providers || {});
+    const pos = keys.indexOf(key);
+    const targetPos = pos + delta;
+    if (pos < 0 || targetPos < 0 || targetPos >= keys.length) return;
+    const nextOrder = keys.slice();
+    const tmp = nextOrder[pos];
+    nextOrder[pos] = nextOrder[targetPos];
+    nextOrder[targetPos] = tmp;
+    sourceLayout.order[cat] = nextOrder;
+    saveLayout();
   }
 
   function ensurePresetActive(preset) {
@@ -257,7 +371,7 @@ export function createCustomSourceManager({
           'layer-provider-label',
           provider.custom ? customEntryDisplayName(provider.custom, t) : t(provider.label),
         );
-        button.append(check, label);
+        button.append(label, check);
         button.addEventListener('click', () => select(provider.key, true, { restoreFocus: true }));
         ui.providerButtons[provider.key] = button;
         ui.providerLabels[provider.key] = { check, label };
@@ -284,7 +398,6 @@ export function createCustomSourceManager({
     ui.addButton.hidden = true;
     ui.count.hidden = true;
     if (ui.customHeader) ui.customHeader.hidden = true;
-    if (ui.keySection) ui.keySection.hidden = true;
     if (ui.settingsTabs) ui.settingsTabs.hidden = true;
     if (ui.menuHeading) {
       ui.menuHeading.textContent = t(editingId
@@ -298,67 +411,194 @@ export function createCustomSourceManager({
     if (!ui?.list) return;
     const current = getCurrent();
     const editing = Boolean(ui.form && !ui.form.hidden);
+    const byCategory = new Map(CUSTOM_CATEGORIES.map((cat) => [
+      cat,
+      Object.values(LAYERS[cat]?.providers || {}),
+    ]));
+    const totalVisible = CUSTOM_CATEGORIES.reduce((sum, cat) => sum + (byCategory.get(cat)?.length || 0), 0);
+
     ui.list.hidden = editing;
     ui.addButton.hidden = editing;
-    ui.empty.hidden = editing || entries.length > 0;
+    ui.empty.hidden = editing || totalVisible > 0;
     ui.count.hidden = editing;
     ui.count.textContent = `${entries.length}/${CUSTOM_LIMITS.maxEntries}`;
     ui.list.replaceChildren();
-    for (const entry of entries) {
-      const state = states.get(entry.id) || '';
-      const row = el('div', `layer-custom-row${entry.id === current ? ' active' : ''}`);
+    if (totalVisible === 0) return;
+
+    const catLabelKeys = {
+      road: 'layer.road',
+      terrain: 'layer.terrain',
+      satellite: 'layer.satellite',
+      custom: 'layer.custom',
+    };
+    const nonEmptyCats = CUSTOM_CATEGORIES.filter((cat) => (byCategory.get(cat)?.length || 0) > 0);
+    if (activeListFilter !== 'all' && (byCategory.get(activeListFilter)?.length || 0) === 0) {
+      activeListFilter = 'all';
+    }
+    const showFilters = nonEmptyCats.length > 1 || (nonEmptyCats.length === 1 && nonEmptyCats[0] !== 'custom');
+
+    if (showFilters) {
+      const filterBar = el('div', 'layer-custom-filter-bar');
+      filterBar.setAttribute('role', 'tablist');
+      const pills = [
+        { id: 'all', label: `${t('overview.all')} ${totalVisible}` },
+        ...nonEmptyCats.map((cat) => ({
+          id: cat,
+          label: `${t(catLabelKeys[cat])} ${byCategory.get(cat)?.length || 0}`,
+        })),
+      ];
+      for (const pill of pills) {
+        const btn = el('button', `layer-custom-filter-pill${activeListFilter === pill.id ? ' active' : ''}`, pill.label);
+        btn.type = 'button';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', String(activeListFilter === pill.id));
+        btn.dataset.customFilter = pill.id;
+        btn.addEventListener('click', () => {
+          activeListFilter = pill.id;
+          renderList();
+        });
+        filterBar.append(btn);
+      }
+      ui.list.append(filterBar);
+    }
+
+    const visibleProviders = activeListFilter === 'all'
+      ? CUSTOM_CATEGORIES.flatMap((cat) => (byCategory.get(cat) || []).map((provider) => ({ cat, provider })))
+      : (byCategory.get(activeListFilter) || []).map((provider) => ({ cat: activeListFilter, provider }));
+
+    const groupBox = el('div', 'layer-custom-group-box');
+    for (const { cat, provider } of visibleProviders) {
+      const isCustom = Boolean(provider.custom);
+      const key = provider.key;
+      const groupItems = byCategory.get(cat) || [];
+      const idxInGroup = groupItems.findIndex((item) => item.key === key);
+      const stateInfo = states.get(key) || null;
+      const state = stateInfo?.state || '';
+      const isActive = key === current;
+      const row = el('div', `layer-custom-row${isActive ? ' active' : ''}`);
+      row.dataset.customCategory = cat;
+      row.dataset.sourceKind = isCustom ? 'custom' : 'builtin';
+
       const choose = el('button', 'layer-custom-select');
       choose.type = 'button';
-      choose.dataset.customSelect = entry.id;
+      choose.dataset.customSelect = key;
       choose.setAttribute('role', 'radio');
-      choose.setAttribute('aria-checked', String(entry.id === current));
+      choose.setAttribute('aria-checked', String(isActive));
+      const displayName = isCustom ? customEntryDisplayName(provider.custom, t) : t(provider.label);
+      if (isCustom) {
+        let host = '';
+        try { host = new URL(provider.custom.url.replaceAll('{s}', 'a')).host; } catch { host = provider.custom.url; }
+        choose.title = `${displayName}\n${host}`;
+      } else {
+        choose.title = displayName;
+      }
+
       const check = el('span', 'layer-custom-check');
-      if (entry.id === current) check.append(iconElement('check', { size: 12 }));
-      choose.append(check);
-      const copy = el('div', 'layer-custom-copy');
-      const title = el('span', 'layer-custom-name', customEntryDisplayName(entry, t));
-      title.title = entry.url;
-      let host = '';
-      try { host = new URL(entry.url.replaceAll('{s}', 'a')).host; } catch { host = entry.url; }
-      const meta = el('span', 'layer-custom-meta');
-      meta.append(el('span', 'layer-custom-host', host));
+      if (isActive) check.append(iconElement('check', { size: 10 }));
+      const title = el('span', 'layer-custom-name', displayName);
+      choose.append(check, title);
+
+      // Green status dot sits BEFORE the 2-char category badge so all right-aligned badges line up cleanly.
+      const badges = el('span', 'layer-custom-badges');
       if (state) {
-        meta.append(el('span', `layer-custom-status ${state}`, t({
+        const baseLabel = t({
           loading: 'layer.customStatusLoading',
           ready: 'layer.customStatusReady',
           limited: 'layer.customStatusLimited',
           error: 'layer.customStatusError',
-        }[state])));
+        }[state]);
+        const statusLabel = stateInfo?.detail ? `${baseLabel} · ${stateInfo.detail}` : baseLabel;
+        const dot = el('span', `layer-custom-status-dot ${state}`);
+        dot.title = statusLabel;
+        dot.setAttribute('aria-label', statusLabel);
+        badges.append(dot);
       }
-      copy.append(title, meta);
-      choose.append(copy);
+      if (showFilters && activeListFilter === 'all') {
+        badges.append(el('span', 'layer-custom-cat-badge', t(catLabelKeys[cat])));
+      }
+      if (badges.childElementCount > 0) choose.append(badges);
+
       choose.addEventListener('click', (event) => {
         event.stopPropagation();
-        select(entry.id, true, { keepMenu: true });
+        select(key, true, { keepMenu: true });
         renderList();
       });
+
       const actions = el('div', 'layer-custom-actions');
+      if (groupItems.length > 1) {
+        const upBtn = /** @type {HTMLButtonElement} */ (el('button', 'layer-custom-action layer-custom-move'));
+        upBtn.type = 'button';
+        upBtn.dataset.customMoveUp = key;
+        upBtn.disabled = idxInGroup <= 0;
+        setIcon(upBtn, 'chevron-up', { size: 12 });
+        upBtn.title = t('layer.customMoveUp');
+        upBtn.setAttribute('aria-label', upBtn.title);
+        upBtn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          moveWithinCategory(key, -1);
+        });
+        const downBtn = /** @type {HTMLButtonElement} */ (el('button', 'layer-custom-action layer-custom-move'));
+        downBtn.type = 'button';
+        downBtn.dataset.customMoveDown = key;
+        downBtn.disabled = idxInGroup < 0 || idxInGroup >= groupItems.length - 1;
+        setIcon(downBtn, 'chevron-down', { size: 12 });
+        downBtn.title = t('layer.customMoveDown');
+        downBtn.setAttribute('aria-label', downBtn.title);
+        downBtn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          moveWithinCategory(key, 1);
+        });
+        actions.append(upBtn, downBtn);
+      }
       const editButton = el('button', 'layer-custom-action');
       editButton.type = 'button';
-      editButton.dataset.customEdit = entry.id;
+      editButton.dataset.customEdit = key;
       setIcon(editButton, 'edit', { size: 12 });
-      editButton.title = t('layer.customEdit');
+      editButton.title = t(isCustom ? 'layer.customEdit' : 'layer.customCategoryLabel');
       editButton.setAttribute('aria-label', editButton.title);
-      editButton.addEventListener('click', () => edit(entry.id));
+      editButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (isCustom) {
+          editingBuiltinKey = null;
+          edit(key);
+        } else {
+          editingBuiltinKey = editingBuiltinKey === key ? null : key;
+          renderList();
+        }
+      });
       const removeButton = el('button', 'layer-custom-action danger');
       removeButton.type = 'button';
-      removeButton.dataset.customRemove = entry.id;
+      removeButton.dataset.customRemove = key;
       setIcon(removeButton, 'clear', { size: 12 });
       removeButton.title = t('layer.customRemove');
       removeButton.setAttribute('aria-label', removeButton.title);
       removeButton.addEventListener('click', (event) => {
         event.stopPropagation();
-        remove(entry.id);
+        if (isCustom) remove(key);
+        else removeBuiltin(key);
       });
       actions.append(editButton, removeButton);
       row.append(choose, actions);
-      ui.list.append(row);
+      groupBox.append(row);
+
+      if (!isCustom && editingBuiltinKey === key) {
+        const inlineBar = el('div', 'layer-builtin-cat-bar');
+        const inlineLabel = el('span', 'layer-builtin-cat-label', t('layer.customCategoryLabel'));
+        const seg = el('div', 'layer-custom-cat-seg');
+        for (const targetCat of CUSTOM_CATEGORIES) {
+          const catBtn = el('button', `layer-custom-cat-btn${targetCat === cat ? ' active' : ''}`, t(catLabelKeys[targetCat]));
+          catBtn.type = 'button';
+          catBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            setBuiltinCategory(key, targetCat);
+          });
+          seg.append(catBtn);
+        }
+        inlineBar.append(inlineLabel, seg);
+        groupBox.append(inlineBar);
+      }
     }
+    ui.list.append(groupBox);
   }
 
   function relabel() {
@@ -369,6 +609,7 @@ export function createCustomSourceManager({
   return {
     bind,
     refreshProviders,
+    setProviderStatus,
     entries: () => entries,
     savedPresetIds,
     quickAdd,

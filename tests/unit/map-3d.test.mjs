@@ -75,17 +75,20 @@ test('buildRasterSourcesAndLayers handles Esri ArcGIS, Tianditu dual-layer, over
   assert.equal(esri.sources['tv-overlay-0'].tiles[0], 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png');
   assert.equal(esri.layers.length, 2);
 
-  // Tianditu dual-layer
+  // Dual-layer custom source (e.g. Tianditu Satellite + label overlay)
   const tdt = buildRasterSourcesAndLayers({
-    key: 'satellite.tianditu',
+    key: 'custom.tdtSat',
     provider: {
-      requiresKey: 'tianditu',
-      layers: [
-        { layer: 'img', options: { maxNativeZoom: 18 } },
-        { layer: 'cia', options: { maxNativeZoom: 18 } },
-      ],
+      custom: {
+        name: '中国 · 天地图卫星',
+        url: 'https://t{s}.tianditu.gov.cn/img_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=img&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=TEST_KEY',
+        overlayUrl: 'https://t{s}.tianditu.gov.cn/cia_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=cia&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=TEST_KEY',
+        subdomains: '01234567',
+        tileSize: 256,
+        minZoom: 1,
+        maxZoom: 18,
+      },
     },
-    directKey: '0123456789abcdef0123456789abcdef',
   });
   assert.equal(tdt.noMap, false);
   assert.equal(Object.keys(tdt.sources).length, 2);

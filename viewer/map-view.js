@@ -280,7 +280,8 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
   }
 
   function setVariable(name, value) {
-    const root = document.documentElement.style;
+    const root = document.documentElement?.style;
+    if (!root || typeof root.getPropertyValue !== 'function') return;
     if (root.getPropertyValue(name) !== value) root.setProperty(name, value);
   }
 
@@ -592,9 +593,15 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     cameraState = { status: 'fitting', pendingFitEnd: null };
   }
 
+  function clearFocus() {
+    lastFocus = null;
+    cancelScheduledReveal();
+  }
+
   function fitRoute({ animate = false, maxZoom = 16, duration = 0.35 } = {}) {
     if (!bounds?.isValid()) return;
     initialRoutePending = false;
+    clearFocus();
     syncSafeRect();
     clearPendingFitEnd();
     map.stop();
@@ -651,8 +658,10 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
 
   function focusBounds(nextBounds, options = {}) {
     if (!nextBounds?.isValid()) return;
+    clearFocus();
     syncSafeRect();
     clearPendingFitEnd();
+    map.stop?.();
     const width = container.clientWidth;
     const height = container.clientHeight;
     const before = map.getZoom();
@@ -677,9 +686,12 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     cameraState = { status: 'custom', homeView: null };
   }
 
-  function popupRect(open) {
+  /** @param {boolean} open @param {HTMLElement | null} [popupEl] */
+  function popupRect(open, popupEl = null) {
     if (!open) return null;
-    const popup = document.querySelector('.leaflet-popup');
+    const popup = (popupEl instanceof HTMLElement && popupEl.isConnected)
+      ? popupEl
+      : (map?._popup?.isOpen?.() ? map._popup.getElement?.() : null);
     if (!popup) return null;
     const content = popup.querySelector('.leaflet-popup-content');
     // Both pin cards size themselves: the photo one from its 4:3 frame, the plain one from its own text box,
@@ -832,7 +844,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
       return;
     }
     const at = map.latLngToContainerPoint(latlng);
-    const focus = unionRects([pointRect(at.x, at.y, 34), options.popup ? popupRect(true) : null]);
+    const focus = unionRects([pointRect(at.x, at.y, 34), options.popup ? popupRect(true, options.popupEl) : null]);
     const offset = revealOffset(focus, safeRect);
     if (offset.needed) map.panBy([-offset.x, -offset.y], { animate: options.animate ?? false });
     if (options.remember !== false) {
@@ -842,9 +854,13 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
 
   function focusSelection(latlng, options = {}) {
     if (!latlng) return;
+    cancelScheduledReveal();
+    syncSafeRect();
+    clearPendingFitEnd();
+    map.stop?.();
     const at = map.latLngToContainerPoint(latlng);
-    const focus = unionRects([pointRect(at.x, at.y, 38), options.popup ? popupRect(true) : null]);
-    const offset = focusOffset(focus, safeRect);
+    const focus = unionRects([pointRect(at.x, at.y, 38), options.popup ? popupRect(true, options.popupEl) : null]);
+    const offset = options.gentle ? revealOffset(focus, safeRect) : focusOffset(focus, safeRect);
     const useAnimate = (options.animate ?? true) && !prefersReducedMotion();
     if (offset.needed) {
       map.panBy([-offset.x, -offset.y], {
@@ -854,7 +870,10 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
       });
     }
     cameraState = { status: 'custom', homeView: null };
-    lastFocus = { latlng: storedLatLng(latlng), options: { popup: Boolean(options.popup), animate: false } };
+    lastFocus = {
+      latlng: storedLatLng(latlng),
+      options: { popup: Boolean(options.popup), gentle: Boolean(options.gentle), animate: false },
+    };
   }
 
   let panVectorFrame = 0;
@@ -898,6 +917,9 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
   });
   map.on('dragend', () => document.body.classList.remove('is-map-dragging'));
   map.on('zoomstart', () => stopFollow({ emitMoveEnd: false }));
+  map.on('popupclose', () => {
+    if (lastFocus?.options?.popup) clearFocus();
+  });
   map.on('move', () => {
     const renderers = collectActiveRenderers();
     if (renderers.length === 0) return;

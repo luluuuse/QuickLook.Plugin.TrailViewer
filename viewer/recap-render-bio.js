@@ -15,6 +15,9 @@ import {
   truncateText,
   truncateTrackTitle,
   drawTopoBackground,
+  fillTrackedText,
+  fillAutoSpacedText,
+  wrapBalancedText,
 } from './recap-render-core.js';
 
 function fmtHeartBeats(beats, zh) {
@@ -649,10 +652,10 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   // Header & sub-caption inside the Mountain DNA card
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `700 20px ${FONT_MONO}`;
+  ctx.font = `700 20px ${zh ? FONT_SANS : FONT_MONO}`;
   ctx.fillStyle = skin.ink;
   ctx.fillText(
-    zh ? `MOUNTAIN DNA · ${ordered.length} 条山脊年轮` : `MOUNTAIN DNA · ${ordered.length} PEAKS CROWN`,
+    zh ? `${ordered.length} 条年度山脊轮廓` : `${ordered.length} ANNUAL RIDGELINES`,
     dnaX + 30,
     dnaY + 42,
   );
@@ -660,8 +663,8 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   ctx.fillStyle = skin.inkMute;
   ctx.fillText(
     zh
-      ? '360° 极坐标年度山脉指纹 · 弧宽为真实里程 / 峰高为真实海拔轮廓'
-      : '360° POLAR ELEVATION CROWN · ARC = DISTANCE / HEIGHT = ELEVATION',
+      ? '弧宽对应里程 · 峰高对应海拔'
+      : 'ARC WIDTH = DISTANCE · PEAK HEIGHT = ELEVATION',
     dnaX + 30,
     dnaY + 66,
   );
@@ -1051,7 +1054,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   // Dynamic real seasonal arcs along the inner ring matching actual track months
   ctx.save();
   const seasonNames = zh
-    ? ['春 · SPRING', '夏 · SUMMER', '秋 · AUTUMN', '冬 · WINTER']
+    ? ['春', '夏', '秋', '冬']
     : ['SPRING', 'SUMMER', 'AUTUMN', 'WINTER'];
   const seasonShort = zh ? ['春', '夏', '秋', '冬'] : ['SP', 'SU', 'AU', 'WI'];
   const seasonColors = isNavy
@@ -1321,11 +1324,14 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
 
   ctx.font = `800 62px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
-  ctx.fillText(truncateText(ctx, zh ? p.zhTitle : p.enTitle, leftMaxW), leftPad, midY + 144);
+  fillTrackedText(ctx, truncateText(ctx, zh ? p.zhTitle : p.enTitle, leftMaxW), leftPad, midY + 144, -1.2);
 
   ctx.font = `500 22px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
-  ctx.fillText(truncateText(ctx, zh ? p.zhSub : p.enSub, leftMaxW), leftPad, midY + 196);
+  const subLines = wrapBalancedText(ctx, zh ? p.zhSub : p.enSub, leftMaxW).slice(0, 2);
+  subLines.forEach((line, idx) => {
+    fillAutoSpacedText(ctx, line, leftPad, midY + 194 + idx * 32);
+  });
 
   // Top-3 Real Trait Pills
   const tags = (zh ? p.tagsZh : p.tagsEn) || [];
