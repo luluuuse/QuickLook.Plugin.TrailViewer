@@ -36,14 +36,35 @@ export const SLOPE_FULL = 0.25;
 /** Moving average over `window` samples, shrinking at the ends instead of padding with zeros. */
 /** @param {number[]} values @returns {number[]} */
 export function smooth(values, window = SMOOTH_WINDOW) {
+  const n = values.length;
+  if (n === 0) return [];
   const half = Math.floor(window / 2);
-  const out = new Array(values.length);
-  for (let i = 0; i < values.length; i += 1) {
-    const from = Math.max(0, i - half);
-    const to = Math.min(values.length, i + half + 1);
-    let sum = 0;
-    for (let j = from; j < to; j += 1) sum += values[j];
-    out[i] = sum / (to - from);
+  const out = new Array(n);
+  if (half <= 0) {
+    for (let i = 0; i < n; i += 1) out[i] = values[i];
+    return out;
+  }
+  const prefix = new Float64Array(n + 1);
+  let hasNonFinite = false;
+  for (let i = 0; i < n; i += 1) {
+    const v = values[i];
+    if (!Number.isFinite(v)) { hasNonFinite = true; break; }
+    prefix[i + 1] = prefix[i] + v;
+  }
+  if (hasNonFinite) {
+    for (let i = 0; i < n; i += 1) {
+      const from = i > half ? i - half : 0;
+      const to = i + half + 1 < n ? i + half + 1 : n;
+      let sum = 0;
+      for (let j = from; j < to; j += 1) sum += values[j];
+      out[i] = sum / (to - from);
+    }
+    return out;
+  }
+  for (let i = 0; i < n; i += 1) {
+    const from = i > half ? i - half : 0;
+    const to = i + half + 1 < n ? i + half + 1 : n;
+    out[i] = (prefix[to] - prefix[from]) / (to - from);
   }
   return out;
 }
@@ -318,7 +339,7 @@ export function sliceCurveByDistance(points, fromMeters, toMeters) {
   const to = Math.min(lastAlong, Number(toMeters));
   if (!(to > from)) return [];
 
-  const interpolateAt = (target) => {
+  const findIndex = (target) => {
     let low = 0;
     let high = points.length - 1;
     while (low < high) {
@@ -326,6 +347,10 @@ export function sliceCurveByDistance(points, fromMeters, toMeters) {
       if (points[middle].along <= target) low = middle;
       else high = middle - 1;
     }
+    return low;
+  };
+
+  const interpolateAt = (target, low) => {
     const a = points[low];
     if (Math.abs(a.along - target) <= 1e-6 || low >= points.length - 1) {
       return { along: target, ele: a.ele };
@@ -336,13 +361,18 @@ export function sliceCurveByDistance(points, fromMeters, toMeters) {
     return { along: target, ele: a.ele + (b.ele - a.ele) * ratio };
   };
 
-  const sliced = [interpolateAt(from)];
-  for (const point of points) {
-    if (point.along > from + 1e-6 && point.along < to - 1e-6) {
+  const fromIdx = findIndex(from);
+  const toIdx = findIndex(to);
+  const sliced = [interpolateAt(from, fromIdx)];
+  const fromCut = from + 1e-6;
+  const toCut = to - 1e-6;
+  for (let i = fromIdx; i <= toIdx; i += 1) {
+    const point = points[i];
+    if (point.along > fromCut && point.along < toCut) {
       sliced.push({ along: point.along, ele: point.ele });
     }
   }
-  sliced.push(interpolateAt(to));
+  sliced.push(interpolateAt(to, toIdx));
   return sliced;
 }
 
@@ -414,6 +444,11 @@ export function groundRuns(samples, { step = STEP, minRun = MIN_RUN } = {}) {
     runs.push(...runsFrom(groundCells(segment, { step }), minRun));
   }
   return runs;
+}
+
+/** The stretches of one kind of ground, from cells that have already been laid out. */
+export function runsFromCells(cells, minRun = MIN_RUN) {
+  return runsFrom(cells, minRun);
 }
 
 /** The stretches of one kind of ground, from cells that have already been laid out. */

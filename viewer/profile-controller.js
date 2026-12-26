@@ -902,7 +902,7 @@ export function createProfileController({
         points,
         ...analysed,
         heartRate: heartRateData(points),
-        climbs: detectClimbs(analysed.samples, analysed.cells),
+        climbs: detectClimbs(analysed.samples, analysed.cells, { segments: analysed.segments }),
       };
     },
     render(gpx, data) {

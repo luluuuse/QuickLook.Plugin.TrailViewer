@@ -174,3 +174,25 @@ test('western China coordinates format sunrise/sunset in Beijing Time (UTC+8)', 
     );
   }
 });
+
+test('analyseSolarProfile stays fast and accurate on dense 30000-point timed tracks', () => {
+  const n = 30000;
+  const startMs = Date.UTC(2026, 0, 1, 0, 0, 0);
+  const points = Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / n;
+    return {
+      lat: 46.5 + 0.05 * Math.sin(a),
+      lon: 8 + 0.07 * Math.cos(a),
+      along: i * 1.2,
+      time: new Date(startMs + i * 1000),
+    };
+  });
+  const started = performance.now();
+  const profile = analyseSolarProfile(points, (n - 1) * 1.2);
+  const elapsedMs = performance.now() - started;
+  assert.ok(profile, 'should return solar profile');
+  assert.equal(profile.hasNonDay, true);
+  assert.deepEqual(profile.events.map((e) => e.kind), ['dawn', 'sunrise']);
+  assert.deepEqual(profile.spans.map((s) => s.phase), ['night', 'dawn', 'day']);
+  assert.ok(elapsedMs < 150, `30k solar analysis took ${elapsedMs.toFixed(1)}ms (expected < 150ms)`);
+});

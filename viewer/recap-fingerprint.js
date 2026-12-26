@@ -53,39 +53,69 @@ function isValidPointCount(n) {
 }
 
 /**
- * Iterative Douglas-Peucker simplification on a single continuous segment using local-meter perpendicular distance.
+ * Iterative Douglas-Peucker simplification on a single continuous segment using precomputed
+ * local-meter projected coordinates and squared-distance comparisons (zero per-node allocations).
  * @param {Array<{ lat: number, lon: number }>} seg
+ * @param {Float64Array} xs
+ * @param {Float64Array} ys
  * @param {number} tolM
- * @param {number} cosLat
  * @returns {Array<{ lat: number, lon: number }>}
  */
-function simplifySegmentDP(seg, tolM, cosLat) {
+function simplifySegmentDPProjected(seg, xs, ys, tolM) {
   const len = seg.length;
   if (len <= 2) return seg.slice();
+  const tolSq = tolM * tolM;
   const keep = new Uint8Array(len);
   keep[0] = 1;
   keep[len - 1] = 1;
-  /** @type {Array<[number, number]>} */
-  const stack = [[0, len - 1]];
-  while (stack.length > 0) {
-    const pair = /** @type {[number, number]} */ (stack.pop());
-    const start = pair[0];
-    const end = pair[1];
+  const stack = new Int32Array(len * 2);
+  let top = 0;
+  stack[top++] = 0;
+  stack[top++] = len - 1;
+  while (top > 0) {
+    const end = stack[--top];
+    const start = stack[--top];
     if (end - start <= 1) continue;
-    const a = seg[start];
-    const b = seg[end];
-    let maxDist = -1;
+    const ax = xs[start];
+    const ay = ys[start];
+    const bx = xs[end] - ax;
+    const by = ys[end] - ay;
+    const lenSq = bx * bx + by * by;
+    let maxDistSq = -1;
     let maxIdx = -1;
-    for (let i = start + 1; i < end; i += 1) {
-      const d = pointToSegmentDistM(seg[i].lat, seg[i].lon, a.lat, a.lon, b.lat, b.lon, cosLat);
-      if (d > maxDist) {
-        maxDist = d;
-        maxIdx = i;
+    if (lenSq < 1e-6) {
+      for (let i = start + 1; i < end; i += 1) {
+        const px = xs[i] - ax;
+        const py = ys[i] - ay;
+        const dSq = px * px + py * py;
+        if (dSq > maxDistSq) {
+          maxDistSq = dSq;
+          maxIdx = i;
+        }
+      }
+    } else {
+      const invLenSq = 1 / lenSq;
+      for (let i = start + 1; i < end; i += 1) {
+        const px = xs[i] - ax;
+        const py = ys[i] - ay;
+        let t = (px * bx + py * by) * invLenSq;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        const dx = px - t * bx;
+        const dy = py - t * by;
+        const dSq = dx * dx + dy * dy;
+        if (dSq > maxDistSq) {
+          maxDistSq = dSq;
+          maxIdx = i;
+        }
       }
     }
-    if (maxDist > tolM && maxIdx > start && maxIdx < end) {
+    if (maxDistSq > tolSq && maxIdx > start && maxIdx < end) {
       keep[maxIdx] = 1;
-      stack.push([start, maxIdx], [maxIdx, end]);
+      stack[top++] = start;
+      stack[top++] = maxIdx;
+      stack[top++] = maxIdx;
+      stack[top++] = end;
     }
   }
   /** @type {Array<{ lat: number, lon: number }>} */
@@ -181,13 +211,29 @@ export function extractRouteFingerprint(points, meta = {}) {
   const cosLat = Math.max(0.05, Math.cos((avgLat * Math.PI) / 180));
   const workSegments = segments.length > 0 ? segments : [points.map((p) => ({ lat: p.lat, lon: p.lon }))];
 
+  const lonScale = 111320 * cosLat;
+  const projectedSegments = workSegments.map((seg) => {
+    const len = seg.length;
+    const xs = new Float64Array(len);
+    const ys = new Float64Array(len);
+    if (len > 0) {
+      const originLat = seg[0].lat;
+      const originLon = seg[0].lon;
+      for (let i = 0; i < len; i += 1) {
+        xs[i] = wrapDeltaLon(seg[i].lon, originLon) * lonScale;
+        ys[i] = (seg[i].lat - originLat) * 111320;
+      }
+    }
+    return { seg, xs, ys };
+  });
+
   let tolM = DP_BASE_TOLERANCE_M;
   /** @type {Array<{ lat: number, lon: number }>} */
   let simplified = [];
   for (let attempt = 0; attempt < 12; attempt += 1) {
     simplified = [];
-    for (const seg of workSegments) {
-      const simpSeg = simplifySegmentDP(seg, tolM, cosLat);
+    for (const { seg, xs, ys } of projectedSegments) {
+      const simpSeg = simplifySegmentDPProjected(seg, xs, ys, tolM);
       for (let i = 0; i < simpSeg.length; i += 1) {
         const pt = simpSeg[i];
         const last = simplified[simplified.length - 1];

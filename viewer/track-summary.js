@@ -17,6 +17,8 @@ export function summarize(gpx, routeModel = null) {
   let highest = -Infinity;
   let trackStart = null;
   let trackEnd = null;
+  let trackStartMs = Infinity;
+  let trackEndMs = -Infinity;
   let routeStart = null;
   let routeEnd = null;
   let waypointStart = null;
@@ -57,15 +59,21 @@ export function summarize(gpx, routeModel = null) {
   for (const line of model.tracks) {
     segmentCount += 1;
     trackPointCount += line.points.length;
-    for (const point of line.points) {
+    const pts = line.points;
+    for (let i = 0; i < pts.length; i += 1) {
+      const point = pts[i];
       const t = point.time;
-      if (t instanceof Date && Number.isFinite(t.getTime())) {
-        if (!trackStart || t < trackStart) trackStart = t;
-        if (!trackEnd || t > trackEnd) trackEnd = t;
+      if (t instanceof Date) {
+        const ms = t.getTime();
+        if (Number.isFinite(ms)) {
+          if (ms < trackStartMs) { trackStartMs = ms; trackStart = t; }
+          if (ms > trackEndMs) { trackEndMs = ms; trackEnd = t; }
+        }
       }
-      if (typeof point.ele !== 'number' || !Number.isFinite(point.ele)) continue;
-      if (point.ele < lowest) lowest = point.ele;
-      if (point.ele > highest) highest = point.ele;
+      const ele = point.ele;
+      if (typeof ele !== 'number' || !Number.isFinite(ele)) continue;
+      if (ele < lowest) lowest = ele;
+      if (ele > highest) highest = ele;
     }
   }
   for (const line of model.routes) {
@@ -91,8 +99,8 @@ export function summarize(gpx, routeModel = null) {
   const timeline = trackPointCount > 0 ? 'track' : model.routes.length > 0 ? 'route' : 'waypoint';
   const start = timeline === 'track' ? trackStart : timeline === 'route' ? routeStart : waypointStart;
   const end = timeline === 'track' ? trackEnd : timeline === 'route' ? routeEnd : waypointEnd;
-  const movement = movementSummary(tracksList);
-  const gaps = findTrackGaps(tracksList);
+  const movement = movementSummary(tracksList, { routeModel: model });
+  const gaps = findTrackGaps(tracksList, { routeModel: model });
   const measuredDuration = start && end
     ? Math.max(0, Math.round((end.getTime() - start.getTime()) / 1000))
     : null;

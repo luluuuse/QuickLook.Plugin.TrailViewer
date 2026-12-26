@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { detectClimbs, summariseRange } from '../../viewer/climb-analysis.js';
+import { analyse } from '../../viewer/profile.js';
 
 test('detectClimbs finds sustained ClimbPro climbs and ignores small bumps', () => {
   const samples = [];
@@ -84,4 +85,24 @@ test('summariseRange computes speed from timed moving distance across half-timed
   assert.equal(restStats.durationSeconds, 1700);
   assert.ok(Math.abs(restStats.avgSpeedMps - 1.0) < 0.05,
     `expected ~1.0 m/s moving speed excluding 20m rest, got ${restStats.avgSpeedMps}`);
+});
+
+test('detectClimbs with precomputed cells preserves exact climb bounds on touching multi-segment breaks', () => {
+  const pts = [];
+  for (let d = 0; d <= 1000; d += 10) {
+    pts.push({ along: d, ele: 100, segmentIndex: 0 });
+  }
+  // Exact 400m climb at 10% (+40m) starting at the touching segment boundary (along = 1000).
+  for (let d = 0; d <= 400; d += 10) {
+    pts.push({ along: 1000 + d, ele: 200 + d * 0.1, segmentIndex: 1 });
+  }
+  const analysed = analyse(pts);
+  assert.equal(analysed.segments.length, 2);
+  const withoutCells = detectClimbs(analysed.samples, null);
+  const withCells = detectClimbs(analysed.samples, analysed.cells, { segments: analysed.segments });
+  assert.equal(withCells.length, 1);
+  assert.equal(withCells[0].fromMeters, withoutCells[0].fromMeters);
+  assert.equal(withCells[0].toMeters, withoutCells[0].toMeters);
+  assert.equal(withCells[0].lengthMeters, withoutCells[0].lengthMeters);
+  assert.equal(withCells[0].ascent, withoutCells[0].ascent);
 });

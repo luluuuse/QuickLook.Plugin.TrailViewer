@@ -108,9 +108,15 @@ check(
   shortcutViolations.join(', ') || 'clean',
 );
 
-const workspaceMapCatalog = path.resolve(root, '..', 'notes', 'map-sources-reference.md');
+const workspaceMapCatalogCandidates = [
+  path.resolve(root, '..', 'trail-viewer-cloud', 'meta', 'notes', 'map-sources-reference.md'),
+  path.resolve(root, '..', 'notes', 'map-sources-reference.md'),
+];
 if (fs.existsSync(path.resolve(root, '..', 'AGENTS.md'))) {
-  check('workspace notes/map-sources-reference.md exists', fs.existsSync(workspaceMapCatalog));
+  check(
+    'workspace map-sources-reference.md exists',
+    workspaceMapCatalogCandidates.some((p) => fs.existsSync(p)),
+  );
 }
 
 const propsPath = path.join(root, 'Directory.Build.props');

@@ -51,36 +51,43 @@ export function lodColorPoints(points, zoom, {
   if (!Array.isArray(points) || points.length < minPoints || zoom > maxZoom) {
     return points || [];
   }
-  const midLat = points[Math.floor(points.length / 2)]?.lat || 0;
+  const n = points.length;
+  const midLat = points[n >> 1]?.lat || 0;
   const cosLat = Math.max(0.1, Math.cos((midLat * Math.PI) / 180));
   const metersPerPixel = (156543.03392 * cosLat) / (2 ** Math.max(0, zoom));
   const tolMeters = Math.max(1.5, metersPerPixel * pixelTolerance);
   const tolSq = tolMeters * tolMeters;
   const kx = 111320 * cosLat;
   const ky = 111195;
-  const keep = new Uint8Array(points.length);
+  const xs = new Float64Array(n);
+  const ys = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const pt = points[i];
+    xs[i] = pt.lon * kx;
+    ys[i] = pt.lat * ky;
+  }
+  const keep = new Uint8Array(n);
   keep[0] = 1;
-  keep[points.length - 1] = 1;
-  const stack = [[0, points.length - 1]];
-  while (stack.length > 0) {
-    const pair = stack.pop();
-    if (!pair) break;
-    const [start, end] = pair;
+  keep[n - 1] = 1;
+  const stack = new Int32Array(n * 2);
+  let top = 0;
+  stack[top++] = 0;
+  stack[top++] = n - 1;
+  while (top > 0) {
+    const end = stack[--top];
+    const start = stack[--top];
     if (end <= start + 1) continue;
     let maxDistSq = -1;
     let maxIdx = -1;
-    const a = points[start];
-    const b = points[end];
-    const ax = a.lon * kx;
-    const ay = a.lat * ky;
-    const dx = b.lon * kx - ax;
-    const dy = b.lat * ky - ay;
+    const ax = xs[start];
+    const ay = ys[start];
+    const dx = xs[end] - ax;
+    const dy = ys[end] - ay;
     const lenSq = dx * dx + dy * dy;
     if (lenSq <= 0) {
       for (let i = start + 1; i < end; i += 1) {
-        const pt = points[i];
-        const rx = pt.lon * kx - ax;
-        const ry = pt.lat * ky - ay;
+        const rx = xs[i] - ax;
+        const ry = ys[i] - ay;
         const dSq = rx * rx + ry * ry;
         if (dSq > maxDistSq) {
           maxDistSq = dSq;
@@ -90,9 +97,8 @@ export function lodColorPoints(points, zoom, {
     } else {
       const invLenSq = 1 / lenSq;
       for (let i = start + 1; i < end; i += 1) {
-        const pt = points[i];
-        const rx = pt.lon * kx - ax;
-        const ry = pt.lat * ky - ay;
+        const rx = xs[i] - ax;
+        const ry = ys[i] - ay;
         let t = (rx * dx + ry * dy) * invLenSq;
         if (t < 0) t = 0;
         else if (t > 1) t = 1;
@@ -107,14 +113,17 @@ export function lodColorPoints(points, zoom, {
     }
     if (maxIdx > start && maxDistSq > tolSq) {
       keep[maxIdx] = 1;
-      stack.push([start, maxIdx], [maxIdx, end]);
+      stack[top++] = start;
+      stack[top++] = maxIdx;
+      stack[top++] = maxIdx;
+      stack[top++] = end;
     }
   }
   const out = [];
-  for (let i = 0; i < points.length; i += 1) {
+  for (let i = 0; i < n; i += 1) {
     if (keep[i]) out.push(points[i]);
   }
-  return out.length >= 2 ? out : [points[0], points[points.length - 1]];
+  return out.length >= 2 ? out : [points[0], points[n - 1]];
 }
 
 /** Merges consecutive colored segments that share the exact same color string. */

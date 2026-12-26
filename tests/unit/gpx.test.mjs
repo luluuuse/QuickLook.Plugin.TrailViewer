@@ -375,3 +375,28 @@ test('tryFastParseGpx anchors lat/lon attributes, ignores extension <ele>, and b
   const malformed = `<gpx version="1.1"><trk><trkseg>${filler}<trkpt lat="30.5" lon="120.5"><ele>5&6</ele></trkpt></trkseg></trk></gpx>`;
   assert.equal(tryFastParseGpx(malformed), null);
 });
+
+test('tryFastParseGpx rejects non-digit ISO timestamps, NBSP elevation, and ignores <trkseg> outside <trk>', async () => {
+  const { tryFastParseGpx } = await import('../../viewer/gpx.js');
+  const filler = '<trkpt lat="30.001" lon="120.001"><ele>100</ele><time>2026-05-01T06:00:00Z</time></trkpt>'.repeat(1200);
+  const xml = `<gpx version="1.1">`
+    + `<metadata><extensions><custom><trkseg><trkpt lat="1" lon="1"/></trkseg></custom></extensions></metadata>`
+    + `<trk><trkseg>${filler}`
+    + `<trkpt lat="30.5" lon="120.5"><ele>\u00A0</ele><time>202:-05-01T06:00:00Z</time></trkpt>`
+    + `<trkpt lat="30.6" lon="120.6"><ele>200</ele><time>2026-05-01T06:00:0:Z</time></trkpt>`
+    + `</trkseg></trk></gpx>`;
+  const parsed = tryFastParseGpx(xml);
+  assert.ok(parsed);
+  assert.equal(parsed.tracks.length, 1);
+  assert.equal(parsed.tracks[0].segments.length, 1);
+  const seg = parsed.tracks[0].segments[0];
+  assert.equal(seg.length, 1202);
+  assert.equal(seg[1200].ele, undefined);
+  assert.equal(seg[1200].time, undefined);
+  assert.equal(seg[1201].ele, 200);
+  assert.equal(seg[1201].time, undefined);
+
+  // Unclosed <trkpt> and unclosed <trkseg> must fall back cleanly to DOMParser (null)
+  assert.equal(tryFastParseGpx(`<gpx version="1.1"><trk><trkseg>${filler}<trkpt lat="30.5" lon="120.5"><ele>1</ele></trkseg></trk></gpx>`), null);
+  assert.equal(tryFastParseGpx(`<gpx version="1.1"><trk><trkseg>${filler}</trk></gpx>`), null);
+});

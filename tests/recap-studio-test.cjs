@@ -604,9 +604,49 @@ async function main() {
         && lastSlideState.activeCurrent === 'true',
       JSON.stringify(lastSlideState));
 
-    // Jump back to Cover slide and test 1080x1920 Lightbox open, zoom, 1:1, and Escape close.
+    // Jump back to Cover slide and verify side backdrop stays inside stage bounds and fullscreen resize upgrades canvas to 1080x1920.
     await page.locator('.recap-thumb').first().click();
     await waitForLayout(page);
+    const origViewport = page.viewportSize();
+    await page.setViewportSize({ width: 1120, height: 760 });
+    await waitForLayout(page);
+    const sideBounds = await page.evaluate(() => {
+      const stage = document.querySelector('.recap-stage')?.getBoundingClientRect();
+      const right = document.querySelector('.recap-side-right')?.getBoundingClientRect();
+      const year = document.querySelector('.recap-side-year')?.getBoundingClientRect();
+      const clean = document.querySelector('.recap-side-clean-btn')?.getBoundingClientRect();
+      return {
+        stageRight: stage ? Math.round(stage.right) : 0,
+        rightEdge: right ? Math.round(right.right) : 0,
+        yearRight: year ? Math.round(year.right) : 0,
+        cleanRight: clean && clean.width > 0 ? Math.round(clean.right) : 0,
+      };
+    });
+    check('right-side backdrop text and button stay within stage right edge at 1120px width',
+      sideBounds.stageRight > 0
+        && sideBounds.rightEdge <= sideBounds.stageRight - 20
+        && sideBounds.yearRight <= sideBounds.stageRight - 20
+        && sideBounds.cleanRight <= sideBounds.stageRight - 20,
+      JSON.stringify(sideBounds));
+
+    await page.setViewportSize({ width: 1600, height: 1480 });
+    await page.waitForFunction(() => {
+      const c = document.querySelector('.recap-stage-canvas');
+      return c instanceof HTMLCanvasElement && c.width === 1080 && c.height === 1920;
+    }, { timeout: 3000 });
+    const fullStageDims = await page.evaluate(() => {
+      const c = document.querySelector('.recap-stage-canvas');
+      return c instanceof HTMLCanvasElement ? { width: c.width, height: c.height } : null;
+    });
+    check('fullscreen/tall viewport automatically upgrades stage canvas to native 1080x1920',
+      fullStageDims?.width === 1080 && fullStageDims?.height === 1920,
+      JSON.stringify(fullStageDims));
+    if (origViewport) {
+      await page.setViewportSize(origViewport);
+      await waitForLayout(page);
+    }
+
+    // Test 1080x1920 Lightbox open, zoom, 1:1, and Escape close.
     await page.click('.recap-stage-canvas');
     await page.waitForSelector('.recap-lightbox:not([hidden])');
     const lbBeforeZoom = await page.locator('.recap-lb-zoom').textContent();

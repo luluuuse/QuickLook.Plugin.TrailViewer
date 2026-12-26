@@ -574,11 +574,19 @@ export async function openRecapStudio({
   prevBtn.setAttribute('aria-label', t('recap.prev'));
 
   const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-  const stageScale = dpr >= 1.5 ? 0.75 : 0.5;
   const canvasFrame = createEl('div', 'recap-canvas-frame');
   const card3d = createEl('div', 'recap-card-3d');
   const stageCanvas = document.createElement('canvas');
   stageCanvas.className = 'recap-stage-canvas';
+  const computeStageScale = () => {
+    const curDpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    const frameH = canvasFrame.clientHeight || Math.max(480, window.innerHeight - 160);
+    const neededPx = frameH * curDpr;
+    if (neededPx > 1280) return 1;
+    if (neededPx > 860) return 0.75;
+    return 0.5;
+  };
+  let stageScale = computeStageScale();
   stageCanvas.width = Math.round(1080 * stageScale);
   stageCanvas.height = Math.round(1920 * stageScale);
   stageCanvas.title = t('recap.zoomOpenTitle');
@@ -1311,10 +1319,28 @@ export async function openRecapStudio({
     applyLightboxTransform();
   }
 
+  function syncStageResolution() {
+    const nextScale = computeStageScale();
+    const nextW = Math.round(1080 * nextScale);
+    const nextH = Math.round(1920 * nextScale);
+    if (nextScale === stageScale && stageCanvas.width === nextW && stageCanvas.height === nextH) {
+      return false;
+    }
+    if (nextScale !== stageScale) {
+      for (const c of previewCache.values()) { c.width = 0; c.height = 0; }
+      previewCache.clear();
+    }
+    stageScale = nextScale;
+    stageCanvas.width = nextW;
+    stageCanvas.height = nextH;
+    return true;
+  }
+
   function getPreviewCanvas(idx) {
     const card = cards[idx];
     if (!card) return null;
-    const key = `${selectedYear}|${skinId}|${coverLabelMode}|${showRegions ? '1' : '0'}|${getUnitSystem()}|${card.id}|${idx}/${cards.length}`;
+    if (stageScale >= 1) return getFullCanvas(idx);
+    const key = `${stageScale}|${selectedYear}|${skinId}|${coverLabelMode}|${showRegions ? '1' : '0'}|${getUnitSystem()}|${card.id}|${idx}/${cards.length}`;
     let cached = previewCache.get(key);
     if (!cached) {
       cached = renderRecapCardCanvas({
@@ -1334,6 +1360,29 @@ export async function openRecapStudio({
     return cached;
   }
 
+  function paintStageCanvas() {
+    syncStageResolution();
+    const src = getPreviewCanvas(activeIndex);
+    const ctx = stageCanvas.getContext('2d');
+    if (src && ctx) {
+      ctx.clearRect(0, 0, stageCanvas.width, stageCanvas.height);
+      ctx.drawImage(src, 0, 0, stageCanvas.width, stageCanvas.height);
+    }
+  }
+
+  /** @type {number | null} */
+  let stageResizeRaf = null;
+  function scheduleStageResolutionSync() {
+    if (closed || stageResizeRaf !== null) return;
+    stageResizeRaf = requestAnimationFrame(() => {
+      stageResizeRaf = null;
+      if (closed || !stageCanvas.isConnected) return;
+      if (syncStageResolution()) {
+        paintStageCanvas();
+      }
+    });
+  }
+
   let lastRenderedIndex = -1;
   /** @type {string} */
   let lastRenderedSkin = skinId;
@@ -1348,7 +1397,16 @@ export async function openRecapStudio({
   if (typeof ResizeObserver === 'function') {
     const thumbRo = new ResizeObserver(() => syncScrollFade(thumbsWrap));
     thumbRo.observe(thumbsWrap);
-    cloudSyncController.signal.addEventListener('abort', () => thumbRo.disconnect(), { once: true });
+    const stageRo = new ResizeObserver(() => scheduleStageResolutionSync());
+    stageRo.observe(canvasFrame);
+    cloudSyncController.signal.addEventListener('abort', () => {
+      thumbRo.disconnect();
+      stageRo.disconnect();
+      if (stageResizeRaf !== null) {
+        cancelAnimationFrame(stageResizeRaf);
+        stageResizeRaf = null;
+      }
+    }, { once: true });
   }
 
   function renderStage() {
@@ -1356,12 +1414,7 @@ export async function openRecapStudio({
     if (activeIndex >= cards.length) activeIndex = cards.length - 1;
     const prevIdx = lastRenderedIndex;
     const prevSkin = lastRenderedSkin;
-    const src = getPreviewCanvas(activeIndex);
-    const ctx = stageCanvas.getContext('2d');
-    if (src && ctx) {
-      ctx.clearRect(0, 0, stageCanvas.width, stageCanvas.height);
-      ctx.drawImage(src, 0, 0, stageCanvas.width, stageCanvas.height);
-    }
+    paintStageCanvas();
     if (prevIdx >= 0 && !reduceMotionQuery?.matches && (activeIndex !== prevIdx || skinId !== prevSkin)) {
       const enterCls = skinId !== prevSkin
         ? 'is-enter-skin'
@@ -1433,7 +1486,7 @@ export async function openRecapStudio({
       const card = cards[idx];
       if (!card) return;
       const key = `${selectedYear}|${skinId}|${coverLabelMode}|${showRegions ? '1' : '0'}|${getUnitSystem()}|${card.id}|${idx}/${cards.length}`;
-      const existingPreview = previewCache.get(key);
+      const existingPreview = fullCache.get(key) || previewCache.get(`${stageScale}|${key}`);
       const src = existingPreview || (idx === activeIndex
         ? getPreviewCanvas(idx)
         : renderRecapCardCanvas({

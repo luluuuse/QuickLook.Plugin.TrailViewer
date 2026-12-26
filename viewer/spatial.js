@@ -5,23 +5,100 @@
 
 /** @typedef {import('./types.js').TrackPoint} TrackPoint */
 
-function build(indices, points, depth) {
-  if (indices.length === 0) return null;
-  const axis = depth % 2 === 0 ? 'lon' : 'lat';
-  indices.sort((a, b) => points[a][axis] - points[b][axis] || a - b);
-  const middle = indices.length >> 1;
-  const node = {
-    index: indices[middle],
+function swap(arr, i, j) {
+  const tmp = arr[i];
+  arr[i] = arr[j];
+  arr[j] = tmp;
+}
+
+/**
+ * In-place quickselect partitioning indices[left..right] around kth smallest by (vals[idx], idx).
+ * Uses deterministic pseudo-random median-of-three pivot + two-pointer partition to guarantee
+ * O(N) expected time per level on all track geometries (sorted, closed loops, out-and-back, duplicates).
+ */
+function selectKth(indices, vals, left, right, k) {
+  let lo = left;
+  let hi = right;
+  let rng = (((right - left + 1) ^ Math.imul(k + 1, 2654435761) ^ 0x9e3779b9) >>> 0) || 1;
+  while (hi > lo) {
+    const span = hi - lo + 1;
+    let pivotPos;
+    if (span >= 8) {
+      rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
+      const a = lo + ((rng >>> 0) % span);
+      rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
+      const b = lo + ((rng >>> 0) % span);
+      rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
+      const c = lo + ((rng >>> 0) % span);
+      const ia = indices[a]; const va = vals[ia];
+      const ib = indices[b]; const vb = vals[ib];
+      const ic = indices[c]; const vc = vals[ic];
+      const ab = va < vb || (va === vb && ia < ib);
+      const bc = vb < vc || (vb === vc && ib < ic);
+      const ac = va < vc || (va === vc && ia < ic);
+      if (ab) {
+        pivotPos = bc ? b : (ac ? c : a);
+      } else {
+        pivotPos = !bc ? b : (!ac ? c : a);
+      }
+    } else {
+      pivotPos = (lo + hi) >> 1;
+    }
+
+    const pivotIdx = indices[pivotPos];
+    const pivotVal = vals[pivotIdx];
+    if (pivotPos !== hi) swap(indices, pivotPos, hi);
+
+    let i = lo;
+    let j = hi - 1;
+    for (;;) {
+      while (i <= j) {
+        const idx = indices[i];
+        const v = vals[idx];
+        if (v > pivotVal || (v === pivotVal && idx > pivotIdx)) break;
+        i += 1;
+      }
+      while (j >= i) {
+        const idx = indices[j];
+        const v = vals[idx];
+        if (v < pivotVal || (v === pivotVal && idx < pivotIdx)) break;
+        j -= 1;
+      }
+      if (i >= j) break;
+      swap(indices, i, j);
+      i += 1;
+      j -= 1;
+    }
+    swap(indices, i, hi);
+    if (i === k) return;
+    if (i < k) lo = i + 1;
+    else hi = i - 1;
+  }
+}
+
+function build(indices, lons, lats, left, right, depth) {
+  if (left > right) return null;
+  const isLon = (depth & 1) === 0;
+  const axis = isLon ? 'lon' : 'lat';
+  const middle = (left + right) >> 1;
+  if (left < right) {
+    selectKth(indices, isLon ? lons : lats, left, right, middle);
+  }
+  const idx = indices[middle];
+  const leftNode = build(indices, lons, lats, left, middle - 1, depth + 1);
+  const rightNode = build(indices, lons, lats, middle + 1, right, depth + 1);
+  const lon = lons[idx];
+  const lat = lats[idx];
+  return {
+    index: idx,
     axis,
-    left: build(indices.slice(0, middle), points, depth + 1),
-    right: build(indices.slice(middle + 1), points, depth + 1),
+    left: leftNode,
+    right: rightNode,
+    minLon: Math.min(lon, leftNode?.minLon ?? Infinity, rightNode?.minLon ?? Infinity),
+    maxLon: Math.max(lon, leftNode?.maxLon ?? -Infinity, rightNode?.maxLon ?? -Infinity),
+    minLat: Math.min(lat, leftNode?.minLat ?? Infinity, rightNode?.minLat ?? Infinity),
+    maxLat: Math.max(lat, leftNode?.maxLat ?? -Infinity, rightNode?.maxLat ?? -Infinity),
   };
-  const point = points[node.index];
-  node.minLon = Math.min(point.lon, node.left?.minLon ?? Infinity, node.right?.minLon ?? Infinity);
-  node.maxLon = Math.max(point.lon, node.left?.maxLon ?? -Infinity, node.right?.maxLon ?? -Infinity);
-  node.minLat = Math.min(point.lat, node.left?.minLat ?? Infinity, node.right?.minLat ?? Infinity);
-  node.maxLat = Math.max(point.lat, node.left?.maxLat ?? -Infinity, node.right?.maxLat ?? -Infinity);
-  return node;
 }
 
 function normalizeLongitude(value) {
@@ -44,12 +121,21 @@ function longitudeRanges(west, east) {
  * }}
  */
 export function createPointIndex(points) {
-  const validIndices = [];
-  for (let i = 0; i < points.length; i += 1) {
+  const n = points.length;
+  const lons = new Float64Array(n);
+  const lats = new Float64Array(n);
+  const rawIndices = new Int32Array(n);
+  let validCount = 0;
+  for (let i = 0; i < n; i += 1) {
     const pt = points[i];
-    if (pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lon)) validIndices.push(i);
+    if (pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lon)) {
+      lons[i] = pt.lon;
+      lats[i] = pt.lat;
+      rawIndices[validCount] = i;
+      validCount += 1;
+    }
   }
-  const root = build(validIndices, points, 0);
+  const root = validCount > 0 ? build(rawIndices, lons, lats, 0, validCount - 1, 0) : null;
 
   return {
     within(bounds) {

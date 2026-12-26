@@ -1,27 +1,29 @@
 const EARTH_RADIUS_M = 6371008.8;
+const DEG_TO_RAD = Math.PI / 180;
+const RAD_TO_DEG = 180 / Math.PI;
 const GCJ_A = 6378245.0;
 const GCJ_EE = 0.006693421622965943;
 
 /** Great-circle distance between two track points, in metres. */
 export function distanceMeters(a, b) {
-  const rad = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * rad;
-  const dLon = (b.lon - a.lon) * rad;
-  const h = Math.sin(dLat / 2) ** 2
-    + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+  const dLat = (b.lat - a.lat) * DEG_TO_RAD;
+  const dLon = (b.lon - a.lon) * DEG_TO_RAD;
+  const sinLat = Math.sin(dLat * 0.5);
+  const sinLon = Math.sin(dLon * 0.5);
+  const h = sinLat * sinLat
+    + Math.cos(a.lat * DEG_TO_RAD) * Math.cos(b.lat * DEG_TO_RAD) * sinLon * sinLon;
+  return 2 * EARTH_RADIUS_M * Math.asin(h >= 1 ? 1 : Math.sqrt(h));
 }
 
 /** Compass bearing from north, clockwise, in degrees. */
 export function bearingDegrees(a, b) {
-  const rad = Math.PI / 180;
-  const lat1 = a.lat * rad;
-  const lat2 = b.lat * rad;
-  const dLon = (b.lon - a.lon) * rad;
+  const lat1 = a.lat * DEG_TO_RAD;
+  const lat2 = b.lat * DEG_TO_RAD;
+  const dLon = (b.lon - a.lon) * DEG_TO_RAD;
   const y = Math.sin(dLon) * Math.cos(lat2);
   const x = Math.cos(lat1) * Math.sin(lat2)
     - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-  return (Math.atan2(y, x) / rad + 360) % 360;
+  return (Math.atan2(y, x) * RAD_TO_DEG + 360) % 360;
 }
 
 /**

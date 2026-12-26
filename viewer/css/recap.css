@@ -482,6 +482,7 @@ body.is-recap-open .compare-banner {
   position: absolute;
   inset: 0;
   z-index: 1;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -532,6 +533,7 @@ body.is-recap-open .compare-banner {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  min-width: 0;
   max-width: 26%;
   text-align: right;
 }
@@ -618,10 +620,10 @@ body.is-recap-open .compare-banner {
     0 22px 54px rgba(0, 0, 0, 0.46),
     0 4px 14px rgba(0, 0, 0, 0.22),
     0 0 0 1px rgba(255, 255, 255, 0.12);
-  will-change: transform;
 }
 
 .recap-card-3d.is-tilting {
+  will-change: transform;
   transition: transform 70ms linear, box-shadow 220ms ease;
   box-shadow:
     0 28px 66px rgba(0, 0, 0, 0.54),

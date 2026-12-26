@@ -192,11 +192,6 @@ function solarPhaseAtPoint(lat, lon, ms) {
   return 'night';
 }
 
-function localSolarYmd(lon, ms, dayOffset = 0) {
-  const d = new Date(ms + Math.round(lon * 4 * 60000) + dayOffset * MS_PER_DAY);
-  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
-}
-
 /**
  * Analyses daylight/twilight/night spans and exact solar transition milestones along a timed route.
  * Pure local calculation (zero network, host-timezone independent); returns null without timestamps.
@@ -206,28 +201,51 @@ function localSolarYmd(lon, ms, dayOffset = 0) {
 export function analyseSolarProfile(points, totalDistanceMeters) {
   if (!Array.isArray(points) || points.length < 2 || !(totalDistanceMeters > 0)) return null;
 
-  /** @type {Array<{ lat: number, lon: number, along: number, ms: number, date: Date }>} */
-  const timed = [];
-  for (let i = 0; i < points.length; i += 1) {
-    const pt = points[i];
-    if (!pt || !(pt.time instanceof Date) || !Number.isFinite(pt.time.getTime())) continue;
-    if (!Number.isFinite(pt.lat) || !Number.isFinite(pt.lon) || !Number.isFinite(pt.along)) continue;
-    timed.push({ lat: pt.lat, lon: pt.lon, along: pt.along, ms: pt.time.getTime(), date: pt.time });
-  }
-  if (timed.length < 2) return null;
-
-  /** @type {Map<string, ReturnType<typeof computeSunTimesForYmd>>} */
+  /**
+   * @typedef {{
+   *   sun: ReturnType<typeof computeSunTimesForYmd>,
+   *   lat: number,
+   *   lon: number,
+   *   dawnMs: number,
+   *   sunriseMs: number,
+   *   sunsetMs: number,
+   *   duskMs: number,
+   *   hasOrderedFour: boolean,
+   * }} CachedSolarDay
+   */
+  /** @type {Map<number, CachedSolarDay>} */
   const dayCache = new Map();
-  const sunForSolarDay = (lat, lon, ms, dayOffset = 0) => {
-    const { year, month, day } = localSolarYmd(lon, ms, dayOffset);
-    const key = `${year}-${month}-${day}`;
-    let cached = dayCache.get(key);
+  const solarDayNumber = (lon, ms, dayOffset = 0) => (
+    Math.floor((ms + Math.round(lon * 240000)) / MS_PER_DAY) + dayOffset
+  );
+  const sunEntryForDayNum = (dayNum, lat, lon) => {
+    let cached = dayCache.get(dayNum);
     if (!cached) {
-      cached = computeSunTimesForYmd(lat, lon, year, month, day);
-      dayCache.set(key, cached);
+      const d = new Date(dayNum * MS_PER_DAY);
+      const sun = computeSunTimesForYmd(lat, lon, d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+      const dawnMs = sun.civilDawn ? sun.civilDawn.getTime() : NaN;
+      const sunriseMs = sun.sunrise ? sun.sunrise.getTime() : NaN;
+      const sunsetMs = sun.sunset ? sun.sunset.getTime() : NaN;
+      const duskMs = sun.civilDusk ? sun.civilDusk.getTime() : NaN;
+      cached = {
+        sun,
+        lat,
+        lon,
+        dawnMs,
+        sunriseMs,
+        sunsetMs,
+        duskMs,
+        hasOrderedFour: Number.isFinite(dawnMs) && Number.isFinite(sunriseMs)
+          && Number.isFinite(sunsetMs) && Number.isFinite(duskMs)
+          && dawnMs < sunriseMs && sunriseMs < sunsetMs && sunsetMs < duskMs,
+      };
+      dayCache.set(dayNum, cached);
     }
     return cached;
   };
+  const sunForSolarDay = (lat, lon, ms, dayOffset = 0) => (
+    sunEntryForDayNum(solarDayNumber(lon, ms, dayOffset), lat, lon).sun
+  );
 
   /** @type {Array<{ phase: 'night' | 'dawn' | 'day' | 'dusk', fromAlong: number, toAlong: number, fromRatio: number, toRatio: number }>} */
   const spans = [];
@@ -246,16 +264,83 @@ export function analyseSolarProfile(points, totalDistanceMeters) {
     }
   };
 
+  const FAST_MARGIN_MS = 600000;
   let hasNonDay = false;
-  for (let i = 1; i < timed.length; i += 1) {
-    const a = timed[i - 1];
-    const b = timed[i];
-    if (b.along <= a.along) continue;
-    const midLat = (a.lat + b.lat) * 0.5;
-    const midLon = (a.lon + b.lon) * 0.5;
-    const dt = b.ms - a.ms;
+  let hasPrev = false;
+  let prevLat = 0;
+  let prevLon = 0;
+  let prevAlong = 0;
+  let prevMs = 0;
+  let prevDayNum = 0;
+  let timedCount = 0;
 
-    // Collect any solar transition timestamps falling strictly within (a.ms, b.ms]
+  for (let i = 0; i < points.length; i += 1) {
+    const pt = points[i];
+    if (!pt || !(pt.time instanceof Date)) continue;
+    const bMs = pt.time.getTime();
+    if (!Number.isFinite(bMs)) continue;
+    const bLat = pt.lat;
+    const bLon = pt.lon;
+    const bAlong = pt.along;
+    if (!Number.isFinite(bLat) || !Number.isFinite(bLon) || !Number.isFinite(bAlong)) continue;
+    const bDayNum = solarDayNumber(bLon, bMs, 0);
+    timedCount += 1;
+
+    if (!hasPrev) {
+      hasPrev = true;
+      prevLat = bLat;
+      prevLon = bLon;
+      prevAlong = bAlong;
+      prevMs = bMs;
+      prevDayNum = bDayNum;
+      continue;
+    }
+
+    const aLat = prevLat;
+    const aLon = prevLon;
+    const aAlong = prevAlong;
+    const aMs = prevMs;
+    const aDayNum = prevDayNum;
+    prevLat = bLat;
+    prevLon = bLon;
+    prevAlong = bAlong;
+    prevMs = bMs;
+    prevDayNum = bDayNum;
+
+    if (bAlong <= aAlong) continue;
+    const midLat = (aLat + bLat) * 0.5;
+    const midLon = (aLon + bLon) * 0.5;
+    const dt = bMs - aMs;
+
+    if (dt > 0 && aDayNum === bDayNum) {
+      const entry = sunEntryForDayNum(aDayNum, aLat, aLon);
+      const hasDawn = entry.dawnMs > aMs && entry.dawnMs <= bMs;
+      const hasSunrise = entry.sunriseMs > aMs && entry.sunriseMs <= bMs;
+      const hasSunset = entry.sunsetMs > aMs && entry.sunsetMs <= bMs;
+      const hasDusk = entry.duskMs > aMs && entry.duskMs <= bMs;
+      if (!hasDawn && !hasSunrise && !hasSunset && !hasDusk) {
+        const midMs = (aMs + bMs) * 0.5;
+        let tailPhase = null;
+        if (entry.hasOrderedFour && Math.abs(midLat) < 60
+          && Math.abs(midLat - entry.lat) < 0.25 && Math.abs(midLon - entry.lon) < 0.25) {
+          if (midMs < entry.dawnMs - FAST_MARGIN_MS || midMs > entry.duskMs + FAST_MARGIN_MS) {
+            tailPhase = 'night';
+          } else if (midMs > entry.dawnMs + FAST_MARGIN_MS && midMs < entry.sunriseMs - FAST_MARGIN_MS) {
+            tailPhase = 'dawn';
+          } else if (midMs > entry.sunriseMs + FAST_MARGIN_MS && midMs < entry.sunsetMs - FAST_MARGIN_MS) {
+            tailPhase = 'day';
+          } else if (midMs > entry.sunsetMs + FAST_MARGIN_MS && midMs < entry.duskMs - FAST_MARGIN_MS) {
+            tailPhase = 'dusk';
+          }
+        }
+        if (tailPhase === null) tailPhase = solarPhaseAtPoint(midLat, midLon, midMs);
+        if (tailPhase !== 'day') hasNonDay = true;
+        pushSpan(tailPhase, aAlong, bAlong);
+        continue;
+      }
+    }
+
+    // Collect any solar transition timestamps falling strictly within (aMs, bMs]
     /** @type {Array<{ kind: 'dawn' | 'sunrise' | 'sunset' | 'dusk', ms: number, date: Date }>} */
     const crossings = [];
     if (dt > 0) {
@@ -266,21 +351,17 @@ export function analyseSolarProfile(points, totalDistanceMeters) {
         if (sun.sunset) candidates.push({ kind: /** @type {const} */ ('sunset'), date: sun.sunset, ms: sun.sunset.getTime() });
         if (sun.civilDusk) candidates.push({ kind: /** @type {const} */ ('dusk'), date: sun.civilDusk, ms: sun.civilDusk.getTime() });
       };
-      const ymdA = localSolarYmd(a.lon, a.ms, 0);
-      const ymdB = localSolarYmd(b.lon, b.ms, 0);
-      const dayStartA = Date.UTC(ymdA.year, ymdA.month - 1, ymdA.day);
-      const dayStartB = Date.UTC(ymdB.year, ymdB.month - 1, ymdB.day);
-      const daySpan = Math.min(30, Math.max(0, Math.round((dayStartB - dayStartA) / 86400000)));
+      const daySpan = Math.min(30, Math.max(0, bDayNum - aDayNum));
       for (let d = 0; d <= daySpan; d += 1) {
         const frac = daySpan > 0 ? d / daySpan : 0;
-        const sampleLat = a.lat + (b.lat - a.lat) * frac;
-        const sampleLon = a.lon + (b.lon - a.lon) * frac;
-        const sampleMs = a.ms + d * 86400000;
-        addFrom(sunForSolarDay(sampleLat, sampleLon, Math.min(sampleMs, b.ms), 0));
+        const sampleLat = aLat + (bLat - aLat) * frac;
+        const sampleLon = aLon + (bLon - aLon) * frac;
+        const sampleMs = aMs + d * MS_PER_DAY;
+        addFrom(sunForSolarDay(sampleLat, sampleLon, Math.min(sampleMs, bMs), 0));
       }
       const seenMs = new Set();
       for (const c of candidates) {
-        if (c.ms > a.ms && c.ms <= b.ms && !seenMs.has(c.ms)) {
+        if (c.ms > aMs && c.ms <= bMs && !seenMs.has(c.ms)) {
           seenMs.add(c.ms);
           crossings.push(c);
         }
@@ -288,11 +369,11 @@ export function analyseSolarProfile(points, totalDistanceMeters) {
       crossings.sort((x, y) => x.ms - y.ms);
     }
 
-    let cursorAlong = a.along;
-    let cursorMs = a.ms;
+    let cursorAlong = aAlong;
+    let cursorMs = aMs;
     for (const cross of crossings) {
-      const frac = Math.max(0, Math.min(1, (cross.ms - a.ms) / dt));
-      const crossAlong = a.along + (b.along - a.along) * frac;
+      const frac = Math.max(0, Math.min(1, (cross.ms - aMs) / dt));
+      const crossAlong = aAlong + (bAlong - aAlong) * frac;
       const phase = solarPhaseAtPoint(midLat, midLon, (cursorMs + cross.ms) * 0.5);
       if (phase !== 'day') hasNonDay = true;
       pushSpan(phase, cursorAlong, crossAlong);
@@ -307,12 +388,12 @@ export function analyseSolarProfile(points, totalDistanceMeters) {
       cursorMs = cross.ms;
     }
 
-    const tailPhase = solarPhaseAtPoint(midLat, midLon, (cursorMs + b.ms) * 0.5);
+    const tailPhase = solarPhaseAtPoint(midLat, midLon, (cursorMs + bMs) * 0.5);
     if (tailPhase !== 'day') hasNonDay = true;
-    pushSpan(tailPhase, cursorAlong, b.along);
+    pushSpan(tailPhase, cursorAlong, bAlong);
   }
 
-  if (spans.length === 0) return null;
+  if (timedCount < 2 || spans.length === 0) return null;
 
   /**
    * Describes the solar phase and countdown to dusk/dawn for any hovered track point.

@@ -60,6 +60,15 @@ function extensionHeartRate(extensions) {
 
 function parseStrictNumber(raw) {
   if (raw === null || raw === undefined) return NaN;
+  if (typeof raw === 'string') {
+    const len = raw.length;
+    if (len === 0) return NaN;
+    const first = raw.charCodeAt(0);
+    const last = raw.charCodeAt(len - 1);
+    if (first > 32 && first < 127 && last > 32 && last < 127) return Number(raw);
+    const trimmed = raw.trim();
+    return trimmed === '' ? NaN : Number(trimmed);
+  }
   const trimmed = String(raw).trim();
   return trimmed === '' ? NaN : Number(trimmed);
 }
@@ -156,7 +165,7 @@ export function parseXml(text) {
   return doc;
 }
 
-const FAST_GPX_MIN_BYTES = 180_000;
+const FAST_GPX_MIN_BYTES = 65_536;
 const TRK_RE = /<((?:[\w.-]+:)?trk)\b([^>]*)>([\s\S]*?)<\/\1>/g;
 const TRKSEG_RE = /<(?:[\w.-]+:)?trkseg\b[^>]*?(?<!\/)>([\s\S]*?)<\/(?:[\w.-]+:)?trkseg>/g;
 const TRKPT_RE = /<(?:[\w.-]+:)?trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[\w.-]+:)?trkpt>)/g;
@@ -170,6 +179,208 @@ const BARE_AMP_RE = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/i;
 const OPEN_TRKPT_COUNT_RE = /<(?:[\w.-]+:)?trkpt\b/g;
 const HR_TAG_RE = /<(?:[\w.-]+:)?(?:hr|heartrate)\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?(?:hr|heartrate)>/i;
 const COMPLEX_TRKPT_RE = /<(?:[\w.-]+:)?(?:link|desc|cmt|name|sym|heartratebpm)\b/i;
+
+/**
+ * Fast ISO-8601 UTC timestamp parser (e.g. "2026-05-01T06:00:00Z" or "2026-05-01T06:00:00.123Z").
+ * Falls back to Date.parse for timezone offsets or non-standard formats.
+ */
+function parseIsoTimestampMs(raw) {
+  const s = raw.trim();
+  const len = s.length;
+  if (len >= 20 && len <= 27
+      && s.charCodeAt(4) === 45 && s.charCodeAt(7) === 45
+      && s.charCodeAt(10) === 84 && s.charCodeAt(13) === 58
+      && s.charCodeAt(16) === 58 && s.charCodeAt(len - 1) === 90) {
+    const y0 = s.charCodeAt(0) - 48;
+    const y1 = s.charCodeAt(1) - 48;
+    const y2 = s.charCodeAt(2) - 48;
+    const y3 = s.charCodeAt(3) - 48;
+    const mo0 = s.charCodeAt(5) - 48;
+    const mo1 = s.charCodeAt(6) - 48;
+    const d0 = s.charCodeAt(8) - 48;
+    const d1 = s.charCodeAt(9) - 48;
+    const h0 = s.charCodeAt(11) - 48;
+    const h1 = s.charCodeAt(12) - 48;
+    const mi0 = s.charCodeAt(14) - 48;
+    const mi1 = s.charCodeAt(15) - 48;
+    const s0 = s.charCodeAt(17) - 48;
+    const s1 = s.charCodeAt(18) - 48;
+    if ((y0 | y1 | y2 | y3 | mo0 | mo1 | d0 | d1 | h0 | h1 | mi0 | mi1 | s0 | s1) >= 0
+        && y0 <= 9 && y1 <= 9 && y2 <= 9 && y3 <= 9
+        && mo0 <= 9 && mo1 <= 9 && d0 <= 9 && d1 <= 9
+        && h0 <= 9 && h1 <= 9 && mi0 <= 9 && mi1 <= 9 && s0 <= 9 && s1 <= 9) {
+      const y = y0 * 1000 + y1 * 100 + y2 * 10 + y3;
+      const mo = mo0 * 10 + mo1;
+      const d = d0 * 10 + d1;
+      const h = h0 * 10 + h1;
+      const mi = mi0 * 10 + mi1;
+      const sec = s0 * 10 + s1;
+      if (y >= 1970 && y <= 2999 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31
+          && h >= 0 && h <= 23 && mi >= 0 && mi <= 59 && sec >= 0 && sec <= 59) {
+        let ms = 0;
+        if (len === 20) {
+          return Date.UTC(y, mo - 1, d, h, mi, sec, 0);
+        }
+        if (s.charCodeAt(19) === 46) {
+          const fracLen = len - 21;
+          if (fracLen >= 1 && fracLen <= 6) {
+            let valid = true;
+            let frac = 0;
+            for (let i = 0; i < fracLen; i += 1) {
+              const c = s.charCodeAt(20 + i) - 48;
+              if (c < 0 || c > 9) { valid = false; break; }
+              if (i < 3) frac = frac * 10 + c;
+            }
+            if (valid) {
+              if (fracLen === 1) ms = frac * 100;
+              else if (fracLen === 2) ms = frac * 10;
+              else ms = frac;
+              return Date.UTC(y, mo - 1, d, h, mi, sec, ms);
+            }
+          }
+        }
+      }
+    }
+  }
+  return Date.parse(s);
+}
+
+/** Extract a quoted attribute value like lat="30.123" inside attrs. */
+function readFastAttr(attrs, attrPrefix) {
+  const idx = attrs.indexOf(attrPrefix);
+  if (idx < 0) return null;
+  if (idx > 0) {
+    const prev = attrs.charCodeAt(idx - 1);
+    if (prev !== 32 && prev !== 9 && prev !== 10 && prev !== 13) return null;
+  }
+  const qPos = idx + attrPrefix.length;
+  if (qPos >= attrs.length) return null;
+  const quote = attrs.charCodeAt(qPos);
+  if (quote !== 34 && quote !== 39) return null;
+  const qEnd = attrs.indexOf(quote === 34 ? '"' : "'", qPos + 1);
+  if (qEnd < 0) return null;
+  return attrs.slice(qPos + 1, qEnd);
+}
+
+function countOpenTrkpts(inner) {
+  let count = 0;
+  OPEN_TRKPT_COUNT_RE.lastIndex = 0;
+  while (OPEN_TRKPT_COUNT_RE.exec(inner) !== null) count += 1;
+  return count;
+}
+
+/**
+ * Fast zero-regex scanner for standard unprefixed <trkpt lat="..." lon="...">...</trkpt> segments.
+ * Returns null if the segment uses namespace prefixes or unusual syntax so caller falls back to regex.
+ */
+function scanFastPlainTrkseg(inner) {
+  if (inner.includes(':trkpt') || inner.includes(':ele') || inner.includes(':time')) return null;
+  const hasExtensions = inner.includes('extensions');
+  /** @type {TrackPoint[]} */
+  const pts = [];
+  let pos = 0;
+  const len = inner.length;
+  while (pos < len) {
+    const openPos = inner.indexOf('<trkpt', pos);
+    if (openPos < 0) break;
+    const afterTag = openPos + 6;
+    if (afterTag < len) {
+      const ch = inner.charCodeAt(afterTag);
+      if (ch !== 32 && ch !== 9 && ch !== 10 && ch !== 13 && ch !== 62 && ch !== 47) {
+        pos = afterTag;
+        continue;
+      }
+    }
+    const gt = inner.indexOf('>', afterTag);
+    if (gt < 0) return null;
+    const selfClosing = inner.charCodeAt(gt - 1) === 47;
+    const bodyStart = gt + 1;
+    let bodyEnd = gt + 1;
+    if (selfClosing) {
+      pos = gt + 1;
+    } else {
+      const closePos = inner.indexOf('</trkpt>', bodyStart);
+      if (closePos < 0) return null;
+      const nextOpen = inner.indexOf('<trkpt', bodyStart);
+      if (nextOpen >= 0 && nextOpen < closePos) return null;
+      bodyEnd = closePos;
+      pos = closePos + 8;
+    }
+
+    const attrs = inner.slice(afterTag, selfClosing ? gt - 1 : gt);
+    let rawLat = readFastAttr(attrs, 'lat=');
+    let rawLon = readFastAttr(attrs, 'lon=');
+    if (rawLat === null || rawLon === null) {
+      const latM = LAT_ATTR_RE.exec(attrs);
+      const lonM = LON_ATTR_RE.exec(attrs);
+      if (!latM || !lonM) continue;
+      rawLat = latM[1] ?? latM[2];
+      rawLon = lonM[1] ?? lonM[2];
+    }
+    const lat = parseStrictNumber(rawLat);
+    const lon = parseStrictNumber(rawLon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)
+        || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+
+    /** @type {TrackPoint} */
+    const pt = { lat, lon };
+    if (bodyEnd > bodyStart) {
+      const body = inner.slice(bodyStart, bodyEnd);
+      if (hasExtensions && body.includes('extensions')) {
+        const extM = EXTENSIONS_TAG_RE.exec(body);
+        if (extM) {
+          const hrM = HR_TAG_RE.exec(extM[1]);
+          if (hrM) {
+            const hr = Number(hrM[1]);
+            if (Number.isFinite(hr) && hr > 0 && hr < 255) pt.heartRate = hr;
+          }
+        }
+        const directBody = body.replace(EXTENSIONS_STRIP_RE, '');
+        const eleM = ELE_TAG_RE.exec(directBody);
+        if (eleM) {
+          const ele = parseStrictNumber(eleM[1]);
+          if (Number.isFinite(ele)) pt.ele = ele;
+        }
+        const timeM = TIME_TAG_RE.exec(directBody);
+        if (timeM) {
+          const ms = parseIsoTimestampMs(timeM[1]);
+          if (!Number.isNaN(ms)) pt.time = new Date(ms);
+        }
+      } else {
+        const eleOpen = body.indexOf('<ele>');
+        if (eleOpen >= 0) {
+          const eleClose = body.indexOf('</ele>', eleOpen + 5);
+          if (eleClose > eleOpen + 5) {
+            const ele = parseStrictNumber(body.slice(eleOpen + 5, eleClose));
+            if (Number.isFinite(ele)) pt.ele = ele;
+          }
+        } else if (body.includes('<ele')) {
+          const eleM = ELE_TAG_RE.exec(body);
+          if (eleM) {
+            const ele = parseStrictNumber(eleM[1]);
+            if (Number.isFinite(ele)) pt.ele = ele;
+          }
+        }
+        const timeOpen = body.indexOf('<time>');
+        if (timeOpen >= 0) {
+          const timeClose = body.indexOf('</time>', timeOpen + 6);
+          if (timeClose > timeOpen + 6) {
+            const ms = parseIsoTimestampMs(body.slice(timeOpen + 6, timeClose));
+            if (!Number.isNaN(ms)) pt.time = new Date(ms);
+          }
+        } else if (body.includes('<time')) {
+          const timeM = TIME_TAG_RE.exec(body);
+          if (timeM) {
+            const ms = parseIsoTimestampMs(timeM[1]);
+            if (!Number.isNaN(ms)) pt.time = new Date(ms);
+          }
+        }
+      }
+    }
+    pts.push(pt);
+  }
+  return pts;
+}
 
 /**
  * Fast hybrid GPX parser for large tracks (>= 180 KB).
@@ -191,68 +402,137 @@ export function tryFastParseGpx(text) {
   const fastSegments = [];
   let aborted = false;
 
-  const skeleton = text.replace(TRK_RE, (trkFull, trkTag, trkAttrs, trkInner) => {
-    if (aborted) return trkFull;
-    const replacedInner = trkInner.replace(TRKSEG_RE, (fullMatch, inner) => {
-      if (aborted) return fullMatch;
-      if (COMPLEX_TRKPT_RE.test(inner) || BARE_AMP_RE.test(inner)) {
-        aborted = true;
-        return fullMatch;
-      }
-      /** @type {TrackPoint[]} */
-      const pts = [];
-      let matchedTrkptCount = 0;
-      TRKPT_RE.lastIndex = 0;
-      let m;
-      while ((m = TRKPT_RE.exec(inner)) !== null) {
-        matchedTrkptCount += 1;
-        const attrs = m[1];
-        const body = m[2] || '';
-        const latM = LAT_ATTR_RE.exec(attrs);
-        const lonM = LON_ATTR_RE.exec(attrs);
-        if (!latM || !lonM) continue;
-        const lat = parseStrictNumber(latM[1] ?? latM[2]);
-        const lon = parseStrictNumber(lonM[1] ?? lonM[2]);
-        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
-        /** @type {TrackPoint} */
-        const pt = { lat, lon };
-        if (body.length > 0) {
-          let directBody = body;
-          if (body.includes('extensions')) {
-            const extM = EXTENSIONS_TAG_RE.exec(body);
-            if (extM) {
-              const hrM = HR_TAG_RE.exec(extM[1]);
-              if (hrM) {
-                const hr = Number(hrM[1]);
-                if (Number.isFinite(hr) && hr > 0 && hr < 255) pt.heartRate = hr;
-              }
-            }
-            directBody = body.replace(EXTENSIONS_STRIP_RE, '');
-          }
-          const eleM = ELE_TAG_RE.exec(directBody);
-          if (eleM) {
-            const ele = parseStrictNumber(eleM[1]);
-            if (Number.isFinite(ele)) pt.ele = ele;
-          }
-          const timeM = TIME_TAG_RE.exec(directBody);
-          if (timeM) {
-            const ms = Date.parse(timeM[1].trim());
-            if (!Number.isNaN(ms)) pt.time = new Date(ms);
-          }
-        }
-        pts.push(pt);
-      }
-      const openMatches = inner.match(OPEN_TRKPT_COUNT_RE);
-      if ((openMatches ? openMatches.length : 0) !== matchedTrkptCount) {
-        aborted = true;
-        return fullMatch;
-      }
+  const parseTrksegInner = (fullMatch, inner) => {
+    if (aborted) return fullMatch;
+    if (COMPLEX_TRKPT_RE.test(inner) || (inner.includes('&') && BARE_AMP_RE.test(inner))) {
+      aborted = true;
+      return fullMatch;
+    }
+    const fastPts = scanFastPlainTrkseg(inner);
+    if (fastPts !== null) {
       const idx = fastSegments.length;
-      fastSegments.push(pts);
+      fastSegments.push(fastPts);
       return `<trkseg data-fast-seg="${idx}"/>`;
+    }
+    /** @type {TrackPoint[]} */
+    const pts = [];
+    let matchedTrkptCount = 0;
+    TRKPT_RE.lastIndex = 0;
+    let m;
+    while ((m = TRKPT_RE.exec(inner)) !== null) {
+      matchedTrkptCount += 1;
+      const attrs = m[1];
+      const body = m[2] || '';
+      const latM = LAT_ATTR_RE.exec(attrs);
+      const lonM = LON_ATTR_RE.exec(attrs);
+      if (!latM || !lonM) continue;
+      const lat = parseStrictNumber(latM[1] ?? latM[2]);
+      const lon = parseStrictNumber(lonM[1] ?? lonM[2]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+      /** @type {TrackPoint} */
+      const pt = { lat, lon };
+      if (body.length > 0) {
+        let directBody = body;
+        if (body.includes('extensions')) {
+          const extM = EXTENSIONS_TAG_RE.exec(body);
+          if (extM) {
+            const hrM = HR_TAG_RE.exec(extM[1]);
+            if (hrM) {
+              const hr = Number(hrM[1]);
+              if (Number.isFinite(hr) && hr > 0 && hr < 255) pt.heartRate = hr;
+            }
+          }
+          directBody = body.replace(EXTENSIONS_STRIP_RE, '');
+        }
+        const eleM = ELE_TAG_RE.exec(directBody);
+        if (eleM) {
+          const ele = parseStrictNumber(eleM[1]);
+          if (Number.isFinite(ele)) pt.ele = ele;
+        }
+        const timeM = TIME_TAG_RE.exec(directBody);
+        if (timeM) {
+          const ms = parseIsoTimestampMs(timeM[1]);
+          if (!Number.isNaN(ms)) pt.time = new Date(ms);
+        }
+      }
+      pts.push(pt);
+    }
+    if (countOpenTrkpts(inner) !== matchedTrkptCount) {
+      aborted = true;
+      return fullMatch;
+    }
+    const idx = fastSegments.length;
+    fastSegments.push(pts);
+    return `<trkseg data-fast-seg="${idx}"/>`;
+  };
+
+  let skeleton = '';
+  if (!text.includes(':trk') && text.includes('<trkseg')) {
+    // Zero-backtracking linear scan scoped strictly to unprefixed <trk>...</trk> blocks
+    const parts = [];
+    let cursor = 0;
+    while (cursor < text.length && !aborted) {
+      const trkOpen = text.indexOf('<trk', cursor);
+      if (trkOpen < 0) {
+        parts.push(text.slice(cursor));
+        break;
+      }
+      const afterTrk = trkOpen + 4;
+      const tch = text.charCodeAt(afterTrk);
+      if (tch !== 62 && tch !== 32 && tch !== 9 && tch !== 10 && tch !== 13) {
+        parts.push(text.slice(cursor, afterTrk));
+        cursor = afterTrk;
+        continue;
+      }
+      const trkGt = text.indexOf('>', afterTrk);
+      if (trkGt < 0) { aborted = true; break; }
+      if (text.charCodeAt(trkGt - 1) === 47) {
+        parts.push(text.slice(cursor, trkGt + 1));
+        cursor = trkGt + 1;
+        continue;
+      }
+      const trkClose = text.indexOf('</trk>', trkGt + 1);
+      if (trkClose < 0) { aborted = true; break; }
+      parts.push(text.slice(cursor, trkGt + 1));
+      let segCursor = trkGt + 1;
+      while (segCursor < trkClose && !aborted) {
+        const segOpen = text.indexOf('<trkseg', segCursor);
+        if (segOpen < 0 || segOpen >= trkClose) {
+          parts.push(text.slice(segCursor, trkClose + 6));
+          break;
+        }
+        const after = segOpen + 7;
+        const ch = text.charCodeAt(after);
+        if (ch !== 62 && ch !== 32 && ch !== 9 && ch !== 10 && ch !== 13 && ch !== 47) {
+          parts.push(text.slice(segCursor, after));
+          segCursor = after;
+          continue;
+        }
+        const gt = text.indexOf('>', after);
+        if (gt < 0 || gt >= trkClose) { aborted = true; break; }
+        if (text.charCodeAt(gt - 1) === 47) {
+          parts.push(text.slice(segCursor, gt + 1));
+          segCursor = gt + 1;
+          continue;
+        }
+        const segClose = text.indexOf('</trkseg>', gt + 1);
+        if (segClose < 0 || segClose >= trkClose) { aborted = true; break; }
+        parts.push(text.slice(segCursor, segOpen));
+        const inner = text.slice(gt + 1, segClose);
+        parts.push(parseTrksegInner(text.slice(segOpen, segClose + 9), inner));
+        segCursor = segClose + 9;
+        if (segCursor >= trkClose) parts.push(text.slice(segCursor, trkClose + 6));
+      }
+      cursor = trkClose + 6;
+    }
+    skeleton = aborted ? '' : parts.join('');
+  } else {
+    skeleton = text.replace(TRK_RE, (trkFull, trkTag, trkAttrs, trkInner) => {
+      if (aborted) return trkFull;
+      const replacedInner = trkInner.replace(TRKSEG_RE, parseTrksegInner);
+      return `<${trkTag}${trkAttrs}>${replacedInner}</${trkTag}>`;
     });
-    return `<${trkTag}${trkAttrs}>${replacedInner}</${trkTag}>`;
-  });
+  }
 
   if (aborted || fastSegments.length === 0) return null;
 

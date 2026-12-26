@@ -72,3 +72,45 @@ test('nearest lookup wraps longitude across the date line', () => {
   assert.equal(index.nearest({ lat: 10, lon: 179.95 })?.index, 0);
   assert.equal(index.nearest({ lat: 10, lon: -179.75 })?.index, 2);
 });
+
+test('structured track geometries (closed loop, monotonic, duplicates) stay accurate and fast', () => {
+  const n = 30000;
+  const circle = Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / n;
+    return {
+      lat: 46.5 + 0.05 * Math.sin(a),
+      lon: 8 + 0.07 * Math.cos(a),
+      index: i,
+    };
+  });
+  const started = performance.now();
+  const circleIndex = createPointIndex(circle);
+  const elapsedMs = performance.now() - started;
+  assert.ok(elapsedMs < 200, `30k closed-loop k-d tree build took ${elapsedMs.toFixed(1)}ms (expected < 200ms)`);
+
+  for (const target of [
+    { lat: 46.5, lon: 8.07 },
+    { lat: 46.55, lon: 8.0 },
+    { lat: 46.45, lon: 7.93 },
+    { lat: 46.52, lon: 8.03 },
+  ]) {
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < circle.length; i += 1) {
+      const d = (circle[i].lat - target.lat) ** 2 + (circle[i].lon - target.lon) ** 2;
+      if (d < bestDist) { bestDist = d; best = i; }
+    }
+    assert.equal(circleIndex.nearest(target), circle[best]);
+  }
+
+  const identical = Array.from({ length: 2000 }, (_, i) => ({ lat: 46.5, lon: 8.0, index: i }));
+  assert.equal(createPointIndex(identical).nearest({ lat: 46.5, lon: 8.0 }), identical[0]);
+
+  const monotonic = Array.from({ length: 2000 }, (_, i) => ({
+    lat: 46.0 + i * 0.0001,
+    lon: 8.0 + i * 0.0001,
+    index: i,
+  }));
+  assert.equal(createPointIndex(monotonic).nearest({ lat: 46.12345, lon: 8.12345 }), monotonic[1234]);
+  assert.equal(createPointIndex(monotonic).nearest({ lat: 46.12346, lon: 8.12346 }), monotonic[1235]);
+});

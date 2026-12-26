@@ -476,12 +476,20 @@ internal sealed class TileCache
         DateTime accessUtc;
         try
         {
-            if (!File.Exists(path))
+            var info = new FileInfo(path);
+            if (!info.Exists)
                 return TileLookupKind.Miss;
 
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan);
-            var fileLen = fs.Length;
+            var fileLen = info.Length;
             if (fileLen <= HeaderLength || fileLen > MaxTileBytes + HeaderLength)
+                return TileLookupKind.Miss;
+
+            writtenUtc = info.LastWriteTimeUtc;
+            accessUtc = info.LastAccessTimeUtc;
+
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan);
+            var streamLen = fs.Length;
+            if (streamLen <= HeaderLength || streamLen > MaxTileBytes + HeaderLength)
                 return TileLookupKind.Miss;
 
             var header = new byte[HeaderLength];
@@ -494,7 +502,7 @@ internal sealed class TileCache
             if (contentType == null)
                 return TileLookupKind.Miss;
 
-            var payloadLen = (int)(fileLen - HeaderLength);
+            var payloadLen = (int)(streamLen - HeaderLength);
             payload = new byte[payloadLen];
             var offset = 0;
             while (offset < payloadLen)
@@ -504,8 +512,6 @@ internal sealed class TileCache
                     return TileLookupKind.Miss;
                 offset += read;
             }
-            writtenUtc = File.GetLastWriteTimeUtc(path);
-            accessUtc = File.GetLastAccessTimeUtc(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -12,6 +12,7 @@ import {
   slopeBins,
   slopeColor,
   SLOPE_FULL,
+  smooth,
   splitProfileSegments,
 } from '../../viewer/profile.js';
 import { heartRateData } from '../../viewer/profile-controller.js';
@@ -158,4 +159,13 @@ test('cleanElevationSpikes repairs cold-start zero elevation at segment start wi
   assert.equal(segments.length, 1);
   assert.equal(spikeCount, 1);
   assert.ok(cleaned[0].ele >= 1200 && cleaned[0].ele <= 1215, `expected fixed start ele ~1205, got ${cleaned[0].ele}`);
+});
+
+test('smooth does not poison subsequent finite windows when an earlier element is NaN', () => {
+  const out = smooth([NaN, 10, 20, 30, 40], 3);
+  assert.ok(Number.isNaN(out[0]));
+  assert.ok(Number.isNaN(out[1]));
+  assert.equal(out[2], 20);
+  assert.equal(out[3], 30);
+  assert.equal(out[4], 35);
 });

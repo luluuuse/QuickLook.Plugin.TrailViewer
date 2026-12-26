@@ -1,6 +1,7 @@
 import {
   elevationGain,
   groundRuns,
+  runsFromCells,
   sliceCurveByDistance,
   smooth,
   splitProfileSegments,
@@ -54,9 +55,11 @@ function maxLocalGrade(sliced, cells, from, to) {
   return peak;
 }
 
-function detectSegmentClimbs(samples, cells, { minLength, minAscent, minAvgGrade }) {
+function detectSegmentClimbs(samples, segCells, { minLength, minAscent, minAvgGrade }) {
   if (!Array.isArray(samples) || samples.length < 2) return [];
-  const runs = groundRuns(samples);
+  const runs = Array.isArray(segCells) && segCells.length > 0 && typeof segCells[0]?.grade === 'string'
+    ? runsFromCells(segCells)
+    : groundRuns(samples);
   const spans = [];
   for (const run of runs) {
     if (isClimbGrade(run.grade)) {
@@ -106,7 +109,7 @@ function detectSegmentClimbs(samples, cells, { minLength, minAscent, minAvgGrade
     const ascent = Math.round(Math.max(gain.ascent, netRise));
     const avgGrade = netRise / lengthMeters;
     if (ascent < minAscent || avgGrade < minAvgGrade) continue;
-    const maxGrade = Math.max(avgGrade, maxLocalGrade(sliced, cells, span.from, span.to));
+    const maxGrade = Math.max(avgGrade, maxLocalGrade(sliced, segCells, span.from, span.to));
     climbs.push({
       fromMeters: span.from,
       toMeters: span.to,
@@ -122,19 +125,42 @@ function detectSegmentClimbs(samples, cells, { minLength, minAscent, minAvgGrade
 /**
  * Identifies major ClimbPro-style climbing stretches from elevation samples.
  * @param {Array<{ along: number, ele: number }>} samples
- * @param {Array<{ from: number, to: number, slope: number }> | null} [cells]
+ * @param {Array<{ from: number, to: number, slope: number, grade?: string }> | null} [cells]
+ * @param {{ minLength?: number, minAscent?: number, minAvgGrade?: number, segments?: Array<Array<{ along: number, ele: number }>> | null }} [options]
  */
 export function detectClimbs(samples, cells = null, {
   minLength = DEFAULT_MIN_LENGTH,
   minAscent = DEFAULT_MIN_ASCENT,
   minAvgGrade = DEFAULT_MIN_AVG_GRADE,
+  segments: preSplitSegments = null,
 } = {}) {
   if (!Array.isArray(samples) || samples.length < 2) return [];
-  const { segments } = splitProfileSegments(samples);
+  const segments = Array.isArray(preSplitSegments) && preSplitSegments.length > 0
+    ? preSplitSegments
+    : splitProfileSegments(samples).segments;
   const climbs = [];
+  const hasCells = Array.isArray(cells) && cells.length > 0;
+  let cellCursor = 0;
   for (const segment of segments) {
     if (segment.length < 2) continue;
-    const segClimbs = detectSegmentClimbs(segment, cells, { minLength, minAscent, minAvgGrade });
+    let segCells = cells;
+    if (hasCells && segments.length > 1) {
+      const segStart = segment[0].along;
+      const segEnd = segment[segment.length - 1].along;
+      while (cellCursor < cells.length && cells[cellCursor].to < segStart - 1e-6) cellCursor += 1;
+      const slicedCells = [];
+      let k = cellCursor;
+      while (k < cells.length && cells[k].to <= segEnd + 1e-6) {
+        if (slicedCells.length > 0 && cells[k].from >= segEnd - 1e-6) break;
+        if (cells[k].from >= segStart - 1e-6) {
+          slicedCells.push(cells[k]);
+        }
+        k += 1;
+      }
+      cellCursor = k;
+      segCells = slicedCells.length > 0 ? slicedCells : null;
+    }
+    const segClimbs = detectSegmentClimbs(segment, segCells, { minLength, minAscent, minAvgGrade });
     for (const climb of segClimbs) {
       climbs.push({ index: climbs.length + 1, ...climb });
     }

@@ -54,10 +54,15 @@ export function pathDistance(points) {
  * Moving time uses speed hysteresis so GPS drift around a standing person does not count as walking.
  * A time jump over five minutes is a recording break and is not counted as moving regardless of distance.
  */
+/**
+ * @param {any[]} tracks
+ * @param {{ startSpeed?: number, stopSpeed?: number, maxGapSeconds?: number, routeModel?: { tracks?: Array<{ points: any[], cumulative: Float64Array }> } | null }} [options]
+ */
 export function movementSummary(tracks, {
   startSpeed = MOVEMENT_RULES.startSpeed,
   stopSpeed = MOVEMENT_RULES.stopSpeed,
   maxGapSeconds = MOVEMENT_RULES.maxGapSeconds,
+  routeModel = null,
 } = {}) {
   let observedSeconds = 0;
   let movingSeconds = 0;
@@ -65,21 +70,34 @@ export function movementSummary(tracks, {
   let stops = 0;
   let timeGaps = 0;
   let previous = null;
+  let prevTimeMs = NaN;
   let boundary = false;
+  const modelTracks = routeModel?.tracks || null;
+  let modelLineIdx = 0;
 
   for (const track of tracks) {
     for (const segment of track.segments) {
+      const modelLine = modelTracks && modelTracks[modelLineIdx]?.points === segment
+        ? modelTracks[modelLineIdx]
+        : null;
+      modelLineIdx += 1;
+      const cumulative = modelLine ? modelLine.cumulative : null;
       let moving = false;
-      for (const point of segment) {
-        if (!previous?.time || !point.time) {
+      for (let i = 0; i < segment.length; i += 1) {
+        const point = segment[i];
+        const ptTime = point.time;
+        const ptTimeMs = ptTime ? (ptTime instanceof Date ? ptTime.getTime() : Number(ptTime)) : NaN;
+        if (Number.isNaN(prevTimeMs) || Number.isNaN(ptTimeMs)) {
           previous = point;
+          prevTimeMs = ptTimeMs;
           moving = false;
           boundary = false;
           continue;
         }
-        const seconds = (point.time - previous.time) / 1000;
+        const seconds = (ptTimeMs - prevTimeMs) * 0.001;
         if (!(seconds > 0)) {
           previous = point;
+          prevTimeMs = ptTimeMs;
           moving = false;
           boundary = false;
           continue;
@@ -87,31 +105,36 @@ export function movementSummary(tracks, {
         const startsSegment = boundary;
         boundary = false;
         observedSeconds += seconds;
-        const metres = distanceMeters(previous, point);
         if (startsSegment) {
           moving = false;
-        } else if (seconds > maxGapSeconds) {
-          if (maxGapSeconds === MOVEMENT_RULES.maxGapSeconds && isSparseMovingInterval(metres, seconds)) {
-            moving = true;
-            movingSeconds += seconds;
-            movingDistance += metres;
-          } else {
-            timeGaps += 1;
-            moving = false;
-          }
         } else {
-          const speed = metres / seconds;
-          if (!moving && speed >= startSpeed) moving = true;
-          else if (moving && speed < stopSpeed) {
-            moving = false;
-            stops += 1;
-          }
-          if (moving) {
-            movingSeconds += seconds;
-            movingDistance += metres;
+          const metres = cumulative && i > 0
+            ? cumulative[i] - cumulative[i - 1]
+            : distanceMeters(previous, point);
+          if (seconds > maxGapSeconds) {
+            if (maxGapSeconds === MOVEMENT_RULES.maxGapSeconds && isSparseMovingInterval(metres, seconds)) {
+              moving = true;
+              movingSeconds += seconds;
+              movingDistance += metres;
+            } else {
+              timeGaps += 1;
+              moving = false;
+            }
+          } else {
+            const speed = metres / seconds;
+            if (!moving && speed >= startSpeed) moving = true;
+            else if (moving && speed < stopSpeed) {
+              moving = false;
+              stops += 1;
+            }
+            if (moving) {
+              movingSeconds += seconds;
+              movingDistance += metres;
+            }
           }
         }
         previous = point;
+        prevTimeMs = ptTimeMs;
       }
       boundary = true;
     }
@@ -133,33 +156,47 @@ export function findTrackGaps(tracks, options = {}) {
   if (cacheable && defaultGapCache.has(tracks)) return defaultGapCache.get(tracks);
   const maxDistanceMeters = options.maxDistanceMeters ?? POSITION_GAP_METRES;
   const implausibleSpeed = options.implausibleSpeed ?? IMPLAUSIBLE_SPEED_MPS;
+  const modelTracks = options.routeModel?.tracks || null;
   const items = [];
   let previous = null;
+  let modelLineIdx = 0;
 
-  const add = (from, to, boundary) => {
+  const add = (from, to, boundary, precomputedMetres) => {
     if (!from || !to) return;
-    const metres = distanceMeters(from, to);
-    const seconds = from.time && to.time ? (to.time - from.time) / 1000 : null;
+    const metres = precomputedMetres !== undefined ? precomputedMetres : distanceMeters(from, to);
     const positionGap = metres > maxDistanceMeters;
-    const jump = seconds !== null && seconds > 0 && metres > maxDistanceMeters
-      && metres / seconds > implausibleSpeed;
+    if (!positionGap) return;
+    const seconds = from.time && to.time ? (to.time - from.time) / 1000 : null;
+    const jump = seconds !== null && seconds > 0 && metres / seconds > implausibleSpeed;
     // A long pause at the same place is a pause, not a broken line. It belongs to moving-time statistics;
     // a trajectory break needs either a spatial jump or a gap between recorded segments.
-    if (!jump && !(boundary && positionGap)) return;
+    if (!jump && !boundary) return;
     items.push({
       from,
       to,
       distanceMeters: metres,
       timeSeconds: seconds,
-      kind: boundary && positionGap ? 'segment' : jump ? 'jump' : 'position',
+      kind: boundary ? 'segment' : 'jump',
     });
   };
 
   for (const track of tracks) {
     for (const segment of track.segments) {
+      const modelLine = modelTracks && modelTracks[modelLineIdx]?.points === segment
+        ? modelTracks[modelLineIdx]
+        : null;
+      modelLineIdx += 1;
       if (segment.length === 0) continue;
-      if (previous) add(previous, segment[0], true);
-      for (let i = 1; i < segment.length; i += 1) add(segment[i - 1], segment[i], false);
+      if (previous) add(previous, segment[0], true, undefined);
+      const cumulative = modelLine ? modelLine.cumulative : null;
+      if (cumulative) {
+        for (let i = 1; i < segment.length; i += 1) {
+          const metres = cumulative[i] - cumulative[i - 1];
+          if (metres > maxDistanceMeters) add(segment[i - 1], segment[i], false, metres);
+        }
+      } else {
+        for (let i = 1; i < segment.length; i += 1) add(segment[i - 1], segment[i], false, undefined);
+      }
       previous = segment[segment.length - 1];
     }
   }

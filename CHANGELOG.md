@@ -11,11 +11,27 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
-（暂无）
+#### 优化
+
+- **长轨迹加载与计算提速**：加快大体积 GPX 解析、海拔曲线与统计分析、空间索引、日照分析及路线指纹提取速度，3 万点轨迹首屏加载耗时下降约四分之一，并减少本地瓦片缓存读取开销。
+- **年度回顾全屏清晰度**：海报预览随窗口尺寸和屏幕缩放自动升档，全屏或高分屏下直接按 `1080×1920` 原图显示，静止画面更锐利。
+
+#### 修复
+
+- **年度回顾右侧信息裁切**：修复部分窗口宽度与缩放比例下，右侧年份、统计数字和筛选按钮超出窗口右边界的问题。
+- **多段轨迹衔接处爬坡识别**：修复两段紧邻轨迹衔接处的爬坡区间起止位置被截断的问题。
 
 ### English
 
-(None yet)
+#### Changed
+
+- **Faster Long-Track Loading & Analysis:** Sped up large GPX parsing, elevation profile and summary calculations, spatial indexing, solar analysis, and route fingerprinting, cutting first-paint time by ~26% on 30,000-point tracks while reducing local tile cache read overhead.
+- **Sharper Full-Screen Annual Recap:** Automatically scales the poster preview resolution up to native `1080×1920` in full-screen or HiDPI windows and keeps static cards crisp without idle transform compositing.
+
+#### Fixed
+
+- **Annual Recap Right-Side Overflow:** Fixed the right-side year, stats, and filter button getting clipped past the window edge at certain widths and display scales.
+- **Multi-Segment Climb Detection:** Fixed climbs starting right at the boundary between two touching track segments being truncated.
 
 ## 1.75.0 — 2026-12-26
 
