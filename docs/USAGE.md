@@ -10,8 +10,8 @@
 
 - 在资源管理器中选中 `.gpx`、`.kml`、`.kmz`、`.fit`、`.tcx` 或 `.geojson` 文件，按 <kbd>Space</kbd> 即可预览。
 - **格式范围**：支持 GPX 1.0/1.1、KML 2.2（含 `gx:Track`、`MultiGeometry`、`LinearRing` 多边形及 `gx:SimpleArrayData` 心率）、压缩 `.kmz`、FIT 活动/路线，以及按需懒加载的 TCX 与 GeoJSON。
-- **FIT 简要模式**：读取 GPS、时间、海拔、心率、会话用时与 `course_point` 路线点；步频、功率、温度、训练步骤等设备指标暂不展示。
-- **体积与渲染上限**：GPX / KML / FIT 单文件上限 `64 MB`；`.kmz` 总上限 `1088 MB`（内含 `.kml` 文档上限 `64 MB`，照片上限 `1000 张 / 1 GB`）。超限时直接提示错误，长轨迹按视口抽样航点以保持拖动流畅。
+- **FIT 简要模式**：读取 GPS、时间、海拔、心率、运动类型、会话用时与 `course_point` 路线点；步频、功率、温度、训练步骤等设备指标暂不展示。
+- **体积与渲染上限**：GPX / KML / FIT / TCX / GeoJSON 单文件上限 `64 MB`；`.kmz` 总上限 `1088 MB`（内含 `.kml` 文档上限 `64 MB`，照片上限 `1000 张 / 1 GB`）。超限时直接提示错误，长轨迹按视口抽样航点以保持拖动流畅。
 
 ### 2. 底图、叠加层与定制图源
 
@@ -117,14 +117,15 @@
 #### 叠入参考轨迹与年度轨迹总结
 
 - 在工具箱快捷网格中点击 **叠入参考轨迹**，可多选叠入全 6 种格式的参考轨迹进行只读对比；2D 与 3D 视图同步以多色半透明虚线渲染参考路线，顶部极简悬浮对比条实时展示里程差与爬升差，支持展开逐条移除或一键全清（进入轨迹编辑时自动卸载）。
-- **个人年度轨迹总结**：当叠加轨迹达到 **7 条及以上** 时，顶部对比条自动出现 **✦ 年度报告** 按钮（模块与样式 100% 懒加载，不影响常规打开速度），点击生成 9:16（`1080×1920`）年度山野总结套图：
-  - **套图内容**：包含 **年度封面**（全轨迹自适应图鉴，统一 4 档里程色阶、支持「日期 / 无字 / 山名」三档标签切换与按 5 维综合权重排序的「走过的路线」）、**轨迹版图**（离线高精拓扑 34 省界中国地图，支持自动聚焦足迹区、分级设色、智能避让经纬刻度与角标定位小地图；含境外路线时自动切至离线 176 国高精度世界版图，支持按国家点亮、智能聚焦视口、跨国远征弧线与全球定位小窗）、**海拔爬升**（TOP 8 瑞士哑铃海拔区间图）、**四季节律**（双指标 12 月柱图 + 52 周热力图，完整点亮跨日与多日连穿天数，区分频次与里程峰值）、**巅峰一役**（复用 AWS Terrarium 30m DEM 的真实山体阴影与等高线底图、坡度热力路线、ITRA 当量与 120m 滚动窗 98 分位最大坡度，离线自动回退测绘网格）、**昼夜时段**（对齐 4 档里程色阶、支持 45 环自适应排道、四季天文日出日落扇区与程序化地形等高线底纹的 24H 轨迹星盘）、**心率记录**（含心率时自动出现）与 **终章 · 徒步画像**（360° 极坐标真比例山脊年轮、动态四季内弧与五维雷达画像）。
+- **个人年度轨迹回顾**：当叠入 **2 条及以上** 参考轨迹（共 ≥ 3 条）时，顶部对比条自动出现 **✦ 年度报告** 按钮（每年 12 月 1 日 – 次年 1 月 31 日顶栏另提供限时入口 **`✦ YYYY`**，并支持 `Ctrl+K` 与选轨弹窗打开；模块与样式 100% 懒加载，不影响常规打开速度），全屏打开并暂停背景地图渲染，生成 8 张 9:16（`1080×1920`）年度山野总结套图：
+  - **套图内容**：包含 **年度封面**（全轨迹自适应图鉴，统一 4 档里程色阶、支持「山名 / 日期 / 隐藏」三档标签切换与按 5 维综合权重排序的「走过的路线」）、**轨迹版图**（离线高精拓扑 34 省界中国地图，支持自动聚焦足迹区、分级设色、智能避让经纬刻度与角标定位小地图；含境外路线时自动切至离线 176 国高精度世界版图，支持按国家点亮、智能聚焦视口、跨国远征弧线与全球定位小窗）、**海拔爬升**（TOP 8 海拔区间图）、**四季节律**（双指标 12 月柱图 + 52 周热力图，完整点亮跨日与多日连穿天数，区分频次与里程峰值）、**巅峰一役**（复用 AWS Terrarium 30m DEM 的真实山体阴影与等高线底图、坡度热力路线、ITRA 当量与 120m 滚动窗 98 分位最大坡度，离线自动回退测绘网格）、**昼夜时段**（对齐 4 档里程色阶、支持 45 环自适应排道、四季天文日出日落扇区与程序化地形等高线底纹的 24H 轨迹星盘）、**心率记录**（含心率时自动解锁，展示点阵峰值心率、5 档强度区间、高负荷路线心率/海拔叠加剖面与上下坡心率对比）与 **终章 · 徒步画像**（360° 极坐标真比例山脊年轮、动态四季内弧与五维雷达画像）。
+  - **隐私模式**：点击顶栏眼睛图标（窄窗收于显示菜单内）可一键隐藏版图地名、经纬网格与坐标，将各海报日期简化为月份，并将四季节律页的 52 周热力图切换为周一至周日出行偏好曲线（附周末占比与平均间隔），同时在里程结构中以 2×2 居中卡片展示日均里程、日均爬升、日均用时与 20km+ 长线。
   - **数据清洗与多日行程**：内置全链路轨迹清洗引擎（异常坐标与 5 点抗毛刺高程中值滤波、静止漂移过滤、平滑窗口与盘山夹心车程桥接截断及截断时段悬浮提示、跨文件时空去重、非徒步与极短测试轨迹隔离），发现异常时顶部自动浮现「数据清洗」抽屉支持逐条一键恢复或还原车程；自动区分单文件跨多天与相邻多日分段重装，准确拆分「最长多日穿越（含天数）」与「单日极限」；单击预览海报或点「放大查看」可展开 `1080×1920` 原图灯箱，支持滚轮缩放、左键拖拽平移、双击切换 1:1 原图及左右翻页。
-  - **智能识峰与可视化命名台**：默认离线优先采用用户有效文件名（自动清理方向前缀并过滤纯地名/行政区划名），辅以简介与 500+ 离线山峰库（7 点多点探测）；支持按需点击「智能识峰」通过天地图 POI / 中文维基 / OSM 补全名称，或打开「编辑山名」对照迷你轨迹缩略图微调，并支持一键复制含起终点/顶点坐标的 AI 待识清单与粘贴代码块批量回填，结果持久化写入宿主目录 `recap-peaks.json` 并自动空间学习；支持切换 **暗夜 / 雪线 / 蓝调 / 液态** 四套主题、按年份筛选及单张/全套 PNG 导出。
+  - **路线识别、可视化命名台与批量重命名**：默认离线优先采用用户有效文件名（自动清理方向与通用分类前缀并过滤纯地名/行政区划名），辅以简介、500+ 离线山峰库（7 点多点探测）与本地个人路线指纹学习，可选开启「路标互助」接入脱敏云端共识匹配；打开「编辑山名」可对照迷你轨迹缩略图微调、一键复制 AI 待识清单与粘贴代码块批量回填，并支持按 3 套模板批量规范重命名源文件（带跳过提示、不覆盖同名与一键撤销），结果持久化写入宿主目录 `recap-peaks.json`；支持切换 **暗夜 / 雪线 / 蓝调 / 液态** 四套主题、按年份筛选及单张/全套 PNG 导出。
 
 #### 叠加图导出
 
-- 导出透明背景 PNG 到源轨迹同级目录，支持 **方版（1536×1536）**、**竖版（1080×1920）** 和 **横版（2048×1536）**，提供实时低分辨率预览。
+- 导出透明背景 **PNG / SVG** 叠加图到源轨迹同级目录，支持 **方版（1536×1536）**、**竖版（1080×1920）** 和 **横版（2048×1536）**，提供实时低分辨率预览。
 - 可选黑/白/瑞士三套墨色、底衬、**仅轨迹**（隐藏文字与统计，文件名追加 `-bare`）与 **海拔轮廓**（底部绘制海拔剪影，文件名追加 `-ele`）；不同组合自动生成独立文件名，不互相覆盖。
 
 #### 附件图片导出
@@ -161,8 +162,8 @@
 
 - Select a `.gpx`, `.kml`, `.kmz`, `.fit`, `.tcx` or `.geojson` file in Explorer and press <kbd>Space</kbd> to preview.
 - **Supported formats:** GPX 1.0/1.1, KML 2.2 (including `gx:Track`, `MultiGeometry`, closed `LinearRing` polygons and `gx:SimpleArrayData` heart-rate arrays), zipped `.kmz` archives, FIT activities/courses, plus lazy-loaded TCX and GeoJSON.
-- **FIT brief mode:** reads GPS records, timestamps, elevation, heart rate, session totals and `course_point` markers; laps, cadence, power, temperature and workout steps are not shown.
-- **Size & rendering limits:** single GPX, KML and FIT files are limited to `64 MB`; `.kmz` archives allow up to `1088 MB` total (`64 MB` inner `.kml`, `1000 images / 1 GB` embedded media). Oversized files report an error before WebView starts, and long tracks sample waypoints by viewport to stay responsive.
+- **FIT brief mode:** reads GPS records, timestamps, elevation, heart rate, activity types, session totals and `course_point` markers; laps, cadence, power, temperature and workout steps are not shown.
+- **Size & rendering limits:** single GPX, KML, FIT, TCX and GeoJSON files are limited to `64 MB`; `.kmz` archives allow up to `1088 MB` total (`64 MB` inner `.kml`, `1000 images / 1 GB` embedded media). Oversized files report an error before WebView starts, and long tracks sample waypoints by viewport to stay responsive.
 
 ### 2. Basemaps, overlays & custom sources
 
@@ -269,11 +270,11 @@ Listed in Toolbox menu order:
   - **Cards:** **Atlas Cover** (adaptive all-track grid with unified 4-tier distance palette, `Date / Clean / Name` label modes, and 5D prestige-weighted Notable Routes ribbon), **Footprint** (offline high-res topology-preserving 34-province China map with auto-focus, stepped choropleth, collision-free graticule ticks, and locator minimap; auto-switches to an offline 176-country world choropleth with smart viewport focus, expedition arcs, and global locator minimap for international tracks), **Elevation** (TOP 8 Swiss elevation-range dumbbells), **Rhythm** (dual-metric 12-month bars + 52-week heatmap expanding cross-day and multi-day trips, clearly distinguishing frequency vs. distance peak months), **Hardest Day** (real AWS Terrarium 30m DEM hillshade & contours with offline grid fallback, slope-colored route, ITRA telemetry, and 120m rolling-window P98 max grade), **Day & Night** (24H Solar Chronograph dial with unified 4-tier distance arcs, 45-ring adaptive packing, dawn/dusk optical glows, seasonal sunrise/sunset wedges, and procedural topographic contours), **Heart Rate** (when HR data exists), and **Finale · Profile** (360° true-scale Polar Mountain DNA Ring with dynamic seasonal arcs + calibrated 5D persona radar).
   - **Privacy mode:** click the eye icon in the top bar (or inside the compact display menu on narrow windows) to hide footprint region labels, graticule lines, and coordinates, simplify dates to month-only across cards, and replace the 52-week heatmap on the Rhythm poster with a theme-colored Mon–Sun weekday preference curve (showing weekend share and average interval).
   - **Data cleaning, multi-day accuracy & HD lightbox:** Built-in cleaning engine handles coordinate/timestamp validation, spike-aware 5-pt elevation median filtering, stationary jitter removal, smoothed vehicle-tail trimming with mountain-switchback gap bridging and trimmed time-window tooltips, cross-file spatiotemporal dedup, and non-hiking/short-test isolation with a transparent one-click restore drawer; accurately splits multi-day treks from single-day records; click any preview poster (or **Zoom HD**) to open a `1080×1920` lightbox with wheel zoom, drag pan, double-click 1:1 toggle, and card switching.
-  - **Smart peak resolution & visual naming workbench:** Offline recognition prioritizes clean user filenames (stripping orientation prefixes and filtering administrative town/street names) alongside descriptions and a 500+ strict-radius peak database with 7-point probing; optionally run on-demand Tianditu/Wikipedia/OSM peak lookup or open **Edit Names** with 42×42 track thumbnails, unnamed-only filtering, and one-click AI prompt copy + code-block batch paste, durably persisted in host `recap-peaks.json` with personal spatial learning; supports **Night / Glacier / Navy / Glass** themes, year filters, and single or batch PNG export.
+  - **Route recognition, visual naming workbench & batch rename:** Offline recognition prioritizes clean user filenames (stripping orientation/category prefixes and filtering administrative town/street names) alongside descriptions, a 500+ strict-radius peak database with 7-point probing, and local route-fingerprint learning, with opt-in **Trail Share** cloud route matching; open **Edit Names** with 42×42 track thumbnails, unnamed-only filtering, one-click AI prompt copy + code-block batch paste, and batch source-file renaming across 3 templates (with skip details, overwrite protection, and one-click undo), durably persisted in host `recap-peaks.json`; supports **Night / Glacier / Navy / Glass** themes, year filters, and single or batch PNG export.
 
 #### Export overlay
 
-- Writes transparent PNG overlays beside the source track in **Square (1536×1536)**, **Portrait (1080×1920)** and **Landscape (2048×1536)** with a live low-resolution preview.
+- Writes transparent **PNG / SVG** overlays beside the source track in **Square (1536×1536)**, **Portrait (1080×1920)** and **Landscape (2048×1536)** with a live low-resolution preview.
 - Offers black/white/Swiss ink, backing choices, **Track only** (`-bare` suffix, hides text and stats) and **Elevation silhouette** (`-ele` suffix, bottom curve); distinct style combinations write separate file names without overwriting one another.
 
 #### Export attachment photos

@@ -8,7 +8,7 @@
 
 ## 实现要求
 
-- 保持 GPX/KML/KMZ 兼容和现有快捷键行为。
+- 保持 GPX/KML/KMZ/FIT/TCX/GeoJSON 兼容和现有快捷键行为。
 - 禁止在任何文档、功能面板、提示文案或快捷键说明中把 `Esc` 或 `Enter` 作为插件内快捷键（QuickLook 会自动拦截这两个键并退出预览，仅可在疑难处理中提示其由宿主接管）。
 - 不把真实轨迹、照片或本地绝对路径提交到仓库。
 - 新行为必须覆盖失败路径、空数据和窄窗口。
@@ -20,9 +20,8 @@
 
 ```powershell
 npm ci
-npm run check
+npm run verify
 npm test
-npm run test:host
 ```
 
 涉及版本、tag 或 Release workflow 时，再阅读 [发布流程](docs/RELEASING.md)。

@@ -4,7 +4,7 @@
 
 - Windows
 - .NET Framework 4.6.2 构建能力与可用的 .NET SDK
-- Node.js 20 或更高版本
+- Node.js 22 或更高版本
 - Microsoft Edge / Chromium，用于 Playwright
 - PowerShell
 
@@ -21,7 +21,7 @@ dotnet build tools/Harness/TrailViewer.Harness.csproj -c Release
 
 ## 本地验证
 
-日常改动统一运行单一并行总检命令（覆盖 ESLint、常规与严格空值双配置类型检查、文档/主题/品牌/密钥检查、全部单元测试与 C# 宿主构建自检）：
+日常改动统一运行单一并行总检命令（覆盖 ESLint、常规与严格空值双配置类型检查、文档/主题/品牌/密钥/死代码检查、全部单元测试与 C# 宿主构建自检）：
 
 ```powershell
 npm run verify
@@ -77,15 +77,15 @@ Debug 构建与本地测试继续直接使用源码 `viewer/`，无需预构建�
 | 数据 | 路径 |
 |---|---|
 | 偏好文件 | `%APPDATA%\pooi.moe\QuickLook\TrailViewer\viewer-settings.txt` |
-| 天地图密钥（DPAPI） | `%APPDATA%\pooi.moe\QuickLook\TrailViewer\secrets\tianditu.bin` |
+| 自定义图源（DPAPI 加密） | `%APPDATA%\pooi.moe\QuickLook\TrailViewer\secrets\custom-sources.bin`（自动迁移旧版 `custom-sources.json`） |
+| 年度回顾山名与路线库 | `%APPDATA%\pooi.moe\QuickLook\TrailViewer\recap-peaks.json` |
 | WebView2 profile（非便携版） | `%LOCALAPPDATA%\TrailViewer\TrailViewer_WebView2`（便携版位于 `UserData\`） |
 | 离线瓦片缓存（非便携版） | `%LOCALAPPDATA%\TrailViewer\tile-cache`（便携版位于 `UserData\TrailViewer\tile-cache`） |
-| 定制图源 | `%APPDATA%\pooi.moe\QuickLook\TrailViewer\custom-sources.json` |
 | 日志 | `%LOCALAPPDATA%\TrailViewer\log.txt` |
 | KMZ 临时目录 | `%TEMP%\TrailViewer\<guid>` |
 
 首次运行会尝试从旧 `GpxViewer` 目录迁移设置和 WebView profile。Harness 使用
 `TRAILVIEWER_USER_DATA` 指定独立 profile；旧的 `GPXVIEWER_USER_DATA` 仍作为迁移期回退。
-天地图密钥只通过应用内配置对话框写入 DPAPI，不再支持环境变量或私有内置密钥构建。
+天地图等需 Key 图源统一纳入自定义图源管理，全部自定义图源经当前 Windows 用户 DPAPI 加密保存于 `secrets\custom-sources.bin`，不再使用单独的天地图密钥对话框、环境变量或私有内置密钥构建。
 
 架构和测试细节分别见 [ARCHITECTURE.md](ARCHITECTURE.md) 与 [TESTING.md](TESTING.md)。

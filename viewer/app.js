@@ -50,7 +50,7 @@ import {
 import { create3DViewController } from './view-3d-controller.js';
 import { getDiagnostics, recordDiagnostic } from './diagnostics.js';
 import { createSummaryView, trackSummaryText } from './summary-view.js';
-import { matchActivityPreset } from './activity-presets.js';
+import { matchActivityType } from './activity-presets.js';
 import { analyseSplits, splitCount } from './split-analysis.js';
 import { createTrackLayer } from './track-layer.js';
 import { createTrackViewController } from './track-view-controller.js';
@@ -165,8 +165,8 @@ function buildNoGpsSummaryRows(details) {
   /** @type {Array<[string, string]>} */
   const rows = [];
   if (details.activityType) {
-    const preset = matchActivityPreset(details.activityType);
-    rows.push([t('info.activityType'), preset ? t(`activity.${preset}`) : String(details.activityType)]);
+    const matched = matchActivityType(details.activityType);
+    rows.push([t('info.activityType'), matched ? t(`activity.${matched}`) : String(details.activityType)]);
   }
   const range = formatRange(details.start, details.end);
   if (range) rows.push([t('info.date'), range]);
@@ -1747,6 +1747,7 @@ async function main() {
       return;
     }
     if (commandPalette?.isOpen?.()) {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         commandPalette.close();
@@ -1772,6 +1773,7 @@ async function main() {
         return;
       }
       if (event.key === 'Escape') {
+        if (event.isComposing || event.keyCode === 229) return;
         if (layerSwitch?.isOpen?.()) {
           event.preventDefault();
           layerSwitch.close();

@@ -529,6 +529,55 @@ async function run() {
     const metaUndone = await page.evaluate(() =>
       document.querySelector('.editor-topbar-name')?.textContent || '');
     check('undo restores previous track title', metaUndone !== 'Custom Alpine Loop', metaUndone);
+
+    // 14. Dirty edit Escape during IME composition (isComposing / keyCode=229) must not trigger exit guard,
+    //     while a subsequent non-composing Escape does open the dirty exit guard
+    await page.click('[data-editor-control="metadata"]');
+    await page.focus('.editor-meta-popover [data-meta-field="name"]');
+    const imeEscIgnored = await page.evaluate(() => {
+      const input = document.querySelector('.editor-meta-popover [data-meta-field="name"]');
+      const isDirty = document.getElementById('editor-topbar')?.classList.contains('is-dirty') === true;
+      const ev1 = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+        isComposing: true,
+      });
+      input.dispatchEvent(ev1);
+      const ev2 = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(ev2, 'keyCode', { value: 229 });
+      input.dispatchEvent(ev2);
+      const guard = document.querySelector('.editor-exit-guard');
+      const popover = document.querySelector('.editor-meta-popover');
+      const afterIme = {
+        isDirty,
+        stillEditing: document.body.classList.contains('is-editing'),
+        popoverOpen: Boolean(popover && popover.hidden === false),
+        guardHidden: !guard || guard.hidden === true,
+        prevented1: ev1.defaultPrevented,
+        prevented2: ev2.defaultPrevented,
+      };
+      const ev3 = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      input.dispatchEvent(ev3);
+      return {
+        ...afterIme,
+        guardOpenedAfterPlainEsc: Boolean(guard && guard.hidden === false),
+        prevented3: ev3.defaultPrevented,
+      };
+    });
+    check('dirty edit Escape ignores IME composing events on focused input and triggers exit guard on plain Escape',
+      imeEscIgnored.isDirty && imeEscIgnored.stillEditing && imeEscIgnored.popoverOpen
+      && imeEscIgnored.guardHidden && !imeEscIgnored.prevented1 && !imeEscIgnored.prevented2
+      && imeEscIgnored.guardOpenedAfterPlainEsc && imeEscIgnored.prevented3,
+      JSON.stringify(imeEscIgnored));
   } finally {
     await browser.close();
     server.close();

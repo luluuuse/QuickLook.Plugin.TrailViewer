@@ -5,7 +5,15 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import {
+  ACTIVITY_TYPE_PRESETS,
+  KNOWN_ACTIVITY_TYPES,
+  matchActivityPreset,
+  matchActivityType,
+} from '../../viewer/activity-presets.js';
 import { FitError, fitCrc, isFit, parseFit } from '../../viewer/fit.js';
+import coreEn from '../../viewer/i18n-core-en.js';
+import coreZh from '../../viewer/i18n-core-zh.js';
 
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures');
 const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name));
@@ -206,6 +214,73 @@ test('FIT maps sport/session enums to canonical activityType and falls back to s
     },
   ]);
   assert.equal(parseFit(customSportBytes).activityType, '溯溪');
+
+  const expectedEnums = [
+    [1, 0, 'running'],
+    [1, 3, 'trail_running'],
+    [2, 7, 'cycling'],
+    [5, 0, 'swimming'],
+    [11, 0, 'walking'],
+    [12, 0, 'cross_country_skiing'],
+    [13, 0, 'alpine_skiing'],
+    [14, 0, 'snowboarding'],
+    [15, 0, 'rowing'],
+    [16, 0, 'mountaineering'],
+    [17, 0, 'hiking'],
+    [19, 0, 'paddling'],
+    [21, 0, 'e_biking'],
+    [31, 0, 'rock_climbing'],
+    [35, 0, 'snowshoeing'],
+    [37, 0, 'stand_up_paddleboarding'],
+    [41, 0, 'kayaking'],
+  ];
+  for (const [sport, subSport, expected] of expectedEnums) {
+    const bytes = buildSyntheticFit([
+      {
+        global: 18,
+        local: 0,
+        fields: [
+          { num: 5, size: 1, type: 0x00 },
+          { num: 6, size: 1, type: 0x00 },
+        ],
+        rows: [{ 5: sport, 6: subSport }],
+      },
+      {
+        global: 20,
+        local: 1,
+        fields: [
+          { num: 0, size: 4, type: 0x85 },
+          { num: 1, size: 4, type: 0x85 },
+        ],
+        rows: [{ 0: toSemicircles(30.5), 1: toSemicircles(114.3) }],
+      },
+    ]);
+    assert.equal(parseFit(bytes).activityType, expected, `sport=${sport}, subSport=${subSport}`);
+  }
+});
+
+test('known activity types have bilingual labels while editor quick presets stay compact', () => {
+  assert.deepEqual(ACTIVITY_TYPE_PRESETS, [
+    'hiking',
+    'mountaineering',
+    'trail_running',
+    'cycling',
+    'camping',
+    'other',
+  ]);
+  for (const key of KNOWN_ACTIVITY_TYPES) {
+    assert.equal(matchActivityType(key), key);
+    assert.equal(matchActivityType(key.replace(/_/g, ' ')), key);
+    assert.equal(typeof coreZh[`activity.${key}`], 'string', `missing zh label for ${key}`);
+    assert.equal(typeof coreEn[`activity.${key}`], 'string', `missing en label for ${key}`);
+    assert.ok(coreZh[`activity.${key}`].length > 0);
+    assert.ok(coreEn[`activity.${key}`].length > 0);
+  }
+  assert.equal(matchActivityPreset('mountaineering'), 'mountaineering');
+  assert.equal(matchActivityPreset('snowboarding'), null);
+  assert.equal(matchActivityType('snowboarding'), 'snowboarding');
+  assert.equal(matchActivityType('rock-climbing'), 'rock_climbing');
+  assert.equal(matchActivityType('custom_sport'), null);
 });
 
 test('FIT splits segments only when timer pause is followed by >=30m displacement', () => {

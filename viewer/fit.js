@@ -338,13 +338,21 @@ function compressedTimestamp(previous, offset) {
 
 function mapFitSport(sport, subSport, sportName) {
   if (sport === 17) return 'hiking';
-  if (sport === 37 || sport === 31) return 'mountaineering';
+  if (sport === 16) return 'mountaineering';
   if (sport === 1) return subSport === 3 ? 'trail_running' : 'running';
   if (sport === 2) return 'cycling';
   if (sport === 11) return 'walking';
   if (sport === 5) return 'swimming';
-  if (sport === 15) return 'alpine_skiing';
-  if (sport === 16) return 'snowboarding';
+  if (sport === 12) return 'cross_country_skiing';
+  if (sport === 13) return 'alpine_skiing';
+  if (sport === 14) return 'snowboarding';
+  if (sport === 15) return 'rowing';
+  if (sport === 19) return 'paddling';
+  if (sport === 21) return 'e_biking';
+  if (sport === 31) return 'rock_climbing';
+  if (sport === 35) return 'snowshoeing';
+  if (sport === 37) return 'stand_up_paddleboarding';
+  if (sport === 41) return 'kayaking';
   if (typeof sportName === 'string' && sportName.trim()) return sportName.trim();
   return null;
 }

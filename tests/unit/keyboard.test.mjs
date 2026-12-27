@@ -306,3 +306,46 @@ test('Esc cascades through overlays and tools in priority order, and Enter toggl
     'playback-stop',
   ]);
 });
+
+test('IME composing Escape and Enter keydown events are ignored while editing or command palette is open', () => {
+  const calls = [];
+  let paletteOpen = true;
+  const controller = createKeyboardController({
+    LAYERS: { road: {}, none: {} },
+    photoViewer: { isOpen: () => false },
+    waypointController: { hasControl: () => false, toggle: () => {}, stepByKey: () => {} },
+    commandPalette: () => ({
+      isOpen: () => paletteOpen,
+      close: () => { paletteOpen = false; calls.push('palette-close'); },
+    }),
+    editor: () => ({
+      isActive: () => true,
+      requestExit: () => calls.push('editor-exit'),
+    }),
+    playback: () => ({
+      isActive: () => true,
+      toggle: () => calls.push('playback-toggle'),
+      stop: () => calls.push('playback-stop'),
+    }),
+  });
+
+  const composingEscPalette = keyEvent('Escape', { isComposing: true });
+  const keyCode229EscPalette = keyEvent('Escape', { keyCode: 229 });
+  controller.onKeyDown(composingEscPalette);
+  controller.onKeyDown(keyCode229EscPalette);
+  assert.equal(composingEscPalette.prevented, 0);
+  assert.equal(keyCode229EscPalette.prevented, 0);
+  assert.equal(paletteOpen, true);
+
+  paletteOpen = false;
+  const composingEscEditor = keyEvent('Escape', { isComposing: true });
+  const keyCode229EscEditor = keyEvent('Escape', { keyCode: 229 });
+  const composingEnter = keyEvent('Enter', { isComposing: true });
+  controller.onKeyDown(composingEscEditor);
+  controller.onKeyDown(keyCode229EscEditor);
+  controller.onKeyDown(composingEnter);
+  assert.equal(composingEscEditor.prevented, 0);
+  assert.equal(keyCode229EscEditor.prevented, 0);
+  assert.equal(composingEnter.prevented, 0);
+  assert.deepEqual(calls, []);
+});

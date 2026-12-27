@@ -1,3 +1,4 @@
+import { KNOWN_ACTIVITY_TYPES, matchActivityType } from './activity-presets.js';
 import { summariseRange } from './climb-analysis.js';
 import { createEditorDrawers } from './editor-drawers.js';
 import { FEET_PER_METER, isImperial } from './format.js';
@@ -781,11 +782,11 @@ export function createEditorShell({
   function resolveActivityInput(rawValue) {
     const trimmed = String(rawValue || '').trim();
     if (!trimmed) return null;
-    const direct = matchActivityPreset(trimmed);
+    const direct = matchActivityType(trimmed);
     if (direct) return direct;
     const lowered = trimmed.toLowerCase();
-    for (const preset of ACTIVITY_TYPE_PRESETS) {
-      if (t(`activity.${preset}`).trim().toLowerCase() === lowered) return preset;
+    for (const key of KNOWN_ACTIVITY_TYPES) {
+      if (t(`activity.${key}`).trim().toLowerCase() === lowered) return key;
     }
     return trimmed;
   }
@@ -797,6 +798,7 @@ export function createEditorShell({
     const initialName = current?.name || '';
     const initialDesc = current?.description || '';
     const initialActivity = current?.activityType || '';
+    const initialKnown = matchActivityType(initialActivity);
     const initialPreset = matchActivityPreset(initialActivity);
 
     const head = el('div', 'editor-meta-header');
@@ -819,12 +821,12 @@ export function createEditorShell({
     const actInput = el('input', 'editor-input');
     actInput.type = 'text';
     actInput.dataset.metaField = 'activityType';
-    actInput.value = initialPreset ? t(`activity.${initialPreset}`) : initialActivity;
+    actInput.value = initialKnown ? t(`activity.${initialKnown}`) : initialActivity;
     actInput.placeholder = t('editor.meta.activityPlaceholder');
 
     const presetBtns = new Map();
     const syncPresetChips = () => {
-      const matched = resolveActivityInput(actInput.value);
+      const matched = matchActivityPreset(resolveActivityInput(actInput.value));
       for (const [key, btn] of presetBtns.entries()) {
         const active = matched === key;
         btn.classList.toggle('is-active', active);

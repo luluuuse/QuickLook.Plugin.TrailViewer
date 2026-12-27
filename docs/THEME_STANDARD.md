@@ -54,7 +54,7 @@
 1. **固定深色**（如 `slate`、`classic`）：始终使用深色前景与 QuickLook 深色标题栏。
 2. **固定浅色**（如 `swiss`）：始终使用深墨前景、浅色图标校准与 QuickLook 浅色标题栏。
 3. **随底图自适应**（如 `ios`）：由 `map-controls.js` 实时同步 `data-map-tone="dark" | "light"`，并通过 `theme.js` + `ViewerPreferences.cs` 独立持久化浅/深底图玻璃浓度（`glassTintLight` / `glassTintDark`，`0`–`1.5`，默认 `1.0`）：
-   - **卫星图 / 暗色路网（如 `road.esriDark`） / 暗色自定义图源**：走深态样式 + QuickLook 深色标题栏。
+   - **卫星图 / 暗色底图（如 Carto Dark 等暗色自定义图源）**：走深态样式 + QuickLook 深色标题栏。
    - **常规路网 / 地形 / 浅色自定义图源**：走浅态样式 + QuickLook 浅色标题栏。
    - **无底图模式（`body.no-map`）及无障碍回退**：自动回退为实底卡片并清空玻璃滤镜与边缘透镜，避免纯色底上发灰。
    - **边缘折射透镜（`viewer/liquid-glass.js`）**：仅在 Chromium 环境下作用于静态卡片（`>= 32px`、无 `will-change`），`body.is-map-dragging` 拖拽期间自动暂停以保障 60fps 流畅度。
@@ -80,7 +80,7 @@
 
 1. `viewer/theme.js`：`THEMES` 常量列表。
 2. `src/ViewerPreferences.cs`：`Allowed["theme"]` 白名单与 `ResolveHostTheme()` 宿主明暗映射。
-3. `viewer/i18n.js`：英文与中文的 `theme.<id>` 及 `theme.<id>Hint`。
+3. `viewer/i18n-core-en.js` 与 `viewer/i18n-core-zh.js`（由 `viewer/i18n.js` 聚合）：英文与中文的 `theme.<id>` 及 `theme.<id>Hint`。
 4. `viewer/css/tokens.css`：`:root[data-theme="<id>"]` 完整语义令牌块（若为自适应主题，同步补齐 `[data-map-tone="light"]` 块）。
 5. `viewer/css/toolbox.css`：`.toolbox-theme-option[data-theme-option="<id>"]` 微缩色卡样式。
 

@@ -15,11 +15,14 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 - **长轨迹加载与计算提速**：加快大体积 GPX 解析、海拔曲线与统计分析、空间索引、日照分析及路线指纹提取速度，3 万点轨迹首屏加载耗时下降约四分之一，并减少本地瓦片缓存读取开销。
 - **年度回顾全屏清晰度**：海报预览随窗口尺寸和屏幕缩放自动升档，全屏或高分屏下直接按 `1080×1920` 原图显示，静止画面更锐利。
+- **多语言输入法空格兼容**：在保持简体中文输入法按空格上屏且不误关预览的前提下，自动识别当前输入语言，支持日文输入法按空格转换候选，并对繁体中文、韩文等其他输入法安全防误关。
 
 #### 修复
 
 - **年度回顾右侧信息裁切**：修复部分窗口宽度与缩放比例下，右侧年份、统计数字和筛选按钮超出窗口右边界的问题。
 - **多段轨迹衔接处爬坡识别**：修复两段紧邻轨迹衔接处的爬坡区间起止位置被截断的问题。
+- **输入法按键与切窗边界**：修复长按空格/回车/`Esc`、弹窗关闭瞬间、切窗松手及在未保存编辑框内按 `Esc` 取消候选词时可能误触快捷键或弹出退出确认的问题。
+- **FIT 活动类型识别与中英文显示**：修正 FIT 运动编号错位（如将登山误识别为单板滑雪），并补全跑步、步行、游泳、滑雪、划船、攀岩、桨板等常见运动的中英文名称显示。
 
 ### English
 
@@ -27,11 +30,14 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 - **Faster Long-Track Loading & Analysis:** Sped up large GPX parsing, elevation profile and summary calculations, spatial indexing, solar analysis, and route fingerprinting, cutting first-paint time by ~26% on 30,000-point tracks while reducing local tile cache read overhead.
 - **Sharper Full-Screen Annual Recap:** Automatically scales the poster preview resolution up to native `1080×1920` in full-screen or HiDPI windows and keeps static cards crisp without idle transform compositing.
+- **Multi-Language IME Space Compatibility:** Detects the active input language so Japanese IMEs convert candidates cleanly with Space while preserving Simplified Chinese Space commit without accidentally closing the preview, and safely handles Traditional Chinese, Korean, and other IMEs.
 
 #### Fixed
 
 - **Annual Recap Right-Side Overflow:** Fixed the right-side year, stats, and filter button getting clipped past the window edge at certain widths and display scales.
 - **Multi-Segment Climb Detection:** Fixed climbs starting right at the boundary between two touching track segments being truncated.
+- **IME & Window-Switch Key Edge Cases:** Fixed stray shortcuts, leaked keys, or premature exit prompts when holding Space/Enter/Esc, switching windows mid-keypress, dismissing dialogs, or pressing Esc to cancel an active IME candidate inside an edited text field.
+- **FIT Activity Type Mapping & Labels:** Fixed misaligned FIT sport code mapping (such as mountaineering showing as snowboarding) and added localized Chinese/English labels for common outdoor sports including running, walking, swimming, skiing, rowing, rock climbing, and paddleboarding.
 
 ## 1.75.0 — 2026-12-26
 

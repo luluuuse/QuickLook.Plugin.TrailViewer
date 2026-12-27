@@ -133,6 +133,61 @@ test('installTextInputReporting deduplicates state transitions', () => {
   assert.deepEqual(posted, ['text-input\t1', 'text-input\t0']);
 });
 
+test('installTextInputReporting resets text-composing when switching focus directly between two text inputs', () => {
+  posted.length = 0;
+  docListeners.clear();
+  const prevActive = globalThis.document.activeElement;
+  const inputA = { isInput: true };
+  const inputB = { isInput: true };
+  const inputC = { isInput: true };
+  const bridge = createHostBridge();
+  bridge.installTextInputReporting((node) => Boolean(node?.isInput));
+
+  try {
+    // 1. Focus inputA and start IME composition
+    for (const fn of docListeners.get('focusin') || []) fn({ target: inputA });
+    for (const fn of docListeners.get('compositionstart') || []) fn({ target: inputA });
+    assert.deepEqual(posted, ['text-input\t1', 'text-composing\t1']);
+
+    // 2. Direct focus transfer inputA -> inputB via focusout(relatedTarget=inputB) + focusin(inputB)
+    posted.length = 0;
+    for (const fn of docListeners.get('focusout') || []) fn({ target: inputA, relatedTarget: inputB });
+    for (const fn of docListeners.get('focusin') || []) fn({ target: inputB });
+    assert.deepEqual(posted, ['text-composing\t0']);
+
+    // 3. Compose in inputB, then programmatic focusin directly to inputC without focusout
+    posted.length = 0;
+    for (const fn of docListeners.get('compositionstart') || []) fn({ target: inputB });
+    for (const fn of docListeners.get('focusin') || []) fn({ target: inputC });
+    assert.deepEqual(posted, ['text-composing\t1', 'text-composing\t0']);
+
+    // 4. Compose in inputC, then syncTextInput observes activeElement switched to inputA
+    posted.length = 0;
+    for (const fn of docListeners.get('compositionstart') || []) fn({ target: inputC });
+    globalThis.document.activeElement = inputA;
+    bridge.syncTextInput();
+    assert.deepEqual(posted, ['text-composing\t1', 'text-composing\t0']);
+
+    // 5. Late compositionend from previously blurred inputA must not clear active composition in inputB
+    posted.length = 0;
+    for (const fn of docListeners.get('focusout') || []) fn({ target: inputA, relatedTarget: inputB });
+    for (const fn of docListeners.get('focusin') || []) fn({ target: inputB });
+    for (const fn of docListeners.get('compositionstart') || []) fn({ target: inputB });
+    for (const fn of docListeners.get('compositionend') || []) fn({ target: inputA });
+    assert.deepEqual(posted, ['text-composing\t1']);
+    for (const fn of docListeners.get('compositionend') || []) fn({ target: inputB });
+    assert.deepEqual(posted, ['text-composing\t1', 'text-composing\t0']);
+
+    // 6. Blur to non-input resets both composing and text-input cleanly
+    posted.length = 0;
+    for (const fn of docListeners.get('compositionstart') || []) fn({ target: inputB });
+    for (const fn of docListeners.get('focusout') || []) fn({ target: inputB, relatedTarget: null });
+    assert.deepEqual(posted, ['text-composing\t1', 'text-composing\t0', 'text-input\t0']);
+  } finally {
+    globalThis.document.activeElement = prevActive;
+  }
+});
+
 test('installTextInputReporting MutationObserver resets text-input when active input becomes hidden', async () => {
   posted.length = 0;
   docListeners.clear();

@@ -707,6 +707,8 @@ export function createHostBridge() {
   function installTextInputReporting(isTextField) {
     let reported = null;
     let composingReported = false;
+    /** @type {any} */
+    let activeTextField = null;
     let observer = null;
     let syncQueued = false;
     const stopObserving = () => {
@@ -762,25 +764,61 @@ export function createHostBridge() {
       return true;
     };
     syncTextInputFn = () => {
-      const active = isVisibleConnectedTextField(document.activeElement);
-      if (!active) reportComposing(false);
+      const current = document.activeElement;
+      const active = isVisibleConnectedTextField(current);
+      if (!active) {
+        activeTextField = null;
+        reportComposing(false);
+      } else if (current !== activeTextField) {
+        activeTextField = current;
+        reportComposing(false);
+      }
       report(active);
     };
-    const onFocusIn = (event) => report(isVisibleConnectedTextField(event.target));
-    const onFocusOut = (event) => {
-      if (!isVisibleConnectedTextField(event.relatedTarget)) {
+    const onFocusIn = (event) => {
+      const target = event?.target || null;
+      const active = isVisibleConnectedTextField(target);
+      if (!active) {
+        activeTextField = null;
         reportComposing(false);
         report(false);
+        return;
+      }
+      if (target !== activeTextField) {
+        activeTextField = target;
+        reportComposing(false);
+      }
+      report(true);
+    };
+    const onFocusOut = (event) => {
+      const related = event?.relatedTarget || null;
+      if (related !== event?.target) {
+        reportComposing(false);
+      }
+      if (!isVisibleConnectedTextField(related)) {
+        activeTextField = null;
+        reportComposing(false);
+        report(false);
+      } else {
+        activeTextField = related;
       }
     };
     const onWindowBlur = () => {
+      activeTextField = null;
       reportComposing(false);
       report(false);
     };
     const onCompositionStart = (event) => {
-      if (isVisibleConnectedTextField(event.target)) reportComposing(true);
+      if (isVisibleConnectedTextField(event.target)) {
+        activeTextField = event.target;
+        report(true);
+        reportComposing(true);
+      }
     };
-    const onCompositionEnd = () => reportComposing(false);
+    const onCompositionEnd = (event) => {
+      if (event?.target && activeTextField && event.target !== activeTextField) return;
+      reportComposing(false);
+    };
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
     window.addEventListener?.('blur', onWindowBlur);

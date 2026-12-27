@@ -46,6 +46,7 @@ internal static class SelfTests
             TestRecapPeakStore(temporary);
             TestDnsValidationAndBuildId();
             TestHostBoundaryRobustness(temporary);
+            TestGlobalKeysStateMachine();
         }
         finally
         {
@@ -1637,6 +1638,564 @@ internal static class SelfTests
         Check("SanitizeTrackBaseName strips controls/trailing dots and caps length <= 120",
             cleanBase.Length > 0 && cleanBase.Length <= 120 && cleanBase.Contains("[2026]") && cleanBase.Contains("&") && !cleanBase.EndsWith("."),
             cleanBase);
+    }
+
+    private readonly struct PostedKeyRecord
+    {
+        public readonly uint Msg;
+        public readonly int Vk;
+        public readonly uint Scan;
+        public readonly bool IsUp;
+        public readonly bool IsRepeat;
+
+        public PostedKeyRecord(uint msg, int vk, uint scan, bool isUp, bool isRepeat)
+        {
+            Msg = msg;
+            Vk = vk;
+            Scan = scan;
+            IsUp = isUp;
+            IsRepeat = isRepeat;
+        }
+    }
+
+    private readonly struct InjectedKeyRecord
+    {
+        public readonly ushort Vk;
+        public readonly ushort Scan;
+        public readonly IntPtr Extra;
+
+        public InjectedKeyRecord(ushort vk, ushort scan, IntPtr extra)
+        {
+            Vk = vk;
+            Scan = scan;
+            Extra = extra;
+        }
+    }
+
+    private static void TestGlobalKeysStateMachine()
+    {
+        const int vkReturn = 0x0D;
+        const int vkShift = 0x10;
+        const int vkEscape = 0x1B;
+        const int vkConvert = 0x1C;
+        const int vkSpace = 0x20;
+        const int vkLeft = 0x25;
+        const int vkDigitOne = 0x31;
+        const int vkA = 0x41;
+        const int vkW = 0x57;
+        const int vkF5 = 0x74;
+        const uint wmKeyDown = 0x0100;
+        const uint wmKeyUp = 0x0101;
+
+        var hwndPreview = new IntPtr(0x1001);
+        var hwndModal = new IntPtr(0x1002);
+        var hwndExplorer = new IntPtr(0x2001);
+        var hwndNotepad = new IntPtr(0x3001);
+
+        var hklZhCn = new IntPtr(0x08040804);
+        var hklZhSg = new IntPtr(0x10041004);
+        var hklZhHansNeutral = new IntPtr(0x00000004);
+        var hklZhCnThirdParty = new IntPtr(unchecked((int)0xE0200804));
+        var hklZhCnSignExtended = new IntPtr(unchecked((int)0xF0C00804));
+        var hklJaJp = new IntPtr(0x04110411);
+        var hklJaThirdParty = new IntPtr(unchecked((int)0xE0010411));
+        var hklZhTw = new IntPtr(0x04040404);
+        var hklZhHk = new IntPtr(0x0C040C04);
+        var hklZhMo = new IntPtr(0x14041404);
+        var hklZhHantNeutral = new IntPtr(0x00007C04);
+        var hklKoKr = new IntPtr(0x04120412);
+        var hklEnUs = new IntPtr(0x04090409);
+
+        // 1. HKL classification across Simplified Chinese, Japanese, Traditional Chinese, Korean, English, Zero
+        Check("GlobalKeys classifies Simplified Chinese HKLs as SendDigitOne",
+            GlobalKeys.ResolveImeSpaceAction(hklZhCn) == GlobalKeys.ImeSpaceAction.SendDigitOne
+            && GlobalKeys.ResolveImeSpaceAction(hklZhSg) == GlobalKeys.ImeSpaceAction.SendDigitOne
+            && GlobalKeys.ResolveImeSpaceAction(hklZhHansNeutral) == GlobalKeys.ImeSpaceAction.SendDigitOne
+            && GlobalKeys.ResolveImeSpaceAction(hklZhCnThirdParty) == GlobalKeys.ImeSpaceAction.SendDigitOne
+            && GlobalKeys.ResolveImeSpaceAction(hklZhCnSignExtended) == GlobalKeys.ImeSpaceAction.SendDigitOne);
+        Check("GlobalKeys classifies Japanese HKLs as SendConvert",
+            GlobalKeys.ResolveImeSpaceAction(hklJaJp) == GlobalKeys.ImeSpaceAction.SendConvert
+            && GlobalKeys.ResolveImeSpaceAction(hklJaThirdParty) == GlobalKeys.ImeSpaceAction.SendConvert
+            && GlobalKeys.ResolveImeSpaceAction(new IntPtr(0x0411)) == GlobalKeys.ImeSpaceAction.SendConvert);
+        Check("GlobalKeys classifies Traditional Chinese, Korean, English and Zero HKLs as PostSpace",
+            GlobalKeys.ResolveImeSpaceAction(hklZhTw) == GlobalKeys.ImeSpaceAction.PostSpace
+            && GlobalKeys.ResolveImeSpaceAction(hklZhHk) == GlobalKeys.ImeSpaceAction.PostSpace
+            && GlobalKeys.ResolveImeSpaceAction(hklZhMo) == GlobalKeys.ImeSpaceAction.PostSpace
+            && GlobalKeys.ResolveImeSpaceAction(hklZhHantNeutral) == GlobalKeys.ImeSpaceAction.PostSpace
+            && GlobalKeys.ResolveImeSpaceAction(hklKoKr) == GlobalKeys.ImeSpaceAction.PostSpace
+            && GlobalKeys.ResolveImeSpaceAction(hklEnUs) == GlobalKeys.ImeSpaceAction.PostSpace
+            && GlobalKeys.ResolveImeSpaceAction(IntPtr.Zero) == GlobalKeys.ImeSpaceAction.PostSpace);
+
+        // Reusable deterministic harness for GlobalKeys state machine
+        var onScreen = true;
+        var measureActive = false;
+        var editorActive = false;
+        var editorDirty = false;
+        var textInput = false;
+        var textComposing = false;
+        var nativeModal = false;
+        var playbackActive = false;
+        var recapActive = false;
+        var foreground = hwndPreview;
+        var currentHkl = hklZhCn;
+        var physicalDown = new System.Collections.Generic.HashSet<int>();
+        var firedKeys = new System.Collections.Generic.List<string>();
+        var postedKeys = new System.Collections.Generic.List<PostedKeyRecord>();
+        var injectedKeys = new System.Collections.Generic.List<InjectedKeyRecord>();
+        var pendingAsync = new System.Collections.Generic.Queue<Action>();
+
+        GlobalKeys CreateKeys()
+        {
+            var keys = new GlobalKeys(
+                onScreen: () => onScreen,
+                measureActive: () => measureActive,
+                textInputActive: () => textInput,
+                onKey: k => firedKeys.Add(k),
+                editorActive: () => editorActive,
+                textComposing: () => textComposing,
+                editorDirty: () => editorDirty,
+                nativeModalActive: () => nativeModal,
+                playbackActive: () => playbackActive,
+                recapActive: () => recapActive)
+            {
+                GetForegroundWindowForTest = () => foreground,
+                IsOwnWindowForTest = h => h == hwndPreview || h == hwndModal,
+                IsHostWindowForTest = h => h == hwndPreview || h == hwndModal || h == hwndExplorer,
+                IsKeyDownForTest = vk => physicalDown.Contains(vk),
+                GetKeyboardLayoutForTest = () => currentHkl,
+                PostKeyForTest = (msg, vk, scan, up, rep) => postedKeys.Add(new PostedKeyRecord(msg, vk, scan, up, rep)),
+                QueueAsyncForTest = work => pendingAsync.Enqueue(work),
+                SendInjectedKeyForTest = (vk, scan, extra) => injectedKeys.Add(new InjectedKeyRecord(vk, scan, extra)),
+            };
+            return keys;
+        }
+
+        void ResetEnv()
+        {
+            onScreen = true;
+            measureActive = false;
+            editorActive = false;
+            editorDirty = false;
+            textInput = false;
+            textComposing = false;
+            nativeModal = false;
+            playbackActive = false;
+            recapActive = false;
+            foreground = hwndPreview;
+            currentHkl = hklZhCn;
+            physicalDown.Clear();
+            firedKeys.Clear();
+            postedKeys.Clear();
+            injectedKeys.Clear();
+            pendingAsync.Clear();
+        }
+
+        bool Press(GlobalKeys k, int vk, uint time = 0, IntPtr extra = default)
+        {
+            if (extra == IntPtr.Zero) physicalDown.Add(vk);
+            return k.HandleForTest(vk, keyUp: false, time: time, extraInfo: extra);
+        }
+
+        bool Release(GlobalKeys k, int vk, uint time = 0, IntPtr extra = default)
+        {
+            if (extra == IntPtr.Zero) physicalDown.Remove(vk);
+            return k.HandleForTest(vk, keyUp: true, time: time, extraInfo: extra);
+        }
+
+        void DrainAsync()
+        {
+            while (pendingAsync.Count > 0)
+                pendingAsync.Dequeue()();
+        }
+
+        // 2. Simplified Chinese composing Space -> VK_1 + hold lock + anti-reentrancy
+        ResetEnv();
+        textInput = true;
+        textComposing = true;
+        using (var k = CreateKeys())
+        {
+            var downSwallowed = Press(k, vkSpace, 100);
+            Check("zh-CN composing Space is swallowed and queues async VK_1",
+                downSwallowed && k.Reason == "space-ime-commit" && pendingAsync.Count == 1 && postedKeys.Count == 0,
+                k.Reason);
+
+            // Fast tap: KeyUp arrives before async worker executes -> injection still runs while still composing
+            var upSwallowed = Release(k, vkSpace, 120);
+            DrainAsync();
+            Check("zh-CN fast Space tap swallows KeyUp without PostSpace and still injects VK_1 with self tag",
+                upSwallowed && k.Reason == "space-ime-commit-up" && postedKeys.Count == 0
+                && injectedKeys.Count == 1
+                && injectedKeys[0].Vk == vkDigitOne && injectedKeys[0].Scan == 0x02
+                && injectedKeys[0].Extra == GlobalKeys.SelfInjectedExtraInfo);
+
+            // Self-injected VK_1 re-entering hook during editor mode must pass through untouched
+            textInput = false;
+            textComposing = false;
+            editorActive = true;
+            var selfInjectedDown = Press(k, vkDigitOne, 130, GlobalKeys.SelfInjectedExtraInfo);
+            var selfInjectedUp = Release(k, vkDigitOne, 135, GlobalKeys.SelfInjectedExtraInfo);
+            Check("self-injected VK_1 passes through hook without triggering editor shortcut",
+                !selfInjectedDown && !selfInjectedUp && k.Reason == "self-injected" && firedKeys.Count == 0,
+                k.Reason);
+
+            // Real user VK_1 while editor active still triggers shortcut "1"
+            var realOneDown = Press(k, vkDigitOne, 140);
+            Release(k, vkDigitOne, 150);
+            Check("user-pressed VK_1 while editor active still triggers shortcut 1",
+                realOneDown && firedKeys.Count == 1 && firedKeys[0] == "1");
+        }
+
+        // 3. Japanese composing Space -> VK_CONVERT (virtual-key mode wScan=0); Shift+Space -> PostSpace fallback
+        ResetEnv();
+        textInput = true;
+        textComposing = true;
+        currentHkl = hklJaJp;
+        using (var k = CreateKeys())
+        {
+            var jaDown = Press(k, vkSpace, 200);
+            DrainAsync();
+            var jaUp = Release(k, vkSpace, 240);
+            Check("ja-JP composing Space injects VK_CONVERT in virtual-key mode (wScan=0) and swallows KeyUp",
+                jaDown && jaUp && k.Reason == "space-ime-convert-up" && postedKeys.Count == 0
+                && injectedKeys.Count == 1
+                && injectedKeys[0].Vk == vkConvert && injectedKeys[0].Scan == 0
+                && injectedKeys[0].Extra == GlobalKeys.SelfInjectedExtraInfo);
+
+            // Self-injected VK_CONVERT passes straight through
+            var selfConvert = Press(k, vkConvert, 250, GlobalKeys.SelfInjectedExtraInfo);
+            Check("self-injected VK_CONVERT passes through hook", !selfConvert && k.Reason == "self-injected");
+
+            // Japanese Shift+Space while composing -> safe PostSpace fallback, no SendInput
+            injectedKeys.Clear();
+            postedKeys.Clear();
+            physicalDown.Add(vkShift);
+            var shiftSpaceDown = Press(k, vkSpace, 300);
+            var shiftSpaceUp = Release(k, vkSpace, 340);
+            physicalDown.Remove(vkShift);
+            Check("ja-JP composing Shift+Space uses safe PostSpace fallback without SendInput",
+                shiftSpaceDown && shiftSpaceUp && pendingAsync.Count == 0 && injectedKeys.Count == 0
+                && postedKeys.Count == 2 && postedKeys[0].Msg == wmKeyDown && postedKeys[0].Vk == vkSpace
+                && postedKeys[1].Msg == wmKeyUp && postedKeys[1].Vk == vkSpace);
+        }
+
+        // 4. Traditional Chinese & Korean composing Space -> safe PostSpace fallback
+        foreach (var fallbackHkl in new[] { hklZhTw, hklZhHk, hklKoKr, IntPtr.Zero })
+        {
+            ResetEnv();
+            textInput = true;
+            textComposing = true;
+            currentHkl = fallbackHkl;
+            using var k = CreateKeys();
+            var d = Press(k, vkSpace, 400);
+            var u = Release(k, vkSpace, 430);
+            Check($"fallback HKL 0x{fallbackHkl.ToInt64():X} composing Space posts Space safely without SendInput",
+                d && u && pendingAsync.Count == 0 && injectedKeys.Count == 0
+                && postedKeys.Count == 2 && postedKeys[0].Msg == wmKeyDown && postedKeys[1].Msg == wmKeyUp);
+        }
+
+        // 5. Async pre-injection guard aborts when context changes before worker executes, and allows SaveFileDialog IME
+        foreach (var abortCase in new[]
+        {
+            "compose-ended", "input-blurred", "window-switched", "modal-changed",
+            "off-screen", "disposed", "modifier-pressed", "layout-changed",
+        })
+        {
+            ResetEnv();
+            textInput = true;
+            textComposing = true;
+            currentHkl = hklZhCn;
+            var k = CreateKeys();
+            Press(k, vkSpace, 500);
+            switch (abortCase)
+            {
+                case "compose-ended": textComposing = false; break;
+                case "input-blurred": textInput = false; break;
+                case "window-switched": foreground = hwndModal; break;
+                case "modal-changed": nativeModal = true; break;
+                case "off-screen": onScreen = false; break;
+                case "disposed": k.Dispose(); break;
+                case "modifier-pressed": physicalDown.Add(vkShift); break;
+                case "layout-changed": currentHkl = hklJaJp; break;
+            }
+            DrainAsync();
+            Check($"async IME injection aborts on pre-guard failure: {abortCase}", injectedKeys.Count == 0);
+            k.Dispose();
+        }
+
+        ResetEnv();
+        nativeModal = true;
+        textInput = true;
+        textComposing = true;
+        foreground = hwndModal;
+        currentHkl = hklJaJp;
+        using (var k = CreateKeys())
+        {
+            Press(k, vkSpace, 600);
+            DrainAsync();
+            Release(k, vkSpace, 630);
+            Check("native modal IME composing Space injects VK_CONVERT when modal stays active",
+                injectedKeys.Count == 1 && injectedKeys[0].Vk == vkConvert && injectedKeys[0].Scan == 0);
+        }
+
+        // 6. Hold state locking: Space (ImeCommit/ImeConvert/TextInput), Return, Escape
+        ResetEnv();
+        textInput = true;
+        textComposing = true;
+        currentHkl = hklZhCn;
+        using (var k = CreateKeys())
+        {
+            Press(k, vkSpace, 1000);
+            DrainAsync();
+            textComposing = false; // candidate committed while user still holds Space
+            var repeatSwallowed = Press(k, vkSpace, 1300);
+            var upSwallowed = Release(k, vkSpace, 1350);
+            Check("held zh-CN Space stays locked in ImeCommit after composition ends without leaking or posting spaces",
+                repeatSwallowed && upSwallowed && injectedKeys.Count == 1 && pendingAsync.Count == 0 && postedKeys.Count == 0);
+
+            // TextInput Space where textInput turns false mid-hold must stay swallowed (never close QuickLook)
+            textInput = true;
+            textComposing = false;
+            Press(k, vkSpace, 2000);
+            textInput = false;
+            var spaceRepeatAfterBlur = Press(k, vkSpace, 2200);
+            var spaceUpAfterBlur = Release(k, vkSpace, 2250);
+            Check("held TextInput Space stays swallowed if input blurs mid-hold without posting stray spaces",
+                spaceRepeatAfterBlur && spaceUpAfterBlur && postedKeys.Count == 1 && postedKeys[0].Msg == wmKeyDown);
+
+            // TextInput Return where textInput turns false mid-hold must not fire enter/edit-guard
+            postedKeys.Clear();
+            firedKeys.Clear();
+            textInput = true;
+            Press(k, vkReturn, 3000);
+            textInput = false;
+            var retRepeat = Press(k, vkReturn, 3200);
+            var retUp = Release(k, vkReturn, 3250);
+            Check("held TextInput Return stays swallowed after submit without firing viewer enter",
+                retRepeat && retUp && firedKeys.Count == 0 && postedKeys.Count == 1 && postedKeys[0].Msg == wmKeyDown);
+        }
+
+        // 7. Cross-window KeyUp suppression (no mis-posting WM_KEYUP to Notepad)
+        ResetEnv();
+        textInput = true;
+        textComposing = false;
+        using (var k = CreateKeys())
+        {
+            Press(k, vkSpace, 4000);
+            foreground = hwndNotepad;
+            var spaceUp = Release(k, vkSpace, 4100);
+            Check("cross-window Space KeyUp resets state and never posts WM_KEYUP to foreign window",
+                spaceUp && k.Reason == "space-text-input-up-suppressed"
+                && postedKeys.Count == 1 && postedKeys[0].Msg == wmKeyDown);
+
+            postedKeys.Clear();
+            foreground = hwndPreview;
+            Press(k, vkReturn, 4200);
+            foreground = hwndNotepad;
+            var retUp = Release(k, vkReturn, 4300);
+            Check("cross-window Return KeyUp resets state and never posts WM_KEYUP to foreign window",
+                retUp && k.Reason == "return-text-input-up-suppressed"
+                && postedKeys.Count == 1 && postedKeys[0].Msg == wmKeyDown);
+        }
+
+        // 8. Cross-window lost KeyUp self-healing (window switch, unrelated key reconciliation, and repeat timeout)
+        ResetEnv();
+        textInput = true;
+        textComposing = true;
+        currentHkl = hklZhCn;
+        using (var k = CreateKeys())
+        {
+            // 8a. Lose KeyUp across window switch -> Space in Notepad passes through
+            Press(k, vkSpace, 5000);
+            DrainAsync();
+            physicalDown.Remove(vkSpace); // lost KeyUp
+            foreground = hwndNotepad;
+            var notepadSpace = Press(k, vkSpace, 5100);
+            Release(k, vkSpace, 5150);
+            Check("lost Space KeyUp self-heals when pressing Space in another window", !notepadSpace);
+
+            // 8b. Lose KeyUp in elevated window -> unrelated key reconciles stale Space/shortcut state
+            foreground = hwndPreview;
+            textInput = false;
+            textComposing = false;
+            Press(k, vkW, 5200);
+            Check("initial W shortcut fires once", firedKeys.Count == 1 && firedKeys[0] == "w");
+            physicalDown.Remove(vkW); // simulate lost KeyUp in elevated window
+            Press(k, vkA, 5300); // unrelated key triggers ReconcileLostKeyUps
+            Release(k, vkA, 5320);
+            Press(k, vkW, 5400);
+            Release(k, vkW, 5450);
+            Check("lost W KeyUp self-heals on unrelated key so next W fires immediately",
+                firedKeys.Count == 2 && firedKeys[1] == "w");
+
+            // 8c. Same window + lost KeyUp with no other key in between -> timeout self-heals
+            injectedKeys.Clear();
+            textInput = true;
+            textComposing = true;
+            Press(k, vkSpace, 6000);
+            DrainAsync();
+            physicalDown.Remove(vkSpace); // lost KeyUp
+            Press(k, vkSpace, 8000); // > 1500ms gap in same window
+            DrainAsync();
+            Release(k, vkSpace, 8050);
+            Check("lost Space KeyUp in same window self-heals after repeat timeout",
+                injectedKeys.Count == 2);
+        }
+
+        // 9. Native modal close race on Esc / Return + _guardedHeld arrow/F5 state changes
+        ResetEnv();
+        nativeModal = true;
+        foreground = hwndModal;
+        using (var k = CreateKeys())
+        {
+            var escDown = Press(k, vkEscape, 9000);
+            // Modal closes immediately on Esc KeyDown
+            nativeModal = false;
+            foreground = hwndPreview;
+            var escClosedRepeat = Press(k, vkEscape, 9200);
+            var escUp = Release(k, vkEscape, 9250);
+            Check("modal Esc close swallows repeat and KeyUp without posting to preview or firing escape",
+                escDown && escClosedRepeat && escUp
+                && k.Reason == "modal-esc-up-suppressed"
+                && postedKeys.Count == 1 && postedKeys[0].Msg == wmKeyDown
+                && firedKeys.Count == 0);
+
+            // Fresh Esc after modal closed works normally
+            var freshEsc = Press(k, vkEscape, 9400);
+            Release(k, vkEscape, 9450);
+            Check("fresh Esc after modal close dispatches escape normally",
+                freshEsc && firedKeys.Count == 1 && firedKeys[0] == "escape");
+
+            // Same for Return closing native modal
+            postedKeys.Clear();
+            firedKeys.Clear();
+            nativeModal = true;
+            foreground = hwndModal;
+            var retDown = Press(k, vkReturn, 9500);
+            nativeModal = false;
+            foreground = hwndPreview;
+            var retClosedRepeat = Press(k, vkReturn, 9700);
+            var retUp = Release(k, vkReturn, 9750);
+            Check("modal Return close swallows repeat and KeyUp without posting to preview or firing enter",
+                retDown && retClosedRepeat && retUp
+                && k.Reason == "modal-return-up-suppressed"
+                && postedKeys.Count == 1 && postedKeys[0].Msg == wmKeyDown
+                && firedKeys.Count == 0);
+
+            // Arrow/F5 in dirty edit mode clean up _guardedHeld even if TextInputActive flips true before KeyUp
+            editorActive = true;
+            editorDirty = true;
+            textInput = false;
+            var leftDown = Press(k, vkLeft, 9800);
+            textInput = true; // input focused before arrow KeyUp
+            var leftUp = Release(k, vkLeft, 9850);
+            textInput = false;
+            var leftDownAgain = Press(k, vkLeft, 9900);
+            Release(k, vkLeft, 9950);
+            Check("dirty edit arrow cleans up _guardedHeld even when TextInputActive flips before KeyUp",
+                leftDown && leftUp && leftDownAgain
+                && firedKeys.Count(x => x == "edit-guard-blocked") == 2);
+
+            var f5Down = Press(k, vkF5, 9960);
+            editorDirty = false;
+            var f5Repeat = Press(k, vkF5, 9970);
+            var f5Up = Release(k, vkF5, 9980);
+            Check("dirty edit F5 stays swallowed on repeat and cleans up on KeyUp",
+                f5Down && f5Repeat && f5Up && firedKeys.Count(x => x == "f5-blocked") == 1);
+        }
+
+        // 10. Dirty edit mode Esc while IME composing forwards Esc to cancel IME, then next Esc guards dirty edit
+        ResetEnv();
+        editorActive = true;
+        editorDirty = true;
+        textInput = true;
+        textComposing = true;
+        using (var k = CreateKeys())
+        {
+            var escComposeDown = Press(k, vkEscape, 10000);
+            textComposing = false; // IME canceled composition on KeyDown
+            var escComposeRepeat = Press(k, vkEscape, 10200);
+            var escComposeUp = Release(k, vkEscape, 10250);
+            Check("dirty edit Esc during IME composition forwards Esc to cancel IME and locks hold without edit-guard",
+                escComposeDown && escComposeRepeat && escComposeUp
+                && firedKeys.Count == 0
+                && postedKeys.Count == 2 && postedKeys[0].Msg == wmKeyDown && postedKeys[0].Vk == vkEscape
+                && postedKeys[1].Msg == wmKeyUp && postedKeys[1].Vk == vkEscape);
+
+            // Next Esc (no longer composing) triggers edit-guard-blocked
+            postedKeys.Clear();
+            var escGuardDown = Press(k, vkEscape, 10400);
+            Release(k, vkEscape, 10450);
+            Check("second Esc after IME cancel in dirty edit triggers edit-guard-blocked",
+                escGuardDown && postedKeys.Count == 0
+                && firedKeys.Count == 1 && firedKeys[0] == "edit-guard-blocked");
+        }
+
+        // 11. Modal close race on Space, and modal Esc/Return close returning foreground to Explorer (ShowActivated=False)
+        ResetEnv();
+        nativeModal = true;
+        textInput = true;
+        foreground = hwndModal;
+        using (var k = CreateKeys())
+        {
+            var modalSpaceDown = Press(k, vkSpace, 11000);
+            nativeModal = false;
+            textInput = false;
+            foreground = hwndPreview;
+            var modalSpaceRepeat = Press(k, vkSpace, 11150);
+            var modalSpaceUp = Release(k, vkSpace, 11200);
+            Check("modal Space close swallows repeat and suppresses KeyUp without leaking Space to QuickLook",
+                modalSpaceDown && modalSpaceRepeat && modalSpaceUp
+                && k.Reason == "modal-space-up-suppressed"
+                && postedKeys.Count == 1 && postedKeys[0].Msg == wmKeyDown
+                && firedKeys.Count == 0);
+
+            postedKeys.Clear();
+            firedKeys.Clear();
+            nativeModal = true;
+            foreground = hwndModal;
+            Press(k, vkEscape, 11300);
+            nativeModal = false;
+            foreground = hwndExplorer;
+            var escExplorerRepeat = Press(k, vkEscape, 11400);
+            var escExplorerUp = Release(k, vkEscape, 11450);
+            Check("modal Esc close restoring foreground to Explorer still swallows repeat without firing escape",
+                escExplorerRepeat && escExplorerUp
+                && k.Reason == "modal-esc-up-suppressed"
+                && firedKeys.Count == 0);
+
+            postedKeys.Clear();
+            firedKeys.Clear();
+            nativeModal = true;
+            foreground = hwndModal;
+            Press(k, vkReturn, 11500);
+            nativeModal = false;
+            foreground = hwndExplorer;
+            var retExplorerRepeat = Press(k, vkReturn, 11600);
+            var retExplorerUp = Release(k, vkReturn, 11650);
+            Check("modal Return close restoring foreground to Explorer still swallows repeat without firing enter",
+                retExplorerRepeat && retExplorerUp
+                && k.Reason == "modal-return-up-suppressed"
+                && firedKeys.Count == 0);
+        }
+
+        // 12. Stale TextInputActive while foreground is Explorer must not bypass dirty-edit Space or Arrow guards
+        ResetEnv();
+        editorActive = true;
+        editorDirty = true;
+        textInput = true; // stale async WebView2 focus state
+        foreground = hwndExplorer;
+        using (var k = CreateKeys())
+        {
+            var spaceBlocked = Press(k, vkSpace, 12000);
+            var spaceUp = Release(k, vkSpace, 12050);
+            var arrowBlocked = Press(k, vkLeft, 12100);
+            var arrowUp = Release(k, vkLeft, 12150);
+            Check("stale TextInputActive in Explorer does not bypass dirty-edit Space and Arrow guards",
+                spaceBlocked && spaceUp && arrowBlocked && arrowUp
+                && postedKeys.Count == 0
+                && firedKeys.Count == 2
+                && firedKeys[0] == "edit-guard-blocked" && firedKeys[1] == "edit-guard-blocked");
+        }
     }
 
     private static string FindRepositoryRoot()

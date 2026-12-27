@@ -8,13 +8,13 @@ import {
 } from './format.js';
 import { setIcon } from './icons.js';
 import { readStored, writeStored } from './storage.js';
-import { matchActivityPreset } from './activity-presets.js';
+import { matchActivityType } from './activity-presets.js';
 import { resolveSummaryHeading } from './track-name-policy.js';
 
 function formatActivityType(value) {
   if (!value) return '';
-  const preset = matchActivityPreset(value);
-  return preset ? t(`activity.${preset}`) : String(value).trim();
+  const matched = matchActivityType(value);
+  return matched ? t(`activity.${matched}`) : String(value).trim();
 }
 
 const DETAILS_KEY = 'infoDetails';

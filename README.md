@@ -3,28 +3,28 @@
 
 # 一瞥山 · QuickLook.Plugin.TrailViewer
 
-简体中文 | [English](README.en.md)
+简体中文 | [English](README.en.md) | [官网](https://1.wtod.fun)
 
 </div>
 
-**一瞥山**（QuickLook.Plugin.TrailViewer）是一款 Windows QuickLook 户外轨迹预览插件，支持 GPX、KML、KMZ、FIT、TCX 和 GeoJSON。在资源管理器中选中轨迹文件按 <kbd>Space</kbd>，无需打开地图软件即可查看路线、3D 地形、航点照片和海拔剖面。
+**一瞥山**（QuickLook.Plugin.TrailViewer）是一款 Windows QuickLook 户外轨迹预览插件，支持 GPX、KML、KMZ、FIT、TCX 和 GeoJSON。在资源管理器中选中轨迹文件按 <kbd>Space</kbd>，无需打开地图软件即可查看路线、3D 地形、航点照片、海拔剖面与年度轨迹回顾。
 
 <table>
   <tr>
     <th width="50%" align="center">ClimbPro 主坡段与瑞士纸境</th>
-    <th width="50%" align="center">航点照片卡片与语义速览</th>
+    <th width="50%" align="center">航点照片卡片与液态玻璃</th>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="site/assets/screenshot-climbpro.webp" alt="瑞士纸境主题下的地形底图、ClimbPro 主坡段识别与多日行程海拔剖面" width="100%"></td>
-    <td width="50%" align="center"><img src="site/assets/screenshot-waypoints.webp" alt="卫星底图下的航点竖幅照片卡片与补给语义筛选列表" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/case-climbpro.webp" alt="瑞士纸境主题下的地形底图、ClimbPro 主坡段识别与多日行程海拔剖面" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/case-waypoints.webp" alt="液态玻璃主题与卫星底图下的航点竖幅照片卡片与补给语义筛选列表" width="100%"></td>
   </tr>
   <tr>
     <th width="50%" align="center">无损轨迹编辑器</th>
-    <th width="50%" align="center">3D 立体地形与统一工具箱</th>
+    <th width="50%" align="center">全屏年度轨迹回顾（8 张路牌海报）</th>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="site/assets/screenshot-editor.webp" alt="无损轨迹编辑器的剪辑拼接面板、分段列表与海拔剖面裁剪" width="100%"></td>
-    <td width="50%" align="center"><img src="site/assets/screenshot-layers.webp" alt="冷岩墨主题下的按需 3D 立体地形、统一工具箱与离线日照时刻" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/case-editor.webp" alt="无损轨迹编辑器的剪辑拼接面板、分段列表与海拔剖面裁剪" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/case-recap.webp" alt="液态主题下的全屏个人年度轨迹回顾，展示 8 张 9:16 登山路牌海报与隐私模式" width="100%"></td>
   </tr>
 </table>
 
@@ -71,7 +71,7 @@
 
 - **无损轨迹编辑**：工具箱顶部一键进入轨迹编辑器，覆盖 **基础信息**（顶栏点击修改标题、活动类型与简介）、**剪辑拼接**（剖面裁剪、点击拆分、分段合并、外部 GPX/KML 拼接）、**清洗优化**（漂移点清洗、高程处理含 AWS Terrarium DEM 一键补全海拔与三档平滑、抽稀）、**路线方向**（反转、往返、闭合环线、改起点）、**绘制修点**（手绘补线、顶点微调、框选擦除）、**时间轴**（时间平移、坡度估算虚拟时间轴）与 **航点批量工具**（沿轨重排、去重、自动里程点），全程支持撤销与重做。
 - **多格式保存与离线打包**：支持导出 GPX / KML / KMZ（可选离线打包外链照片，完整保留时间与心率）/ GeoJSON / TCX / CSV，GPX / KML / KMZ 均支持同格式覆盖并自动留存 `.bak` 备份。
-- **叠加图与附件导出**：支持导出方版、竖版和横版透明 PNG 轨迹叠加图（提供实时预览、黑/白/瑞士三套墨色与底衬、仅轨迹极简模式及底部海拔轮廓剪影）；支持将内置图片、Data URI 和 HTTPS 外链图片导出到轨迹旁（三路并发与断点续传）。
+- **叠加图与附件导出**：支持导出方版、竖版和横版透明 PNG / SVG 轨迹叠加图（提供实时预览、黑/白/瑞士三套墨色与底衬、仅轨迹极简模式及底部海拔轮廓剪影）；支持将内置图片、Data URI 和 HTTPS 外链图片导出到轨迹旁（三路并发与断点续传）。
 - **个人年度轨迹回顾（8 张 9:16 海报，按需懒加载）**：叠入 **2 条及以上** 参考轨迹（共 ≥ 3 条）时顶部浮现 **✦ 年度报告** 入口，每年 12 月 1 日 – 次年 1 月 31 日顶栏提供限时入口 **`✦ YYYY`**，并支持 `Ctrl+K` 与选轨弹窗打开；全屏预览并自动暂停背景地图渲染，生成 8 张 `1080×1920` 海报——年度封面（默认显示山名，支持「山名 / 日期 / 隐藏」切换）、中国省界与世界足迹地图、海拔区间图、12 月柱图与 52 周热力图、巅峰一役（带地形阴影与等高线）、24 小时出发/收尾时段图、**心率记录**（含心率轨迹时自动解锁，展示点阵峰值心率、5 档强度区间、高负荷路线心率/海拔叠加剖面与上下坡心率对比）以及徒步画像；支持一键 **隐私模式**（隐去地区、经纬网格、坐标与具体日期，并将 52 周热力图切换为周一至周日出行偏好曲线）、自动清洗与车程截断（支持一键恢复）、**暗夜 / 雪线 / 蓝调 / 液态** 四套主题、原图缩放预览及单张/批量 PNG 导出。
 - **路线自动命名与源文件重命名**：优先使用有效文件名，未命名轨迹结合内置离线山峰库与本地路线匹配自动识别（可选开启「路标互助」匿名共享）；支持单轨预览快捷改名，以及在年度回顾内按 3 套模板批量规范重命名源文件（支持跳过提示、不覆盖同名与一键撤销）。
 
@@ -91,7 +91,7 @@
 - **GPX 1.0 / 1.1**：轨迹、航点、心率扩展与外链照片
 - **KML 2.2**：`LineString`、`gx:Track`、`MultiGeometry`、`LinearRing` 闭合多边形及 `gx:SimpleArrayData` 逐点心率
 - **KMZ**：压缩包内嵌与外链照片，单包总上限 `1088 MB`（内嵌图片上限 `1000 张 / 1 GB`，内含 `.kml` 文档上限 `64 MB`）
-- **FIT**：带 GPS 记录、压缩时间戳、海拔、心率和路线点的活动/路线（暂停后位移 ≥ 30 米自动拆段防直线跳变，单文件打开无 GPS 室内活动时展示运动摘要；步频、功率、温度与训练步骤暂不展示）
+- **FIT**：带 GPS 记录、压缩时间戳、海拔、心率、运动类型和路线点的活动/路线（暂停后位移 ≥ 30 米自动拆段防直线跳变，单文件打开无 GPS 室内活动时展示运动摘要；步频、功率、温度与训练步骤暂不展示）
 - **TCX / GeoJSON**：支持训练中心 XML（轨迹、海拔、心率、航点）与 GeoJSON（轨迹线、点位与多边形区域）按需懒加载预览
 
 **编辑导出格式：**
