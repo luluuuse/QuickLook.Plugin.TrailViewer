@@ -381,6 +381,7 @@ body.no-map .gpx-track-casing {
 .gpx-pin {
   background: none;
   border: 0;
+  contain: layout style;
 }
 
 .pin-symbol-wrap {

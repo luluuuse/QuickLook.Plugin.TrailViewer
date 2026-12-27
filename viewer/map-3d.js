@@ -51,6 +51,40 @@ export const MAX_PITCH = 70;
 export const DEFAULT_BEARING = 0;
 export const ROTATE_BEARING_SENSITIVITY = 0.22;
 export const ROTATE_PITCH_SENSITIVITY = 0.18;
+const ROTATE_INERTIA_DECAY = 6.5;
+const ROTATE_INERTIA_MIN_START_DEG_PER_SEC = 12;
+const ROTATE_INERTIA_STOP_DEG_PER_SEC = 4;
+const ROTATE_INERTIA_MAX_VEL_DEG_PER_SEC = 280;
+const SCALE_THROTTLE_MS = 130;
+
+/**
+ * Advances 3D rotation inertia by one damped frame step and clamps pitch within [0, maxPitch].
+ * @param {{ bearing: number, pitch: number, bearingVel: number, pitchVel: number, dtSec: number, maxPitch?: number }} state
+ */
+export function stepRotationInertia({
+  bearing,
+  pitch,
+  bearingVel,
+  pitchVel,
+  dtSec,
+  maxPitch = MAX_PITCH,
+}) {
+  const dt = Math.max(0.001, Math.min(0.08, Number.isFinite(dtSec) ? dtSec : 0.016));
+  const decay = Math.exp(-dt * ROTATE_INERTIA_DECAY);
+  const nextBearing = bearing + bearingVel * dt;
+  const rawPitch = pitch + pitchVel * dt;
+  const clampedPitch = Math.max(0, Math.min(maxPitch, rawPitch));
+  const nextBearingVel = bearingVel * decay;
+  const nextPitchVel = rawPitch === clampedPitch ? pitchVel * decay : 0;
+  const active = Math.hypot(nextBearingVel, nextPitchVel) >= ROTATE_INERTIA_STOP_DEG_PER_SEC;
+  return {
+    bearing: nextBearing,
+    pitch: clampedPitch,
+    bearingVel: active ? nextBearingVel : 0,
+    pitchVel: active ? nextPitchVel : 0,
+    active,
+  };
+}
 
 const MIN_EXAGGERATION = 0.5;
 const MAX_EXAGGERATION = 3.0;
@@ -1075,6 +1109,8 @@ export function createMap3D() {
   let pendingActions = [];
   let firstFrameRaf = 0;
   let baseLayerRaf = 0;
+  let isFollowJumping = false;
+  let cancelRotateInertiaFn = null;
 
   function runWhenReady(fn) {
     if (!map) return;
@@ -1193,6 +1229,7 @@ export function createMap3D() {
       pitch: 0,
       bearing: 0,
       maxPitch: MAX_PITCH,
+      pixelRatio: Math.min(2, (typeof window !== 'undefined' && Number(window.devicePixelRatio)) || 1),
       anisotropicFilterPitch: 25,
       centerClampedToGround: true,
       fadeDuration: 0,
@@ -1224,6 +1261,63 @@ export function createMap3D() {
     let rotateRaf = 0;
     let pendingRotateDx = 0;
     let pendingRotateDy = 0;
+    let rotateBearingVel = 0;
+    let rotatePitchVel = 0;
+    let lastRotateMoveMs = 0;
+    let rotateInertiaRaf = 0;
+    let rotateInertiaActive = false;
+    let rotateInertiaLastMs = 0;
+
+    const set3DDragging = (active) => {
+      if (typeof document === 'undefined' || !document.body) return;
+      document.body.classList.toggle('is-map-dragging', active);
+    };
+
+    const cancelRotateInertia = () => {
+      const wasActive = rotateInertiaActive || Boolean(rotateInertiaRaf);
+      if (rotateInertiaRaf) {
+        cancelAnimationFrame(rotateInertiaRaf);
+        rotateInertiaRaf = 0;
+      }
+      rotateInertiaActive = false;
+      rotateBearingVel = 0;
+      rotatePitchVel = 0;
+      rotateInertiaLastMs = 0;
+      if (wasActive && !rotating) set3DDragging(false);
+    };
+    cancelRotateInertiaFn = cancelRotateInertia;
+
+    const stepInertiaFrame = (nowMs) => {
+      rotateInertiaRaf = 0;
+      if (!map || !rotateInertiaActive) {
+        rotateInertiaActive = false;
+        if (!rotating) set3DDragging(false);
+        return;
+      }
+      const dtSec = rotateInertiaLastMs > 0
+        ? Math.max(0.004, Math.min(0.064, (nowMs - rotateInertiaLastMs) / 1000))
+        : 0.016;
+      rotateInertiaLastMs = nowMs;
+      const stepped = stepRotationInertia({
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+        bearingVel: rotateBearingVel,
+        pitchVel: rotatePitchVel,
+        dtSec,
+        maxPitch: MAX_PITCH,
+      });
+      rotateBearingVel = stepped.bearingVel;
+      rotatePitchVel = stepped.pitchVel;
+      rotateInertiaActive = stepped.active;
+      map.jumpTo({ bearing: stepped.bearing, pitch: stepped.pitch });
+      if (rotateInertiaActive) {
+        rotateInertiaRaf = requestAnimationFrame(stepInertiaFrame);
+      } else {
+        rotateInertiaLastMs = 0;
+        if (!rotating) set3DDragging(false);
+      }
+    };
+
     const flushRotate = () => {
       rotateRaf = 0;
       if (!map || (pendingRotateDx === 0 && pendingRotateDy === 0)) return;
@@ -1242,6 +1336,7 @@ export function createMap3D() {
       }
       pendingRotateDx = 0;
       pendingRotateDy = 0;
+      cancelRotateInertia();
     };
     signal.addEventListener('abort', cancelRotateRaf, { once: true });
     const releasePointerHold = () => {
@@ -1256,6 +1351,7 @@ export function createMap3D() {
     window.addEventListener('blur', releasePointerHold, { signal });
 
     canvas.addEventListener('pointerdown', (event) => {
+      cancelRotateInertia();
       if (followEnabled && (event.button === 0 || event.button === 2)) {
         // Pause follow jumpTo() immediately on pointerdown so MapLibre's dragPan handler is never cancelled by map.stop()
         followPointerDown = true;
@@ -1268,6 +1364,9 @@ export function createMap3D() {
       event.stopPropagation();
       rotating = true;
       rotateMoved = false;
+      rotateBearingVel = 0;
+      rotatePitchVel = 0;
+      lastRotateMoveMs = 0;
       activePointerId = event.pointerId;
       lastX = event.clientX;
       lastY = event.clientY;
@@ -1280,11 +1379,27 @@ export function createMap3D() {
       const dx = event.clientX - lastX;
       const dy = event.clientY - lastY;
       if (!rotateMoved && Math.hypot(dx, dy) < 2) return;
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (!rotateMoved) {
         rotateMoved = true;
+        set3DDragging(true);
         beginElasticFollowHold();
         onUserInteract?.();
       }
+      const dtSec = lastRotateMoveMs > 0
+        ? Math.max(0.004, Math.min(0.08, (nowMs - lastRotateMoveMs) / 1000))
+        : 0.016;
+      const instBearingVel = Math.max(
+        -ROTATE_INERTIA_MAX_VEL_DEG_PER_SEC,
+        Math.min(ROTATE_INERTIA_MAX_VEL_DEG_PER_SEC, (dx * ROTATE_BEARING_SENSITIVITY) / dtSec),
+      );
+      const instPitchVel = Math.max(
+        -ROTATE_INERTIA_MAX_VEL_DEG_PER_SEC,
+        Math.min(ROTATE_INERTIA_MAX_VEL_DEG_PER_SEC, (-dy * ROTATE_PITCH_SENSITIVITY) / dtSec),
+      );
+      rotateBearingVel = rotateBearingVel * 0.45 + instBearingVel * 0.55;
+      rotatePitchVel = rotatePitchVel * 0.45 + instPitchVel * 0.55;
+      lastRotateMoveMs = nowMs;
       lastX = event.clientX;
       lastY = event.clientY;
       pendingRotateDx += dx;
@@ -1296,14 +1411,29 @@ export function createMap3D() {
 
     const stopRotate = (event) => {
       if (!rotating || (event && event.pointerId !== activePointerId)) return;
-      rotating = false;
       if (rotateRaf) {
         cancelAnimationFrame(rotateRaf);
         flushRotate();
       }
+      let startedInertia = false;
       if (rotateMoved) {
         rotateMoved = false;
         releaseElasticFollowHold();
+        const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const fresh = lastRotateMoveMs > 0 && (nowMs - lastRotateMoveMs) < 90;
+        if (fresh && !prefersReducedMotion()
+          && Math.hypot(rotateBearingVel, rotatePitchVel) >= ROTATE_INERTIA_MIN_START_DEG_PER_SEC) {
+          startedInertia = true;
+          rotateInertiaActive = true;
+          rotateInertiaLastMs = nowMs;
+          rotateInertiaRaf = requestAnimationFrame(stepInertiaFrame);
+        }
+      }
+      rotating = false;
+      if (!startedInertia) {
+        rotateBearingVel = 0;
+        rotatePitchVel = 0;
+        set3DDragging(false);
       }
       try { canvas.releasePointerCapture(activePointerId); } catch {}
       activePointerId = null;
@@ -1374,10 +1504,21 @@ export function createMap3D() {
     });
 
     let scaleFrame = 0;
+    let scaleTrailingTimer = 0;
     let lastScaleEmitMs = 0;
     let lastScaleZoom = NaN;
     let lastScalePitch = NaN;
     let lastCompassBearingQ = NaN;
+    const clearScaleTimers = () => {
+      if (scaleFrame) {
+        cancelAnimationFrame(scaleFrame);
+        scaleFrame = 0;
+      }
+      if (scaleTrailingTimer) {
+        clearTimeout(scaleTrailingTimer);
+        scaleTrailingTimer = 0;
+      }
+    };
     const emitScale = () => {
       scaleFrame = 0;
       if (!map || !onScaleChange) return;
@@ -1404,10 +1545,19 @@ export function createMap3D() {
       }
       onScaleChange(computeScaleMetrics(metersPerPx));
     };
+    const scheduleScaleImmediate = () => {
+      if (!onScaleChange) return;
+      if (scaleTrailingTimer) {
+        clearTimeout(scaleTrailingTimer);
+        scaleTrailingTimer = 0;
+      }
+      if (!scaleFrame) scaleFrame = requestAnimationFrame(emitScale);
+    };
     const scheduleScale = () => {
       if (!onScaleChange || scaleFrame) return;
+      const now = performance.now();
+      const elapsed = now - lastScaleEmitMs;
       if (playbackFollowActive && map) {
-        const elapsed = performance.now() - lastScaleEmitMs;
         if (
           elapsed < 250
           && Math.abs(map.getZoom() - lastScaleZoom) < 0.05
@@ -1415,16 +1565,24 @@ export function createMap3D() {
         ) {
           return;
         }
+      } else if (elapsed < SCALE_THROTTLE_MS) {
+        if (!scaleTrailingTimer) {
+          scaleTrailingTimer = setTimeout(() => {
+            scaleTrailingTimer = 0;
+            if (!scaleFrame && map) scaleFrame = requestAnimationFrame(emitScale);
+          }, Math.max(16, SCALE_THROTTLE_MS - elapsed));
+        }
+        return;
       }
       scaleFrame = requestAnimationFrame(emitScale);
     };
     if (onScaleChange) {
       refreshScaleFn = emitScale;
       map.on('move', scheduleScale);
-      map.on('resize', scheduleScale);
+      map.on('moveend', scheduleScaleImmediate);
+      map.on('resize', scheduleScaleImmediate);
       signal.addEventListener('abort', () => {
-        if (scaleFrame) cancelAnimationFrame(scaleFrame);
-        scaleFrame = 0;
+        clearScaleTimers();
         refreshScaleFn = null;
       });
     }
@@ -1437,14 +1595,29 @@ export function createMap3D() {
       lastCompassBearingQ = roundedQ;
       onCompassChange(formatCompassHeading(bearing));
     };
+    const on3DInteractStart = () => {
+      if (!isFollowJumping) set3DDragging(true);
+    };
+    map.on('movestart', on3DInteractStart);
     map.on('dragstart', () => {
+      cancelRotateInertia();
+      set3DDragging(true);
       beginElasticFollowHold();
       onUserInteract?.();
     });
     map.on('dragend', () => {
       releaseElasticFollowHold();
     });
+    map.on('zoomstart', on3DInteractStart);
+    map.on('rotatestart', on3DInteractStart);
+    map.on('pitchstart', on3DInteractStart);
+    map.on('moveend', () => {
+      if (!isFollowJumping && !rotating && !rotateInertiaActive) {
+        set3DDragging(false);
+      }
+    });
     map.on('wheel', () => {
+      cancelRotateInertia();
       if (followEnabled) {
         const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
         followWheelPendingUntilMs = nowMs + WHEEL_FOLLOW_GUARD_MS;
@@ -1463,7 +1636,7 @@ export function createMap3D() {
     }
 
     const mountedMap = map;
-    map.once('load', () => {
+    map.once('style.load', () => {
       if (map !== mountedMap || !map) return;
       registerPinIcons(map);
       bakedPlaybackStyles.clear();
@@ -1534,6 +1707,7 @@ export function createMap3D() {
 
   function resetNorth() {
     if (!map) return;
+    cancelRotateInertiaFn?.();
     map.easeTo({
       bearing: DEFAULT_BEARING,
       pitch: DEFAULT_PITCH,
@@ -1543,16 +1717,19 @@ export function createMap3D() {
 
   function zoomIn() {
     if (!map) return;
+    cancelRotateInertiaFn?.();
     map.zoomIn({ duration: prefersReducedMotion() ? 0 : 240 });
   }
 
   function zoomOut() {
     if (!map) return;
+    cancelRotateInertiaFn?.();
     map.zoomOut({ duration: prefersReducedMotion() ? 0 : 240 });
   }
 
   function fitBounds(bounds, { animate = true } = {}) {
     if (!map || !bounds) return;
+    cancelRotateInertiaFn?.();
     const sw = typeof bounds.getSouthWest === 'function' ? bounds.getSouthWest() : null;
     const ne = typeof bounds.getNorthEast === 'function' ? bounds.getNorthEast() : null;
     if (!sw || !ne) return;
@@ -1757,6 +1934,15 @@ export function createMap3D() {
       }
     }
 
+    const jumpFollow = (opts) => {
+      isFollowJumping = true;
+      try {
+        map.jumpTo(opts);
+      } finally {
+        isFollowJumping = false;
+      }
+    };
+
     if (followEngaging) {
       const alpha = 1 - Math.exp(-dtSec * 6.8);
       const nextLng = curCenter.lng + shortestAngleDiff(curCenter.lng, targetLon) * alpha;
@@ -1777,7 +1963,7 @@ export function createMap3D() {
       if (settled) {
         followEngaging = false;
         const groundEle = resolveGroundElevation(targetLon, targetLat);
-        map.jumpTo({
+        jumpFollow({
           center: [targetLon, targetLat],
           bearing: targetBearing,
           pitch: targetPitch,
@@ -1789,7 +1975,7 @@ export function createMap3D() {
       }
 
       const groundEle = resolveGroundElevation(nextLng, nextLat);
-      map.jumpTo({
+      jumpFollow({
         center: [nextLng, nextLat],
         bearing: nextBearing,
         pitch: nextPitch,
@@ -1802,7 +1988,7 @@ export function createMap3D() {
 
     // Locked-in steady follow: zero zoom churn so tile cache stays 100% warm at 60fps
     const groundEle = resolveGroundElevation(targetLon, targetLat);
-    map.jumpTo({
+    jumpFollow({
       center: [targetLon, targetLat],
       bearing: targetBearing,
       pitch: targetPitch,
@@ -1924,6 +2110,7 @@ export function createMap3D() {
   }
 
   function handlePlaybackCameraRotate() {
+    if (isFollowJumping) return;
     syncPlaybackSymbolLayer(false);
   }
 
@@ -2344,6 +2531,11 @@ export function createMap3D() {
     }
     interactionAbort?.abort();
     interactionAbort = null;
+    cancelRotateInertiaFn = null;
+    isFollowJumping = false;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('is-map-dragging');
+    }
     refreshScaleFn = null;
     followHoldNotify = null;
     pendingActions = [];

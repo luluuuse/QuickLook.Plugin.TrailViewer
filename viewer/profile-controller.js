@@ -615,17 +615,39 @@ function attachScrub({
   map.on('zoomstart', onUserMapMoveStart);
 
   function hidePlaybackArrow() {
+    if (playbackFollowActive) {
+      playbackFollowActive = false;
+      revealPoint?.(null, { follow: true });
+    }
     if (playbackArrow && playbackArrowOnMap) {
       playbackArrow.remove();
       playbackArrowOnMap = false;
     }
   }
 
-  let lastFollowPanMs = 0;
+  let playbackFollowActive = false;
   let playbackMarkerStyle = getSavedPlaybackMarkerStyle();
   let lastPlaybackBearing = 0;
   let lastPlaybackSpeed = 1;
   let lastPlaybackPlaying = false;
+  let lastAppliedSpeedStr = '';
+  let lastAppliedPaused = null;
+  let lastAppliedNode = null;
+
+  function syncPlaybackElementState(elNode) {
+    if (!elNode) return;
+    const speedStr = String(mapPlaybackAnimSpeed(lastPlaybackSpeed));
+    const paused = !lastPlaybackPlaying;
+    if (elNode !== lastAppliedNode || speedStr !== lastAppliedSpeedStr) {
+      elNode.style.setProperty('--pb-speed', speedStr);
+      lastAppliedSpeedStr = speedStr;
+    }
+    if (elNode !== lastAppliedNode || paused !== lastAppliedPaused) {
+      elNode.classList.toggle('is-paused', paused);
+      lastAppliedPaused = paused;
+    }
+    lastAppliedNode = elNode;
+  }
 
   /** @type {((styleId: string, opts?: any) => string) | null} */
   let renderMarkerHtml = null;
@@ -639,10 +661,7 @@ function attachScrub({
           playbackArrow.setIcon(buildPlaybackDivIcon(playbackMarkerStyle));
           const elNode = playbackArrow.getElement();
           updatePlaybackMarkerBearing(elNode, lastPlaybackBearing);
-          if (elNode) {
-            elNode.style.setProperty('--pb-speed', String(mapPlaybackAnimSpeed(lastPlaybackSpeed)));
-            elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
-          }
+          syncPlaybackElementState(elNode);
         }
         return renderMarkerHtml;
       }).catch(() => {
@@ -665,8 +684,7 @@ function attachScrub({
 
   function setPlaybackPlaying(isPlaying) {
     lastPlaybackPlaying = Boolean(isPlaying);
-    const elNode = playbackArrow?.getElement?.();
-    if (elNode) elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
+    syncPlaybackElementState(playbackArrow?.getElement?.());
   }
 
   function setPlaybackMarkerStyle(styleId) {
@@ -675,10 +693,7 @@ function attachScrub({
       playbackArrow.setIcon(buildPlaybackDivIcon(playbackMarkerStyle));
       const elNode = playbackArrow.getElement();
       updatePlaybackMarkerBearing(elNode, lastPlaybackBearing);
-      if (elNode) {
-        elNode.style.setProperty('--pb-speed', String(mapPlaybackAnimSpeed(lastPlaybackSpeed)));
-        elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
-      }
+      syncPlaybackElementState(elNode);
     }
   }
 
@@ -743,22 +758,13 @@ function attachScrub({
     lastPlaybackPlaying = Boolean(isPlaying);
     const elNode = playbackArrow.getElement();
     updatePlaybackMarkerBearing(elNode, lastPlaybackBearing);
-    if (elNode) {
-      elNode.style.setProperty('--pb-speed', String(mapPlaybackAnimSpeed(lastPlaybackSpeed)));
-      elNode.classList.toggle('is-paused', !lastPlaybackPlaying);
-    }
-    if (follow && !map._animatingZoom) {
-      const nowMs = performance.now();
-      if (nowMs - lastFollowPanMs >= 260) {
-        const size = map.getSize();
-        const pt = map.latLngToContainerPoint(latlng);
-        const padX = Math.max(52, size.x * 0.22);
-        const padY = Math.max(52, size.y * 0.24);
-        if (pt.x < padX || pt.x > size.x - padX || pt.y < padY || pt.y > size.y - padY) {
-          lastFollowPanMs = nowMs;
-          map.panTo(latlng, { animate: true, duration: 0.35, easeLinearity: 0.2 });
-        }
-      }
+    syncPlaybackElementState(elNode);
+    if (follow && !map._animatingZoom && !map._wheelZooming) {
+      playbackFollowActive = true;
+      revealPoint?.(latlng, { remember: false, follow: true });
+    } else if (playbackFollowActive) {
+      playbackFollowActive = false;
+      revealPoint?.(null, { follow: true });
     }
   }
 
@@ -786,6 +792,7 @@ function attachScrub({
         pinned = false;
         plot.classList.remove('pinned');
       }
+      playbackFollowActive = false;
       hidePlaybackArrow();
       clear();
     },

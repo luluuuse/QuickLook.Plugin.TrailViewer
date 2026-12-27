@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CUSTOM_LIMITS,
+  computeAdaptiveKeepBuffer,
   createCustomLayer,
+  enhanceTileLayer,
   loadCustomLayers,
   normalizeEntry,
   saveCustomLayers,
@@ -173,5 +175,78 @@ test('similar-domain presets detect distinct presetIds without prefix collision'
   assert.equal(stadiaOutdoors.presetId, 'stadia-outdoors');
   assert.equal(googleSat.presetId, 'google-sat');
   assert.equal(googleHybrid.presetId, 'google-hybrid');
+});
+
+test('enhanceTileLayer adapts keepBuffer, expands zoom-out bounds, and retains bounded coarse ancestors', () => {
+  assert.equal(computeAdaptiveKeepBuffer(1000, 700), 3);
+  assert.equal(computeAdaptiveKeepBuffer(2560, 1440), 2);
+
+  const removed = [];
+  const makePt = (x, y) => ({
+    x,
+    y,
+    subtract: (o) => makePt(x - o.x, y - o.y),
+    add: (o) => makePt(x + o.x, y + o.y),
+    divideBy: (k) => makePt(x / k, y / k),
+    multiplyBy: (k) => makePt(x * k, y * k),
+  });
+  const fakeL = {
+    bounds: (min, max) => ({
+      min,
+      max,
+      getCenter: () => makePt((min.x + max.x) / 2, (min.y + max.y) / 2),
+      getSize: () => makePt(max.x - min.x, max.y - min.y),
+    }),
+  };
+
+  const layer = {
+    options: { minZoom: 1, maxZoom: 19, keepBuffer: 4 },
+    _tileZoom: 15,
+    _map: {
+      _wheelZoomTarget: 13.8,
+      getSize: () => ({ x: 2560, y: 1440 }),
+      getZoom: () => 14.5,
+      getCenter: () => ({ lat: 30, lng: 114 }),
+      getZoomScale: (to, from) => 2 ** (to - from),
+      project: () => ({ x: 1000, y: 1000 }),
+    },
+    _tiles: {
+      'cur': { coords: { x: 4, y: 4, z: 15 }, current: true, active: true, loaded: 1, retain: false },
+      'anc1': { coords: { x: 2, y: 2, z: 14 }, current: false, active: true, loaded: 1, retain: false },
+      'anc2': { coords: { x: 1, y: 1, z: 13 }, current: false, active: true, loaded: 1, retain: false },
+      'tooDeep': { coords: { x: 0, y: 0, z: 10 }, current: false, active: true, loaded: 1, retain: false },
+      'child': { coords: { x: 8, y: 8, z: 16 }, current: false, active: true, loaded: 1, retain: false },
+    },
+    getTileSize: () => ({ x: 256, y: 256 }),
+    _update() {},
+    _getTiledPixelBounds: () => fakeL.bounds(makePt(0, 0), makePt(100, 100)),
+    _pruneTiles() {},
+    _retainParent: () => false,
+    _retainChildren: () => false,
+    _removeAllTiles() {},
+    _removeTile(key) {
+      removed.push(key);
+      delete this._tiles[key];
+    },
+  };
+
+  enhanceTileLayer(fakeL, layer, { retainAncestors: true });
+  layer._update();
+  assert.equal(layer.options.keepBuffer, 2);
+
+  // During zoom-out (target 13.8 < cur 14.5), tiled pixel bounds expand around center.
+  const expanded = layer._getTiledPixelBounds();
+  assert.ok(expanded.getSize().x > 100, 'zoom-out should expand prefetch bounds');
+
+  // During zoom-in (target 16 > cur 14.5), tiled pixel bounds stay unchanged.
+  layer._map._wheelZoomTarget = 16;
+  const unchanged = layer._getTiledPixelBounds();
+  assert.equal(unchanged.getSize().x, 100);
+
+  // Pruning retains coarse ancestors (z14, z13) while still removing too-deep (z10) and stale child (z16).
+  layer._pruneTiles();
+  assert.ok(layer._tiles.cur && layer._tiles.anc1 && layer._tiles.anc2);
+  assert.ok(removed.includes('tooDeep'));
+  assert.ok(removed.includes('child'));
 });
 

@@ -23,14 +23,14 @@
   - **卫星**：Esri World Imagery、Esri Clarity、Sentinel-2 Cloudless
 - **户外专题叠加层**：图层面板底部可自由开关 3 套透明叠加层（**徒步路网**、**骑行路网**、**滑雪雪道**），默认以 55% 透明度与轻度降饱和柔和退底以突出主轨迹；开启后点击同槽右侧百分比按钮可原地滑出透明度滑块（20%–100%，自动记忆）或直接滚轮微调，可叠加于任意底图并共用本地瓦片缓存。
 - **无底图网格模式**：点击图层标题栏中的网格图标或按 <kbd>X</kbd> 一键开关，仅在本地网格上显示轨迹与测距，不请求在线瓦片；再次点击、再按 <kbd>X</kbd> 或切换底图分类即恢复原底图。
-- **3D 立体地形模式**：点击右上角 **3D** 按钮或按 <kbd>3</kbd> 按需开启（首次点击才加载本地 3D 引擎，退出立即释放显存），自动复用当前底图与叠加层贴合全球高程山体（高程瓦片共用本地磁盘缓存，保持真实 `1×` 高程比例），无底图模式下自动叠加自然海拔分层设色与四向山体阴影；左上角环标指北针实时显示方位角并支持单击回正，左键平移、右键旋转/俯仰、滚轮缩放，并与底部海拔剖面悬停游标联动；2D/3D 图源署名统一位于右下角并在 4 秒后自动收起为 `i` 图标（悬停展开、移开即收、点击可钉住）；进入编辑、测距或点位坐标时自动切回 2D 并同步视野。
+- **3D 立体地形模式**：点击右上角 **3D** 按钮或按 <kbd>3</kbd> 按需开启（首次点击才加载本地 3D 引擎，退出立即释放显存），样式就绪即先行显示并复用当前底图与叠加层贴合全球高程山体（高程瓦片共用本地缓存，保持真实 `1×` 高程比例），无底图模式下自动叠加自然海拔分层设色与四向山体阴影；左上角环标指北针实时显示方位角并支持单击回正，左键平移、右键旋转/俯仰（松手带惯性阻尼）、滚轮缩放，并与底部海拔剖面悬停游标联动；2D/3D 图源署名统一位于右下角并在 4 秒后自动收起为 `i` 图标（悬停展开、移开即收、点击可钉住）；进入编辑、测距或点位坐标时自动切回 2D 并同步视野。
 - **面板互斥**：工具箱、图层面板与航点列表互斥，打开其一会自动关闭另外两个。
 
 #### 地图设置
 
 点击图层面板右上角齿轮进入 **地图设置**：
 
-- **本地瓦片缓存**：默认开启，支持配置容量上限（`256 MB / 512 MB / 2 GB / 不限`）与保留时长（`7 天 / 30 天 / 90 天 / 永久`），可查看已用容量与瓦片数并二次确认清空；断网或刷新超时时优先回退展示已缓存旧瓦片。
+- **本地瓦片缓存**：默认开启，支持配置容量上限（`256 MB / 512 MB / 2 GB / 不限`）与保留时长（`7 天 / 30 天 / 90 天 / 永久`），可查看已用容量与瓦片数并二次确认清空（清空立即生效）；近期瓦片优先快速复用，过期瓦片先立即展示再后台静默刷新，断网或刷新超时时自动回退展示已缓存旧瓦片。
 - **图源节点与测速**：支持为 OpenStreetMap（官方主站 / HOT / 德国镜像）、OpenTopoMap（OpenMaps 镜像 / 官方主站）和 Esri 系列（Server / Services）切换节点，并在「其他图源」中统一探测其余内置与自定义图源的连通性与延迟（区域图源自动使用本土坐标测速）。
 
 #### 图源管理与自定义图源
@@ -175,14 +175,14 @@
   - **Satellite:** Esri World Imagery, Esri Clarity, Sentinel-2 Cloudless
 - **Transparent outdoor overlays:** toggle 3 overlays at the bottom of the layer panel (**Waymarked Hiking**, **Waymarked Cycling**, **OpenSnowMap Pistes**) over any basemap, backed by the local tile cache. Overlays default to a softened 55% opacity with subtle desaturation so the main track stands out; click the inline percentage button to swap in the opacity slider (20%–100%, saved) or scroll the wheel on it directly.
 - **No-map Grid mode:** click the grid icon in the layer header or press <kbd>X</kbd> to toggle local coordinate-grid mode without fetching online tiles; click again, press <kbd>X</kbd>, or switch categories to restore the previous basemap.
-- **3D terrain preview:** click the **3D** button in the top-right controls or press <kbd>3</kbd> to launch on-demand 3D terrain (loaded lazily on first click and destroyed on exit to free GPU memory), draping the active basemap and overlays over global DEM tiles (cached locally, true `1×` elevation scale), with elevation color-relief and 4-direction hillshade in no-map mode; use the top-left ring compass to read heading or click to reset north, with left-drag pan, right-drag rotate/tilt, wheel zoom, and live elevation-profile hover sync; unified bottom-right 2D/3D map attribution auto-collapses to a compact `i` badge after 4 s (hover to expand, instant collapse on leave, click to pin); entering edit, measure or coordinates automatically exits 3D and preserves the viewport.
+- **3D terrain preview:** click the **3D** button in the top-right controls or press <kbd>3</kbd> to launch on-demand 3D terrain (loaded lazily on first click and destroyed on exit to free GPU memory), displaying immediately once the map style is ready and draping the active basemap and overlays over global DEM tiles (cached locally, true `1×` elevation scale), with elevation color-relief and 4-direction hillshade in no-map mode; use the top-left ring compass to read heading or click to reset north, with left-drag pan, right-drag orbit/tilt with damped inertia, wheel zoom, and live elevation-profile hover sync; unified bottom-right 2D/3D map attribution auto-collapses to a compact `i` badge after 4 s (hover to expand, instant collapse on leave, click to pin); entering edit, measure or coordinates automatically exits 3D and preserves the viewport.
 - **Mutual exclusion:** the Toolbox, Layer panel and Waypoint list are mutually exclusive—opening one closes the others.
 
 #### Map settings
 
 Click the gear icon in the layer panel header to open **Map settings**:
 
-- **Local tile cache:** enabled by default with configurable size caps (`256 MB / 512 MB / 2 GB / Unlimited`) and retention (`7 d / 30 d / 90 d / Forever`), live usage stats, two-step clear, and automatic stale-tile fallback when offline or timed out.
+- **Local tile cache:** enabled by default with configurable size caps (`256 MB / 512 MB / 2 GB / Unlimited`) and retention (`7 d / 30 d / 90 d / Forever`), live usage stats, instant two-step clear, fast reuse of recently viewed tiles, and immediate stale-tile display with background refresh (falling back cleanly when offline or timed out).
 - **Node switcher & probing:** switch nodes for OpenStreetMap (Official CDN / HOT / DE), OpenTopoMap (OpenMaps mirror / Official) and Esri (Server / Services), and probe reachability/latency for all remaining built-in and custom sources (regional presets automatically probe local tile coordinates).
 
 #### Source management & custom sources

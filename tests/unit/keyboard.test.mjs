@@ -50,6 +50,8 @@ function makeController(overrides = {}) {
       },
     }),
     fit: () => calls.push('fit'),
+    zoomIn: () => calls.push('zoom-in'),
+    zoomOut: () => calls.push('zoom-out'),
     toggleChrome: () => calls.push('chrome'),
     toggle3d: () => calls.push('3d'),
     onReloadBlocked: () => calls.push('reload-blocked'),
@@ -348,4 +350,24 @@ test('IME composing Escape and Enter keydown events are ignored while editing or
   assert.equal(keyCode229EscEditor.prevented, 0);
   assert.equal(composingEnter.prevented, 0);
   assert.deepEqual(calls, []);
+});
+
+test('keyboard +, = and - trigger zoomIn/zoomOut unless guarded by photo lightbox or editable input', () => {
+  const { controller, calls } = makeController();
+  for (const ev of [keyEvent('+'), keyEvent('='), keyEvent('-')]) {
+    controller.onKeyDown(ev);
+    assert.equal(ev.prevented, 1, ev.key);
+  }
+  assert.deepEqual(calls, ['zoom-in', 'zoom-in', 'zoom-out']);
+
+  const editable = { closest: (selector) => selector.includes('input') };
+  const editPlus = keyEvent('+', { target: editable });
+  controller.onKeyDown(editPlus);
+  assert.equal(editPlus.prevented, 0);
+
+  const photo = makeController({ photoOpen: true });
+  const photoPlus = keyEvent('+');
+  photo.controller.onKeyDown(photoPlus);
+  assert.equal(photoPlus.prevented, 0);
+  assert.deepEqual(photo.calls, []);
 });

@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeWheelZoomDelta,
   createCameraState,
   createMapView,
   isCameraAtHome,
   isCameraFitting,
   mergeLayoutSchedule,
   mergeRevealSchedule,
+  normalizeWheelDelta,
+  stepCriticallyDampedSpring,
   syncCameraAfterMove,
 } from '../../viewer/map-view.js';
 
@@ -21,6 +24,7 @@ function createFakeDom() {
     cancelAnimationFrame: globalThis.cancelAnimationFrame,
     matchMedia: globalThis.matchMedia,
     getComputedStyle: globalThis.getComputedStyle,
+    Element: globalThis.Element,
     HTMLElement: globalThis.HTMLElement,
   };
 
@@ -28,7 +32,8 @@ function createFakeDom() {
   const rafQueue = new Map();
   let nowMs = 1000;
 
-  globalThis.HTMLElement = class {};
+  globalThis.Element = class {};
+  globalThis.HTMLElement = class extends globalThis.Element {};
   globalThis.innerWidth = 1000;
   globalThis.innerHeight = 800;
   globalThis.matchMedia = () => ({ matches: false });
@@ -314,4 +319,347 @@ test('CameraState and layout/reveal schedulers preserve state-machine invariants
   assert.deepEqual(reveal, { status: 'scheduled', frameId: 11, animate: false, repeat: false });
   reveal = mergeRevealSchedule(reveal, true, 12);
   assert.deepEqual(reveal, { status: 'scheduled', frameId: 11, animate: true, repeat: true });
+});
+
+test('stepless wheel delta normalization and fine mode scale smoothly and clamp spikes', () => {
+  assert.equal(normalizeWheelDelta(0, 0), 0);
+  assert.equal(normalizeWheelDelta(NaN, 0), 0);
+  assert.equal(normalizeWheelDelta(100, 0), 100);
+  assert.equal(normalizeWheelDelta(3, 1), 96);
+  assert.equal(normalizeWheelDelta(1, 2), 360);
+  assert.equal(normalizeWheelDelta(-9999, 0), -360);
+
+  const plain = computeWheelZoomDelta(-100, 0, false);
+  const fine = computeWheelZoomDelta(-100, 0, true);
+  assert.ok(plain > 0.5 && plain < 0.8, `unexpected plain wheel delta: ${plain}`);
+  assert.ok(fine > 0.1 && fine < plain * 0.5, `unexpected fine wheel delta: ${fine}`);
+  assert.equal(computeWheelZoomDelta(100, 0, false), -plain);
+});
+
+test('critically damped wheel spring eases in smoothly, never overshoots, and is framerate-independent', () => {
+  const dz = 0.625;
+  const firstFrame = stepCriticallyDampedSpring(15, 15 + dz, 0, 0.016);
+  const firstPct = (firstFrame.value - 15) / dz;
+  assert.ok(firstPct > 0.05 && firstPct < 0.16, `expected gentle ease-in on frame 1, got ${(firstPct * 100).toFixed(1)}%`);
+
+  // Framerate independence: one 16ms step must match two 8ms steps analytically.
+  const half1 = stepCriticallyDampedSpring(15, 15 + dz, 0, 0.008);
+  const half2 = stepCriticallyDampedSpring(half1.value, 15 + dz, half1.velocity, 0.008);
+  assert.ok(Math.abs(half2.value - firstFrame.value) < 1e-12);
+  assert.ok(Math.abs(half2.velocity - firstFrame.velocity) < 1e-12);
+
+  // Monotonic convergence without overshoot, settling cleanly under 210ms.
+  let z = 15;
+  let v = 0;
+  let elapsedMs = 0;
+  for (let i = 0; i < 30; i += 1) {
+    const next = stepCriticallyDampedSpring(z, 15 + dz, v, 0.016);
+    elapsedMs += 16;
+    assert.ok(next.value >= z, 'spring must advance monotonically');
+    assert.ok(next.value <= 15 + dz + 1e-12, 'critically damped spring must not overshoot');
+    z = next.value;
+    v = next.velocity;
+    if (Math.abs(15 + dz - z) <= 0.008 && Math.abs(v) <= 0.2) break;
+  }
+  assert.ok(elapsedMs <= 210, `expected crisp settle <= 210ms, took ${elapsedMs}ms`);
+});
+
+test('single wheel notch avoids frosted-glass flicker and preloads crossed tile level, while multi-notch enables drag degradation', () => {
+  const dom = createFakeDom();
+  try {
+    const preloadCalls = [];
+    const fakeTileLayer = {
+      _levels: { 15: {} },
+      _setView(center, z, noPrune, noUpdate) {
+        preloadCalls.push({ z, noPrune, noUpdate });
+      },
+    };
+    const { map } = createFakeMap({ extraLayers: [fakeTileLayer] });
+    let wheelHandler = null;
+    map.getContainer().addEventListener = (type, fn) => {
+      if (type === 'wheel') wheelHandler = fn;
+    };
+    let currentZoom = 15;
+    map.getZoom = () => currentZoom;
+    map.getMinZoom = () => 1;
+    map.getMaxZoom = () => 19;
+    map.stop = () => {};
+    map._moveStart = (zoomChanged, noMoveStart) => {
+      if (zoomChanged) map.fire('zoomstart');
+      if (!noMoveStart) map.fire('movestart');
+    };
+    map._move = (_center, z) => {
+      currentZoom = z;
+    };
+    map._moveEnd = (zoomChanged) => {
+      if (zoomChanged) map.fire('zoomend');
+      map.fire('moveend');
+    };
+
+    createMapView({ map, isChromeHidden: () => false });
+    assert.ok(wheelHandler, 'wheel listener must be attached');
+
+    // Single notch: should NOT toggle is-map-dragging, should preload zoom-16 level mid-flight, and settle cleanly.
+    let prevented = false;
+    wheelHandler({
+      deltaY: -100,
+      deltaMode: 0,
+      altKey: false,
+      defaultPrevented: false,
+      target: null,
+      preventDefault() { prevented = true; },
+    });
+    assert.equal(prevented, true);
+    assert.equal(dom.classes.has('is-map-dragging'), false, 'single wheel notch must not flash is-map-dragging');
+
+    for (let i = 0; i < 20 && dom.pendingFrames() > 0; i += 1) {
+      dom.flushFrame(16);
+      assert.equal(dom.classes.has('is-map-dragging'), false);
+    }
+    assert.equal(map._wheelZooming, false);
+    assert.ok(preloadCalls.length === 1, `expected 1 early tile preload on crossing z15.5, got ${preloadCalls.length}`);
+    assert.equal(preloadCalls[0].noPrune, true);
+    assert.equal(preloadCalls[0].noUpdate, false);
+
+    // Sustained multi-notch: 2nd tick activates is-map-dragging until settle.
+    wheelHandler({
+      deltaY: -100, deltaMode: 0, altKey: false, defaultPrevented: false, target: null, preventDefault() {},
+    });
+    assert.equal(dom.classes.has('is-map-dragging'), false);
+    dom.flushFrame(16);
+    wheelHandler({
+      deltaY: -100, deltaMode: 0, altKey: false, defaultPrevented: false, target: null, preventDefault() {},
+    });
+    assert.equal(dom.classes.has('is-map-dragging'), true, 'multi-notch burst should activate is-map-dragging');
+    for (let i = 0; i < 30 && dom.pendingFrames() > 0; i += 1) {
+      dom.flushFrame(16);
+    }
+    assert.equal(dom.classes.has('is-map-dragging'), false);
+    assert.equal(dom.classes.has('is-map-zooming'), false);
+    assert.equal(map._wheelZoomTarget, null);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('zooming out immediately preloads lower tile zoom on early frames and toggles is-map-zooming cleanly', () => {
+  const dom = createFakeDom();
+  try {
+    const preloadCalls = [];
+    let transformRestores = 0;
+    const fakeTileLayer = {
+      _levels: { 14: {} },
+      _setView(center, z, noPrune, noUpdate) {
+        preloadCalls.push({ z, noPrune, noUpdate });
+      },
+      _setZoomTransforms() {
+        transformRestores += 1;
+      },
+    };
+    const { map } = createFakeMap({ extraLayers: [fakeTileLayer] });
+    let wheelHandler = null;
+    map.getContainer().addEventListener = (type, fn) => {
+      if (type === 'wheel') wheelHandler = fn;
+    };
+    let currentZoom = 14.08;
+    map.getZoom = () => currentZoom;
+    map.getMinZoom = () => 1;
+    map.getMaxZoom = () => 19;
+    map.stop = () => {};
+    map._moveStart = (zoomChanged, noMoveStart) => {
+      if (zoomChanged) map.fire('zoomstart');
+      if (!noMoveStart) map.fire('movestart');
+    };
+    map._move = (_center, z) => {
+      currentZoom = z;
+    };
+    map._moveEnd = (zoomChanged) => {
+      if (zoomChanged) map.fire('zoomend');
+      map.fire('moveend');
+    };
+
+    createMapView({ map, isChromeHidden: () => false });
+    wheelHandler({
+      deltaY: 100, deltaMode: 0, altKey: false, defaultPrevented: false, target: null, preventDefault() {},
+    });
+    assert.equal(dom.classes.has('is-map-zooming'), true);
+    assert.ok(map._wheelZoomTarget < 14);
+
+    // Within 2 frames (when nextZoom drops below 14.0), lower tile level 13 must preload immediately.
+    dom.flushFrame(16);
+    dom.flushFrame(16);
+    assert.equal(preloadCalls.length, 1);
+    assert.equal(preloadCalls[0].z, 13);
+    assert.equal(preloadCalls[0].noPrune, true);
+    assert.equal(preloadCalls[0].noUpdate, false);
+    assert.equal(transformRestores, 1);
+
+    for (let i = 0; i < 25 && dom.pendingFrames() > 0; i += 1) {
+      dom.flushFrame(16);
+    }
+    assert.equal(dom.classes.has('is-map-zooming'), false);
+    assert.equal(map._wheelZoomTarget, null);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('is-map-dragging stays active through inertia glide and zoomstart->zoomend, and clears when idle', () => {
+  const dom = createFakeDom();
+  try {
+    const { map } = createFakeMap();
+    createMapView({ map, isChromeHidden: () => false });
+
+    // Drag with inertia active: dragend must keep is-map-dragging until moveend.
+    map.fire('dragstart');
+    assert.equal(dom.classes.has('is-map-dragging'), true);
+    map._panAnim = { _inProgress: true };
+    map.fire('dragend');
+    assert.equal(dom.classes.has('is-map-dragging'), true);
+    map._panAnim = { _inProgress: false };
+    map.fire('moveend');
+    assert.equal(dom.classes.has('is-map-dragging'), false);
+
+    // Drag without inertia: dragend clears immediately (matches synthetic dragend tests).
+    map.fire('dragstart');
+    map.fire('dragend');
+    assert.equal(dom.classes.has('is-map-dragging'), false);
+
+    // Zoomstart activates degradation until zoomend.
+    map.fire('zoomstart');
+    assert.equal(dom.classes.has('is-map-dragging'), true);
+    map.fire('zoomend');
+    assert.equal(dom.classes.has('is-map-dragging'), false);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('active vector renderer list is cached across move frames until layeradd/layerremove', () => {
+  const dom = createFakeDom();
+  try {
+    let eachLayerCalls = 0;
+    const renderer = {
+      options: { padding: 0.5 },
+      _bounds: { min: { x: -500, y: -400 }, max: { x: 1500, y: 1200 } },
+      _update() {},
+    };
+    const { map } = createFakeMap({ extraLayers: [renderer] });
+    const origEach = map.eachLayer;
+    map.eachLayer = (fn) => {
+      eachLayerCalls += 1;
+      return origEach(fn);
+    };
+    createMapView({ map, isChromeHidden: () => false });
+
+    map.fire('move');
+    map.fire('move');
+    map.fire('move');
+    assert.equal(eachLayerCalls, 1, 'eachLayer should only scan once before layer changes');
+
+    map.fire('layeradd');
+    map.fire('move');
+    assert.equal(eachLayerCalls, 2, 'layeradd should invalidate cached renderers');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('focusCoordinate centers coordinate inside safeRect in one single setView call', () => {
+  const dom = createFakeDom();
+  try {
+    const { map } = createFakeMap();
+    const setViewCalls = [];
+    map.setView = (center, z, opts) => {
+      setViewCalls.push({ center, zoom: z, opts });
+    };
+    map.project = (ll) => {
+      const lat = Array.isArray(ll) ? ll[0] : ll.lat;
+      const lng = Array.isArray(ll) ? ll[1] : ll.lng;
+      return { x: lng * 1000, y: -lat * 1000 };
+    };
+    map.unproject = ([x, y]) => ({ lat: -y / 1000, lng: x / 1000 });
+    map.getMinZoom = () => 1;
+    map.getMaxZoom = () => 19;
+
+    const view = createMapView({ map, isChromeHidden: () => false });
+    setViewCalls.length = 0;
+
+    view.focusCoordinate([30.5, 114.3], { minZoom: 14, animate: true });
+    assert.equal(setViewCalls.length, 1);
+    assert.equal(setViewCalls[0].zoom, 16);
+    assert.ok(Math.abs(setViewCalls[0].center.lat - 30.5) < 0.05);
+    assert.ok(Math.abs(setViewCalls[0].center.lng - 114.3) < 0.05);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('wheel zoom suppresses intermediate move events, settles renderer on dragstart, and never strands is-map-dragging', () => {
+  const dom = createFakeDom();
+  try {
+    let rendererUpdates = 0;
+    let rendererPathUpdates = 0;
+    const renderer = {
+      options: { padding: 0.5 },
+      _bounds: { min: { x: -500, y: -400 }, max: { x: 1500, y: 1200 } },
+      _update() { rendererUpdates += 1; },
+      _updatePaths() { rendererPathUpdates += 1; },
+    };
+    const fakeTileLayer = { _update() {} };
+    const { map, events } = createFakeMap({ extraLayers: [renderer, fakeTileLayer] });
+    const moveCalls = [];
+    let currentZoom = 15;
+    map.getZoom = () => currentZoom;
+    map.getMinZoom = () => 1;
+    map.getMaxZoom = () => 19;
+    map.stop = () => {};
+    map._moveStart = (zoomChanged, noMoveStart) => {
+      if (zoomChanged) map.fire('zoomstart');
+      if (!noMoveStart) map.fire('movestart');
+    };
+    map._move = (center, z, data, suppressMove) => {
+      currentZoom = z;
+      moveCalls.push({ z, data, suppressMove });
+    };
+    map._moveEnd = (zoomChanged) => {
+      if (zoomChanged) map.fire('zoomend');
+      map.fire('moveend');
+    };
+
+    const view = createMapView({ map, isChromeHidden: () => false });
+
+    // Start zoom via zoomBy -> intermediate RAF step must pass suppressMove=true to map._move.
+    view.zoomBy(1);
+    assert.equal(dom.classes.has('is-map-dragging'), true);
+    dom.flushFrame(16);
+    assert.equal(moveCalls.length, 1);
+    assert.equal(moveCalls[0].data?.pinch, true);
+    assert.equal(moveCalls[0].suppressMove, true);
+
+    // Interrupt mid-wheel-zoom with dragstart: must settle zoomend + re-sync renderer, keeping is-map-dragging until dragend.
+    events.length = 0;
+    rendererUpdates = 0;
+    rendererPathUpdates = 0;
+    map.fire('dragstart');
+    assert.equal(map._wheelZooming, false);
+    assert.ok(events.includes('zoomend'), 'dragstart during wheel zoom must fire zoomend to reproject vectors');
+    assert.equal(rendererUpdates, 1);
+    assert.equal(rendererPathUpdates, 1);
+    assert.equal(dom.classes.has('is-map-dragging'), true);
+    map.fire('dragend');
+    assert.equal(dom.classes.has('is-map-dragging'), false);
+
+    // Start zoom again, then interrupt with a no-op focusSelection (center already inside safeRect -> no panBy/moveend).
+    view.zoomBy(1);
+    dom.flushFrame(16);
+    assert.equal(dom.classes.has('is-map-dragging'), true);
+    events.length = 0;
+    view.focusSelection([0, 0], { gentle: true, animate: false });
+    assert.equal(map._wheelZooming, false);
+    assert.ok(events.includes('zoomend'));
+    assert.equal(dom.classes.has('is-map-dragging'), false, 'no-op focusSelection must not strand is-map-dragging');
+  } finally {
+    dom.restore();
+  }
 });

@@ -9,6 +9,60 @@ import {
 
 const GAP = 12;
 const LAYOUT_CLASSES = ['layout-inline', 'layout-wrapped', 'layout-docked'];
+const NORMAL_WHEEL_PX_PER_ZOOM = 160;
+const FINE_WHEEL_PX_PER_ZOOM = 400;
+const WHEEL_SPRING_OMEGA = 36;
+const WHEEL_SETTLE_EPSILON = 0.008;
+const WHEEL_SETTLE_VELOCITY = 0.2;
+const WHEEL_DRAG_CLASS_MIN_SPAN = 0.9;
+const WHEEL_MAX_STEP_PX = 360;
+
+/**
+ * Advances a critically damped spring (exact closed-form solution, zero overshoot, framerate-independent).
+ * @param {number} current
+ * @param {number} target
+ * @param {number} velocity
+ * @param {number} dtSec
+ * @param {number} [omega]
+ * @returns {{ value: number, velocity: number }}
+ */
+export function stepCriticallyDampedSpring(current, target, velocity, dtSec, omega = WHEEL_SPRING_OMEGA) {
+  const x0 = current - target;
+  const decay = Math.exp(-omega * dtSec);
+  const c2 = velocity + omega * x0;
+  const x1 = (x0 + c2 * dtSec) * decay;
+  const v1 = (velocity - omega * c2 * dtSec) * decay;
+  return {
+    value: target + x1,
+    velocity: v1,
+  };
+}
+
+/**
+ * Normalizes wheel deltaY across pixel, line and page modes and clamps extreme spikes.
+ * @param {number} deltaY
+ * @param {number} [deltaMode]
+ */
+export function normalizeWheelDelta(deltaY, deltaMode = 0) {
+  if (!Number.isFinite(deltaY) || deltaY === 0) return 0;
+  let scaled = deltaY;
+  if (deltaMode === 1) scaled *= 32;
+  else if (deltaMode === 2) scaled *= 400;
+  return Math.max(-WHEEL_MAX_STEP_PX, Math.min(WHEEL_MAX_STEP_PX, scaled));
+}
+
+/**
+ * Converts a normalized wheel delta into a continuous fractional zoom delta.
+ * @param {number} deltaY
+ * @param {number} [deltaMode]
+ * @param {boolean} [fine]
+ */
+export function computeWheelZoomDelta(deltaY, deltaMode = 0, fine = false) {
+  const normalized = normalizeWheelDelta(deltaY, deltaMode);
+  if (normalized === 0) return 0;
+  const pxPerZoom = fine ? FINE_WHEEL_PX_PER_ZOOM : NORMAL_WHEEL_PX_PER_ZOOM;
+  return -normalized / pxPerZoom;
+}
 
 function shown(node) {
   if (!node || node.hidden) return false;
@@ -146,30 +200,251 @@ export function mergeRevealSchedule(state, animate, frameId = 0) {
 export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) {
   const container = map.getContainer();
 
-  let fineWheel = false;
-  let fineTimer = 0;
-  const wheelStep = (fine) => {
-    map.options.zoomSnap = fine ? 0.5 : 1;
-    map.options.wheelPxPerZoomLevel = fine ? 120 : 60;
+  map.scrollWheelZoom?.disable?.();
+  if (map.options) {
+    map.options.zoomSnap = 0;
+    map.options.zoomDelta = 1;
+  }
+
+  /** @type {{ active: boolean, frameId: number, currentZoom: number, targetZoom: number, startZoom: number, velocity: number, ticks: number, lastTime: number, lastTileZoom: number, anchorPt: any, anchorLatLng: any }} */
+  const wheelState = {
+    active: false,
+    frameId: 0,
+    currentZoom: 0,
+    targetZoom: 0,
+    startZoom: 0,
+    velocity: 0,
+    ticks: 0,
+    lastTime: 0,
+    lastTileZoom: 0,
+    anchorPt: null,
+    anchorLatLng: null,
   };
-  container.addEventListener('wheel', (event) => {
-    if (event.altKey !== fineWheel) {
-      fineWheel = event.altKey;
-      wheelStep(fineWheel);
-      const wheel = map.scrollWheelZoom;
-      if (wheel) {
-        clearTimeout(wheel._timer);
-        wheel._timer = null;
-        wheel._startTime = null;
-        wheel._delta = 0;
+
+  function clampMapZoom(value) {
+    const min = typeof map.getMinZoom === 'function' ? map.getMinZoom() : 0;
+    const max = typeof map.getMaxZoom === 'function' ? map.getMaxZoom() : 19;
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function preloadTileLayers(center, tileZoom, displayZoom = tileZoom) {
+    if (typeof map.eachLayer !== 'function') return;
+    const visit = (layer) => {
+      if (!layer) return;
+      if (typeof layer._setView === 'function' && layer._levels) {
+        layer._setView(center, tileZoom, true, false);
+        if (displayZoom !== tileZoom && typeof layer._setZoomTransforms === 'function') {
+          layer._setZoomTransforms(center, displayZoom);
+        }
+      } else if (typeof layer.eachLayer === 'function') {
+        layer.eachLayer(visit);
+      }
+    };
+    map.eachLayer(visit);
+  }
+
+  function computeZoomAroundCenter(anchorLatLng, anchorPt, zoom) {
+    if (!anchorLatLng || !anchorPt || typeof map.project !== 'function' || typeof map.unproject !== 'function') {
+      return map.getCenter();
+    }
+    const size = map.getSize();
+    const halfX = size.x / 2;
+    const halfY = size.y / 2;
+    const projected = map.project(anchorLatLng, zoom);
+    return map.unproject([projected.x - (anchorPt.x - halfX), projected.y - (anchorPt.y - halfY)], zoom);
+  }
+
+  function clearDraggingClassIfIdle() {
+    if (map._animatingZoom || map._wheelZooming || map._panAnim?._inProgress) return;
+    if (map.dragging?._draggable?._moving) return;
+    document.body.classList.remove('is-map-dragging');
+  }
+
+  let startingWheelZoom = false;
+
+  function cancelWheelZoom({ settle = false, keepDragging = false } = {}) {
+    if (!wheelState.active) return;
+    if (wheelState.frameId) {
+      cancelAnimationFrame(wheelState.frameId);
+      wheelState.frameId = 0;
+    }
+    wheelState.active = false;
+    wheelState.velocity = 0;
+    wheelState.ticks = 0;
+    map._wheelZooming = false;
+    map._wheelZoomTarget = null;
+    document.body.classList.remove('is-map-zooming');
+    if (settle) {
+      const center = map.getCenter();
+      const zoom = map.getZoom();
+      if (typeof map._move === 'function') {
+        map._move(center, zoom, { round: false });
+      }
+      map.fire?.('zoomend');
+      for (const renderer of collectActiveRenderers()) {
+        if (typeof renderer._update === 'function') {
+          renderer._update();
+          renderer._updatePaths?.();
+        }
       }
     }
-    clearTimeout(fineTimer);
-    fineTimer = setTimeout(() => {
-      fineWheel = false;
-      wheelStep(false);
-    }, 300);
-  }, { capture: true });
+    if (!keepDragging) {
+      clearDraggingClassIfIdle();
+    }
+  }
+
+  function finishWheelZoom() {
+    const finalZoom = clampMapZoom(wheelState.targetZoom);
+    const finalCenter = computeZoomAroundCenter(wheelState.anchorLatLng, wheelState.anchorPt, finalZoom);
+    wheelState.active = false;
+    wheelState.frameId = 0;
+    wheelState.velocity = 0;
+    wheelState.ticks = 0;
+    map._wheelZooming = false;
+    map._wheelZoomTarget = null;
+    document.body.classList.remove('is-map-zooming');
+    if (typeof map._move === 'function') {
+      map._move(finalCenter, finalZoom, { round: false });
+      map._moveEnd?.(true);
+    } else {
+      map.setView(finalCenter, finalZoom, { animate: false });
+    }
+    clearDraggingClassIfIdle();
+  }
+
+  function stepWheelZoom(now) {
+    wheelState.frameId = 0;
+    if (!wheelState.active) return;
+    const dtMs = wheelState.lastTime ? Math.min(64, Math.max(4, now - wheelState.lastTime)) : 12;
+    wheelState.lastTime = now;
+    const spring = stepCriticallyDampedSpring(
+      wheelState.currentZoom,
+      wheelState.targetZoom,
+      wheelState.velocity,
+      dtMs / 1000,
+    );
+    const nextZoom = clampMapZoom(spring.value);
+    const nextVelocity = nextZoom === spring.value ? spring.velocity : 0;
+    const remaining = Math.abs(wheelState.targetZoom - nextZoom);
+    if (remaining <= WHEEL_SETTLE_EPSILON && Math.abs(nextVelocity) <= WHEEL_SETTLE_VELOCITY) {
+      finishWheelZoom();
+      return;
+    }
+    wheelState.currentZoom = nextZoom;
+    wheelState.velocity = nextVelocity;
+    const nextCenter = computeZoomAroundCenter(wheelState.anchorLatLng, wheelState.anchorPt, nextZoom);
+    const zoomingOut = wheelState.targetZoom < nextZoom;
+    if (typeof map._move === 'function') {
+      map._move(nextCenter, nextZoom, { pinch: true, round: false }, true);
+      if (zoomingOut) {
+        const lowerTileZoom = Math.max(
+          typeof map.getMinZoom === 'function' ? map.getMinZoom() : 0,
+          Math.floor(nextZoom),
+        );
+        if (lowerTileZoom < wheelState.lastTileZoom && Math.abs(nextZoom - lowerTileZoom) <= 1) {
+          wheelState.lastTileZoom = lowerTileZoom;
+          preloadTileLayers(nextCenter, lowerTileZoom, nextZoom);
+        }
+      } else {
+        const rounded = Math.round(nextZoom);
+        const levelDelta = Math.abs(rounded - wheelState.lastTileZoom);
+        if ((wheelState.ticks === 1 && levelDelta >= 1) || levelDelta >= 2) {
+          wheelState.lastTileZoom = rounded;
+          preloadTileLayers(nextCenter, rounded, nextZoom);
+        }
+      }
+    } else {
+      map.setView(nextCenter, nextZoom, { animate: false });
+    }
+    if (wheelState.active) {
+      wheelState.frameId = requestAnimationFrame(stepWheelZoom);
+    }
+  }
+
+  function startOrAccumulateZoom(zoomDelta, anchorPt) {
+    if (!Number.isFinite(zoomDelta) || zoomDelta === 0) return;
+    const current = wheelState.active ? wheelState.currentZoom : map.getZoom();
+    const baseTarget = wheelState.active ? wheelState.targetZoom : current;
+    const nextTarget = clampMapZoom(baseTarget + zoomDelta);
+    if (!wheelState.active && Math.abs(nextTarget - current) < 1e-4) return;
+
+    const pt = anchorPt || (() => {
+      const size = map.getSize();
+      return { x: size.x / 2, y: size.y / 2 };
+    })();
+    if (!wheelState.active || !wheelState.anchorPt
+      || Math.hypot(pt.x - wheelState.anchorPt.x, pt.y - wheelState.anchorPt.y) >= 1) {
+      wheelState.anchorPt = { x: pt.x, y: pt.y };
+      wheelState.anchorLatLng = typeof map.containerPointToLatLng === 'function'
+        ? map.containerPointToLatLng([pt.x, pt.y])
+        : map.getCenter();
+    }
+    if (wheelState.active && wheelState.velocity !== 0
+      && Math.sign(nextTarget - current) !== Math.sign(wheelState.velocity)) {
+      wheelState.velocity *= 0.25;
+    }
+    wheelState.targetZoom = nextTarget;
+    map._wheelZoomTarget = nextTarget;
+
+    if (prefersReducedMotion()) {
+      stopFollow({ emitMoveEnd: false });
+      map.stop?.();
+      if (!wheelState.active) {
+        startingWheelZoom = true;
+        try {
+          map._moveStart?.(true, false);
+        } finally {
+          startingWheelZoom = false;
+        }
+      }
+      finishWheelZoom();
+      return;
+    }
+
+    if (!wheelState.active) {
+      stopFollow({ emitMoveEnd: false });
+      map.stop?.();
+      wheelState.active = true;
+      wheelState.currentZoom = current;
+      wheelState.startZoom = current;
+      wheelState.velocity = 0;
+      wheelState.ticks = 1;
+      wheelState.lastTileZoom = Math.round(current);
+      wheelState.lastTime = 0;
+      map._wheelZooming = true;
+      document.body.classList.add('is-map-zooming');
+      if (Math.abs(nextTarget - current) >= WHEEL_DRAG_CLASS_MIN_SPAN) {
+        document.body.classList.add('is-map-dragging');
+      }
+      startingWheelZoom = true;
+      try {
+        map._moveStart?.(true, false);
+      } finally {
+        startingWheelZoom = false;
+      }
+      wheelState.frameId = requestAnimationFrame(stepWheelZoom);
+    } else {
+      wheelState.ticks += 1;
+      if (wheelState.ticks >= 2 || Math.abs(nextTarget - wheelState.startZoom) >= WHEEL_DRAG_CLASS_MIN_SPAN) {
+        document.body.classList.add('is-map-dragging');
+      }
+    }
+  }
+
+  container.addEventListener('wheel', (event) => {
+    if (event.defaultPrevented) return;
+    if (event.target instanceof Element
+      && event.target.closest('.leaflet-control, .leaflet-popup')) {
+      return;
+    }
+    const zoomDelta = computeWheelZoomDelta(event.deltaY, event.deltaMode, Boolean(event.altKey));
+    if (zoomDelta === 0) return;
+    event.preventDefault();
+    const pt = typeof map.mouseEventToContainerPoint === 'function'
+      ? map.mouseEventToContainerPoint(event)
+      : null;
+    startOrAccumulateZoom(zoomDelta, pt);
+  }, { passive: false });
 
   map.setView([20, 0], 2);
 
@@ -281,8 +556,12 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
 
   function setVariable(name, value) {
     const root = document.documentElement?.style;
-    if (!root || typeof root.getPropertyValue !== 'function') return;
-    if (root.getPropertyValue(name) !== value) root.setProperty(name, value);
+    if (!root || typeof root.getPropertyValue !== 'function') return false;
+    if (root.getPropertyValue(name) !== value) {
+      root.setProperty(name, value);
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -294,7 +573,8 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     const card = snapshot.info;
     const splits = snapshot.splits;
     const zoom = snapshot.zoom;
-    if (!zoom) return;
+    if (!zoom) return false;
+    let layoutChanged = false;
     const zoomWidth = zoom?.width || 30;
     const row = controlWidths(snapshot.toolChildren);
     const infoCompact = document.body.classList.contains('info-compact')
@@ -319,7 +599,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
         : 0,
       10,
     );
-    setVariable('--splits-top', cssPixels(splitTop || 10));
+    if (setVariable('--splits-top', cssPixels(splitTop || 10))) layoutChanged = true;
     const splitsHeight = splits ? splits.height : 0;
     const trackSelectorTop = splitsHeight > 0
       ? splitTop + splitsHeight + (infoCompact ? 6 : 8)
@@ -331,6 +611,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
       document.body.classList.remove(...LAYOUT_CLASSES);
       document.body.classList.add(layoutClass);
       document.body.classList.toggle('stepped', layoutState === 'docked');
+      layoutChanged = true;
     }
 
     if (infoCompact) {
@@ -339,52 +620,61 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
         ? trackSelectorTop + trackSelectorHeight
         : (splitsHeight > 0 ? splitTop + splitsHeight : (card?.bottom || 8));
       const underSplitsTop = leftStackBottom + 6;
-      setVariable('--zoom-left', '10px');
-      setVariable('--zoom-top', cssPixels(underSplitsTop));
-      setVariable('--tools-left', 'auto');
-      setVariable('--tools-right', '0px');
-      setVariable('--tools-top', layoutState === 'docked' ? cssPixels((card?.bottom || 8) + 6) : '0px');
-      setVariable('--tools-max-width', cssPixels(layoutState === 'wrapped'
+      if (setVariable('--zoom-left', '10px')) layoutChanged = true;
+      if (setVariable('--zoom-top', cssPixels(underSplitsTop))) layoutChanged = true;
+      if (setVariable('--tools-left', 'auto')) layoutChanged = true;
+      if (setVariable('--tools-right', '0px')) layoutChanged = true;
+      if (setVariable('--tools-top', layoutState === 'docked' ? cssPixels((card?.bottom || 8) + 6) : '0px')) {
+        layoutChanged = true;
+      }
+      if (setVariable('--tools-max-width', cssPixels(layoutState === 'wrapped'
         ? Math.max(minWrapped, wrappedRoom)
-        : Math.max(120, innerWidth - 20)));
+        : Math.max(120, innerWidth - 20)))) {
+        layoutChanged = true;
+      }
     } else if (layoutState === 'docked') {
       const cardBottom = card?.bottom || 8;
       const toolsRoom = Math.max(0, innerWidth - zoomWidth - 32);
       const toolsBelowZoom = toolsRoom < minWrapped;
-      setVariable('--zoom-left', '0px');
-      setVariable('--zoom-top', cssPixels(cardBottom));
-      setVariable('--tools-left', 'auto');
-      setVariable('--tools-right', '0px');
-      setVariable('--tools-top', cssPixels(cardBottom + (toolsBelowZoom ? (zoom?.height || 0) + 6 : 0)));
-      setVariable('--tools-max-width', cssPixels(toolsBelowZoom ? innerWidth - 20 : toolsRoom));
+      if (setVariable('--zoom-left', '0px')) layoutChanged = true;
+      if (setVariable('--zoom-top', cssPixels(cardBottom))) layoutChanged = true;
+      if (setVariable('--tools-left', 'auto')) layoutChanged = true;
+      if (setVariable('--tools-right', '0px')) layoutChanged = true;
+      if (setVariable('--tools-top', cssPixels(cardBottom + (toolsBelowZoom ? (zoom?.height || 0) + 6 : 0)))) {
+        layoutChanged = true;
+      }
+      if (setVariable('--tools-max-width', cssPixels(toolsBelowZoom ? innerWidth - 20 : toolsRoom))) {
+        layoutChanged = true;
+      }
     } else {
-      setVariable('--zoom-left', cssPixels(zoomLeft));
-      setVariable('--zoom-top', '0px');
-      setVariable('--tools-left', 'auto');
-      setVariable('--tools-right', '0px');
-      setVariable('--tools-top', '0px');
-      setVariable('--tools-max-width', cssPixels(layoutState === 'wrapped'
+      if (setVariable('--zoom-left', cssPixels(zoomLeft))) layoutChanged = true;
+      if (setVariable('--zoom-top', '0px')) layoutChanged = true;
+      if (setVariable('--tools-left', 'auto')) layoutChanged = true;
+      if (setVariable('--tools-right', '0px')) layoutChanged = true;
+      if (setVariable('--tools-top', '0px')) layoutChanged = true;
+      if (setVariable('--tools-max-width', cssPixels(layoutState === 'wrapped'
         ? Math.max(minWrapped, wrappedRoom)
-        : Math.max(120, innerWidth - 20)));
+        : Math.max(120, innerWidth - 20)))) {
+        layoutChanged = true;
+      }
     }
 
     if (document.body.classList.contains('is-editing')) {
-      const editorTopbar = document.getElementById('editor-topbar');
-      const topbarRect = editorTopbar && !editorTopbar.hidden ? editorTopbar.getBoundingClientRect() : null;
+      const topbarRect = snapshot.editorTopbar;
       if (topbarRect && topbarRect.width > 0) {
         if (topbarRect.left < 10 + zoomWidth + 8) {
-          setVariable('--zoom-left', '10px');
-          setVariable('--zoom-top', cssPixels(Math.ceil(topbarRect.bottom)));
+          if (setVariable('--zoom-left', '10px')) layoutChanged = true;
+          if (setVariable('--zoom-top', cssPixels(Math.ceil(topbarRect.bottom)))) layoutChanged = true;
         } else {
-          setVariable('--zoom-left', '10px');
-          setVariable('--zoom-top', '0px');
+          if (setVariable('--zoom-left', '10px')) layoutChanged = true;
+          if (setVariable('--zoom-top', '0px')) layoutChanged = true;
         }
         if (row.total > 0) {
           const toolsLeftEdge = innerWidth - row.total - 10;
           if (topbarRect.right + 8 > toolsLeftEdge) {
-            setVariable('--tools-top', cssPixels(Math.max(0, Math.ceil(topbarRect.bottom))));
-            setVariable('--tools-left', 'auto');
-            setVariable('--tools-right', '0px');
+            if (setVariable('--tools-top', cssPixels(Math.max(0, Math.ceil(topbarRect.bottom))))) layoutChanged = true;
+            if (setVariable('--tools-left', 'auto')) layoutChanged = true;
+            if (setVariable('--tools-right', '0px')) layoutChanged = true;
           }
         }
       }
@@ -395,7 +685,8 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     const editorRailTop = snapshot.editorRail
       ? Math.max(68, Math.ceil((zoom?.bottom || 0) + 8))
       : 68;
-    setVariable('--editor-rail-top', cssPixels(editorRailTop));
+    if (setVariable('--editor-rail-top', cssPixels(editorRailTop))) layoutChanged = true;
+    return layoutChanged;
   }
 
   function prefersReducedMotion() {
@@ -562,8 +853,9 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     }
     const frameId = requestAnimationFrame(() => {
       observeLayoutNodes();
-      placeControls(readLayoutSnapshot());
-      finishLayout(readLayoutSnapshot());
+      const firstSnapshot = readLayoutSnapshot();
+      const changed = placeControls(firstSnapshot);
+      finishLayout(changed ? readLayoutSnapshot() : firstSnapshot);
     });
     layoutSchedule = mergeLayoutSchedule(layoutSchedule, { refitHome, revealFocus, animate }, frameId);
   }
@@ -575,7 +867,8 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     }
     initialRoutePending = false;
     observeLayoutNodes();
-    placeControls(readLayoutSnapshot());
+    const snap = readLayoutSnapshot();
+    placeControls(snap);
     map.invalidateSize({ animate: false, pan: false });
     fitRoute({ animate: false });
     onControlsPlaced?.();
@@ -604,6 +897,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     clearFocus();
     syncSafeRect();
     clearPendingFitEnd();
+    cancelWheelZoom({ settle: true });
     map.stop();
     const width = container.clientWidth;
     const height = container.clientHeight;
@@ -630,15 +924,45 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
       map.once('moveend', pendingFitEnd);
     }
     cameraState = { status: 'fitting', pendingFitEnd };
+    const availW = Math.max(0, safeRect.width);
+    const availH = Math.max(0, safeRect.height);
+    const extraX = availW > 120 ? Math.min(16, (availW - 80) / 4) : 0;
+    const extraY = availH > 120 ? Math.min(24, (availH - 80) / 4) : 0;
+    const padLeft = safeRect.left + extraX;
+    const padTop = safeRect.top + extraY;
+    const padRight = (width - safeRect.right) + extraX;
+    const padBottom = (height - safeRect.bottom) + extraY;
     try {
-      map.fitBounds(bounds, {
-        paddingTopLeft: [safeRect.left, safeRect.top],
-        paddingBottomRight: [width - safeRect.right, height - safeRect.bottom],
-        maxZoom,
-        animate: useAnimate,
-        duration: useAnimate ? duration : undefined,
-        easeLinearity: 0.25,
-      });
+      if (typeof map.getBoundsZoom === 'function'
+        && typeof map.project === 'function'
+        && typeof map.unproject === 'function') {
+        const rawZoom = map.getBoundsZoom(bounds, false, [padLeft + padRight, padTop + padBottom]);
+        const clamped = Number.isFinite(rawZoom) ? Math.min(maxZoom, rawZoom) : maxZoom;
+        // Quantize downward to 0.01 so repeated home fits are bitwise identical regardless of starting zoom.
+        const targetZoom = clampMapZoom(Math.floor(clamped * 100) / 100);
+        const swPt = map.project(bounds.getSouthWest(), targetZoom);
+        const nePt = map.project(bounds.getNorthEast(), targetZoom);
+        const offsetX = (padRight - padLeft) / 2;
+        const offsetY = (padBottom - padTop) / 2;
+        const center = map.unproject(
+          [(swPt.x + nePt.x) / 2 + offsetX, (swPt.y + nePt.y) / 2 + offsetY],
+          targetZoom,
+        );
+        map.setView(center, targetZoom, {
+          animate: useAnimate,
+          duration: useAnimate ? duration : undefined,
+          easeLinearity: 0.25,
+        });
+      } else {
+        map.fitBounds(bounds, {
+          paddingTopLeft: [padLeft, padTop],
+          paddingBottomRight: [padRight, padBottom],
+          maxZoom,
+          animate: useAnimate,
+          duration: useAnimate ? duration : undefined,
+          easeLinearity: 0.25,
+        });
+      }
     } finally {
       if (useAnimate) {
         map.off('movestart', onMoveStart);
@@ -661,6 +985,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     clearFocus();
     syncSafeRect();
     clearPendingFitEnd();
+    cancelWheelZoom({ settle: true });
     map.stop?.();
     const width = container.clientWidth;
     const height = container.clientHeight;
@@ -857,6 +1182,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     cancelScheduledReveal();
     syncSafeRect();
     clearPendingFitEnd();
+    cancelWheelZoom({ settle: true });
     map.stop?.();
     const at = map.latLngToContainerPoint(latlng);
     const focus = unionRects([pointRect(at.x, at.y, 38), options.popup ? popupRect(true, options.popupEl) : null]);
@@ -876,10 +1202,49 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     };
   }
 
+  /** Centers a geographic coordinate inside the unobstructed safe rectangle in a single move. */
+  function focusCoordinate(latlng, { minZoom = 14, animate = true, duration = 0.35 } = {}) {
+    if (!latlng) return;
+    cancelScheduledReveal();
+    syncSafeRect();
+    clearPendingFitEnd();
+    cancelWheelZoom({ settle: true });
+    map.stop?.();
+    const targetZoom = clampMapZoom(Math.max(map.getZoom(), minZoom));
+    const useAnimate = Boolean(animate) && !prefersReducedMotion();
+    let targetCenter = latlng;
+    if (typeof map.project === 'function' && typeof map.unproject === 'function') {
+      const size = map.getSize();
+      const safeCenterX = safeRect.left + safeRect.width / 2;
+      const safeCenterY = safeRect.top + safeRect.height / 2;
+      const offsetX = safeCenterX - size.x / 2;
+      const offsetY = safeCenterY - size.y / 2;
+      const projected = map.project(latlng, targetZoom);
+      targetCenter = map.unproject([projected.x - offsetX, projected.y - offsetY], targetZoom);
+    }
+    map.setView(targetCenter, targetZoom, {
+      animate: useAnimate,
+      duration: useAnimate ? duration : undefined,
+      easeLinearity: 0.25,
+    });
+    cameraState = { status: 'custom', homeView: null };
+    lastFocus = {
+      latlng: storedLatLng(latlng),
+      options: { popup: false, gentle: false, animate: false },
+    };
+  }
+
   let panVectorFrame = 0;
+  let cachedRenderers = [];
+  let renderersDirty = true;
+
+  function invalidateRendererCache() {
+    renderersDirty = true;
+  }
+
   function needsVectorBufferRefresh(renderer) {
     const vectorBounds = renderer?._bounds;
-    if (!vectorBounds?.min || !vectorBounds?.max || map._animatingZoom) return false;
+    if (!vectorBounds?.min || !vectorBounds?.max || map._animatingZoom || map._wheelZooming) return false;
     if (!Number.isFinite(vectorBounds.min.x) || !Number.isFinite(vectorBounds.max.x)) return false;
     const size = map.getSize();
     if (size.x <= 0 || size.y <= 0) return false;
@@ -894,13 +1259,17 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
   }
 
   function collectActiveRenderers() {
+    if (!renderersDirty) return cachedRenderers;
+    renderersDirty = false;
     const seen = new Set();
     const list = [];
     const add = (candidate) => {
       if (!candidate || seen.has(candidate)) return;
       if (typeof candidate._update !== 'function') return;
-      const b = candidate._bounds;
-      if (!b?.min || !b?.max || !Number.isFinite(b.min.x) || !Number.isFinite(b.max.x)) return;
+      if (typeof candidate._updatePaths !== 'function'
+        && !(candidate._bounds?.min && candidate._bounds?.max)) {
+        return;
+      }
       seen.add(candidate);
       list.push(candidate);
     };
@@ -908,19 +1277,45 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     if (typeof map.eachLayer === 'function') {
       map.eachLayer((layer) => add(layer));
     }
+    cachedRenderers = list;
     return list;
   }
 
+  map.on('layeradd', invalidateRendererCache);
+  map.on('layerremove', invalidateRendererCache);
+  map.on('viewprereset', () => cancelWheelZoom({ settle: false, keepDragging: true }));
+  map.on('zoomanim', () => cancelWheelZoom({ settle: false, keepDragging: true }));
+  map.on('movestart', () => {
+    if (!startingWheelZoom && wheelState.active) {
+      cancelWheelZoom({ settle: true, keepDragging: true });
+    }
+  });
   map.on('dragstart', () => {
+    cancelWheelZoom({ settle: true, keepDragging: true });
     stopFollow({ emitMoveEnd: false });
     document.body.classList.add('is-map-dragging');
   });
-  map.on('dragend', () => document.body.classList.remove('is-map-dragging'));
-  map.on('zoomstart', () => stopFollow({ emitMoveEnd: false }));
+  map.on('dragend', () => {
+    // Keep is-map-dragging active through inertia glide until moveend; drop immediately if no inertia runs.
+    if (!map._panAnim?._inProgress && !map._animatingZoom && !map._wheelZooming) {
+      document.body.classList.remove('is-map-dragging');
+    }
+  });
+  map.on('zoomstart', () => {
+    if (!startingWheelZoom && wheelState.active) {
+      cancelWheelZoom({ settle: false, keepDragging: true });
+    }
+    stopFollow({ emitMoveEnd: false });
+    if (!startingWheelZoom) {
+      document.body.classList.add('is-map-dragging');
+    }
+  });
+  map.on('zoomend', clearDraggingClassIfIdle);
   map.on('popupclose', () => {
     if (lastFocus?.options?.popup) clearFocus();
   });
   map.on('move', () => {
+    if (map._animatingZoom || map._wheelZooming) return;
     const renderers = collectActiveRenderers();
     if (renderers.length === 0) return;
     if (panVectorFrame || !renderers.some((renderer) => needsVectorBufferRefresh(renderer))) return;
@@ -933,7 +1328,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     });
   });
   map.on('moveend', () => {
-    document.body.classList.remove('is-map-dragging');
+    clearDraggingClassIfIdle();
     if (isCameraFitting(cameraState) || initialRoutePending) return;
     const sizeChanged = container.clientWidth !== lastContainerWidth
       || container.clientHeight !== lastContainerHeight;
@@ -967,7 +1362,11 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     settleAndFit,
     focusBounds,
     focusSelection,
+    focusCoordinate,
     revealPoint,
+    zoomBy(delta) {
+      startOrAccumulateZoom(delta, null);
+    },
     observeControls() {
       observer = new ResizeObserver((entries) => {
         const containerResized = entries.some((entry) => entry.target === container);
@@ -979,8 +1378,9 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
         scheduleRefresh({ refitHome: containerResized, revealFocus: !toolboxOnly });
       });
       observeLayoutNodes();
-      placeControls(readLayoutSnapshot());
-      const refined = refineDependentVariables(readLayoutSnapshot());
+      const firstSnap = readLayoutSnapshot();
+      const changed = placeControls(firstSnap);
+      const refined = refineDependentVariables(changed ? readLayoutSnapshot() : firstSnap);
       safeRect = measureSafeRect(refined);
       onControlsPlaced?.();
       layoutSignature = currentSignature();

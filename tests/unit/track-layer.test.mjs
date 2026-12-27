@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ENDPOINT_STITCH_METERS,
+  batchColorSegments,
+  computeAdaptiveCanvasMetrics,
   lodColorPoints,
   mergeAdjacentColorSegments,
   resolveTrackEndpoints,
@@ -80,4 +82,33 @@ test('mergeAdjacentColorSegments collapses consecutive same-color runs without d
   assert.equal(merged[0].color, '#22c55e');
   assert.equal(merged[0].points.length, 3);
   assert.equal(merged[1].color, '#ef4444');
+});
+
+test('batchColorSegments groups non-adjacent same-color runs into one MultiPolyline bucket per color', () => {
+  const input = [
+    { color: '#22c55e', latLngs: [[30, 114], [30.001, 114]] },
+    { color: '#ef4444', latLngs: [[30.001, 114], [30.002, 114]] },
+    { color: '#22c55e', latLngs: [[30.002, 114], [30.003, 114]] },
+    { color: '#ef4444', latLngs: [[30.003, 114], [30.004, 114]] },
+    { color: '#22c55e', latLngs: [[30.004, 114]] }, // invalid single-point segment ignored
+  ];
+  const buckets = batchColorSegments(input);
+  assert.equal(buckets.length, 2);
+  const byColor = new Map(buckets.map((b) => [b.color, b.multiLatLngs]));
+  assert.equal(byColor.get('#22c55e')?.length, 2);
+  assert.equal(byColor.get('#ef4444')?.length, 2);
+});
+
+test('computeAdaptiveCanvasMetrics trims fullscreen padding and caps backing-store pixel budget', () => {
+  const compact = computeAdaptiveCanvasMetrics(1000, 700, 1.5);
+  assert.equal(compact.padding, 0.5);
+  assert.equal(compact.scale, 1.5);
+
+  const fullscreen = computeAdaptiveCanvasMetrics(2560, 1440, 2);
+  assert.equal(fullscreen.padding, 0.18);
+  const cssW = Math.round(2560 * (1 + fullscreen.padding * 2));
+  const cssH = Math.round(1440 * (1 + fullscreen.padding * 2));
+  const physPixels = Math.round(cssW * fullscreen.scale) * Math.round(cssH * fullscreen.scale);
+  assert.ok(physPixels <= 12_200_000, `expected fullscreen canvas <= 12.2M px, got ${physPixels}`);
+  assert.ok(fullscreen.scale >= 1 && fullscreen.scale < 2);
 });

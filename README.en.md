@@ -40,6 +40,7 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
 | Category | Action | Shortcut / Entry |
 |---|---|---|
 | **View & basemaps** | Switch basemap / No-map mode / Fit complete route | <kbd>Q</kbd> <kbd>E</kbd> / <kbd>X</kbd> / <kbd>C</kbd> |
+| | Smooth zoom (hold `Alt` + wheel for fine precision) | Wheel / <kbd>+</kbd> <kbd>-</kbd> |
 | | Toggle 3D terrain / Cycle track coloring | <kbd>3</kbd> / <kbd>L</kbd> |
 | | Collapse or expand profile / Hide UI chrome | <kbd>P</kbd> / <kbd>S</kbd> |
 | **Track playback** | Reverse shuttle / Pause or resume / Forward shuttle | <kbd>H</kbd> / <kbd>J</kbd> / <kbd>K</kbd> (<kbd>[</kbd> <kbd>]</kbd> speed) |

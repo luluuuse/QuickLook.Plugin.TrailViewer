@@ -1,11 +1,13 @@
 using Microsoft.Web.WebView2.Core;
 using QuickLook.Common.Helpers;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 
@@ -38,18 +40,35 @@ internal sealed partial class TrailViewerPanel
             TaskScheduler.Default);
     }
 
+    private static readonly ConcurrentDictionary<string, byte> InFlightBackgroundRefreshes = new(StringComparer.Ordinal);
+    private static readonly SemaphoreSlim BackgroundRefreshGate = new(4, 4);
+    private const int MaxInFlightBackgroundRefreshes = 32;
+
     private void ClearTileCache()
     {
-        _ = Task.Run(() => TileCache.Shared.Clear()).ContinueWith(
-            task =>
+        _ = ClearTileCacheAsync();
+    }
+
+    private async Task ClearTileCacheAsync()
+    {
+        var stats = await Task.Run(() => TileCache.Shared.Clear());
+        if (_disposed) return;
+
+        try
+        {
+            var profile = _webView?.CoreWebView2?.Profile;
+            if (profile != null)
             {
-                if (task.IsCompleted && !task.IsFaulted && !task.IsCanceled && !_disposed)
-                {
-                    var stats = task.Result;
-                    _ = PostToViewerMessageAsync(ViewerMessages.TileCacheCleared(stats.TotalBytes, stats.TileCount));
-                }
-            },
-            TaskScheduler.Default);
+                await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+            }
+        }
+        catch (Exception ex) when (IsViewerShutdown(ex) || ex is NotImplementedException or InvalidOperationException)
+        {
+            // Ignore shutdown races or runtimes lacking profile disk-cache clearing.
+        }
+
+        if (!_disposed)
+            _ = PostToViewerMessageAsync(ViewerMessages.TileCacheCleared(stats.TotalBytes, stats.TileCount));
     }
 
     private async Task ProbeNodeAsync(string body)
@@ -94,6 +113,28 @@ internal sealed partial class TrailViewerPanel
         }
     }
 
+    private static void ReadRequestHeaders(
+        CoreWebView2WebResourceRequestedEventArgs args,
+        out string? userAgent,
+        out string? referer)
+    {
+        userAgent = null;
+        referer = null;
+        try
+        {
+            foreach (var header in args.Request.Headers)
+            {
+                if (string.Equals(header.Key, "User-Agent", StringComparison.OrdinalIgnoreCase))
+                    userAgent = header.Value;
+                else if (string.Equals(header.Key, "Referer", StringComparison.OrdinalIgnoreCase))
+                    referer = header.Value;
+            }
+        }
+        catch (Exception ex) when (IsViewerShutdown(ex))
+        {
+        }
+    }
+
     private void OnWebResourceRequested(
         object? sender, CoreWebView2WebResourceRequestedEventArgs args)
     {
@@ -104,8 +145,44 @@ internal sealed partial class TrailViewerPanel
         if (!Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri)) return;
         if (!TileCache.TryBuildKey(uri, _customHostMatchers, out var key)) return;
 
+        if (TileCache.Shared.TryReadMemory(key, options, DateTime.UtcNow, out var memKind, out var memEntry)
+            && memEntry != null)
+        {
+            if (memKind == TileLookupKind.Fresh)
+            {
+                try
+                {
+                    args.Response = CreateCachedTileResponse(core.Environment, memEntry, "mem-hit");
+                }
+                catch (Exception ex) when (IsViewerShutdown(ex))
+                {
+                    // Preview already closed while serving memory-cached tile.
+                }
+                return;
+            }
+            if (memKind == TileLookupKind.Expired)
+            {
+                try
+                {
+                    args.Response = CreateCachedTileResponse(core.Environment, memEntry, "stale");
+                }
+                catch (Exception ex) when (IsViewerShutdown(ex))
+                {
+                    return;
+                }
+                if (TileCache.IsNetworkAvailable())
+                {
+                    ReadRequestHeaders(args, out var memUa, out var memRef);
+                    ScheduleBackgroundRefresh(uri, memUa, memRef, options, key);
+                }
+                return;
+            }
+        }
+
+        // Capture STA COM headers before awaiting off-thread disk lookup.
+        ReadRequestHeaders(args, out var userAgent, out var referer);
         var deferral = args.GetDeferral();
-        _ = ServeCachedTileAsync(core, args, deferral, uri, key, options);
+        _ = ServeCachedTileAsync(core, args, deferral, uri, key, userAgent, referer, options);
     }
 
     private async Task ServeCachedTileAsync(
@@ -114,9 +191,10 @@ internal sealed partial class TrailViewerPanel
         CoreWebView2Deferral deferral,
         Uri uri,
         string key,
+        string? userAgent,
+        string? referer,
         TileCacheOptions options)
     {
-        var handedOff = false;
         try
         {
             TileCacheEntry? cached = null;
@@ -130,13 +208,10 @@ internal sealed partial class TrailViewerPanel
             }
             if (kind == TileLookupKind.Expired && cached != null)
             {
-                if (!TileCache.IsNetworkAvailable())
-                {
-                    args.Response = CreateCachedTileResponse(core.Environment, cached, "stale");
-                    return;
-                }
-                handedOff = true;
-                await RefreshExpiredTileAsync(core, args, deferral, uri, key, cached, options);
+                // Stale-While-Revalidate: serve cached tile immediately and refresh asynchronously in background.
+                args.Response = CreateCachedTileResponse(core.Environment, cached, "stale");
+                if (TileCache.IsNetworkAvailable())
+                    ScheduleBackgroundRefresh(uri, userAgent, referer, options, key);
             }
         }
         catch (Exception ex) when (IsViewerShutdown(ex) || ex is IOException)
@@ -145,40 +220,66 @@ internal sealed partial class TrailViewerPanel
         }
         finally
         {
-            if (!handedOff)
+            try
             {
-                try
-                {
-                    deferral.Complete();
-                }
-                catch (Exception ex) when (IsViewerShutdown(ex))
-                {
-                }
+                deferral.Complete();
+            }
+            catch (Exception ex) when (IsViewerShutdown(ex))
+            {
             }
         }
     }
 
-    private sealed class TileRefreshOutcome
+    private void ScheduleBackgroundRefresh(
+        Uri uri,
+        string? userAgent,
+        string? referer,
+        TileCacheOptions options,
+        string key)
     {
-        internal int StatusCode;
-        internal string? ReasonPhrase;
-        internal byte[]? Bytes;
-        internal string? DetectedType;
+        if (_disposed || InFlightBackgroundRefreshes.Count >= MaxInFlightBackgroundRefreshes)
+            return;
+        if (!InFlightBackgroundRefreshes.TryAdd(key, 0))
+            return;
+
+        var token = _lifecycle.Token;
+        _ = Task.Run(async () =>
+        {
+            var entered = false;
+            try
+            {
+                await BackgroundRefreshGate.WaitAsync(token).ConfigureAwait(false);
+                entered = true;
+                if (_disposed) return;
+                await FetchRefreshedTileAsync(uri, userAgent, referer, options, key, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException || IsViewerShutdown(ex))
+            {
+            }
+            finally
+            {
+                if (entered) BackgroundRefreshGate.Release();
+                InFlightBackgroundRefreshes.TryRemove(key, out _);
+            }
+        });
     }
 
-    private async Task<TileRefreshOutcome?> FetchRefreshedTileAsync(
+    private async Task FetchRefreshedTileAsync(
         Uri uri,
         string? userAgent,
         string? referer,
         TileCacheOptions options,
         string key,
-        System.Threading.CancellationToken cancel)
+        CancellationToken cancel)
     {
         if (uri.IsLoopback
-            || (System.Net.IPAddress.TryParse(uri.DnsSafeHost, out var hostIp) && AttachmentExport.IsBlocked(hostIp))
+            || (IPAddress.TryParse(uri.DnsSafeHost, out var hostIp) && AttachmentExport.IsBlocked(hostIp))
             || !await AttachmentExport.ValidatePublicHostCachedAsync(uri.DnsSafeHost, cancel).ConfigureAwait(false))
         {
-            return null;
+            return;
         }
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         if (!string.IsNullOrEmpty(userAgent))
@@ -188,11 +289,11 @@ internal sealed partial class TrailViewerPanel
 
         using var response = await TileCache.RefreshHttpClient.SendAsync(
             request, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false);
-        if (_disposed) return null;
+        if (_disposed) return;
 
         if (response.StatusCode == HttpStatusCode.OK)
         {
-            using var bodyCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            using var bodyCts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             bodyCts.CancelAfter(TimeSpan.FromSeconds(15));
             using var bodyAbort = bodyCts.Token.Register(() =>
             {
@@ -200,110 +301,28 @@ internal sealed partial class TrailViewerPanel
             });
             using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
             var bytes = await ReadBoundedBytesAsync(stream, TileCache.MaxTileBytes, bodyCts.Token).ConfigureAwait(false);
-            if (_disposed) return null;
+            if (_disposed) return;
             var headerContentType = response.Content.Headers.ContentType?.MediaType;
             if (bytes != null && TileCache.TryDetectImageContentType(
                 bytes, headerContentType, out _, out var detectedType))
             {
-                _ = Task.Run(() => TileCache.Shared.Store(
-                    key, bytes, detectedType, options, DateTime.UtcNow));
-                return new TileRefreshOutcome
-                {
-                    StatusCode = 200,
-                    ReasonPhrase = "OK",
-                    Bytes = bytes,
-                    DetectedType = detectedType,
-                };
-            }
-            return null;
-        }
-        return null;
-    }
-
-    private async Task RefreshExpiredTileAsync(
-        CoreWebView2 core,
-        CoreWebView2WebResourceRequestedEventArgs args,
-        CoreWebView2Deferral deferral,
-        Uri uri,
-        string key,
-        TileCacheEntry stale,
-        TileCacheOptions options)
-    {
-        var responseSet = false;
-        try
-        {
-            // Read STA COM request headers BEFORE awaiting any off-thread work.
-            string? userAgent = null;
-            string? referer = null;
-            try
-            {
-                foreach (var header in args.Request.Headers)
-                {
-                    if (string.Equals(header.Key, "User-Agent", StringComparison.OrdinalIgnoreCase))
-                        userAgent = header.Value;
-                    else if (string.Equals(header.Key, "Referer", StringComparison.OrdinalIgnoreCase))
-                        referer = header.Value;
-                }
-            }
-            catch (Exception ex) when (IsViewerShutdown(ex))
-            {
-                return;
-            }
-
-            // Offload DNS + HTTP fetch cleanly; resume on the UI/STA context before touching WebView2 COM objects.
-            var outcome = await FetchRefreshedTileAsync(uri, userAgent, referer, options, key, _lifecycle.Token);
-            if (_disposed || outcome == null) return;
-
-            if (outcome.StatusCode == 200 && outcome.Bytes != null && !string.IsNullOrEmpty(outcome.DetectedType))
-            {
-                args.Response = core.Environment.CreateWebResourceResponse(
-                    new MemoryStream(outcome.Bytes, writable: false),
-                    200,
-                    "OK",
-                    $"Content-Type: {outcome.DetectedType}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nX-TrailViewer-Cache: refreshed");
-                responseSet = true;
-                return;
-            }
-        }
-        catch (OperationCanceledException) when (_disposed)
-        {
-            return;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException || IsViewerShutdown(ex))
-        {
-            // Fall back to the stale cached tile when refreshing fails or times out.
-        }
-        finally
-        {
-            if (!_disposed && !responseSet)
-            {
-                try
-                {
-                    args.Response = CreateCachedTileResponse(core.Environment, stale, "stale");
-                }
-                catch (Exception ex) when (IsViewerShutdown(ex))
-                {
-                    // Preview already closed while refresh was finishing.
-                }
-            }
-            try
-            {
-                deferral.Complete();
-            }
-            catch (Exception ex) when (IsViewerShutdown(ex))
-            {
-                // Preview already closed.
+                TileCache.Shared.Store(key, bytes, detectedType, options, DateTime.UtcNow);
             }
         }
     }
 
     private static CoreWebView2WebResourceResponse CreateCachedTileResponse(
-        CoreWebView2Environment environment, TileCacheEntry entry, string cacheHeader) =>
-        environment.CreateWebResourceResponse(
+        CoreWebView2Environment environment, TileCacheEntry entry, string cacheHeader)
+    {
+        var cacheControl = string.Equals(cacheHeader, "stale", StringComparison.Ordinal)
+            ? "no-store"
+            : "private, max-age=60";
+        return environment.CreateWebResourceResponse(
             new MemoryStream(entry.Data, writable: false),
             200,
             "OK",
-            $"Content-Type: {entry.ContentType}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nX-TrailViewer-Cache: {cacheHeader}");
+            $"Content-Type: {entry.ContentType}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: {cacheControl}\r\nX-TrailViewer-Cache: {cacheHeader}");
+    }
 
     /// <summary>
     /// Persists newly fetched valid map tiles into the host disk cache.

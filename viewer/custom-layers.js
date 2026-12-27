@@ -296,7 +296,17 @@ function createGcj02TileLayer(L, url, options) {
         const next = computeGcj02PixelShift(this._map, this._map.getCenter(), z);
         if (prev && (Math.abs(next.x - prev.x) > 3 || Math.abs(next.y - prev.y) > 3)) {
           this._gcjShifts[z] = next;
-          this.redraw();
+          // Shift existing loaded tiles in place instead of full redraw() to prevent white flashes.
+          if (this._level && this._tiles && typeof L?.DomUtil?.setPosition === 'function') {
+            for (const tile of Object.values(this._tiles)) {
+              if (tile?.el && tile.coords?.z === z) {
+                L.DomUtil.setPosition(tile.el, this._getTilePos(tile.coords));
+              }
+            }
+            this._update?.();
+          } else {
+            this.redraw();
+          }
         }
       };
       map.on('moveend', this._onGcjMoveEnd);
@@ -344,9 +354,123 @@ function createGcj02TileLayer(L, url, options) {
   return new GcjTileLayer(url, options);
 }
 
+const MAX_RETAINED_ANCESTORS = 28;
+const MAX_ANCESTOR_ZOOM_DEPTH = 3;
+
+/**
+ * Returns viewport-adaptive tile keepBuffer so compact windows retain generous pan buffer
+ * while fullscreen displays avoid queuing 150+ offscreen tiles at once.
+ * @param {number} viewportWidth
+ * @param {number} viewportHeight
+ */
+export function computeAdaptiveKeepBuffer(viewportWidth, viewportHeight) {
+  return Math.max(viewportWidth || 0, viewportHeight || 0) >= 1600 ? 2 : 3;
+}
+
+/**
+ * Enhances a Leaflet TileLayer/GridLayer with viewport-adaptive keepBuffer, zoom-out outer-rim
+ * prefetch expansion, and bounded coarse ancestor tile retention (for opaque base maps).
+ * @param {any} L
+ * @param {any} layer
+ * @param {{ retainAncestors?: boolean }} [opts]
+ */
+export function enhanceTileLayer(L, layer, { retainAncestors = true } = {}) {
+  if (!layer || typeof layer._update !== 'function') return layer;
+
+  const origUpdate = layer._update;
+  layer._update = function updateAdaptiveTileLayer(center) {
+    const size = this._map?.getSize?.();
+    if (size && this.options) {
+      this.options.keepBuffer = computeAdaptiveKeepBuffer(size.x, size.y);
+    }
+    return origUpdate.call(this, center);
+  };
+
+  if (typeof layer._getTiledPixelBounds === 'function' && typeof L?.bounds === 'function') {
+    const origGetTiledPixelBounds = layer._getTiledPixelBounds;
+    layer._getTiledPixelBounds = function getZoomOutAwareTileBounds(center) {
+      const origBounds = origGetTiledPixelBounds.call(this, center);
+      const map = this._map;
+      const targetZ = map?._wheelZoomTarget;
+      if (!map || !Number.isFinite(targetZ) || this._tileZoom === undefined) {
+        return origBounds;
+      }
+      const curZoom = map.getZoom();
+      if (!(targetZ < curZoom)) return origBounds;
+      const coverZoom = Math.max(curZoom - 1.15, targetZ);
+      const expand = map.getZoomScale(curZoom, coverZoom);
+      if (!(expand > 1.02)) return origBounds;
+      const mid = origBounds.getCenter();
+      const half = origBounds.getSize().divideBy(2).multiplyBy(Math.min(expand, 2.2));
+      return L.bounds(mid.subtract(half), mid.add(half));
+    };
+  }
+
+  if (retainAncestors && typeof layer._pruneTiles === 'function') {
+    layer._pruneTiles = function pruneTilesWithAncestors() {
+      if (!this._map) return;
+      const zoom = this._map.getZoom();
+      if (zoom > this.options.maxZoom || zoom < this.options.minZoom) {
+        this._removeAllTiles();
+        return;
+      }
+      for (const key in this._tiles) {
+        const tile = this._tiles[key];
+        tile.retain = tile.current;
+      }
+      for (const key in this._tiles) {
+        const tile = this._tiles[key];
+        if (tile.current && !tile.active) {
+          const coords = tile.coords;
+          if (!this._retainParent(coords.x, coords.y, coords.z, coords.z - 5)) {
+            this._retainChildren(coords.x, coords.y, coords.z, coords.z + 2);
+          }
+        }
+      }
+
+      const tz = this._tileZoom;
+      if (Number.isFinite(tz) && this._map.getCenter && this._map.project) {
+        const minKeepZ = tz - MAX_ANCESTOR_ZOOM_DEPTH;
+        const center = this._map.getCenter();
+        const tileSize = typeof this.getTileSize === 'function' ? this.getTileSize() : { x: 256, y: 256 };
+        const candidates = [];
+        for (const key in this._tiles) {
+          const tile = this._tiles[key];
+          if (tile.retain || !tile.loaded || !tile.active) continue;
+          const z = tile.coords?.z;
+          if (!Number.isFinite(z) || z >= tz || z < minKeepZ) continue;
+          const centerPx = this._map.project(center, z);
+          const tx = (tile.coords.x + 0.5) * tileSize.x;
+          const ty = (tile.coords.y + 0.5) * tileSize.y;
+          const distSq = (tx - centerPx.x) ** 2 + (ty - centerPx.y) ** 2;
+          candidates.push({ tile, depth: tz - z, distSq });
+        }
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => (a.depth - b.depth) || (a.distSq - b.distSq));
+          const keepCount = Math.min(candidates.length, MAX_RETAINED_ANCESTORS);
+          for (let i = 0; i < keepCount; i += 1) {
+            candidates[i].tile.retain = true;
+          }
+        }
+      }
+
+      for (const key in this._tiles) {
+        if (!this._tiles[key].retain) {
+          this._removeTile(key);
+        }
+      }
+    };
+  }
+
+  return layer;
+}
+
 /** A Leaflet layer for one entry. Retina-sized tiles need a negative zoom offset to stay 1:1 on screen. */
 export function createCustomLayer(L, entry) {
   const options = {
+    keepBuffer: 2,
+    updateWhenZooming: false,
+    updateInterval: 90,
     minZoom: entry.minZoom,
     maxZoom: entry.maxZoom,
     attribution: escapeHtml(entry.attribution || ''),
@@ -358,17 +482,18 @@ export function createCustomLayer(L, entry) {
   /**
    * @param {string} url
    * @param {Record<string, any> | null} [extra]
+   * @param {boolean} [retainAncestors]
    */
-  const makeLayer = (url, extra = null) => {
+  const makeLayer = (url, extra = null, retainAncestors = true) => {
     const layerOpts = extra ? { ...options, ...extra } : options;
-    if (entry.crs === 'gcj02' && typeof L?.TileLayer?.extend === 'function') {
-      return createGcj02TileLayer(L, url, layerOpts);
-    }
-    return L.tileLayer(url, layerOpts);
+    const raw = entry.crs === 'gcj02' && typeof L?.TileLayer?.extend === 'function'
+      ? createGcj02TileLayer(L, url, layerOpts)
+      : L.tileLayer(url, layerOpts);
+    return enhanceTileLayer(L, raw, { retainAncestors });
   };
-  const baseLayer = makeLayer(entry.url);
+  const baseLayer = makeLayer(entry.url, null, true);
   if (entry.overlayUrl && typeof L?.layerGroup === 'function') {
-    const overlayLayer = makeLayer(entry.overlayUrl, { attribution: '', zIndex: 10 });
+    const overlayLayer = makeLayer(entry.overlayUrl, { attribution: '', zIndex: 10 }, false);
     return L.layerGroup([baseLayer, overlayLayer]);
   }
   return baseLayer;

@@ -81,6 +81,8 @@ export function createMeasurement({
   let current = null;
   let active = false;
   let hover = null;
+  let hoverLine = null;
+  let hoverLineColor = '';
   let moveFrame = 0;
   const undoStack = [];
   let redoStack = [];
@@ -300,25 +302,39 @@ export function createMeasurement({
       moveFrame = 0;
     }
     hover = null;
-    previewLayer.clearLayers();
+    if (hoverLine) {
+      previewLayer.removeLayer(hoverLine);
+    }
     snapIndicator.hide();
   }
 
   function paintHover(target) {
     if (!active) return;
     hover = target;
-    previewLayer.clearLayers();
     if (current?.points.length) {
       const last = current.points[current.points.length - 1];
       const pal = measurePalette();
-      L.polyline([[last.lat, last.lon], [target.lat, target.lon]], {
-        color: pal.preview,
-        weight: 2,
-        opacity: 0.85,
-        dashArray: '5 6',
-        interactive: false,
-        className: 'measure-preview',
-      }).addTo(previewLayer);
+      const latLngs = [[last.lat, last.lon], [target.lat, target.lon]];
+      if (!hoverLine) {
+        hoverLineColor = pal.preview;
+        hoverLine = L.polyline(latLngs, {
+          color: pal.preview,
+          weight: 2,
+          opacity: 0.85,
+          dashArray: '5 6',
+          interactive: false,
+          className: 'measure-preview',
+        }).addTo(previewLayer);
+      } else {
+        if (hoverLineColor !== pal.preview) {
+          hoverLineColor = pal.preview;
+          hoverLine.setStyle({ color: pal.preview });
+        }
+        hoverLine.setLatLngs(latLngs);
+        if (!previewLayer.hasLayer(hoverLine)) hoverLine.addTo(previewLayer);
+      }
+    } else if (hoverLine) {
+      previewLayer.removeLayer(hoverLine);
     }
     snapIndicator.show(target);
   }
@@ -358,10 +374,41 @@ export function createMeasurement({
     L.DomEvent.preventDefault(event.originalEvent);
   }
 
+  function flushPan() {
+    if (!panState) return;
+    panState.frameId = 0;
+    const dx = panState.dx;
+    const dy = panState.dy;
+    if (dx === 0 && dy === 0) return;
+    panState.dx = 0;
+    panState.dy = 0;
+    if (typeof map._rawPanBy === 'function') {
+      if (!panState.started) {
+        panState.started = true;
+        document.body.classList.add('is-map-dragging');
+        map.fire('movestart');
+      }
+      map._rawPanBy([dx, dy]);
+      map.fire('move');
+    } else {
+      map.panBy([dx, dy], { animate: false });
+    }
+  }
+
   function clearPan() {
     if (!panState) return;
+    const state = panState;
+    if (state.frameId) {
+      cancelAnimationFrame(state.frameId);
+      state.frameId = 0;
+    }
+    flushPan();
     panState = null;
     map.getContainer().style.cursor = '';
+    if (state.started) {
+      document.body.classList.remove('is-map-dragging');
+      map.fire('moveend');
+    }
   }
 
   const domLifecycle = new AbortController();
@@ -373,7 +420,7 @@ export function createMeasurement({
       return;
     }
     event.preventDefault();
-    panState = { x: event.clientX, y: event.clientY };
+    panState = { x: event.clientX, y: event.clientY, dx: 0, dy: 0, frameId: 0, started: false };
     hideHover();
     container.style.cursor = 'grabbing';
   }, { signal: domLifecycle.signal });
@@ -383,7 +430,12 @@ export function createMeasurement({
     const dy = panState.y - event.clientY;
     panState.x = event.clientX;
     panState.y = event.clientY;
-    map.panBy([dx, dy], { animate: false });
+    if (dx === 0 && dy === 0) return;
+    panState.dx += dx;
+    panState.dy += dy;
+    if (!panState.frameId) {
+      panState.frameId = requestAnimationFrame(flushPan);
+    }
   }, { signal: domLifecycle.signal });
   window.addEventListener('pointerup', clearPan, { signal: domLifecycle.signal });
   window.addEventListener('pointercancel', clearPan, { signal: domLifecycle.signal });
@@ -489,6 +541,8 @@ export function createMeasurement({
     map.off('mousemove', onMouseMove);
     map.off('mouseout', hideHover);
     map.off('movestart zoomstart', hideHover);
+    hoverLine = null;
+    hoverLineColor = '';
     layer.remove();
     previewLayer.remove();
     listeners.clear();

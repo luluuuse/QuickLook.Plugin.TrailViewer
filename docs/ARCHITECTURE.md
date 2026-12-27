@@ -24,22 +24,22 @@ QuickLook
 | `viewer/route-model.js` | 共享只读轨迹几何、分段累计里程和起止偏移 |
 | `viewer/track-analysis.js` | 运动时间、断点、GPS 异常、用时估算和里程切片 |
 | `viewer/split-analysis.js`, `viewer/split-view.js` | 首次展开时计算的逐公里时间/速度模型、表格及详细版列契约 |
-| `viewer/track-layer.js` | 轨迹线、方向/公里标记、异常与起终点 |
+| `viewer/track-layer.js` | 轨迹线、多色轨迹合批、视口自适应 Canvas 像素上限、路网分级 LRU 缓存、方向/公里标记、异常与起终点 |
 | `viewer/waypoint-controller.js` | 沿线导航、图钉、相册和速览联动 |
 | `viewer/waypoint-insights.js` | 本地航点语义分类 |
 | `viewer/profile-*.js` | 剖面数据、坡度着色、可选心率双轴、SVG 和地图光标 |
 | `viewer/playback-controller.js`, `viewer/playback-marker-meta.js`, `viewer/playback-marker.js` | 2D/3D 轨迹动态回放状态机（`H/J/K` 穿梭、平滑相机轨迹）、轻量图标元数据与按需懒加载的 6 款微缩 3D 活态图标（含 4 帧关键动作预烘） |
-| `viewer/map-3d.js`, `viewer/view-3d-controller.js` | 按需懒加载 MapLibre GL JS 3D 地形画布、原生 WebGL 回放符号层与弹性跟随镜头控制 |
-| `viewer/map-view.js`, `viewer/map-focus.js` | 安全区域、取景、选中点避让和三态布局 |
+| `viewer/map-3d.js`, `viewer/view-3d-controller.js` | 按需懒加载 MapLibre GL JS 3D 地形画布（`style.load` 提前呈图、高分屏 `pixelRatio <= 2` 限幅、右键旋转惯性阻尼、退出平滑衔接 2D 缩放）、原生 WebGL 回放符号层与弹性跟随镜头控制 |
+| `viewer/map-view.js`, `viewer/map-focus.js` | 临界阻尼弹簧无级滚轮与 `+`/`-` 缩放、缩放/拖拽交互态降级与 GPU 合成提升、一步坐标居中、安全区域、取景、选中点避让和三态布局 |
 | `viewer/map-controls.js` | 底图类别、图源选择与切换、无底图模式、图源菜单状态机、地图设置页、3D 控件与 2D/3D 统一右下角自动收起图源署名 |
 | `viewer/layer-registry.js` | 7 套内置图源注册表、3 套透明叠加层定义、旧分类归一化、内置/定制统一布局（分类、排序与隐藏）与自定义图源注册 |
 | `viewer/layer-nodes.js` | 图源多节点解析、偏好持久化、4 路限流并发与按需单节点连通性探测（桌面端优先走宿主直连，区域预设采用本土坐标） |
-| `viewer/layer-providers.js` | 内置瓦片、定制图源和无底图经纬网格的 Leaflet 图层构造 |
+| `viewer/layer-providers.js` | 内置瓦片、定制图源和无底图经纬网格的 Leaflet 图层构造（接入自适应 `keepBuffer`、缩小外缘预拉与父级底图保留） |
 | `viewer/layer-custom-form.js` | 定制图源三标签添加表单（24 套区域免 Key 预设 + 9 套专业需 Key 预设 + 手动配置）、自动归类与实时模板校验 |
 | `viewer/layer-custom-manager.js` | 内置与定制图源统一管理（分类筛选、排序、改类、隐藏/恢复内置、状态标记、保存与直接删除 + 5 秒撤销轻提示） |
 | `viewer/layer-menu-render.js` | 图层菜单按钮、提供商选择与中英文重绘 |
 | `viewer/layer-settings-view.js` | 图层设置（图源管理 / 节点与缓存双标签页）、叠加层透明度滑块与菜单 DOM |
-| `viewer/custom-layers.js` | 用户定制图源的模板校验、双层注记叠加（`overlayUrl`）、GCJ-02 动态像素纠偏、本地存储与 Leaflet 图层构造 |
+| `viewer/custom-layers.js` | 用户定制图源的模板校验、双层注记叠加（`overlayUrl`）、GCJ-02 原地平移像素纠偏、自适应瓦片增强（`keepBuffer` / 缩小预拉 / 有界父级底图保留）、本地存储与 Leaflet 图层构造 |
 | `viewer/measure.js` | 多段手动测距、屏幕像素吸附（含已打测距点）、测距图层和实时距离 |
 | `viewer/snap-indicator.js` | 标准化地图吸附准星（标记菱形/测距方块/轨迹十字）与轻量化吸附标签，供测距和坐标拾取共用 |
 | `viewer/coordinates.js` | 起点、终点、顶点与轨迹中心坐标目标计算；任意点由地图拾取并复用航点与轨迹点吸附 |
@@ -156,7 +156,7 @@ DNS 校验只缓存成功结果，瞬时失败会从缓存移除。下载完成�
 `KmzArchive.cs` 负责受限解包：保留 KML 的内部相对目录，
 并把 KML 引用的本地图片按同一目录结构写入临时文件夹，让虚拟文件主机可以直接响应照片 URL。
 `ViewerBridge.cs` 统一 Dispatcher 封送和字符串 WebMessage，
-`NodeProber.cs` 在显式启用 TLS 1.2 / 1.3 后直接向白名单及已保存的图源发起无缓存探测；`TileCache.cs` 仅对已注册的内置与定制图源域名注册 WebView2 图片拦截（通过 `CoreWebView2Deferral` 将磁盘缓存读写卸载至后台线程池，WebView2 COM 响应流在 UI 线程异步读取后落盘，并对天地图等缓存键自动剔除个人令牌参数），不干扰本地 KMZ 照片和外部航点图片加载。
+`NodeProber.cs` 在显式启用 TLS 1.2 / 1.3 后直接向白名单及已保存的图源发起无缓存探测；`TileCache.cs` 仅对已注册的内置与定制图源域名注册 WebView2 图片拦截（内置 64 MB 进程内内存 LRU 优先命中、通过 `CoreWebView2Deferral` 将磁盘缓存读写卸载至后台线程池、过期瓦片采用 Stale-While-Revalidate 立即返回旧图并后台刷新、对新鲜命中响应返回短效 `Cache-Control: private, max-age=60` 并在清空缓存时联动清理 WebView2 `DiskCache`，同时对天地图等缓存键自动剔除个人令牌参数），不干扰本地 KMZ 照片和外部航点图片加载。
 `ViewerMessageRouter.cs` 统一分发 38 路页面消息，`TrailViewerPanel` 的 WebView 生命周期和各业务域消息处理位于
 单独 partial 文件，主文件只保留加载、状态和清理编排。
 宿主保留原始输入路径用于导出定位，KMZ 解包路径只供页面预览；创建 WebView 前统一校验文件体积上限：GPX / KML / FIT / TCX / GeoJSON 单文件上限 `64 MB`，`.kmz` 压缩包总上限 `1088 MB`（内含 `.kml` 文档上限 `64 MB`，内嵌图片上限 `1000 张 / 1 GB`）。

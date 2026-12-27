@@ -1806,9 +1806,14 @@ html.is-theme-switching .editor-drawer select {
   }
 }
 
+body.is-map-zooming .leaflet-zoom-animated {
+  will-change: transform;
+}
+
 body.is-map-dragging .toolbox-panel,
 body.is-map-dragging .layer-source-menu,
 body.is-map-dragging .waypoint-overview,
+body.is-map-dragging .waypoint-popover,
 body.is-map-dragging .command-palette,
 body.is-map-dragging .compare-banner,
 body.is-map-dragging #toast,
@@ -1817,6 +1822,16 @@ body.is-map-dragging .coordinate-pick-hint,
 body.is-map-dragging .coordinate-focus-label,
 body.is-map-dragging .playback-marker-menu,
 body.is-map-dragging .map3d-popup .maplibregl-popup-content,
+body.is-map-dragging .leaflet-control-zoom,
+body.is-map-dragging .locate-switch,
+body.is-map-dragging .compass-switch,
+body.is-map-dragging .track-color-switch,
+body.is-map-dragging .map3d-switch,
+body.is-map-dragging .pins-switch,
+body.is-map-dragging .waypoint-overview-switch,
+body.is-map-dragging .toolbox-switch > button,
+body.is-map-dragging .layer-switch > button,
+body.is-map-dragging .recap-promo-switch,
 body.is-map-dragging .editor-topbar,
 body.is-map-dragging .editor-rail,
 body.is-map-dragging .editor-drawer,
@@ -1827,7 +1842,40 @@ body.is-map-dragging .editor-meta-popover,
 body.is-map-dragging .editor-context-menu,
 body.is-map-dragging .editor-drawer-tooltip,
 body.is-map-dragging .editor-exit-guard,
-body.is-map-dragging .editor-mode-hint {
+body.is-map-dragging .editor-mode-hint,
+html.is-window-resizing .toolbox-panel,
+html.is-window-resizing .layer-source-menu,
+html.is-window-resizing .waypoint-overview,
+html.is-window-resizing .waypoint-popover,
+html.is-window-resizing .command-palette,
+html.is-window-resizing .compare-banner,
+html.is-window-resizing #toast,
+html.is-window-resizing .map-attrib-pill,
+html.is-window-resizing .coordinate-pick-hint,
+html.is-window-resizing .coordinate-focus-label,
+html.is-window-resizing .playback-marker-menu,
+html.is-window-resizing .map3d-popup .maplibregl-popup-content,
+html.is-window-resizing .leaflet-control-zoom,
+html.is-window-resizing .locate-switch,
+html.is-window-resizing .compass-switch,
+html.is-window-resizing .track-color-switch,
+html.is-window-resizing .map3d-switch,
+html.is-window-resizing .pins-switch,
+html.is-window-resizing .waypoint-overview-switch,
+html.is-window-resizing .toolbox-switch > button,
+html.is-window-resizing .layer-switch > button,
+html.is-window-resizing .recap-promo-switch,
+html.is-window-resizing .editor-topbar,
+html.is-window-resizing .editor-rail,
+html.is-window-resizing .editor-drawer,
+html.is-window-resizing .editor-right-controls,
+html.is-window-resizing .editor-save-popover,
+html.is-window-resizing .editor-save-progress,
+html.is-window-resizing .editor-meta-popover,
+html.is-window-resizing .editor-context-menu,
+html.is-window-resizing .editor-drawer-tooltip,
+html.is-window-resizing .editor-exit-guard,
+html.is-window-resizing .editor-mode-hint {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   transition: none;
@@ -1920,9 +1968,19 @@ body.is-map-dragging .editor-mode-hint {
   background-image: var(--glass-rim-highlight);
 }
 
-/* Pause 3-pass SVG rim-lens during map dragging on primary HUD cards (zero flash, smooth 60fps);
-   drop blur completely on transient popovers, 3D popups, and editor overlays. */
+/* Pause 3-pass SVG rim-lens during map dragging or window resizing on primary HUD cards (zero flash, smooth 60fps);
+   drop blur completely on transient popovers, toolbar capsules, 3D popups, and editor overlays. */
 :root[data-theme="ios"] body.is-map-dragging :is(
+  #info,
+  #splits,
+  #track-selector,
+  #profile,
+  .compare-banner,
+  .toolbox-panel,
+  .layer-source-menu,
+  .waypoint-overview
+),
+:root[data-theme="ios"].is-window-resizing :is(
   #info,
   #splits,
   #track-selector,
@@ -1938,7 +1996,51 @@ body.is-map-dragging .editor-mode-hint {
 
 :root[data-theme="ios"] body.is-map-dragging :is(
   .command-palette,
+  .waypoint-popover,
   .playback-marker-menu,
+  .leaflet-control-zoom,
+  .locate-switch,
+  .compass-switch,
+  .track-color-switch,
+  .map3d-switch,
+  .pins-switch,
+  .waypoint-overview-switch,
+  .toolbox-switch > button,
+  .layer-switch > button,
+  .recap-promo-switch,
+  .leaflet-control-scale-line,
+  .place-popup .leaflet-popup-content-wrapper,
+  .photo-popup .leaflet-popup-content-wrapper,
+  .map3d-popup .maplibregl-popup-content,
+  .editor-topbar,
+  .editor-rail,
+  .editor-drawer,
+  .editor-right-controls,
+  .editor-save-popover,
+  .editor-save-progress,
+  .editor-meta-popover,
+  .editor-context-menu,
+  .editor-drawer-tooltip,
+  .editor-exit-guard,
+  .editor-mode-hint
+),
+:root[data-theme="ios"].is-window-resizing :is(
+  .command-palette,
+  .waypoint-popover,
+  .playback-marker-menu,
+  .leaflet-control-zoom,
+  .locate-switch,
+  .compass-switch,
+  .track-color-switch,
+  .map3d-switch,
+  .pins-switch,
+  .waypoint-overview-switch,
+  .toolbox-switch > button,
+  .layer-switch > button,
+  .recap-promo-switch,
+  .leaflet-control-scale-line,
+  .place-popup .leaflet-popup-content-wrapper,
+  .photo-popup .leaflet-popup-content-wrapper,
   .map3d-popup .maplibregl-popup-content,
   .editor-topbar,
   .editor-rail,

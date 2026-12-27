@@ -83,7 +83,7 @@ async function waitForMapIdle(page) {
   await page.waitForFunction(() => {
     const map = window.trailViewer?.map;
     if (!map) return false;
-    if (map._animatingZoom || map._panAnim?._inProgress) return false;
+    if (map._animatingZoom || map._wheelZooming || map._panAnim?._inProgress) return false;
     const pane = map.getPanes().mapPane;
     return pane.getAnimations({ subtree: true })
       .every((animation) => animation.playState !== 'running');

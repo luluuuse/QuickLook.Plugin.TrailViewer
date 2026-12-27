@@ -408,9 +408,17 @@ export function createLiquidGlassController({ getTheme }) {
     }
   }
 
+  let lastNoMap = Boolean(document.body?.classList.contains('no-map'));
+  let lastResizing = Boolean(document.documentElement?.classList.contains('is-window-resizing'));
+  let pendingResizeSync = false;
+
   const resizeObserver = typeof ResizeObserver === 'function'
     ? new ResizeObserver((entries) => {
         if (!isLensAllowed()) return;
+        if (document.documentElement?.classList.contains('is-window-resizing')) {
+          pendingResizeSync = true;
+          return;
+        }
         for (const entry of entries) {
           if (entry.target instanceof HTMLElement) {
             syncSurface(entry.target);
@@ -441,6 +449,11 @@ export function createLiquidGlassController({ getTheme }) {
       clearAll();
       return;
     }
+    if (document.documentElement?.classList.contains('is-window-resizing')) {
+      pendingResizeSync = true;
+      return;
+    }
+    pendingResizeSync = false;
     const candidates = document.querySelectorAll(LENS_SELECTORS.join(', '));
     const activeSet = new Set();
     for (const node of candidates) {
@@ -465,13 +478,36 @@ export function createLiquidGlassController({ getTheme }) {
   }
 
   const rootObserver = typeof MutationObserver === 'function'
-    ? new MutationObserver(() => scheduleSync())
+    ? new MutationObserver((mutations) => {
+        let shouldSync = false;
+        for (const mutation of mutations) {
+          if (mutation.target === document.body && mutation.attributeName === 'class') {
+            const nextNoMap = Boolean(document.body?.classList.contains('no-map'));
+            if (nextNoMap !== lastNoMap) {
+              lastNoMap = nextNoMap;
+              shouldSync = true;
+            }
+          } else if (mutation.target === document.documentElement && mutation.attributeName === 'class') {
+            const nextResizing = Boolean(document.documentElement?.classList.contains('is-window-resizing'));
+            if (nextResizing !== lastResizing) {
+              lastResizing = nextResizing;
+              if (!nextResizing && pendingResizeSync) {
+                pendingResizeSync = false;
+                shouldSync = true;
+              }
+            }
+          } else {
+            shouldSync = true;
+          }
+        }
+        if (shouldSync) scheduleSync();
+      })
     : null;
 
   if (rootObserver && document.documentElement) {
     rootObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['data-theme', 'data-map-tone'],
+      attributeFilter: ['data-theme', 'data-map-tone', 'class'],
     });
   }
   if (rootObserver && document.body) {

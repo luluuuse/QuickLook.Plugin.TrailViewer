@@ -510,7 +510,42 @@ internal static class SelfTests
 
         cache.Store("tile.openstreetmap.fr/hot/1/1/1.png", pngBytes, "image/png", optsForever, now);
         var cleared = cache.Clear();
-        Check("Clear removes all cached tiles", cleared.TileCount == 0 && cleared.TotalBytes == 0);
+        Check("Clear removes all cached tiles and resets memory LRU",
+            cleared.TileCount == 0 && cleared.TotalBytes == 0
+            && cache.MemoryCacheCount == 0 && cache.MemoryCacheBytes == 0);
+
+        // In-process memory LRU: serves hot tiles with zero disk reads and evicts oldest under cap.
+        var memDir = Path.Combine(temporary, "tile-cache-mem");
+        var smallMemCache = new TileCache(memDir, maxMemoryBytes: 2200);
+        smallMemCache.Store("tile.openstreetmap.fr/hot/2/1/1.png", tinyPayload, "image/png", opts30, now);
+        smallMemCache.Store("tile.openstreetmap.fr/hot/2/1/2.png", tinyPayload, "image/png", opts30, now);
+        Check("memory LRU holds two 1 KB tiles within 2200-byte budget",
+            smallMemCache.MemoryCacheCount == 2 && smallMemCache.MemoryCacheBytes == 2048);
+
+        // Promote tile 1 to MRU, then insert tile 3 -> tile 2 is evicted from memory while tile 1 & 3 stay hot.
+        Check("TryReadMemory promotes accessed tile and detects Fresh/Expired status",
+            smallMemCache.TryReadMemory("tile.openstreetmap.fr/hot/2/1/1.png", opts30, now.AddDays(1), out var memKindFresh, out var memHit)
+            && memKindFresh == TileLookupKind.Fresh && memHit != null
+            && smallMemCache.TryReadMemory("tile.openstreetmap.fr/hot/2/1/1.png", opts30, now.AddDays(31), out var memKindExp, out var memStale)
+            && memKindExp == TileLookupKind.Expired && memStale != null);
+
+        smallMemCache.Store("tile.openstreetmap.fr/hot/2/1/3.png", tinyPayload, "image/png", opts30, now);
+        Check("memory LRU evicts least-recently-used tile while keeping promoted tile hot",
+            smallMemCache.MemoryCacheCount == 2
+            && smallMemCache.TryReadMemory("tile.openstreetmap.fr/hot/2/1/1.png", opts30, now, out _, out _)
+            && !smallMemCache.TryReadMemory("tile.openstreetmap.fr/hot/2/1/2.png", opts30, now, out _, out _)
+            && smallMemCache.TryReadMemory("tile.openstreetmap.fr/hot/2/1/3.png", opts30, now, out _, out _));
+
+        // Tile 2 still exists on disk and re-populates memory LRU on TryRead.
+        Check("disk fallback reloads memory-evicted tile back into memory LRU",
+            smallMemCache.TryRead("tile.openstreetmap.fr/hot/2/1/2.png", opts30, now, out var diskReloaded) == TileLookupKind.Fresh
+            && diskReloaded != null
+            && smallMemCache.TryReadMemory("tile.openstreetmap.fr/hot/2/1/2.png", opts30, now, out _, out _));
+
+        // Prune removes expired entries from both disk and memory LRU.
+        smallMemCache.Prune(opts30, now.AddDays(31), removeExpired: true);
+        Check("Prune evicts deleted tiles from memory LRU as well as disk",
+            smallMemCache.MemoryCacheCount == 0 && smallMemCache.MemoryCacheBytes == 0);
     }
 
     private static void TestCustomSources(string temporary)

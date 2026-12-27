@@ -15,6 +15,8 @@ export function createKeyboardController({
   commandPalette: getCommandPalette,
   recap: getRecap,
   fit,
+  zoomIn,
+  zoomOut,
   toggleChrome,
   toggle3d,
   onReloadBlocked,
@@ -119,6 +121,14 @@ export function createKeyboardController({
       return;
     }
     if (palette?.isOpen?.()) return;
+    if (name === '+' || name === '=') {
+      zoomIn?.();
+      return;
+    }
+    if (name === '-') {
+      zoomOut?.();
+      return;
+    }
     const editor = getEditor?.();
     if (editor?.isActive?.()) {
       if (name === 'z') {
@@ -247,6 +257,11 @@ export function createKeyboardController({
       return;
     }
     if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (!photoOpen && (key === '+' || key === '=' || key === '-')) {
+      event.preventDefault();
+      pressKey(key === '-' ? '-' : '+');
+      return;
+    }
     const editorActive = Boolean(getEditor?.()?.isActive?.());
     const editorShortcut = editorActive && !event.shiftKey
       && ((key >= '1' && key <= '6') || key === '[');

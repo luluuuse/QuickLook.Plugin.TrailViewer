@@ -655,6 +655,16 @@ export function createWaypointController({
     visible: () => shown,
     count: () => stops.length,
     stops: () => stops,
+    renderedPinPoints: () => {
+      if (!shown || editingSuspended || renderedStops.size === 0) return [];
+      const points = [];
+      for (const stop of renderedStops) {
+        if (stop?.point && Number.isFinite(stop.point.lat) && Number.isFinite(stop.point.lon)) {
+          points.push(stop.point);
+        }
+      }
+      return points;
+    },
     photoStops: () => photoStops,
     index: () => stopIndex,
     navigation: () => navigation,

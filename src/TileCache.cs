@@ -102,6 +102,7 @@ internal sealed class CustomHostMatcher
 internal sealed class TileCache
 {
     internal const int MaxTileBytes = 2 * 1024 * 1024;
+    internal const long DefaultMaxMemoryBytes = 64L * 1024 * 1024;
     private const int HeaderLength = 5;
     private const int PruneWriteInterval = 160;
     private static readonly byte[] Magic = { 0x54, 0x56, 0x43, 0x31 }; // "TVC1"
@@ -162,14 +163,123 @@ internal sealed class TileCache
     }
 
     private readonly string _rootDirectory;
+    private readonly long _maxMemoryBytes;
+    private readonly object _memoryLock = new();
+    private readonly Dictionary<string, LinkedListNode<MemoryCacheItem>> _memoryMap = new(StringComparer.Ordinal);
+    private readonly LinkedList<MemoryCacheItem> _memoryLru = new();
+    private long _memoryBytes;
     private int _writeCount;
     private long _approxBytes;
     private int _approxBytesInitialized;
     private bool _pruning;
 
-    internal TileCache(string rootDirectory)
+    internal TileCache(string rootDirectory, long maxMemoryBytes = DefaultMaxMemoryBytes)
     {
         _rootDirectory = rootDirectory;
+        _maxMemoryBytes = Math.Max(0, maxMemoryBytes);
+    }
+
+    internal long MemoryCacheBytes
+    {
+        get { lock (_memoryLock) return _memoryBytes; }
+    }
+
+    internal int MemoryCacheCount
+    {
+        get { lock (_memoryLock) return _memoryMap.Count; }
+    }
+
+    private void PutMemory(string normalizedKey, TileCacheEntry entry)
+    {
+        if (_maxMemoryBytes <= 0 || entry.Data.Length > _maxMemoryBytes)
+            return;
+
+        lock (_memoryLock)
+        {
+            if (_memoryMap.TryGetValue(normalizedKey, out var existing))
+            {
+                _memoryBytes -= existing.Value.Entry.Data.Length;
+                _memoryLru.Remove(existing);
+                _memoryMap.Remove(normalizedKey);
+            }
+
+            var node = new LinkedListNode<MemoryCacheItem>(new MemoryCacheItem(normalizedKey, entry));
+            _memoryLru.AddFirst(node);
+            _memoryMap[normalizedKey] = node;
+            _memoryBytes += entry.Data.Length;
+
+            while (_memoryBytes > _maxMemoryBytes && _memoryLru.Last != null)
+            {
+                var tail = _memoryLru.Last;
+                _memoryLru.RemoveLast();
+                _memoryMap.Remove(tail.Value.Key);
+                _memoryBytes -= tail.Value.Entry.Data.Length;
+            }
+        }
+    }
+
+    private void ClearMemory()
+    {
+        lock (_memoryLock)
+        {
+            _memoryMap.Clear();
+            _memoryLru.Clear();
+            _memoryBytes = 0;
+        }
+    }
+
+    private void EvictMemoryForDeletedPaths(HashSet<string> deletedPaths)
+    {
+        if (deletedPaths.Count == 0)
+            return;
+
+        lock (_memoryLock)
+        {
+            if (_memoryLru.Count == 0)
+                return;
+            var node = _memoryLru.First;
+            while (node != null)
+            {
+                var next = node.Next;
+                if (deletedPaths.Contains(PathForKey(node.Value.Key)))
+                {
+                    _memoryLru.Remove(node);
+                    _memoryMap.Remove(node.Value.Key);
+                    _memoryBytes -= node.Value.Entry.Data.Length;
+                }
+                node = next;
+            }
+        }
+    }
+
+    internal bool TryReadMemory(
+        string normalizedKey,
+        TileCacheOptions options,
+        DateTime utcNow,
+        out TileLookupKind kind,
+        out TileCacheEntry? entry)
+    {
+        kind = TileLookupKind.Miss;
+        entry = null;
+        if (!options.Enabled || _maxMemoryBytes <= 0)
+            return false;
+
+        lock (_memoryLock)
+        {
+            if (!_memoryMap.TryGetValue(normalizedKey, out var node))
+                return false;
+            if (node != _memoryLru.First)
+            {
+                _memoryLru.Remove(node);
+                _memoryLru.AddFirst(node);
+            }
+            entry = node.Value.Entry;
+        }
+
+        var expired = options.MaxAgeDays > 0
+            && (utcNow - entry.WrittenUtc) > TimeSpan.FromDays(options.MaxAgeDays);
+        kind = expired ? TileLookupKind.Expired : TileLookupKind.Fresh;
+        return true;
     }
 
     private void EnsureApproxBytesInitialized()
@@ -469,6 +579,12 @@ internal sealed class TileCache
         if (!options.Enabled)
             return TileLookupKind.Miss;
 
+        if (TryReadMemory(normalizedKey, options, utcNow, out var memKind, out var memEntry))
+        {
+            entry = memEntry;
+            return memKind;
+        }
+
         var path = PathForKey(normalizedKey);
         byte[] payload;
         string? contentType;
@@ -519,6 +635,7 @@ internal sealed class TileCache
         }
 
         entry = new TileCacheEntry(payload, contentType, writtenUtc);
+        PutMemory(normalizedKey, entry);
 
         var expired = options.MaxAgeDays > 0
             && (utcNow - writtenUtc) > TimeSpan.FromDays(options.MaxAgeDays);
@@ -548,7 +665,7 @@ internal sealed class TileCache
     {
         if (!options.Enabled)
             return false;
-        if (!TryDetectImageContentType(imageBytes, headerContentType, out var code, out _))
+        if (!TryDetectImageContentType(imageBytes, headerContentType, out var code, out var detectedContentType))
             return false;
 
         var path = PathForKey(normalizedKey);
@@ -571,6 +688,10 @@ internal sealed class TileCache
         {
             return false;
         }
+
+        var memCopy = new byte[imageBytes.Length];
+        Buffer.BlockCopy(imageBytes, 0, memCopy, 0, imageBytes.Length);
+        PutMemory(normalizedKey, new TileCacheEntry(memCopy, detectedContentType, utcNow));
 
         EnsureApproxBytesInitialized();
         var approxNow = Interlocked.Add(ref _approxBytes, envelope.Length);
@@ -711,6 +832,7 @@ internal sealed class TileCache
         }
 
         var remaining = new List<TileFileRecord>(files.Count);
+        var deletedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var maxAge = options.MaxAgeDays > 0 ? TimeSpan.FromDays(options.MaxAgeDays) : (TimeSpan?)null;
         long totalBytes = 0;
 
@@ -718,7 +840,8 @@ internal sealed class TileCache
         {
             if (removeExpired && maxAge.HasValue && (utcNow - file.WrittenUtc) > maxAge.Value)
             {
-                TryDeleteFile(file.Path);
+                if (TryDeleteFile(file.Path))
+                    deletedPaths.Add(file.Path);
                 continue;
             }
             remaining.Add(file);
@@ -728,9 +851,10 @@ internal sealed class TileCache
         if (!options.IsUnlimited && totalBytes > options.MaxBytes && remaining.Count > 0)
         {
             var targetBytes = options.MaxBytes > 0 ? (long)(options.MaxBytes * 0.90) : 0L;
-            remaining = EvictOldestToTarget(remaining, ref totalBytes, targetBytes);
+            remaining = EvictOldestToTarget(remaining, ref totalBytes, targetBytes, deletedPaths);
         }
 
+        EvictMemoryForDeletedPaths(deletedPaths);
         RemoveEmptyShardDirectories();
         var finalBytes = Math.Max(0, totalBytes);
         Interlocked.Exchange(ref _approxBytes, finalBytes);
@@ -739,7 +863,7 @@ internal sealed class TileCache
     }
 
     private static List<TileFileRecord> EvictOldestToTarget(
-        List<TileFileRecord> remaining, ref long totalBytes, long targetBytes)
+        List<TileFileRecord> remaining, ref long totalBytes, long targetBytes, HashSet<string> deletedPaths)
     {
         // Bucket files across 64 access-time slices so eviction stays O(N) without sorting 100k+ entries;
         // only the single boundary slice crossing targetBytes needs sorting.
@@ -764,9 +888,14 @@ internal sealed class TileCache
             foreach (var file in remaining)
             {
                 if (totalBytes > targetBytes && TryDeleteFile(file.Path))
+                {
                     totalBytes -= file.Length;
+                    deletedPaths.Add(file.Path);
+                }
                 else
+                {
                     keptDirect.Add(file);
+                }
             }
             return keptDirect;
         }
@@ -799,9 +928,14 @@ internal sealed class TileCache
                 foreach (var file in slice)
                 {
                     if (TryDeleteFile(file.Path))
+                    {
                         totalBytes -= file.Length;
+                        deletedPaths.Add(file.Path);
+                    }
                     else
+                    {
                         kept.Add(file);
+                    }
                 }
                 continue;
             }
@@ -813,9 +947,14 @@ internal sealed class TileCache
             foreach (var file in slice)
             {
                 if (totalBytes > targetBytes && TryDeleteFile(file.Path))
+                {
                     totalBytes -= file.Length;
+                    deletedPaths.Add(file.Path);
+                }
                 else
+                {
                     kept.Add(file);
+                }
             }
         }
         return kept;
@@ -855,6 +994,7 @@ internal sealed class TileCache
 
     internal TileCacheStats Clear()
     {
+        ClearMemory();
         if (!Directory.Exists(_rootDirectory))
             return new TileCacheStats(0, 0);
 
@@ -985,6 +1125,18 @@ internal sealed class TileCache
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Ignore top-level enumeration errors.
+        }
+    }
+
+    private sealed class MemoryCacheItem
+    {
+        internal string Key { get; }
+        internal TileCacheEntry Entry { get; }
+
+        internal MemoryCacheItem(string key, TileCacheEntry entry)
+        {
+            Key = key;
+            Entry = entry;
         }
     }
 

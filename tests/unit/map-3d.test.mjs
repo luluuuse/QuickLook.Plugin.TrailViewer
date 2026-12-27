@@ -18,6 +18,7 @@ import {
   leafletZoomToMapLibre,
   mapLibreZoomToLeaflet,
   normalizeExaggeration,
+  stepRotationInertia,
 } from '../../viewer/map-3d.js';
 
 test('normalizeExaggeration clamps bounds and handles invalid inputs', () => {
@@ -277,6 +278,42 @@ test('host TileCache whitelists AWS Terrarium DEM and sets CORS header for WebGL
   assert.ok(tileCacheCs.includes('/elevation-tiles-prod/terrarium/'));
   assert.ok(tilesCs.includes('CoreWebView2WebResourceContext.All'));
   assert.ok(tilesCs.includes('Access-Control-Allow-Origin: *'));
+  assert.ok(tilesCs.includes('"private, max-age=60"'));
+  assert.ok(tilesCs.includes('"no-store"'));
+  assert.ok(tilesCs.includes('CoreWebView2BrowsingDataKinds.DiskCache'));
+});
+
+test('stepRotationInertia damps angular velocity, clamps pitch, and stops below threshold', () => {
+  const state = { bearing: 10, pitch: 50, bearingVel: 120, pitchVel: 40, dtSec: 0.016 };
+  const first = stepRotationInertia(state);
+  assert.equal(first.active, true);
+  assert.ok(first.bearing > 10);
+  assert.ok(first.pitch > 50 && first.pitch <= 70);
+  assert.ok(first.bearingVel < 120 && first.bearingVel > 0);
+
+  // Clamping at MAX_PITCH zeroes pitch velocity immediately.
+  const clamped = stepRotationInertia({ bearing: 0, pitch: 69.8, bearingVel: 0, pitchVel: 80, dtSec: 0.016 });
+  assert.equal(clamped.pitch, 70);
+  assert.equal(clamped.pitchVel, 0);
+  assert.equal(clamped.active, false);
+
+  // Stepping repeatedly decays to rest cleanly.
+  let cur = first;
+  for (let i = 0; i < 120 && cur.active; i += 1) {
+    cur = stepRotationInertia({ ...cur, dtSec: 0.016 });
+  }
+  assert.equal(cur.active, false);
+  assert.equal(cur.bearingVel, 0);
+  assert.equal(cur.pitchVel, 0);
+});
+
+test('3D mounts on style.load with capped pixelRatio and preserves is-map-dragging across rotation inertia', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  const map3dJs = fs.readFileSync(path.join(root, 'viewer', 'map-3d.js'), 'utf8');
+  assert.ok(map3dJs.includes("map.once('style.load'"));
+  assert.ok(map3dJs.includes('pixelRatio: Math.min(2'));
+  assert.ok(map3dJs.includes("map.on('movestart', on3DInteractStart)"));
+  assert.ok(map3dJs.includes('!rotateInertiaActive'));
 });
 
 test('3D range highlight dims actual track layers and updateTracks refreshes highlight theme paints', () => {

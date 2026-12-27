@@ -30,7 +30,7 @@ import {
   saveOverlayOpacity,
   saveOverlayPreferences,
 } from './layer-nodes.js';
-import { createProviderLayer } from './layer-providers.js';
+import { DEFAULT_TILE_LAYER_OPTIONS, createProviderLayer } from './layer-providers.js';
 import { createLayerSettingsView } from './layer-settings-view.js';
 import { ensureStylesheet } from './lazy-css.js';
 import { createCustomSourceManager } from './layer-custom-manager.js';
@@ -298,7 +298,11 @@ export function createLayerSwitcher({
   let overlayOpacity = loadOverlayOpacity(readStored);
   const overlayLayers = {};
   for (const overlay of MAP_OVERLAYS) {
-    overlayLayers[overlay.id] = L.tileLayer(overlay.url, { ...overlay.options, opacity: overlayOpacity });
+    overlayLayers[overlay.id] = L.tileLayer(overlay.url, {
+      ...DEFAULT_TILE_LAYER_OPTIONS,
+      ...overlay.options,
+      opacity: overlayOpacity,
+    });
     if (activeOverlays.has(overlay.id)) overlayLayers[overlay.id].addTo(map);
   }
   const layers = {};
@@ -1090,23 +1094,47 @@ export function createCompassControl({ L, map, el, t, onReset }) {
   let control = null;
   let visible = false;
   let latest = { heading: 0, dir: 'N', needleDeg: 0, isRotated: false };
+  let lastVisible = null;
+  let lastNeedle = '';
+  let lastReadout = '';
+  let lastRotated = null;
+  let lastTitleKey = '';
 
-  function render() {
+  function render(forceTitle = false) {
     if (!bar || !button) return;
-    bar.hidden = !visible;
+    if (lastVisible !== visible) {
+      lastVisible = visible;
+      bar.hidden = !visible;
+    }
     if (needle) {
-      needle.setAttribute('transform', `rotate(${latest.needleDeg.toFixed(1)} 18 18)`);
+      const nextNeedle = `rotate(${latest.needleDeg.toFixed(1)} 18 18)`;
+      if (nextNeedle !== lastNeedle) {
+        lastNeedle = nextNeedle;
+        needle.setAttribute('transform', nextNeedle);
+      }
     }
+    const rotated = Boolean(latest.isRotated);
     if (readout) {
-      readout.textContent = latest.isRotated ? `${latest.heading}°` : 'N';
+      const nextReadout = rotated ? `${latest.heading}°` : 'N';
+      if (nextReadout !== lastReadout) {
+        lastReadout = nextReadout;
+        readout.textContent = nextReadout;
+      }
     }
-    button.classList.toggle('is-rotated', Boolean(latest.isRotated));
-    const dirName = t(`map3d.dir.${latest.dir}`);
-    const title = latest.isRotated
-      ? t('map3d.compassHeading', { dir: dirName, deg: latest.heading })
-      : t('map3d.compassNorth');
-    button.title = title;
-    button.setAttribute('aria-label', title);
+    if (lastRotated !== rotated) {
+      lastRotated = rotated;
+      button.classList.toggle('is-rotated', rotated);
+    }
+    const nextTitleKey = rotated ? `${latest.dir}:${latest.heading}` : 'N';
+    if (forceTitle || nextTitleKey !== lastTitleKey) {
+      lastTitleKey = nextTitleKey;
+      const dirName = t(`map3d.dir.${latest.dir}`);
+      const title = rotated
+        ? t('map3d.compassHeading', { dir: dirName, deg: latest.heading })
+        : t('map3d.compassNorth');
+      button.title = title;
+      button.setAttribute('aria-label', title);
+    }
   }
 
   const Control = L.Control.extend({
@@ -1134,7 +1162,7 @@ export function createCompassControl({ L, map, el, t, onReset }) {
       bar.append(button);
       L.DomEvent.disableClickPropagation(bar);
       L.DomEvent.disableScrollPropagation(bar);
-      render();
+      render(true);
       return bar;
     },
   });
@@ -1144,14 +1172,14 @@ export function createCompassControl({ L, map, el, t, onReset }) {
   return {
     setVisible(next) {
       visible = Boolean(next);
-      render();
+      render(false);
     },
     update(state) {
       if (!state) return;
       latest = state;
-      render();
+      render(false);
     },
-    relabel: render,
+    relabel: () => render(true),
     destroy() {
       control?.remove();
       control = null;
@@ -1159,6 +1187,11 @@ export function createCompassControl({ L, map, el, t, onReset }) {
       button = null;
       needle = null;
       readout = null;
+      lastVisible = null;
+      lastNeedle = '';
+      lastReadout = '';
+      lastRotated = null;
+      lastTitleKey = '';
     },
   };
 }

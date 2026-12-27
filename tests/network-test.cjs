@@ -130,12 +130,25 @@ async function main() {
       && detailedStats.renderedPoints < detailedStats.sourcePoints,
     JSON.stringify(detailedStats));
   const movingStats = await page.evaluate(async () => {
+    const map = window.trailViewer.map;
     const before = window.trailViewer.trackStats().renderCount;
-    window.trailViewer.map.fire('move');
+    map._rawPanBy([40, 0]);
+    map.fire('move');
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    return { before, after: window.trailViewer.trackStats().renderCount };
+    const afterSmall = window.trailViewer.trackStats().renderCount;
+    map._rawPanBy([160, 0]);
+    map.fire('move');
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const afterLarge = window.trailViewer.trackStats().renderCount;
+    map._rawPanBy([-200, 0]);
+    map.fire('moveend');
+    return { before, afterSmall, afterLarge };
   });
-  check('network routes are refreshed while the map is moving', movingStats.after > movingStats.before,
+  check('small sub-threshold pans skip redundant network refreshes',
+    movingStats.afterSmall === movingStats.before,
+    JSON.stringify(movingStats));
+  check('network routes are refreshed while the map moves past the threshold',
+    movingStats.afterLarge > movingStats.before,
     JSON.stringify(movingStats));
 
   const zoomMs = await page.evaluate(async () => {

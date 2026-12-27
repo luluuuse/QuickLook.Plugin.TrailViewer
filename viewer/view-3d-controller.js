@@ -109,18 +109,46 @@ export function create3DViewController(deps) {
     wrap.append(scaleBox);
     document.body.append(wrap);
 
+    let lastHidden = null;
+    let lastWidth = '';
+    let lastLabel = '';
+    let lastRatio = '';
+    let lastRatioHidden = null;
+
     map3dHudLeft = {
       node: wrap,
       updateScale(metrics) {
-        if (!metrics || !metrics.label || !metrics.widthPx) {
-          scaleBox.hidden = true;
+        const shouldHide = !metrics || !metrics.label || !metrics.widthPx;
+        if (shouldHide) {
+          if (lastHidden !== true) {
+            lastHidden = true;
+            scaleBox.hidden = true;
+          }
           return;
         }
-        scaleBox.hidden = false;
-        scaleLine.style.width = `${metrics.widthPx}px`;
-        scaleLine.textContent = metrics.label;
-        scaleRatio.textContent = metrics.ratioText || '';
-        scaleRatio.hidden = !metrics.ratioText;
+        if (lastHidden !== false) {
+          lastHidden = false;
+          scaleBox.hidden = false;
+        }
+        const widthStr = `${metrics.widthPx}px`;
+        if (lastWidth !== widthStr) {
+          lastWidth = widthStr;
+          scaleLine.style.width = widthStr;
+        }
+        if (lastLabel !== metrics.label) {
+          lastLabel = metrics.label;
+          scaleLine.textContent = metrics.label;
+        }
+        const ratioText = metrics.ratioText || '';
+        if (lastRatio !== ratioText) {
+          lastRatio = ratioText;
+          scaleRatio.textContent = ratioText;
+        }
+        const ratioHidden = !ratioText;
+        if (lastRatioHidden !== ratioHidden) {
+          lastRatioHidden = ratioHidden;
+          scaleRatio.hidden = ratioHidden;
+        }
       },
     };
     return map3dHudLeft;
@@ -282,7 +310,12 @@ export function create3DViewController(deps) {
     getMap3dControl?.()?.setActive(false);
     map.invalidateSize({ animate: false });
     if (cam && Number.isFinite(cam.center?.lat) && Number.isFinite(cam.center?.lng)) {
-      map.setView([cam.center.lat, cam.center.lng], cam.zoom, { animate: false });
+      const minZoom = typeof map.getMinZoom === 'function' ? map.getMinZoom() : 1;
+      const maxZoom = typeof map.getMaxZoom === 'function' ? map.getMaxZoom() : 19;
+      const targetZoom = Number.isFinite(cam.zoom)
+        ? Math.max(minZoom, Math.min(maxZoom, cam.zoom))
+        : map.getZoom();
+      map.setView([cam.center.lat, cam.center.lng], targetZoom, { animate: false });
     }
     if (animate && container3d && !container3d.hidden && !is3DMotionReduced()) {
       map3dClosingController = ctrl;

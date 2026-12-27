@@ -13,6 +13,9 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### 优化
 
+- **地图操作全面提速与无级缩放**：2D 滚轮改为阻尼弹簧无级自由缩放（柔和起停、单格不闪毛玻璃、按住 `Alt` 仍可精细微调），并支持 `+`/`=`/`-` 快捷键平滑缩放；优化拖拽惯性、大屏画布与瓦片预留自适应、放大后保留低倍率父级底图并在缩小时提前补边、多色轨迹与路网绘制、测量与编辑右键平移、坐标一步居中、2D 回放平滑跟随及国内坐标系底图无白屏纠偏。
+- **3D 视图更快显示与旋转惯性**：进入 3D 不再等待地形高程全部下载即可先行显示，右键旋转松手新增惯性阻尼，退出 3D 回到 2D 时平滑衔接当前缩放视野，并降低高分屏与拖拽期间的渲染开销。
+- **瓦片缓存响应提速**：近期浏览过的瓦片复用更迅速，过期瓦片先立即展示再后台静默刷新，清空缓存后立即生效。
 - **长轨迹加载与计算提速**：加快大体积 GPX 解析、海拔曲线与统计分析、空间索引、日照分析及路线指纹提取速度，3 万点轨迹首屏加载耗时下降约四分之一，并减少本地瓦片缓存读取开销。
 - **年度回顾全屏清晰度**：海报预览随窗口尺寸和屏幕缩放自动升档，全屏或高分屏下直接按 `1080×1920` 原图显示，静止画面更锐利。
 - **多语言输入法空格兼容**：在保持简体中文输入法按空格上屏且不误关预览的前提下，自动识别当前输入语言，支持日文输入法按空格转换候选，并对繁体中文、韩文等其他输入法安全防误关。
@@ -28,6 +31,9 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 #### Changed
 
+- **Smoother Map Navigation & Stepless Zoom:** Switched 2D scroll-wheel zooming to critically-damped stepless zoom (smooth start/stop without glass flicker on single notches, holding `Alt` for finer precision) and added smooth `+`/`=`/`-` keyboard zooming; refined drag inertia, fullscreen canvas and tile-buffer scaling, ancestor-tile retention with early outer-rim prefetch when zooming out, multi-color track and road-network rendering, right-drag panning in Measure and Edit modes, one-step coordinate centering, smooth 2D playback follow, and flicker-free GCJ-02 tile shift alignment.
+- **Faster 3D Entry & Rotation Inertia:** Displays 3D views immediately as soon as the map style loads instead of waiting on terrain downloads, adds damped inertia after releasing right-drag rotation, preserves the current zoom level when returning from 3D to 2D, and cuts rendering overhead during 3D interaction and on HiDPI displays.
+- **Faster Tile Cache Delivery:** Speeds up repeated access to recently viewed tiles, displays expired tiles immediately while refreshing them in the background, and makes cache clearing take effect immediately.
 - **Faster Long-Track Loading & Analysis:** Sped up large GPX parsing, elevation profile and summary calculations, spatial indexing, solar analysis, and route fingerprinting, cutting first-paint time by ~26% on 30,000-point tracks while reducing local tile cache read overhead.
 - **Sharper Full-Screen Annual Recap:** Automatically scales the poster preview resolution up to native `1080×1920` in full-screen or HiDPI windows and keeps static cards crisp without idle transform compositing.
 - **Multi-Language IME Space Compatibility:** Detects the active input language so Japanese IMEs convert candidates cleanly with Space while preserving Simplified Chinese Space commit without accidentally closing the preview, and safely handles Traditional Chinese, Korean, and other IMEs.

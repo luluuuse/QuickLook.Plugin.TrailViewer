@@ -29,6 +29,8 @@ const THEME_PALETTES = {
 const ROUTE_COLOR = '#ffffff';
 const NETWORK_LOD_PIXELS = 0.75;
 const NETWORK_VIEW_PADDING = 0.25;
+const NETWORK_MOVE_THRESHOLD_PX = 120;
+const NETWORK_ZOOM_CACHE_LIMIT = 6;
 const LONG_TRACK_CANVAS_POINTS = 3000;
 const LONG_TRACK_LOD_POINTS = 3000;
 const LONG_TRACK_LOD_MAX_ZOOM = 16;
@@ -36,8 +38,72 @@ const LONG_TRACK_LOD_PIXELS = 0.75;
 const LONG_TRACK_SMOOTH_FACTOR = 1.5;
 const LONG_TRACK_CASING_SMOOTH_FACTOR = 2.0;
 const CANVAS_BUFFER_PADDING = 0.5;
+const MAX_CANVAS_PIXELS = 12_000_000;
 const ZOOM_DEBOUNCE_MS = 100;
 export const ENDPOINT_STITCH_METERS = 500;
+
+/**
+ * Computes viewport-adaptive Canvas buffer padding and physical pixel scale so fullscreen
+ * high-DPI viewports stay sharp without allocating huge (>100 MB) GPU canvas backing stores.
+ * @param {number} viewportWidth
+ * @param {number} viewportHeight
+ * @param {number} [devicePixelRatio]
+ * @param {number} [basePadding]
+ */
+export function computeAdaptiveCanvasMetrics(
+  viewportWidth,
+  viewportHeight,
+  devicePixelRatio = 1,
+  basePadding = CANVAS_BUFFER_PADDING,
+) {
+  const maxDim = Math.max(viewportWidth || 0, viewportHeight || 0);
+  const padding = maxDim >= 1800
+    ? Math.min(basePadding, 0.18)
+    : maxDim >= 1300
+      ? Math.min(basePadding, 0.3)
+      : basePadding;
+  const cssW = Math.max(1, Math.round((viewportWidth || 1) * (1 + padding * 2)));
+  const cssH = Math.max(1, Math.round((viewportHeight || 1) * (1 + padding * 2)));
+  const rawDpr = Math.min(2, Math.max(1, Number.isFinite(devicePixelRatio) ? devicePixelRatio : 1));
+  const maxScale = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, cssW * cssH));
+  const scale = Math.max(1, Math.min(rawDpr, maxScale));
+  return { padding, scale };
+}
+
+function createAdaptiveCanvas(L, basePadding = CANVAS_BUFFER_PADDING) {
+  const renderer = L.canvas({ padding: basePadding });
+  if (!renderer || typeof renderer._update !== 'function' || !L?.Renderer?.prototype?._update) {
+    return renderer;
+  }
+  renderer._update = function updateAdaptiveCanvas() {
+    if (this._map?._animatingZoom && this._bounds) return;
+    const mapSize = this._map?.getSize?.();
+    const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
+    const { padding, scale } = computeAdaptiveCanvasMetrics(
+      mapSize?.x || 0,
+      mapSize?.y || 0,
+      dpr,
+      basePadding,
+    );
+    this.options.padding = padding;
+    L.Renderer.prototype._update.call(this);
+    const bounds = this._bounds;
+    const container = this._container;
+    if (!bounds || !container || !this._ctx) return;
+    const size = bounds.getSize();
+    const width = Math.max(1, Math.round(size.x * scale));
+    const height = Math.max(1, Math.round(size.y * scale));
+    L.DomUtil.setPosition(container, bounds.min);
+    container.width = width;
+    container.height = height;
+    container.style.width = `${size.x}px`;
+    container.style.height = `${size.y}px`;
+    this._ctx.setTransform(width / Math.max(1, size.x), 0, 0, height / Math.max(1, size.y), 0, 0);
+    this._ctx.translate(-bounds.min.x, -bounds.min.y);
+    this.fire('update');
+  };
+  return renderer;
+}
 
 /**
  * Zoom-aware Douglas-Peucker simplification that preserves original point objects
@@ -145,6 +211,32 @@ export function mergeAdjacentColorSegments(segments) {
     }
   }
   return merged;
+}
+
+/**
+ * Groups colored polyline segments by exact color string so Leaflet renders at most one
+ * MultiPolyline per color bucket (<= 24 ramp buckets + optional neutral) instead of one layer per run.
+ * @param {Array<{ color: string, latLngs: Array<[number, number]> }>} segments
+ * @returns {Array<{ color: string, multiLatLngs: Array<Array<[number, number]>> }>}
+ */
+export function batchColorSegments(segments) {
+  if (!Array.isArray(segments) || segments.length === 0) return [];
+  /** @type {Map<string, Array<Array<[number, number]>>>} */
+  const buckets = new Map();
+  for (const seg of segments) {
+    if (!seg?.color || !Array.isArray(seg.latLngs) || seg.latLngs.length < 2) continue;
+    let group = buckets.get(seg.color);
+    if (!group) {
+      group = [];
+      buckets.set(seg.color, group);
+    }
+    group.push(seg.latLngs);
+  }
+  const out = [];
+  for (const [color, multiLatLngs] of buckets.entries()) {
+    out.push({ color, multiLatLngs });
+  }
+  return out;
 }
 
 function activeThemeName() {
@@ -406,8 +498,19 @@ function activateMarker(marker, action) {
   marker.on('click', action);
 }
 
-/** Draws KML areas, track/route lines and start/end markers; waypoint markers are left to the controller. */
-export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBounds }) {
+/**
+ * Draws KML areas, track/route lines and start/end markers; waypoint markers are left to the controller.
+ * @param {{
+ *   L: any,
+ *   el: any,
+ *   localized: any,
+ *   t: any,
+ *   pointPopup: any,
+ *   onFocusBounds?: ((bounds: any, options?: any) => void) | null,
+ *   getPinPoints?: (() => Array<{ lat: number, lon: number }>) | null,
+ * }} opts
+ */
+export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBounds, getPinPoints = null }) {
   return {
     draw(map, gpx, routeModel = null, options = {}) {
       const model = routeModel || createRouteModel(gpx);
@@ -431,7 +534,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       const singleLineLayer = L.layerGroup().addTo(map);
       const colorOverlayGroup = L.layerGroup();
       const canvasPadding = CANVAS_BUFFER_PADDING;
-      const colorRenderer = L.canvas({ padding: canvasPadding });
+      const colorRenderer = createAdaptiveCanvas(L, canvasPadding);
       let refRenderer = null;
       const singleTrackEntries = [];
       const lodTrackEntries = [];
@@ -448,28 +551,53 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       let distanceCache = null;
       let lastDistanceOrigin = null;
       let lastAnnotationOrigin = null;
+      /** @type {Map<string, { marker: any, km: boolean }>} */
+      const renderedDistanceMarks = new Map();
+      let renderedDistanceImperial = isImperial();
+      let renderedDistanceZoom = null;
       let networkLayer = null;
       let networkStats = null;
 
       function createNetworkLayer() {
-        const renderer = L.canvas({ padding: 0.5 });
+        const renderer = createAdaptiveCanvas(L, canvasPadding);
         const layer = L.layerGroup().addTo(map);
         const rendered = new Map();
-        const simplified = new Map();
+        /** @type {Map<number, Map<any, any>>} */
+        const simplifiedByZoom = new Map();
         const totalSourcePoints = networkEntries.reduce((sum, entry) => sum + entry.points.length, 0);
         let lodZoom = null;
+        let lastNetworkOrigin = null;
         let pending = 0;
         let renderCount = 0;
 
+        function getZoomCache(zoom) {
+          let cache = simplifiedByZoom.get(zoom);
+          if (cache) {
+            // Refresh LRU order on hit.
+            simplifiedByZoom.delete(zoom);
+            simplifiedByZoom.set(zoom, cache);
+            return cache;
+          }
+          if (simplifiedByZoom.size >= NETWORK_ZOOM_CACHE_LIMIT) {
+            const oldestZoom = simplifiedByZoom.keys().next().value;
+            if (oldestZoom !== undefined) simplifiedByZoom.delete(oldestZoom);
+          }
+          cache = new Map();
+          simplifiedByZoom.set(zoom, cache);
+          return cache;
+        }
+
         function refresh() {
           pending = 0;
-          const zoom = map.getZoom();
+          if (map._animatingZoom || map._wheelZooming) return;
+          const zoom = Math.round(map.getZoom());
+          lastNetworkOrigin = map.containerPointToLayerPoint([0, 0]);
           if (zoom !== lodZoom) {
             layer.clearLayers();
             rendered.clear();
-            simplified.clear();
             lodZoom = zoom;
           }
+          const simplified = getZoomCache(zoom);
           const visibleBounds = map.getBounds().pad(NETWORK_VIEW_PADDING);
           const visible = networkEntries.filter((entry) => visibleBounds.intersects(entry.bounds));
           const wanted = new Set(visible);
@@ -516,7 +644,17 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           pending = requestAnimationFrame(refresh);
         }
 
-        map.on('move zoomend resize', schedule);
+        function onNetworkMove() {
+          if (map._animatingZoom || map._wheelZooming) return;
+          const origin = map.containerPointToLayerPoint([0, 0]);
+          if (!lastNetworkOrigin
+            || Math.hypot(origin.x - lastNetworkOrigin.x, origin.y - lastNetworkOrigin.y) >= NETWORK_MOVE_THRESHOLD_PX) {
+            schedule();
+          }
+        }
+
+        map.on('move', onNetworkMove);
+        map.on('moveend zoomend resize', schedule);
         refresh();
         layer.refreshColors = (theme) => {
           for (const [entry, line] of rendered.entries()) {
@@ -530,18 +668,30 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             cancelAnimationFrame(pending);
             pending = 0;
           }
-          map.off('move zoomend resize', schedule);
+          map.off('move', onNetworkMove);
+          map.off('moveend zoomend resize', schedule);
+          simplifiedByZoom.clear();
+          rendered.clear();
           layer.remove();
         };
         return layer;
       }
 
+      function clearDistanceMarks() {
+        distanceLayer.clearLayers();
+        renderedDistanceMarks.clear();
+      }
+
       function renderDistanceMarks() {
         if (network || distancePaths.length === 0) return;
-        distanceLayer.clearLayers();
         lastDistanceOrigin = map.containerPointToLayerPoint([0, 0]);
-        const zoom = map.getZoom();
+        const zoom = Math.round(map.getZoom());
         const imperial = isImperial();
+        if (imperial !== renderedDistanceImperial || zoom !== renderedDistanceZoom) {
+          renderedDistanceImperial = imperial;
+          renderedDistanceZoom = zoom;
+          clearDistanceMarks();
+        }
         if (!distanceCache || distanceCache.zoom !== zoom || distanceCache.imperial !== imperial) {
           const paths = distancePaths.map((entry) => entry.points);
           const intervals = adaptiveDistanceIntervals(distanceOffset, projectedLength(map, paths), {
@@ -559,7 +709,10 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             samples: sameIntervals ? distanceCache.samples : samplesForRoute(distancePaths, intervals),
           };
         }
-        if (distanceCache.samples.length === 0) return;
+        if (distanceCache.samples.length === 0) {
+          clearDistanceMarks();
+          return;
+        }
         const size = map.getSize();
         const visibleSamples = [];
         let hasVisibleKm = false;
@@ -570,21 +723,20 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           visibleSamples.push({ sample, projected });
           if (sample.kilometre) hasVisibleKm = true;
         }
-        if (visibleSamples.length === 0) return;
-        let pinCentres = [];
-        if (hasVisibleKm) {
-          const pinNodes = document.querySelectorAll('.gpx-pin');
-          if (pinNodes.length > 0) {
-            const mapBox = map.getContainer().getBoundingClientRect();
-            pinCentres = [];
-            for (const pin of pinNodes) {
-              const rect = pin.getBoundingClientRect();
-              if (rect.width === 0 && rect.height === 0) continue;
-              pinCentres.push({
-                x: rect.left - mapBox.left + rect.width / 2,
-                y: rect.top - mapBox.top + rect.height / 2,
-              });
-            }
+        if (visibleSamples.length === 0) {
+          clearDistanceMarks();
+          return;
+        }
+        /** @type {Array<{ x: number, y: number }>} */
+        const pinCentres = [];
+        if (hasVisibleKm && typeof getPinPoints === 'function') {
+          const pins = getPinPoints() || [];
+          for (let i = 0; i < pins.length; i += 1) {
+            const pt = pins[i];
+            if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
+            const px = map.latLngToContainerPoint([pt.lat, pt.lon]);
+            // Pin icon is 24x27 anchored at bottom tip [12, 27], so visual center sits 13.5px above anchor.
+            pinCentres.push({ x: px.x, y: px.y - 13.5 });
           }
         }
         const arrowBoxes = [];
@@ -597,6 +749,8 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             .map((point) => map.latLngToContainerPoint([point.lat, point.lon]))
           : [];
         let lastCapsule = null;
+        /** @type {Map<string, { sample: any, kilometre: boolean }>} */
+        const desired = new Map();
         for (const { sample, projected } of visibleSamples) {
           const arrowBox = { x: projected.x, y: projected.y, width: 13, height: 15 };
           if (overlaps(arrowBox, arrowBoxes)) continue;
@@ -618,11 +772,24 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
               lastCapsule = capsule;
             }
           }
-          L.marker([sample.point.lat, sample.point.lon], {
+          const key = `${Math.round(sample.distanceMeters)}:${sample.point.lat.toFixed(5)}:${sample.point.lon.toFixed(5)}:${sample.bearing.toFixed(1)}`;
+          desired.set(key, { sample, kilometre });
+        }
+        for (const [key, existing] of renderedDistanceMarks.entries()) {
+          const next = desired.get(key);
+          if (!next || next.kilometre !== existing.km) {
+            distanceLayer.removeLayer(existing.marker);
+            renderedDistanceMarks.delete(key);
+          }
+        }
+        for (const [key, { sample, kilometre }] of desired.entries()) {
+          if (renderedDistanceMarks.has(key)) continue;
+          const marker = L.marker([sample.point.lat, sample.point.lon], {
             icon: distanceIcon(L, { ...sample, kilometre }),
             interactive: false,
             keyboard: false,
           }).addTo(distanceLayer);
+          renderedDistanceMarks.set(key, { marker, km: kilometre });
         }
       }
 
@@ -750,7 +917,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         });
       };
       function syncLongTrackViewportCulling() {
-        if (cullableTrackEntries.length <= 1 || map._animatingZoom) return;
+        if (cullableTrackEntries.length <= 1 || map._animatingZoom || map._wheelZooming) return;
         const view = map.getBounds();
         if (!view?.isValid()) return;
         const cullBounds = view.pad(canvasPadding + 0.3);
@@ -769,7 +936,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       }
 
       const onMapMove = () => {
-        if (network || map._animatingZoom) return;
+        if (network || map._animatingZoom || map._wheelZooming) return;
         const origin = map.containerPointToLayerPoint([0, 0]);
         if (distancePaths.length > 0 && (!lastDistanceOrigin
           || Math.hypot(origin.x - lastDistanceOrigin.x, origin.y - lastDistanceOrigin.y) >= 120)) {
@@ -781,7 +948,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         }
       };
       function syncLongTrackLod() {
-        if (map._animatingZoom || !baseVisible) return;
+        if (map._animatingZoom || map._wheelZooming || !baseVisible) return;
         const zoom = Math.round(map.getZoom());
         if (colorMode === 'single') {
           if (lodTrackEntries.length === 0 || zoom === activeLongTrackLodZoom) return;
@@ -799,7 +966,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         if (zoomDebounceTimer) clearTimeout(zoomDebounceTimer);
         zoomDebounceTimer = setTimeout(() => {
           zoomDebounceTimer = 0;
-          if (!map || map._animatingZoom || !baseVisible || colorMode === 'single') return;
+          if (!map || map._animatingZoom || map._wheelZooming || !baseVisible || colorMode === 'single') return;
           renderColorOverlay(colorMode, Math.round(map.getZoom()));
         }, ZOOM_DEBOUNCE_MS);
       }
@@ -839,7 +1006,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         : model.trackGroups.reduce((sum, group) => sum
           + group.segments.reduce((segSum, segmentLine) => segSum + segmentLine.points.length, 0), 0);
       const longTrackRenderer = !network && totalSingleTrackPoints >= LONG_TRACK_CANVAS_POINTS
-        ? L.canvas({ padding: canvasPadding })
+        ? createAdaptiveCanvas(L, canvasPadding)
         : null;
       const canvasCasingLines = [];
       function readCanvasCasingStyle() {
@@ -938,7 +1105,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
       }
       const initialTheme = activeThemeName();
       if (!network && Array.isArray(options.referenceTracks) && options.referenceTracks.length > 0) {
-        refRenderer = L.canvas({ padding: canvasPadding });
+        refRenderer = createAdaptiveCanvas(L, canvasPadding);
         for (const ref of options.referenceTracks) {
           let refColorIndex = Number.isInteger(ref.colorIndex) ? ref.colorIndex : 0;
           for (const segPoints of ref.track?.segments || []) {
@@ -1123,8 +1290,12 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         const lodPts = zoomKey === 'full' ? entry.points : lodColorPoints(entry.points, zoom);
         const colored = computeColorSegments(lodPts, mode, range);
         const segmentsMerged = mergeAdjacentColorSegments(colored.segments);
+        const fullLatLngs = (mode === 'heartRate' || entry.tooltipNode)
+          ? lodPts.map((pt) => [pt.lat, pt.lon])
+          : null;
         const packed = {
-          haloLatLngs: mode === 'heartRate' ? lodPts.map((pt) => [pt.lat, pt.lon]) : null,
+          haloLatLngs: mode === 'heartRate' ? fullLatLngs : null,
+          hitLatLngs: entry.tooltipNode ? fullLatLngs : null,
           segments: segmentsMerged.map((sub) => ({
             color: sub.color,
             latLngs: sub.points.map((pt) => [pt.lat, pt.lon]),
@@ -1143,6 +1314,8 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
         activeColorLodZoom = zoom > LONG_TRACK_LOD_MAX_ZOOM ? 'full' : zoom;
         const range = trackColorRange(gpx.tracks, resolved);
         const segWeight = resolved === 'speed' ? 4.5 : 4.2;
+        const allColoredSegments = [];
+        const hitEntries = [];
         for (const entry of singleTrackEntries) {
           const packed = getColorEntrySegments(entry, resolved, range, zoom);
           if (resolved === 'heartRate' && packed.haloLatLngs && packed.haloLatLngs.length >= 2) {
@@ -1156,15 +1329,32 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             }).addTo(colorOverlayGroup);
           }
           for (const sub of packed.segments) {
-            const subLine = L.polyline(sub.latLngs, {
-              color: sub.color,
-              weight: segWeight,
-              opacity: 0.94,
-              renderer: colorRenderer,
-              className: 'gpx-track gpx-track-colored',
-            }).addTo(colorOverlayGroup);
-            if (entry.tooltipNode) subLine.bindTooltip(entry.tooltipNode, { sticky: true });
+            allColoredSegments.push(sub);
           }
+          if (entry.tooltipNode && packed.hitLatLngs && packed.hitLatLngs.length >= 2) {
+            hitEntries.push({ latLngs: packed.hitLatLngs, tooltipNode: entry.tooltipNode });
+          }
+        }
+        for (const bucket of batchColorSegments(allColoredSegments)) {
+          L.polyline(bucket.multiLatLngs, {
+            color: bucket.color,
+            weight: segWeight,
+            opacity: 0.94,
+            renderer: colorRenderer,
+            interactive: false,
+            className: 'gpx-track gpx-track-colored',
+          }).addTo(colorOverlayGroup);
+        }
+        for (const hit of hitEntries) {
+          const hitLine = L.polyline(hit.latLngs, {
+            color: '#000000',
+            weight: Math.max(12, segWeight + 6),
+            opacity: 0,
+            renderer: colorRenderer,
+            interactive: true,
+            className: 'gpx-track-hit',
+          }).addTo(colorOverlayGroup);
+          hitLine.bindTooltip(hit.tooltipNode, { sticky: true });
         }
       }
 
@@ -1244,7 +1434,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
             comparisonRenderer = null;
           }
           if (!Array.isArray(items) || items.length === 0) return;
-          comparisonRenderer = L.canvas({ padding: canvasPadding });
+          comparisonRenderer = createAdaptiveCanvas(L, canvasPadding);
           const fallbackPalette = ['#f59e0b', '#14b8a6', '#ec4899', '#a855f7', '#eab308', '#38bdf8'];
           const crowded = items.length >= 10;
           const maxPtsPerSeg = crowded
@@ -1363,7 +1553,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           distancePaths = nextPaths;
           distanceOffset = nextOffset;
           distanceCache = null;
-          distanceLayer.clearLayers();
+          clearDistanceMarks();
           renderDistanceMarks();
           const nextRecordings = findTrackGaps(nextParsed?.tracks || []);
           anomalyEpisodes = nextRecordings.episodes.filter((gap) => gap.kind === 'jump');
@@ -1398,6 +1588,7 @@ export function createTrackLayer({ L, el, localized, t, pointPopup, onFocusBound
           singleLineLayer.remove();
           networkLayer?.destroy?.();
           networkLayer?.remove?.();
+          clearDistanceMarks();
           distanceLayer.remove();
           colorOverlayGroup.remove();
           colorLodCache.clear();

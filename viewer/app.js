@@ -543,6 +543,7 @@ const trackLayer = createTrackLayer({
   t,
   pointPopup,
   onFocusBounds: (bounds, options) => mapViewController?.focusBounds(bounds, options),
+  getPinPoints: () => waypointController.renderedPinPoints(),
 });
 let activeTrackLayer = null;
 let trackViewController = null;
@@ -986,6 +987,22 @@ const keyboardController = createKeyboardController({
     }
     mapViewController?.fit({ animate: true });
   },
+  zoomIn: () => {
+    const ctrl3d = active3D();
+    if (ctrl3d) {
+      ctrl3d.zoomIn?.();
+      return;
+    }
+    mapViewController?.zoomBy?.(1);
+  },
+  zoomOut: () => {
+    const ctrl3d = active3D();
+    if (ctrl3d) {
+      ctrl3d.zoomOut?.();
+      return;
+    }
+    mapViewController?.zoomBy?.(-1);
+  },
   toggleChrome,
   toggle3d: () => {
     if (editorSession?.isActive()) return;
@@ -1230,11 +1247,16 @@ async function main() {
   const profile = elevations ? profileController.render(gpx, elevations) : null;
   activeProfile = profile;
   timing.prepareMs = performance.now() - started;
-  const vectorRenderer = L.svg({ padding: 1 });
+  const vectorRenderer = L.svg({ padding: 0.25 });
   const map = L.map('map', {
     keyboard: false,
     worldCopyJump: false,
     renderer: vectorRenderer,
+    scrollWheelZoom: false,
+    zoomSnap: 0,
+    zoomDelta: 1,
+    inertiaDeceleration: 2000,
+    easeLinearity: 0.3,
   });
   mapInstance = map;
   currentEditedGpx = gpx;
@@ -1423,7 +1445,6 @@ async function main() {
     },
     pruneLocalized,
   });
-  let pendingCoordinateMove = null;
   toolboxController = createToolbox({
     L,
     map,
@@ -1435,25 +1456,7 @@ async function main() {
     showToast: (text, hold, tone, options) => showToast(text, hold, tone, options),
     coordinatePoints: () => coordinateTargets(liveState.gpx),
     focusCoordinate: (point) => {
-      const latlng = [point.lat, point.lon];
-      if (pendingCoordinateMove) {
-        map.off('moveend', pendingCoordinateMove);
-        pendingCoordinateMove = null;
-      }
-      map.stop();
-      const targetZoom = Math.max(map.getZoom(), 14);
-      const curCenter = map.getCenter();
-      if (Math.abs(curCenter.lat - point.lat) < 1e-6 && Math.abs(curCenter.lng - point.lon) < 1e-6
-        && map.getZoom() === targetZoom) {
-        mapViewController.focusSelection(latlng, { animate: true });
-        return;
-      }
-      pendingCoordinateMove = () => {
-        pendingCoordinateMove = null;
-        mapViewController.focusSelection(latlng, { animate: true });
-      };
-      map.once('moveend', pendingCoordinateMove);
-      map.setView(latlng, targetZoom, { animate: true });
+      mapViewController.focusCoordinate([point.lat, point.lon], { minZoom: 14, animate: true });
     },
     onCoordinateWeather: (point) => {
       const provider = savedActiveWeatherProvider();

@@ -90,12 +90,13 @@ Build workflow 与 Release workflow 均使用声明的 Node 22。
 - `tests/unit/copy-coordinates.test.mjs`：摘要字段降级、路网摘要和坐标目标计算。
 - `tests/unit/attachments.test.mjs`：内置/Data URI/外链分类、URL 去重、外链 3 路并发、清单续传和纯内置
   导出跳过外链。
-- `tools/Harness/SelfTests.cs`：消息路由分发与未知前缀告警、宿主消息格式、面板编辑态/输入法状态机跃迁、全局键盘钩子多语言输入法分流与边界状态机（含长按锁定、自注入放行、异步前置守卫、跨窗松手抑制、丢抬起自愈、弹窗关闭与编辑保护）、结构化日志格式、失败布尔值、剪贴板占用重试、关闭取消、DNS/SSRF 范围、
+- `tools/Harness/SelfTests.cs`：消息路由分发与未知前缀告警、宿主消息格式、面板编辑态/输入法状态机跃迁、全局键盘钩子多语言输入法分流与边界状态机（含长按锁定、自注入放行、异步前置守卫、跨窗松手抑制、丢抬起自愈、弹窗关闭与编辑保护）、`TileCache` 内存 LRU / 过期回退与清空策略、结构化日志格式、失败布尔值、剪贴板占用重试、关闭取消、DNS/SSRF 范围、
   TUN 假地址例外、图片文件头、异步附件路径、共享原子文本/字节写入、清单续传、本地回退路径，以及双源更新校验与 SHA256 核对。
 - `tests/editor-test.cjs`：四区无损轨迹编辑器、剖面剪与点击拆、清洗/拓扑、手绘补线、外部拼接、航点增删改与批量工具、`Ctrl+Z` / `Ctrl+S` 多格式导出、窄窗顶栏集成图层/航点图标与缩放避让、右键航点菜单边界、脏编辑态输入法组合 `Esc` 忽略与覆盖保存刷新。
 - `tests/unit/track-ops.test.mjs`、`tests/unit/track-editor-store.test.mjs`、`tests/unit/gpx-serializer.test.mjs`、`tests/unit/track-serializers.test.mjs`、`tests/unit/climb-analysis.test.mjs`、`tests/unit/day-analysis.test.mjs`、`tests/unit/sun-times.test.mjs`、`tests/unit/layer-nodes.test.mjs` 与 `tests/unit/track-color.test.mjs`：裁剪/拆分/拼接/平滑/清洗/拓扑纯函数、编辑状态撤销重做栈、GPX/KML/KMZ/GeoJSON/TCX/CSV 多格式序列化（含时间与心率回环）、ClimbPro 爬坡识别、重装多日行程拆分、跨时区日照计算、图源多节点解析与热力着彩单元测试。
 - `tests/unit/protocol-contract.test.mjs`、`tests/unit/golden-tracks.test.mjs`、`tests/unit/pbt-parsers.test.mjs`、`tests/unit/pbt-profile-splits.test.mjs` 与 `tests/unit/pbt-editor-roundtrip.test.mjs`：C# ↔ 前端双向消息协议契约测试、金标准轨迹解析快照，以及基于 `fast-check` 的确定性解析/高程分段/编辑器撤销重做与多格式回环模糊测试。
-- `tests/unit/view-mode.test.mjs`、`tests/unit/diagnostics.test.mjs`、`tests/unit/map-layers.test.mjs` 与 `tests/unit/map-view.test.mjs`：2D/3D/编辑互斥视图模式状态机、有界结构化诊断与不变量断言、图层菜单/瓦片缓存/节点测速/3D 按钮/图源署名折叠状态机、暗色底图明暗判定、专题叠加层默认透明度，以及地图镜头与排帧调度不变量单测。
+- `tests/unit/view-mode.test.mjs`、`tests/unit/diagnostics.test.mjs`、`tests/unit/map-layers.test.mjs`、`tests/unit/map-view.test.mjs`、`tests/unit/map-3d.test.mjs`、`tests/unit/track-layer.test.mjs` 与 `tests/unit/custom-layers.test.mjs`：2D/3D/编辑互斥视图模式状态机、有界结构化诊断与不变量断言、图层菜单/瓦片缓存/节点测速/3D 按钮/图源署名折叠状态机、暗色底图明暗判定、专题叠加层默认透明度、临界阻尼无级滚轮缩放与交互态降级、3D 旋转惯性与节流、大屏自适应 Canvas 与多色合批，以及自适应 `keepBuffer`/缩小外缘预拉/父级底图保留单测。
+- `tests/zoom-test.cjs`：2D 临界阻尼无级滚轮缩放（光标锚定、快速连滚零丢格、`Alt` 精细缩放、`+`/`-` 键盘平滑缩放、单格不闪毛玻璃、中间帧抑制 `move` 风暴以及滚轮转拖拽无矢量偏移）。
 - `tests/profile-test.cjs`：单路径/单渐变填充、无遮罩合成层、摘要两行六项（里程/上升/下降 + 总用时/运动均速/
   点数）与里程、总用时的蓝色竖线、可选心率开关/双轴/缺口、
   变换式悬停读数和窄窗布局。

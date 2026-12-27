@@ -281,6 +281,7 @@ export function createEditorOverlay({
   let drawPoints = [];
   let drawRubberLine = null;
   let drawSnapReticle = null;
+  let drawSnapReticleKind = '';
   let drawEndpointIndex = null;
   let drawWptIndex = null;
   let boxEl = null;
@@ -377,6 +378,13 @@ export function createEditorOverlay({
       && pt.lon >= bounds.west && pt.lon <= bounds.east;
   }
 
+  function ensureEditorCanvasRenderer() {
+    if (!editorCanvasRenderer && typeof L.canvas === 'function') {
+      editorCanvasRenderer = L.canvas({ padding: 0.5 });
+    }
+    return editorCanvasRenderer;
+  }
+
   function flushBoxPreview() {
     boxPreviewFrame = 0;
     clearBoxPreview();
@@ -426,6 +434,9 @@ export function createEditorOverlay({
       return;
     }
 
+    const previewRenderer = ensureEditorCanvasRenderer();
+    const previewRendererOpt = previewRenderer ? { renderer: previewRenderer } : {};
+
     let erasedPtCount = 0;
     let previewDots = 0;
     for (const item of segStates) {
@@ -435,7 +446,7 @@ export function createEditorOverlay({
         erasedPtCount += pts.length;
         L.polyline(
           pts.map((pt) => [pt.lat, pt.lon]),
-          { color: '#ef4444', weight: 6, opacity: 0.9, interactive: false },
+          { color: '#ef4444', weight: 6, opacity: 0.9, interactive: false, ...previewRendererOpt },
         ).addTo(boxPreviewGroup);
         continue;
       }
@@ -444,7 +455,7 @@ export function createEditorOverlay({
         if (run.length >= 2) {
           L.polyline(
             run.map((pt) => [pt.lat, pt.lon]),
-            { color: '#ef4444', weight: 6, opacity: 0.9, interactive: false },
+            { color: '#ef4444', weight: 6, opacity: 0.9, interactive: false, ...previewRendererOpt },
           ).addTo(boxPreviewGroup);
         } else if (run.length === 1 && previewDots < 120) {
           previewDots += 1;
@@ -455,6 +466,7 @@ export function createEditorOverlay({
             fillColor: '#ef4444',
             fillOpacity: 0.95,
             interactive: false,
+            ...previewRendererOpt,
           }).addTo(boxPreviewGroup);
         }
         run = [];
@@ -483,6 +495,7 @@ export function createEditorOverlay({
         fillColor: '#ef4444',
         fillOpacity: 0.25,
         interactive: false,
+        ...previewRendererOpt,
       }).addTo(boxPreviewGroup);
       const wptEl = wptMarkers.get(index)?.getElement();
       if (wptEl) {
@@ -506,14 +519,45 @@ export function createEditorOverlay({
     }
   }
 
+  function flushPan() {
+    if (!panState) return;
+    panState.frameId = 0;
+    const dx = panState.dx;
+    const dy = panState.dy;
+    if (dx === 0 && dy === 0) return;
+    panState.dx = 0;
+    panState.dy = 0;
+    if (typeof map._rawPanBy === 'function') {
+      if (!panState.started) {
+        panState.started = true;
+        document.body.classList.add('is-map-dragging');
+        map.fire('movestart');
+      }
+      map._rawPanBy([dx, dy]);
+      map.fire('move');
+    } else {
+      map.panBy([dx, dy], { animate: false });
+    }
+  }
+
   function clearPan() {
     if (!panState) return;
-    if (panState.button === 2 && panState.moved) {
+    const state = panState;
+    if (state.frameId) {
+      cancelAnimationFrame(state.frameId);
+      state.frameId = 0;
+    }
+    flushPan();
+    if (state.button === 2 && state.moved) {
       suppressNextContextMenu = true;
       setTimeout(() => { suppressNextContextMenu = false; }, 0);
     }
     panState = null;
     map.getContainer().classList.remove('editor-cursor-grabbing');
+    if (state.started) {
+      document.body.classList.remove('is-map-dragging');
+      map.fire('moveend');
+    }
   }
 
   function isBoxEraseMode() {
@@ -658,6 +702,7 @@ export function createEditorOverlay({
       drawSnapReticle.remove();
       drawSnapReticle = null;
     }
+    drawSnapReticleKind = '';
   }
 
   function renderDrawLayer() {
@@ -1606,30 +1651,50 @@ export function createEditorOverlay({
     const isWpt = activeTool === 'waypoint';
     if (isDrawMode()) {
       clearSplitPreview();
-      clearDrawHover();
       const snapped = resolveDrawSnap(latlng);
       const targetLat = snapped ? snapped.lat : latlng.lat;
       const targetLon = snapped ? snapped.lon : latlng.lng;
       if (snapped && drawGroup) {
-        drawSnapReticle = createSnapReticleMarker(L, { lat: targetLat, lon: targetLon }, {
-          kind: snapped.kind === 'track' ? 'track' : 'marker',
-          animate: false,
-          zIndexOffset: 500,
-        });
-        drawSnapReticle?.addTo(drawGroup);
+        const nextKind = snapped.kind === 'track' ? 'track' : 'marker';
+        if (!drawSnapReticle || drawSnapReticleKind !== nextKind) {
+          if (drawSnapReticle) drawSnapReticle.remove();
+          drawSnapReticleKind = nextKind;
+          drawSnapReticle = createSnapReticleMarker(L, { lat: targetLat, lon: targetLon }, {
+            kind: nextKind,
+            animate: false,
+            zIndexOffset: 500,
+          });
+          drawSnapReticle?.addTo(drawGroup);
+        } else {
+          drawSnapReticle.setLatLng([targetLat, targetLon]);
+          if (!drawGroup.hasLayer(drawSnapReticle)) drawSnapReticle.addTo(drawGroup);
+        }
+      } else if (drawSnapReticle) {
+        drawSnapReticle.remove();
+        drawSnapReticle = null;
+        drawSnapReticleKind = '';
       }
       if (drawPoints.length > 0 && drawGroup) {
         const prev = drawPoints[drawPoints.length - 1];
-        drawRubberLine = L.polyline(
-          [[prev.lat, prev.lon], [targetLat, targetLon]],
-          {
-            color: '#38bdf8',
-            weight: 2.5,
-            opacity: 0.7,
-            dashArray: '5 5',
-            interactive: false,
-          },
-        ).addTo(drawGroup);
+        const latLngs = [[prev.lat, prev.lon], [targetLat, targetLon]];
+        if (!drawRubberLine) {
+          drawRubberLine = L.polyline(
+            latLngs,
+            {
+              color: '#38bdf8',
+              weight: 2.5,
+              opacity: 0.7,
+              dashArray: '5 5',
+              interactive: false,
+            },
+          ).addTo(drawGroup);
+        } else {
+          drawRubberLine.setLatLngs(latLngs);
+          if (!drawGroup.hasLayer(drawRubberLine)) drawRubberLine.addTo(drawGroup);
+        }
+      } else if (drawRubberLine) {
+        drawRubberLine.remove();
+        drawRubberLine = null;
       }
       return;
     }
@@ -1794,6 +1859,10 @@ export function createEditorOverlay({
         panState = {
           x: event.clientX,
           y: event.clientY,
+          dx: 0,
+          dy: 0,
+          frameId: 0,
+          started: false,
           button: event.button,
           pointerId: event.pointerId,
           moved: false,
@@ -1825,7 +1894,13 @@ export function createEditorOverlay({
         if (Math.abs(dx) > 2 || Math.abs(dy) > 2) panState.moved = true;
         panState.x = event.clientX;
         panState.y = event.clientY;
-        map.panBy([dx, dy], { animate: false });
+        if (dx !== 0 || dy !== 0) {
+          panState.dx += dx;
+          panState.dy += dy;
+          if (!panState.frameId) {
+            panState.frameId = requestAnimationFrame(flushPan);
+          }
+        }
         return;
       }
       if (!boxStartPt || !boxEl || event.pointerId !== boxStartPt.pointerId) return;
