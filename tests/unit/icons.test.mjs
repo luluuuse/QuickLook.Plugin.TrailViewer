@@ -6,6 +6,7 @@ import {
   DEFAULT_ICON_SIZE,
   ICON_STROKE,
   ICON_VIEWBOX,
+  MEDIUM_ICON_SIZE,
   UI_ICON_NAMES,
   WEATHER_MARK_NAMES,
   iconMarkup,
@@ -20,9 +21,11 @@ test('the icon registry is unique and covers every shared control', () => {
     'toolbox', 'ruler', 'overlay-export', 'photo-export', 'image-export-all', 'image-export-local',
     'copy', 'coordinates',
     'plus', 'minus', 'locate', 'layers', 'settings',
-    'chevron-down', 'chevron-left', 'close', 'check', 'pin', 'list', 'finish-section',
+    'chevron-down', 'chevron-left', 'close', 'search', 'check', 'pin', 'list', 'finish-section',
     'center-point', 'undo', 'redo', 'clear', 'stop', 'route', 'filter', 'edit',
     'arrow-left', 'arrow-right', 'warning', 'activity',
+    'download', 'sliders', 'eye', 'eye-off', 'clipboard-paste', 'compare-tracks',
+    'sun', 'sunrise', 'sunset', 'moon', 'info', 'external-link',
     'layer-road', 'layer-terrain', 'layer-satellite', 'layer-custom', 'map-grid',
     'editor-crop', 'editor-split', 'editor-merge', 'editor-clean', 'editor-box-erase',
     'editor-simplify', 'editor-reverse', 'editor-roundtrip', 'editor-loop-start',
@@ -51,11 +54,14 @@ test('default UI icons use the shared open-stroke geometry', () => {
   assert.match(svg, /aria-hidden="true"/);
 });
 
-test('compact icons stay on the same geometry with the documented size', () => {
-  const svg = iconMarkup('check', { size: COMPACT_ICON_SIZE });
-  assert.match(svg, new RegExp(`width="${COMPACT_ICON_SIZE}"`));
-  assert.match(svg, /icon-compact/);
-  assert.match(svg, new RegExp(`stroke-width="${ICON_STROKE}"`));
+test('compact and medium icons stay on the same geometry with documented sizes', () => {
+  const compact = iconMarkup('check', { size: COMPACT_ICON_SIZE });
+  assert.match(compact, new RegExp(`width="${COMPACT_ICON_SIZE}"`));
+  assert.match(compact, /icon-compact/);
+  assert.match(compact, new RegExp(`stroke-width="${ICON_STROKE}"`));
+  const medium = iconMarkup('search', { size: MEDIUM_ICON_SIZE });
+  assert.match(medium, new RegExp(`width="${MEDIUM_ICON_SIZE}"`));
+  assert.match(medium, new RegExp(`stroke-width="${ICON_STROKE}"`));
 });
 
 test('the weather picker has one marker per target', () => {
@@ -68,10 +74,10 @@ test('the weather picker has one marker per target', () => {
   }
 });
 
-test('weather markers use the selected coloured map pins and fall back to start', () => {
-  assert.match(weatherMarkMarkup('start'), /#6ab58b/);
-  assert.match(weatherMarkMarkup('end'), /#cc7a7d/);
-  assert.match(weatherMarkMarkup('highest'), /#cfa95b/);
+test('weather markers use theme-calibrated semantic tokens and fall back to start', () => {
+  assert.match(weatherMarkMarkup('start'), /var\(--weather-mark-start, #6ab58b\)/);
+  assert.match(weatherMarkMarkup('end'), /var\(--weather-mark-end, #cc7a7d\)/);
+  assert.match(weatherMarkMarkup('highest'), /var\(--weather-mark-highest, #cfa95b\)/);
   for (const name of WEATHER_MARK_NAMES) {
     assert.match(weatherMarkMarkup(name), /stroke-width="1\.7"/, name);
   }

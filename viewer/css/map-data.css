@@ -252,7 +252,7 @@ body.no-map .gpx-track-casing {
 }
 
 .gpx-pin.selected {
-  z-index: 650 !important;
+  z-index: var(--z-selected-pin) !important;
 }
 
 .gpx-pin.selected .pin-symbol-wrap svg {

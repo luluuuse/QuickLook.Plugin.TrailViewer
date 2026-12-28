@@ -157,7 +157,7 @@
   left: 8px;
   padding: 2px 7px;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgba(15, 18, 22, 0.58);
   color: rgba(255, 255, 255, 0.92);
   font-size: var(--text-xs);

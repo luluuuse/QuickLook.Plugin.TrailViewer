@@ -306,7 +306,7 @@
 }
 
 .layer-switch .layer-source-menu .layer-custom-manage:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -365,7 +365,7 @@
   gap: 3px;
   flex-direction: column;
   text-align: center;
-  transition: background-color 180ms ease, color 180ms ease;
+  transition: background-color var(--motion-panel), color var(--motion-panel);
 }
 
 .layer-switch .layer-source-menu .layer-category-button > * {
@@ -381,7 +381,7 @@
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  transition: opacity 200ms ease;
+  transition: opacity var(--motion-slow);
 }
 
 .layer-switch .layer-source-menu .layer-category-button:hover::before,
@@ -501,9 +501,14 @@
 }
 
 .layer-switch .layer-source-menu button.selected {
-  background: var(--accent);
-  color: #fff;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
   font-weight: 600;
+}
+
+.layer-switch .layer-source-menu button.selected:hover:not(:disabled) {
+  background: var(--btn-primary-hover);
+  color: var(--btn-primary-text);
 }
 
 .layer-provider-option {
@@ -529,7 +534,7 @@
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition: opacity var(--motion-panel);
 }
 
 .layer-switch .layer-source-menu .layer-provider-option:hover:not(.selected):not(:disabled) {
@@ -742,7 +747,7 @@
   height: 28px;
   min-width: 52px;
   padding: 0 7px;
-  border: 1px solid rgba(226, 232, 240, 0.24);
+  border: 1px solid var(--overlay-op-border);
   border-radius: var(--radius-sm);
   background-color: var(--overlay-op-bg);
   background-image:
@@ -829,7 +834,7 @@
   z-index: 0;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 180ms ease;
+  transition: opacity var(--motion-panel);
 }
 
 .layer-switch .layer-source-menu .layer-overlay-chip:hover {
@@ -866,6 +871,12 @@
   color: var(--overlay-hiking-fg);
 }
 
+.layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="hiking"].active:hover:not(:disabled) {
+  border-color: var(--overlay-hiking-fg);
+  background: color-mix(in srgb, var(--overlay-hiking-bg) 78%, var(--overlay-hiking-fg) 22%);
+  color: var(--overlay-hiking-fg);
+}
+
 /* Cycling: amber-orange aerodynamic speed streaks */
 .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"]::before {
   background-image:
@@ -876,6 +887,12 @@
 .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"].active {
   border-color: var(--overlay-cycling-border);
   background: var(--overlay-cycling-bg);
+  color: var(--overlay-cycling-fg);
+}
+
+.layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="cycling"].active:hover:not(:disabled) {
+  border-color: var(--overlay-cycling-fg);
+  background: color-mix(in srgb, var(--overlay-cycling-bg) 78%, var(--overlay-cycling-fg) 22%);
   color: var(--overlay-cycling-fg);
 }
 
@@ -890,6 +907,12 @@
 .layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="pistes"].active {
   border-color: var(--overlay-pistes-border);
   background: var(--overlay-pistes-bg);
+  color: var(--overlay-pistes-fg);
+}
+
+.layer-switch .layer-source-menu .layer-overlay-chip[data-overlay="pistes"].active:hover:not(:disabled) {
+  border-color: var(--overlay-pistes-fg);
+  background: color-mix(in srgb, var(--overlay-pistes-bg) 78%, var(--overlay-pistes-fg) 22%);
   color: var(--overlay-pistes-fg);
 }
 
@@ -929,7 +952,7 @@
   height: 3px;
   margin: 0;
   padding: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--border-subtle);
   accent-color: var(--accent);
   cursor: pointer;
@@ -1137,15 +1160,21 @@
   font-size: 11px;
 }
 
-.waypoint-filter-trigger:hover,
-.waypoint-filter-trigger[aria-expanded="true"] {
+.waypoint-filter-trigger:hover:not(:disabled) {
   border-color: var(--border-muted);
+  background: var(--surface-hover);
   color: var(--text-bright);
 }
 
 .waypoint-filter-trigger[aria-expanded="true"] {
   border-color: var(--accent-muted);
   background: var(--icon-active-background);
+  color: var(--icon-active);
+}
+
+.waypoint-filter-trigger[aria-expanded="true"]:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--icon-active-background) 80%, var(--accent) 20%);
   color: var(--icon-active);
 }
 
@@ -1312,7 +1341,7 @@
 }
 
 .waypoint-overview-item:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -1358,9 +1387,9 @@
 .waypoint-current-label {
   flex: none;
   padding: 0 4px;
-  border-radius: var(--radius-xs, 3px);
+  border-radius: var(--radius-sm);
   background: var(--accent-tint);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 10px;
   font-weight: 600;
   line-height: 15px;
@@ -1405,7 +1434,7 @@
   height: 9px;
   box-sizing: border-box;
   border: 2px solid var(--panel-solid);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--muted);
 }
 
@@ -1478,7 +1507,7 @@
 }
 
 .waypoint-overview-item.selected .number {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   opacity: 1;
 }
@@ -1537,7 +1566,7 @@
 }
 
 .waypoint-overview-item.selected .waypoint-metric-dist {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .waypoint-metric-ele {
@@ -1588,7 +1617,7 @@
   --insight-exit: #b85312;
   --insight-supply: #547a1c;
   --insight-crossing: #15778c;
-  --insight-junction: #9c6f0b;
+  --insight-junction: #855d08;
   --insight-summit: #6d3fb5;
   --insight-access: #476085;
   --insight-viewpoint: #267569;
@@ -1659,7 +1688,7 @@
   .insight-filter,
   .waypoint-correct-option
 ) {
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   border-color: var(--border-control);
   background: var(--surface-control);
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;

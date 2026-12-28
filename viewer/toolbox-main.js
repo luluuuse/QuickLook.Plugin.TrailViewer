@@ -1,4 +1,4 @@
-import { iconMarkup, weatherMarkMarkup } from './icons.js';
+import { iconElement, iconMarkup, weatherMarkMarkup } from './icons.js';
 import { formatSunClock, formatSunTzLabel } from './sun-times.js';
 
 /** Main toolbox menu: quick actions, theme switcher, keyboard hints and route weather card. */
@@ -87,7 +87,7 @@ export function createToolboxMain({
       const option = el('button', 'toolbox-weather-mode toolbox-weather-provider');
       option.type = 'button';
       option.dataset.weatherProvider = provider;
-      option.innerHTML = `${iconMarkup(`provider-${provider}`, { size: 13 })}`
+      option.innerHTML = `${iconMarkup(`provider-${provider}`, { size: 14 })}`
         + `<span class="toolbox-weather-mode-label">${t(`weather.provider.${provider}`)}</span>`;
       const desc = t(`weather.desc.${provider}`);
       option.title = desc;
@@ -157,11 +157,7 @@ export function createToolboxMain({
     compareButton = el('button', 'toolbox-action toolbox-quick-action');
     compareButton.type = 'button';
     compareButton.dataset.tool = 'compare';
-    compareButton.innerHTML = '<span class="toolbox-action-icon">'
-      + '<svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-      + '<path d="M4 17c3-5 5-5 8-2s5 3 8-3"/>'
-      + '<path d="M4 11c3-5 5-5 8-2s5 3 8-3" stroke-dasharray="3 3" opacity="0.82"/>'
-      + '</svg></span>'
+    compareButton.innerHTML = `<span class="toolbox-action-icon">${iconMarkup('compare-tracks')}</span>`
       + '<strong></strong>';
     compareButton.querySelector('strong').textContent = t('toolbox.compare');
     compareBadge = el('em', 'toolbox-compare-badge');
@@ -177,9 +173,7 @@ export function createToolboxMain({
     sunToggle = el('button', 'toolbox-action-icon toolbox-weather-sun-trigger');
     sunToggle.type = 'button';
     sunToggle.innerHTML = `<span class="toolbox-weather-provider-glyph">${iconMarkup('weather')}</span>`
-      + '<em class="toolbox-weather-sun-dot" aria-hidden="true">'
-      + '<svg viewBox="0 0 16 16" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="2.6"/><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1" stroke-linecap="round"/></svg>'
-      + '</em>';
+      + `<em class="toolbox-weather-sun-dot" aria-hidden="true">${iconMarkup('sun', { size: 12 })}</em>`;
     sunToggle.setAttribute('aria-expanded', 'false');
     sunToggle.title = t('sun.toggleHint');
     sunToggle.setAttribute('aria-label', sunToggle.title);
@@ -194,7 +188,7 @@ export function createToolboxMain({
     weatherButton.type = 'button';
     weatherButton.dataset.tool = 'weather';
     weatherButton.innerHTML = '<span><strong class="toolbox-weather-title"><span class="toolbox-weather-title-text"></span>'
-      + '<span class="toolbox-weather-ext" aria-hidden="true">\u2197</span></strong><small></small></span>';
+      + `<span class="toolbox-weather-ext" aria-hidden="true">${iconMarkup('external-link', { size: 12 })}</span></strong><small></small></span>`;
     weatherButton.querySelector('.toolbox-weather-title-text').textContent = t('toolbox.weather');
     syncWeatherButton();
     renderSunBar();
@@ -271,7 +265,12 @@ export function createToolboxMain({
     weatherOptsToggle.type = 'button';
     weatherOptsToggle.dataset.weatherOptsToggle = '';
     weatherOptsToggle.setAttribute('aria-expanded', 'false');
-    weatherOptsToggle.addEventListener('click', () => {
+    weatherOptsToggle.append(
+      el('span', 'toolbox-weather-opts-label'),
+      iconElement('chevron-down', { size: 12, className: 'toolbox-weather-opts-chevron' }),
+    );
+    weatherOptsToggle.addEventListener('click', (event) => {
+      event.stopPropagation();
       weatherOptsExpanded = !weatherOptsExpanded;
       syncWeatherOptionsVisibility();
     });
@@ -334,9 +333,9 @@ export function createToolboxMain({
   const view = build();
 
   const SUN_ICONS = {
-    sunrise: '<svg class="toolbox-sun-icon is-sunrise" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 2.2v2.4M6.2 3.8 8 2l1.8 1.8M3.3 7.3l1.1 1.1M12.7 7.3l-1.1 1.1M4.2 12a3.8 3.8 0 0 1 7.6 0M2 12.5h12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    sunset: '<svg class="toolbox-sun-icon is-sunset" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 2.2v2.4M6.2 3.6 8 5.4l1.8-1.8M3.3 7.3l1.1 1.1M12.7 7.3l-1.1 1.1M4.2 12a3.8 3.8 0 0 1 7.6 0M2 12.5h12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    dusk: '<svg class="toolbox-sun-icon is-dusk" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M11.6 10.2A4.8 4.8 0 0 1 5.8 4.4a4.9 4.9 0 1 0 5.8 5.8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    sunrise: iconMarkup('sunrise', { size: 12, className: 'toolbox-sun-icon is-sunrise' }),
+    sunset: iconMarkup('sunset', { size: 12, className: 'toolbox-sun-icon is-sunset' }),
+    dusk: iconMarkup('moon', { size: 12, className: 'toolbox-sun-icon is-dusk' }),
   };
 
   function syncWeatherOptionsVisibility() {
@@ -346,8 +345,8 @@ export function createToolboxMain({
     weatherOptsToggle.hidden = !hasChoices;
     const modeLabel = t(`weather.mode.${weatherMode}`);
     const providerLabel = t(`weather.provider.${activeWeatherProvider()}`);
-    const caret = weatherOptsExpanded ? '\u25b4' : '\u25be';
-    weatherOptsToggle.textContent = `${modeLabel} · ${providerLabel} ${caret}`;
+    const optsLabel = weatherOptsToggle.querySelector('.toolbox-weather-opts-label');
+    if (optsLabel) optsLabel.textContent = `${modeLabel} · ${providerLabel}`;
     weatherOptsToggle.title = t('toolbox.weatherOptions');
     weatherOptsToggle.setAttribute('aria-label', `${t('toolbox.weatherOptions')}: ${modeLabel} · ${providerLabel}`);
     weatherOptsToggle.setAttribute('aria-expanded', String(weatherOptsExpanded));

@@ -1,6 +1,7 @@
 export const ICON_STROKE = 1.75;
 export const ICON_VIEWBOX = '0 0 24 24';
 export const DEFAULT_ICON_SIZE = 16;
+export const MEDIUM_ICON_SIZE = 14;
 export const COMPACT_ICON_SIZE = 12;
 
 // All interface glyphs use the same open 24-unit grid, currentColor stroke and no fill. Keep this registry as
@@ -27,7 +28,7 @@ const UI_ICONS = Object.freeze({
     + '<circle cx="12" cy="12" r="1.5"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
-  play: '<path d="M7.5 5.5 18.5 12l-11 6.5Z"/>',
+  play: '<path d="M7 5 19 12 7 19Z"/>',
   pause: '<path d="M8 5.5v13"/><path d="M16 5.5v13"/>',
   'skip-start': '<path d="M6 5.5v13"/><path d="M18 6 9 12l9 6Z"/>',
   'step-back': '<path d="m11 6-6 6 6 6"/><path d="m19 6-6 6 6 6"/>',
@@ -59,6 +60,7 @@ const UI_ICONS = Object.freeze({
   'chevron-left': '<path d="m15 18-6-6 6-6"/>',
   'chevron-right': '<path d="m9 18 6-6-6-6"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4.35-4.35"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   pin: '<path d="M12 21s7-6.2 7-13a7 7 0 0 0-14 0c0 6.8 7 13 7 13Z"/>'
     + '<circle cx="12" cy="8" r="2.5"/>',
@@ -91,10 +93,24 @@ const UI_ICONS = Object.freeze({
   // "pick one of two".
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/>'
     + '<path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/>',
-  'cloud-upload': '<path d="M12 13v8"/><path d="M4 14.9A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.24"/>'
-    + '<path d="m9 16 3-3 3 3"/>',
-  'cloud-off': '<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.3-.19"/>'
-    + '<path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 9.1 5.06"/>',
+  download: '<path d="M12 4v11"/><path d="m7.5 11.5 4.5 4.5 4.5-4.5"/><path d="M4.5 19.5h15"/>',
+  sliders: '<path d="M4 7h3M11 7h9M4 17h9M17 17h3"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  'eye-off': '<path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/>'
+    + '<path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a13 13 0 0 1-1.7 2.7"/>'
+    + '<path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/>'
+    + '<path d="M2 2 22 22"/>',
+  'clipboard-paste': '<path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3"/>'
+    + '<rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>',
+  'compare-tracks': '<path d="M4 17c3-5 5-5 8-2s5 3 8-3"/>'
+    + '<path d="M4 11c3-5 5-5 8-2s5 3 8-3" stroke-dasharray="3 3" opacity="0.82"/>',
+  sun: '<circle cx="12" cy="12" r="4"/>'
+    + '<path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
+  sunrise: '<path d="M12 3.5v3.5M9.2 6 12 3.2 14.8 6M5 11l1.6 1.6M19 11l-1.6 1.6M6.3 18a5.7 5.7 0 0 1 11.4 0M3 18.8h18"/>',
+  sunset: '<path d="M12 3.5v3.5M9.2 5.4 12 8.2l2.8-2.8M5 11l1.6 1.6M19 11l-1.6 1.6M6.3 18a5.7 5.7 0 0 1 11.4 0M3 18.8h18"/>',
+  moon: '<path d="M17.5 15.3A7.2 7.2 0 0 1 8.7 6.5a7.3 7.3 0 1 0 8.8 8.8Z"/>',
+  info: '<circle cx="12" cy="7.5" r="0.9"/><path d="M12 11v6.5"/>',
+  'external-link': '<path d="M7 17 17 7"/><path d="M9 7h8v8"/>',
   'route-share': '<path class="rs-base" d="M5.2 15.5A7.5 7.5 0 0 1 18.8 8.5"/>'
     + '<path class="rs-base" d="M18.8 8.5A7.5 7.5 0 0 1 5.2 15.5"/>'
     + '<path class="rs-flow-top" pathLength="100" d="M5.2 15.5A7.5 7.5 0 0 1 18.8 8.5"/>'
@@ -104,8 +120,7 @@ const UI_ICONS = Object.freeze({
   warning: '<path d="M12 3 2.8 20h18.4Z"/><path d="M12 9v5"/><path d="M12 17.5v.01"/>',
   activity: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
   'refresh-cw': '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
-  heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1'
-    + 'a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/>',
+  heart: '<path d="M18.9 12.4a4.1 4.1 0 0 0-5.8-5.8L12 7.7l-1.1-1.1a4.1 4.1 0 0 0-5.8 5.8L12 19.3Z"/>',
   'circle-help': '<circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.5 2.5 0 1 1 3.7 2.2'
     + 'c-.9.5-1.4 1.1-1.4 2.1"/><path d="M12 17v.01"/>',
   weather: '<path d="M7.5 18a4.5 4.5 0 0 1-.3-8.99 6 6 0 0 1 11.3 1.6A3.9 3.9 0 0 1 17.6 18Z"/>'
@@ -154,16 +169,19 @@ const UI_ICONS = Object.freeze({
   'editor-time': '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
 });
 
-/** The selected map-pin weather marks keep semantic colour while sharing one pin silhouette. */
+/** Route-weather point marks keep semantic colour via theme-calibrated tokens while using distinct silhouettes. */
 const WEATHER_MARKS = Object.freeze({
   start: '<path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11Z"'
-    + ' fill="rgba(106, 181, 139, 0.16)" stroke="#6ab58b" stroke-width="1.7" stroke-linejoin="round"/>'
-    + '<circle cx="12" cy="10" r="2.2" fill="#6ab58b" stroke="none"/>',
+    + ' fill="var(--weather-mark-start-fill, rgba(106, 181, 139, 0.16))"'
+    + ' stroke="var(--weather-mark-start, #6ab58b)" stroke-width="1.7" stroke-linejoin="round"/>'
+    + '<circle cx="12" cy="10" r="2.2" fill="var(--weather-mark-start, #6ab58b)" stroke="none"/>',
   end: '<rect x="5.5" y="5.5" width="13" height="13" rx="3"'
-    + ' fill="rgba(204, 122, 125, 0.16)" stroke="#cc7a7d" stroke-width="1.7"/>'
-    + '<rect x="9.5" y="9.5" width="5" height="5" rx="1" fill="#cc7a7d" stroke="none"/>',
+    + ' fill="var(--weather-mark-end-fill, rgba(204, 122, 125, 0.16))"'
+    + ' stroke="var(--weather-mark-end, #cc7a7d)" stroke-width="1.7"/>'
+    + '<rect x="9.5" y="9.5" width="5" height="5" rx="1" fill="var(--weather-mark-end, #cc7a7d)" stroke="none"/>',
   highest: '<path d="m3 18 6-10 4 6 3-4 5 8Z"'
-    + ' fill="rgba(207, 169, 91, 0.16)" stroke="#cfa95b" stroke-width="1.7" stroke-linejoin="round"/>',
+    + ' fill="var(--weather-mark-highest-fill, rgba(207, 169, 91, 0.16))"'
+    + ' stroke="var(--weather-mark-highest, #cfa95b)" stroke-width="1.7" stroke-linejoin="round"/>',
 });
 
 export const WEATHER_MARK_NAMES = Object.freeze(Object.keys(WEATHER_MARKS));

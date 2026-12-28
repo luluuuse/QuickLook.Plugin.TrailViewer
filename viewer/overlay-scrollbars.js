@@ -107,7 +107,7 @@ function isScrollableElement(node) {
   if (!(node instanceof HTMLElement)) return false;
   const tag = node.tagName;
   if (tag === 'HTML' || tag === 'BODY' || tag === 'SELECT' || tag === 'TEXTAREA') return false;
-  if (node.id === 'map' || node.id === 'map-3d' || node.classList.contains('osb-track') || node.classList.contains('osb-layer')) {
+  if (node.id === 'map' || node.id === 'map-3d' || node.dataset.osb === 'none' || node.classList.contains('osb-track') || node.classList.contains('osb-layer')) {
     return false;
   }
   const style = window.getComputedStyle(node);

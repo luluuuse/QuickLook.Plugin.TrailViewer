@@ -56,6 +56,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
     private readonly OverlayTransfer _overlay = new();
     private readonly TrackSaveService _trackSave = new();
     private readonly ViewerMessageRouter _messageRouter;
+    private ViewerPreferences.ThemeRgb _lastBg;
     private AttachmentExport? _attachments;
     private WebView2? _webView;
     private GlobalKeys? _keys;
@@ -220,9 +221,10 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
 
     public TrailViewerPanel()
     {
-        Background = _hostTheme == Themes.Light
-            ? new SolidColorBrush(Color.FromRgb(238, 242, 246))
-            : new SolidColorBrush(Color.FromRgb(24, 24, 24));
+        _lastBg = ViewerPreferences.ResolveBackgroundRgb();
+        var bgBrush = new SolidColorBrush(Color.FromRgb(_lastBg.R, _lastBg.G, _lastBg.B));
+        bgBrush.Freeze();
+        Background = bgBrush;
         _timeout = new DispatcherTimer { Interval = LoadTimeout };
         _timeout.Tick += (_, _) => Fail(Strings.TimedOut);
         _focusRetryTimer.Interval = TimeSpan.FromMilliseconds(250);
@@ -425,6 +427,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
             _webView = null;
         }
 
+        var webBg = ViewerPreferences.ResolveBackgroundRgb();
         _webView = new WebView2
         {
             CreationProperties = new CoreWebView2CreationProperties
@@ -432,9 +435,7 @@ internal sealed partial class TrailViewerPanel : UserControl, IDisposable
                 // Also keeps the chosen map layer (localStorage) between previews.
                 UserDataFolder = UserDataFolder,
             },
-            DefaultBackgroundColor = _hostTheme == QuickLook.Common.Plugin.Themes.Light
-                ? System.Drawing.Color.FromArgb(255, 238, 242, 246)
-                : System.Drawing.Color.FromArgb(255, 24, 24, 24),
+            DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, webBg.R, webBg.G, webBg.B),
         };
         _webView.CoreWebView2InitializationCompleted += OnInitialized;
         _webView.NavigationCompleted += OnNavigationCompleted;

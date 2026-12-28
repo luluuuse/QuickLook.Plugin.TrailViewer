@@ -177,6 +177,13 @@ export function relabelLayerSwitcher({
   for (const node of menu?.querySelectorAll('[data-label-key]') || []) {
     node.textContent = t(node.dataset.labelKey);
   }
+  for (const node of menu?.querySelectorAll('[data-placeholder-key]') || []) {
+    const text = t(node.dataset.placeholderKey);
+    if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
+      node.placeholder = text;
+    }
+    node.setAttribute('aria-label', text);
+  }
   const addButton = customManager.addButton();
   if (addButton) {
     addButton.title = t('layer.customAdd');

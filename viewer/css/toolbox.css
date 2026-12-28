@@ -1,7 +1,7 @@
 /* Toolbox panel and task views (first-screen launcher .toolbox-switch lives in panels.css). */
 
 .toolbox-panel {
-  width: min(286px, calc(100vw - 20px));
+  width: min(306px, calc(100vw - 20px));
   max-height: min(70vh, 560px);
   overflow: auto;
   padding: 10px;
@@ -54,7 +54,7 @@
   color: var(--muted);
   cursor: pointer;
   font: 600 11.5px/1 var(--font-sans);
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
 .toolbox-lang-text {
@@ -70,7 +70,7 @@
 .toolbox-cloud-share {
   width: 26px;
   padding: 0;
-  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 200ms ease;
+  transition: background-color var(--motion-panel), border-color var(--motion-panel), color var(--motion-panel), box-shadow var(--motion-slow);
 }
 
 .toolbox-cloud-share-icon {
@@ -105,7 +105,7 @@
   color: var(--muted);
   cursor: pointer;
   font: inherit;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
 .toolbox-help svg {
@@ -113,11 +113,22 @@
   height: 14px;
 }
 
-.toolbox-help:hover,
-.toolbox-help.active {
+.toolbox-help:hover:not(:disabled) {
   border-color: var(--border-muted);
   background: var(--surface-hover);
   color: var(--text-bright);
+}
+
+.toolbox-help.active {
+  border-color: var(--accent-muted);
+  background: var(--icon-active-background);
+  color: var(--icon-active);
+}
+
+.toolbox-help.active:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--icon-active);
 }
 
 .toolbox-header-sep {
@@ -142,7 +153,7 @@
   color: var(--muted);
   cursor: pointer;
   font: inherit;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
 .toolbox-close:hover {
@@ -238,10 +249,10 @@
   min-height: 44px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 7px;
+  padding: 8px 9px;
   text-align: left;
-  transition: border-color 180ms ease, background-color 180ms ease;
+  transition: border-color var(--motion-panel), background-color var(--motion-panel);
 }
 
 .toolbox-quick-action > * {
@@ -285,7 +296,7 @@
   height: 26px;
   flex: none;
   border-radius: var(--radius-sm);
-  transition: color 180ms ease, background-color 180ms ease;
+  transition: color var(--motion-panel), background-color var(--motion-panel);
 }
 
 .toolbox-quick-action:disabled .toolbox-action-icon {
@@ -440,7 +451,7 @@
   border-radius: max(var(--control-radius), calc(var(--panel-radius) - 6px));
   corner-shape: var(--panel-corner-shape);
   background: var(--surface-card);
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  transition: border-color var(--motion-panel), box-shadow var(--motion-panel);
 }
 
 .toolbox-weather-card > * {
@@ -461,7 +472,7 @@
   border: 1px solid color-mix(in srgb, var(--border-control) 80%, transparent);
   border-radius: var(--control-radius);
   cursor: pointer;
-  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, color 180ms ease, transform 150ms ease;
+  transition: background-color var(--motion-panel), border-color var(--motion-panel), box-shadow var(--motion-panel), color var(--motion-panel), transform var(--motion-panel);
 }
 
 .toolbox-weather-sun-trigger:hover:not(:disabled) {
@@ -502,8 +513,8 @@
 
 .toolbox-action-icon .toolbox-weather-sun-dot svg {
   display: block;
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   flex: none;
 }
 
@@ -641,7 +652,7 @@
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  transition: opacity 240ms ease, background 240ms ease;
+  transition: opacity var(--motion-slow), background var(--motion-slow);
 }
 
 .toolbox-weather-card::after {
@@ -679,13 +690,13 @@
 }
 
 .toolbox-weather-ext {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   flex: none;
   color: var(--icon-active);
-  font-size: 11px;
   line-height: 1;
   opacity: 0.72;
-  transition: transform 160ms ease, color 160ms ease, opacity 160ms ease;
+  transition: transform var(--motion-panel), color var(--motion-panel), opacity var(--motion-panel);
 }
 
 .toolbox-weather-head:has(.toolbox-weather-link:hover:not(:disabled)) .toolbox-weather-ext {
@@ -1128,7 +1139,7 @@
   font-size: 9.5px;
   line-height: 1.3;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), opacity var(--motion-fast);
 }
 
 :root[data-theme="ios"][data-map-tone="light"] .toolbox-glass-tint-reset {
@@ -1212,7 +1223,7 @@
 
 .toolbox-glass-tint-slider::-webkit-slider-runnable-track {
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background:
     linear-gradient(
       90deg,
@@ -1258,7 +1269,7 @@
   width: 18px;
   height: 12px;
   margin-top: -3.5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 0.5px solid rgba(255, 255, 255, 0.96);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(232, 242, 252, 0.86) 100%);
   box-shadow:
@@ -1266,7 +1277,7 @@
     inset 0 -1px 1px rgba(15, 23, 42, 0.14),
     0 2px 6px rgba(0, 0, 0, 0.36),
     0 0 0 0.5px rgba(0, 0, 0, 0.16);
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease, background 140ms ease;
+  transition: transform var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
 }
 
 .toolbox-glass-tint-slider:hover::-webkit-slider-thumb {
@@ -1664,7 +1675,7 @@
   border-right: 0;
 }
 
-.toolbox-export-settings .pick .option:hover {
+.toolbox-export-settings .pick .option:hover:not(:disabled) {
   background: var(--surface-hover);
 }
 
@@ -1915,7 +1926,7 @@
   font: inherit;
   font-size: 11px;
   font-weight: 600;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
 }
 
 .toolbox-coordinate-crs-btn:hover:not([aria-pressed="true"]) {
@@ -2397,7 +2408,7 @@
 
 .toolbox-update-progress-bar {
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--border-subtle);
   overflow: hidden;
 }
@@ -2532,7 +2543,7 @@
   .toolbox-coordinate-action, .toolbox-attachment-export, .toolbox-measure-actions button,
   .toolbox-update-btn, .toolbox-back, .toolbox-close, .toolbox-help
 ) {
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 :root[data-theme="ios"] .toolbox-export-settings :is(.pick .option, .chip, .compose):not(:disabled) {
@@ -2693,6 +2704,24 @@
   transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
+.toolbox-weather-meta-pill svg {
+  flex: none;
+}
+
+.toolbox-weather-opts-chevron {
+  transition: transform var(--motion-fast);
+}
+
+.toolbox-weather-opts-toggle.is-active .toolbox-weather-opts-chevron {
+  transform: rotate(180deg);
+}
+
+.toolbox-weather-opts-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .toolbox-weather-meta-pill:hover:not(:disabled) {
   background: var(--surface-hover);
   border-color: var(--border-strong);
@@ -2707,7 +2736,7 @@
 }
 
 .toolbox-weather-meta-pill.is-active:hover:not(:disabled) {
-  background: var(--accent-tint);
+  background: color-mix(in srgb, var(--accent-tint) 76%, var(--accent) 24%);
   border-color: var(--accent);
 }
 

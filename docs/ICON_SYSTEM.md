@@ -15,16 +15,17 @@ closes the floating panels. The map-layer menu filters its source list to the ac
 |---|---|
 | Coordinate grid | `0 0 24 24` |
 | Default size | `16 × 16 px` |
+| Medium inline size | `14 × 14 px` |
 | Dense inline size | `12 × 12 px` |
 | Stroke | `1.75` |
 | Caps and joins | round |
 | UI fill | none |
 | Colour | `currentColor` |
-| Hover colour | `#ffffff` |
-| Disabled colour | `#666666` |
-| Active colour | `#8fd9ff` |
-| Active surface | `#234f79` |
-| Active underline | inset `0 -2px #2f9bff` |
+| Hover colour | `var(--icon-hover)` |
+| Disabled colour | `var(--icon-disabled)` |
+| Active colour | `var(--icon-active)` |
+| Active surface | `var(--icon-active-background)` |
+| Active underline | `inset 0 -2px var(--icon-active-line)` |
 
 Buttons keep their visible labels, tooltips, `aria-label`, focus order and pressed/expanded semantics. Icons are
 decorative and always `aria-hidden="true"`.
@@ -39,10 +40,10 @@ decorative and always `aria-hidden="true"`.
   shared numeric values. The waypoint pin uses a symmetric `24×32` data grid; its camera badge is positioned
   independently so the pin itself stays optically centred.
 - **Weather marks** (`WEATHER_MARKS`) label the three route-weather points and sit in their own registry because
-  they are neither a control nor map geometry: a filled green start pin, a filled red end pin and a filled amber
-  peak pin. They share one map-pin silhouette and a dark `1.5` outline. Use `weatherMarkMarkup()` or
-  `weatherMarkElement()`. Play arrow, stop square and mountain line keep the three meanings distinguishable at
-  16 px without relying on colour alone.
+  they are neither a control nor map geometry: a green start pin, a red end square and an amber mountain peak.
+  They consume theme-calibrated `--weather-mark-*` CSS tokens (`1.7` stroke with subtle tinted fill) so contrast
+  stays above `3:1` in both dark and light themes while keeping the three silhouettes distinct at 16 px without
+  relying on colour alone. Use `weatherMarkMarkup()` or `weatherMarkElement()`.
 
 Never use a filled UI icon for status colour. Never remove semantic data fill merely to match a toolbar control.
 
@@ -50,7 +51,7 @@ Never use a filled UI icon for status colour. Never remove semantic data fill me
 
 1. Add one uniquely named entry to `UI_ICONS`, `DATA_SYMBOLS` or `WEATHER_MARKS` in `viewer/icons.js`.
 2. Reuse the `24×24` grid and existing stroke contract. Add no inline `fill` to UI paths.
-3. Use the default 16 px size. Use 12 px only for compact chevrons, selected checks and similar inline controls.
+3. Use the three standard even sizes: `16 px` default, `14 px` medium inline buttons/headings, or `12 px` compact chevrons, checks and tight metadata badges.
 4. Keep the control's existing text label and accessible name.
 5. Add the name to `tests/unit/icons.test.mjs` when it belongs to a required control family.
 6. Add or update browser assertions in `tests/icons-test.cjs`; verify both default and compact tiers when used.

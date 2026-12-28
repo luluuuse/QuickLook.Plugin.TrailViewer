@@ -205,6 +205,55 @@ internal static class ViewerPreferences
         }
     }
 
+    internal static string ResolveThemeId(string? path = null)
+    {
+        if (path == null)
+            EnsureLegacyMigrated();
+
+        lock (Gate)
+        {
+            var values = Load(path ?? FilePath);
+            return values.TryGetValue("theme", out var savedTheme) ? savedTheme : "classic";
+        }
+    }
+
+    internal readonly struct ThemeRgb : IEquatable<ThemeRgb>
+    {
+        internal byte R { get; }
+        internal byte G { get; }
+        internal byte B { get; }
+
+        internal ThemeRgb(byte r, byte g, byte b)
+        {
+            R = r;
+            G = g;
+            B = b;
+        }
+
+        public bool Equals(ThemeRgb other) => R == other.R && G == other.G && B == other.B;
+        public override bool Equals(object? obj) => obj is ThemeRgb other && Equals(other);
+        public override int GetHashCode() => (R << 16) | (G << 8) | B;
+        public static bool operator ==(ThemeRgb left, ThemeRgb right) => left.Equals(right);
+        public static bool operator !=(ThemeRgb left, ThemeRgb right) => !left.Equals(right);
+    }
+
+    internal static ThemeRgb ResolveBackgroundRgb(string? path = null)
+    {
+        var theme = ResolveThemeId(path);
+        return theme switch
+        {
+            "swiss" => new ThemeRgb(0xEC, 0xEA, 0xE2),
+            "slate" => new ThemeRgb(0x14, 0x1A, 0x22),
+            "forest" => new ThemeRgb(0x11, 0x1A, 0x16),
+            "nordic" => new ThemeRgb(0xEE, 0xF2, 0xF6),
+            "desert" => new ThemeRgb(0x1A, 0x15, 0x12),
+            "ios" => ResolveHostTheme(path) == Themes.Light
+                ? new ThemeRgb(0xEE, 0xF2, 0xF6)
+                : new ThemeRgb(0x11, 0x16, 0x1E),
+            _ => new ThemeRgb(0x18, 0x18, 0x18),
+        };
+    }
+
     internal static Themes ResolveHostTheme(string? path = null)
     {
         if (path == null)

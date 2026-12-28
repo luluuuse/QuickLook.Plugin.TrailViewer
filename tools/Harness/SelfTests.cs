@@ -410,6 +410,29 @@ internal static class SelfTests
         Check("invalid or removed tile cache option values do not overwrite saved settings",
             preservedCacheOpts.Enabled && preservedCacheOpts.MaxMegabytes == 0 && preservedCacheOpts.MaxAgeDays == 7
             && preservedCacheOpts.IsUnlimited);
+
+        var themePrefsPath = Path.Combine(temporary, "settings", "theme-settings.txt");
+        Check("default host theme resolves to classic dark background",
+            ViewerPreferences.ResolveThemeId(themePrefsPath) == "classic"
+            && ViewerPreferences.ResolveHostTheme(themePrefsPath) == QuickLook.Common.Plugin.Themes.Dark
+            && ViewerPreferences.ResolveBackgroundRgb(themePrefsPath) == new ViewerPreferences.ThemeRgb(0x18, 0x18, 0x18));
+        ViewerPreferences.SaveFromQueryToFile("theme=swiss", themePrefsPath);
+        Check("swiss theme resolves to light host theme and #eceae2 background",
+            ViewerPreferences.ResolveThemeId(themePrefsPath) == "swiss"
+            && ViewerPreferences.ResolveHostTheme(themePrefsPath) == QuickLook.Common.Plugin.Themes.Light
+            && ViewerPreferences.ResolveBackgroundRgb(themePrefsPath) == new ViewerPreferences.ThemeRgb(0xEC, 0xEA, 0xE2));
+        ViewerPreferences.SaveFromQueryToFile("theme=forest", themePrefsPath);
+        Check("forest theme resolves to dark host theme and #111a16 background",
+            ViewerPreferences.ResolveHostTheme(themePrefsPath) == QuickLook.Common.Plugin.Themes.Dark
+            && ViewerPreferences.ResolveBackgroundRgb(themePrefsPath) == new ViewerPreferences.ThemeRgb(0x11, 0x1A, 0x16));
+        ViewerPreferences.SaveFromQueryToFile("theme=ios&layer=road.osm", themePrefsPath);
+        Check("ios theme on road layer resolves to light host theme and #eef2f6 background",
+            ViewerPreferences.ResolveHostTheme(themePrefsPath) == QuickLook.Common.Plugin.Themes.Light
+            && ViewerPreferences.ResolveBackgroundRgb(themePrefsPath) == new ViewerPreferences.ThemeRgb(0xEE, 0xF2, 0xF6));
+        ViewerPreferences.SaveFromQueryToFile("theme=ios&layer=satellite.esri", themePrefsPath);
+        Check("ios theme on satellite layer resolves to dark host theme and #11161e background",
+            ViewerPreferences.ResolveHostTheme(themePrefsPath) == QuickLook.Common.Plugin.Themes.Dark
+            && ViewerPreferences.ResolveBackgroundRgb(themePrefsPath) == new ViewerPreferences.ThemeRgb(0x11, 0x16, 0x1E));
     }
 
     private static void TestTileCache(string temporary)

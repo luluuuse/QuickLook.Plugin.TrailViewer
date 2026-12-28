@@ -4,7 +4,7 @@
 
 import { formatDistance, formatElevation, formatSpeed, getUnitSystem } from './format.js';
 import { ensureStylesheet } from './lazy-css.js';
-import { iconElement } from './icons.js';
+import { iconElement, iconMarkup } from './icons.js';
 import { buildRecapDataset, ensureRecapGeoMaps, extractRecapTrack } from './recap-analysis.js';
 import { buildStandardTrackFileName, needsStandardRename } from './recap-regions.js';
 import {
@@ -25,11 +25,6 @@ import {
 import { buildRecapCards, clearRecapRenderCaches, ensureHardestTrackDem, renderRecapCardCanvas } from './recap-render.js';
 
 const RECAP_CSS_ID = 'recap-stylesheet';
-const CLOSE_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
-const PREV_ICON = '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5"/></svg>';
-const NEXT_ICON = '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>';
-const SAVE_ONE_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5m0 0L5.2 7.2M8 10l2.8-2.8M3 12.8h10"/></svg>';
-const SAVE_ALL_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="9" height="9" rx="1.6"/><path d="M5.5 4.5V3.1A1.6 1.6 0 0 1 7.1 1.5h5.8a1.6 1.6 0 0 1 1.6 1.6v5.8a1.6 1.6 0 0 1-1.6 1.6h-1.4"/></svg>';
 
 let activeClose = null;
 /** @type {(() => boolean) | null} */
@@ -448,14 +443,9 @@ export async function openRecapStudio({
   const header = createEl('div', 'recap-header');
   const closeBtn = createEl('button', 'recap-close-btn');
   closeBtn.type = 'button';
-  closeBtn.innerHTML = CLOSE_ICON;
+  closeBtn.append(iconElement('close', { size: 14 }));
   closeBtn.title = t('recap.closeModalTitle');
   closeBtn.setAttribute('aria-label', t('recap.closeModalTitle'));
-
-  const DISPLAY_OPTS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="var(--panel-solid)"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2" fill="var(--panel-solid)"/></svg>';
-  const EDIT_NAMES_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
-  const PRIVACY_OFF_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
-  const PRIVACY_ON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
 
   const controls = createEl('div', 'recap-controls');
   const yearGroup = createEl('div', 'recap-seg');
@@ -473,7 +463,7 @@ export async function openRecapStudio({
   let displayPopoverOpen = false;
   const displayTrigger = createEl('button', 'recap-toggle-btn recap-icon-only-btn recap-display-trigger recap-poster-ctrl');
   displayTrigger.type = 'button';
-  displayTrigger.innerHTML = DISPLAY_OPTS_ICON;
+  displayTrigger.append(iconElement('sliders', { size: 14 }));
   displayTrigger.title = t('recap.displaySettings');
   displayTrigger.setAttribute('aria-label', t('recap.displaySettings'));
   displayTrigger.setAttribute('aria-expanded', 'false');
@@ -517,8 +507,7 @@ export async function openRecapStudio({
   const namingSplitGroup = createEl('div', 'recap-naming-split');
   const editNamesBtn = createEl('button', 'recap-naming-split-left recap-edit-names-btn');
   editNamesBtn.type = 'button';
-  editNamesBtn.innerHTML = EDIT_NAMES_ICON;
-  editNamesBtn.append(createEl('span', 'recap-edit-names-label', t('recap.editNames')));
+  editNamesBtn.append(iconElement('edit', { size: 14 }), createEl('span', 'recap-edit-names-label', t('recap.editNames')));
   editNamesBtn.title = t('recap.editNamesTitle');
   editNamesBtn.setAttribute('aria-label', t('recap.editNames'));
 
@@ -527,7 +516,7 @@ export async function openRecapStudio({
 
   const cloudShareBtn = createEl('button', 'recap-naming-split-right recap-cloud-share-btn');
   cloudShareBtn.type = 'button';
-  const cloudShareIcon = iconElement('route-share', { size: 15, className: 'route-share-icon' });
+  const cloudShareIcon = iconElement('route-share', { size: 14, className: 'route-share-icon' });
   const cloudShareReveal = createEl('span', 'recap-cloud-share-reveal', t('toolbox.cloudShare'));
   cloudShareBtn.append(cloudShareIcon, cloudShareReveal);
   function syncCloudShareBtnUi() {
@@ -535,7 +524,7 @@ export async function openRecapStudio({
     const stateLabel = t(enabled ? 'toolbox.cloudShareOn' : 'toolbox.cloudShareOff');
     cloudShareBtn.classList.toggle('is-active', enabled);
     cloudShareBtn.setAttribute('aria-pressed', String(enabled));
-    cloudShareBtn.title = `${t('toolbox.cloudShare')}: ${stateLabel}\n${t('recap.cloudShareTitle')}`;
+    cloudShareBtn.title = `${t('toolbox.cloudShare')}: ${stateLabel}\n${t('recap.cloudShareTitle', { trim: formatDistance(250) })}`;
     cloudShareBtn.setAttribute('aria-label', `${t('toolbox.cloudShare')}: ${stateLabel}`);
   }
   syncCloudShareBtnUi();
@@ -569,7 +558,7 @@ export async function openRecapStudio({
   sideBackdrop.append(sideLeft, sideRight);
   const prevBtn = createEl('button', 'recap-nav-btn recap-nav-prev');
   prevBtn.type = 'button';
-  prevBtn.innerHTML = PREV_ICON;
+  prevBtn.append(iconElement('chevron-left', { size: 16 }));
   prevBtn.title = t('recap.prev');
   prevBtn.setAttribute('aria-label', t('recap.prev'));
 
@@ -623,7 +612,7 @@ export async function openRecapStudio({
 
   const nextBtn = createEl('button', 'recap-nav-btn recap-nav-next');
   nextBtn.type = 'button';
-  nextBtn.innerHTML = NEXT_ICON;
+  nextBtn.append(iconElement('chevron-right', { size: 16 }));
   nextBtn.title = t('recap.next');
   nextBtn.setAttribute('aria-label', t('recap.next'));
 
@@ -639,10 +628,6 @@ export async function openRecapStudio({
   nameEditorLead.append(nameEditorTitle, cloudSummaryPill);
   const nameEditorTools = createEl('div', 'recap-name-editor-tools');
 
-  const COPY_LIST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="4" width="12" height="14" rx="2"/><path d="M5 8v10a2 2 0 0 0 2 2h9"/></svg>';
-  const PASTE_BATCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>';
-  const RENAME_FILE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
-
   const filterBtn = createEl('button', 'recap-toggle-btn');
   filterBtn.type = 'button';
   const filterSep = createEl('span', 'recap-tools-sep');
@@ -652,22 +637,19 @@ export async function openRecapStudio({
   copyAiBtn.type = 'button';
   copyAiBtn.title = t('recap.aiCopyTitle');
   const copyAiLabel = createEl('span', null, t('recap.aiCopy'));
-  copyAiBtn.innerHTML = COPY_LIST_ICON;
-  copyAiBtn.append(copyAiLabel);
+  copyAiBtn.append(iconElement('copy', { size: 14 }), copyAiLabel);
 
   const pasteAiBtn = createEl('button', 'recap-toggle-btn');
   pasteAiBtn.type = 'button';
   pasteAiBtn.title = t('recap.aiPasteTitle');
-  pasteAiBtn.innerHTML = PASTE_BATCH_ICON;
-  pasteAiBtn.append(createEl('span', null, t('recap.aiPaste')));
+  pasteAiBtn.append(iconElement('clipboard-paste', { size: 14 }), createEl('span', null, t('recap.aiPaste')));
 
   const renameSep = createEl('span', 'recap-tools-sep');
   renameSep.setAttribute('aria-hidden', 'true');
   const renameFilesBtn = createEl('button', 'recap-toggle-btn');
   renameFilesBtn.type = 'button';
   renameFilesBtn.title = t('recap.renameFilesTitle');
-  renameFilesBtn.innerHTML = RENAME_FILE_ICON;
-  renameFilesBtn.append(createEl('span', null, t('recap.renameFilesBtn')));
+  renameFilesBtn.append(iconElement('edit', { size: 14 }), createEl('span', null, t('recap.renameFilesBtn')));
   const hideRename = typeof renameTracks !== 'function';
   renameFilesBtn.hidden = hideRename;
   renameSep.hidden = hideRename;
@@ -680,7 +662,7 @@ export async function openRecapStudio({
   shareGuideBar.hidden = true;
   const shareGuideLead = createEl('div', 'recap-share-guide-lead');
   const shareGuideIcon = iconElement('route-share', { size: 14, className: 'recap-share-guide-icon' });
-  const shareGuideText = createEl('span', 'recap-share-guide-text', t('recap.shareGuideText'));
+  const shareGuideText = createEl('span', 'recap-share-guide-text', t('recap.shareGuideText', { trim: formatDistance(250) }));
   shareGuideLead.append(shareGuideIcon, shareGuideText);
   const shareGuideActions = createEl('div', 'recap-share-guide-actions');
   const shareGuideEnableBtn = createEl('button', 'recap-btn recap-btn-primary recap-share-guide-btn', t('recap.shareGuideEnable'));
@@ -818,16 +800,14 @@ export async function openRecapStudio({
   const exportBtns = createEl('div', 'recap-export-btns recap-export-split');
   const saveOneBtn = createEl('button', 'recap-export-left');
   saveOneBtn.type = 'button';
-  saveOneBtn.innerHTML = SAVE_ONE_ICON;
   const saveOneLabel = createEl('span', 'recap-export-label', t('recap.saveOne'));
-  saveOneBtn.append(saveOneLabel);
+  saveOneBtn.append(iconElement('download', { size: 14 }), saveOneLabel);
 
   const saveAllBtn = createEl('button', 'recap-export-right');
   saveAllBtn.type = 'button';
-  saveAllBtn.innerHTML = SAVE_ALL_ICON;
   const saveAllLabel = createEl('span', 'recap-export-label');
   const saveAllCount = createEl('span', 'recap-export-count');
-  saveAllBtn.append(saveAllLabel, saveAllCount);
+  saveAllBtn.append(iconElement('copy', { size: 14 }), saveAllLabel, saveAllCount);
   exportBtns.append(saveOneBtn, saveAllBtn);
 
   function setSaveAllIdleLabel() {
@@ -849,11 +829,11 @@ export async function openRecapStudio({
   const lbControls = createEl('div', 'recap-lb-controls');
   const lbPrevBtn = createEl('button', 'recap-lb-btn');
   lbPrevBtn.type = 'button';
-  lbPrevBtn.innerHTML = PREV_ICON;
+  lbPrevBtn.append(iconElement('chevron-left', { size: 16 }));
   lbPrevBtn.title = t('recap.prev');
   const lbNextBtn = createEl('button', 'recap-lb-btn');
   lbNextBtn.type = 'button';
-  lbNextBtn.innerHTML = NEXT_ICON;
+  lbNextBtn.append(iconElement('chevron-right', { size: 16 }));
   lbNextBtn.title = t('recap.next');
   const lbZoomOutBtn = createEl('button', 'recap-lb-btn', '−');
   lbZoomOutBtn.type = 'button';
@@ -866,7 +846,7 @@ export async function openRecapStudio({
   lbOneToOneBtn.type = 'button';
   const lbCloseBtn = createEl('button', 'recap-lb-btn');
   lbCloseBtn.type = 'button';
-  lbCloseBtn.innerHTML = CLOSE_ICON;
+  lbCloseBtn.append(iconElement('close', { size: 14 }));
   lbCloseBtn.title = t('recap.close');
 
   lbControls.append(lbPrevBtn, lbNextBtn, lbZoomOutBtn, lbZoomLabel, lbZoomInBtn, lbFitBtn, lbOneToOneBtn, lbCloseBtn);
@@ -988,7 +968,7 @@ export async function openRecapStudio({
       error: r.detail || t('recap.renameReasonError'),
     };
     const reason = reasonMap[r.status] || r.status || t('recap.renameReasonError');
-    return label ? `${label}（${reason}）` : reason;
+    return label ? (zh ? `${label}（${reason}）` : `${label} (${reason})`) : reason;
   }
 
   function renderRenamePreview() {
@@ -1153,7 +1133,7 @@ export async function openRecapStudio({
         syncRenameUndoBtn();
       }
       if (skipReasons.length > 0) {
-        renameSkipNote.textContent = t('recap.renameSkipDetail', { detail: skipReasons.join('；') });
+        renameSkipNote.textContent = t('recap.renameSkipDetail', { detail: skipReasons.join(zh ? '；' : '; ') });
         renameSkipNote.hidden = false;
         renderRenamePreview();
       } else {
@@ -1563,14 +1543,20 @@ export async function openRecapStudio({
   }
 
   function renderControls() {
-    sideTitle.textContent = zh ? '年度\n轨迹\n总结' : 'ANNUAL\nTRAIL\nRECAP';
+    sideTitle.textContent = zh ? '年度\n轨迹\n总结' : 'ANNUAL\nRECAP';
     sideYear.textContent = dataset.activeYear === 'all' ? (zh ? '全部' : 'ALL') : String(dataset.activeYear);
     sideStats.replaceChildren();
     const s1 = createEl('span', 'recap-side-stat');
-    s1.append(createEl('strong', 'recap-side-num', String(dataset.trackCount)), document.createTextNode(zh ? ' 轨迹' : ' TRK'));
+    s1.append(
+      createEl('strong', 'recap-side-num', String(dataset.trackCount)),
+      document.createTextNode(zh ? ' 轨迹' : (dataset.trackCount === 1 ? ' TRACK' : ' TRACKS')),
+    );
     const sep = createEl('span', 'recap-side-sep', '·');
     const s2 = createEl('span', 'recap-side-stat');
-    s2.append(createEl('strong', 'recap-side-num is-accent', String(dataset.tripCount)), document.createTextNode(zh ? ' 进山' : ' TRIP'));
+    s2.append(
+      createEl('strong', 'recap-side-num is-accent', String(dataset.tripCount)),
+      document.createTextNode(zh ? ' 进山' : (dataset.tripCount === 1 ? ' TRIP' : ' TRIPS')),
+    );
     sideStats.append(s1, sep, s2);
 
     // Year pills
@@ -1650,7 +1636,7 @@ export async function openRecapStudio({
     }
 
     const privacyOn = !showRegions;
-    regionBtn.innerHTML = `${privacyOn ? PRIVACY_ON_ICON : PRIVACY_OFF_ICON}<span class="recap-privacy-label">${t('recap.privacyMode')}</span>`;
+    regionBtn.innerHTML = `${iconMarkup(privacyOn ? 'eye-off' : 'eye', { size: 14 })}<span class="recap-privacy-label">${t('recap.privacyMode')}</span>`;
     const privTip = `${t('recap.privacyMode')}: ${t(privacyOn ? 'toolbox.cloudShareOn' : 'toolbox.cloudShareOff')}\n${t('recap.privacyModeTitle')}`;
     regionBtn.title = privTip;
     regionBtn.setAttribute('aria-label', privTip);
@@ -1890,7 +1876,7 @@ export async function openRecapStudio({
     cloudSummaryPill.hidden = cloudMatchedTotal === 0;
     if (cloudMatchedTotal > 0) {
       cloudSummaryPill.replaceChildren(
-        iconElement('route-share', { size: 13, className: 'recap-cloud-mini-icon' }),
+        iconElement('route-share', { size: 12, className: 'recap-cloud-mini-icon' }),
         createEl('span', null, t('recap.cloudMatchedCount', { count: cloudMatchedTotal })),
       );
     }
@@ -1918,30 +1904,39 @@ export async function openRecapStudio({
       input.placeholder = tr.name;
       inputs.push(input);
 
-      const badgeLabel = isCloudRow
-        ? t('recap.srcCloudShort', { score: tr.fingerprintMatch?.score })
-        : sourceLabel(tr.nameSource);
-      const badge = createEl('span', `recap-name-badge is-${tr.nameSource || 'fallback'}`);
-      if (isCloudRow) {
-        badge.append(
-          iconElement('route-share', { size: 12, className: 'recap-cloud-mini-icon' }),
-          createEl('span', null, badgeLabel),
-        );
-      } else {
-        badge.textContent = badgeLabel;
-      }
-      if (tr.fingerprintMatch?.score) {
-        if (tr.fingerprintMatch.origin === 'cloud') {
-          const votes = tr.fingerprintMatch.votes || 3;
-          badge.title = tr.fingerprintMatch.tier === 'exact'
-            ? t('recap.srcCloudExact', { score: tr.fingerprintMatch.score, votes })
-            : t('recap.srcCloudCore', { score: tr.fingerprintMatch.score, votes });
+      const applyRowBadge = (badgeEl) => {
+        const src = tr.nameSource || 'fallback';
+        const isCloud = src === 'cloud';
+        const label = isCloud
+          ? t('recap.srcCloudShort', { score: tr.fingerprintMatch?.score })
+          : sourceLabel(src);
+        badgeEl.className = `recap-name-badge is-${src}`;
+        if (isCloud) {
+          badgeEl.replaceChildren(
+            iconElement('route-share', { size: 12, className: 'recap-cloud-mini-icon' }),
+            createEl('span', null, label),
+          );
         } else {
-          badge.title = tr.fingerprintMatch.tier === 'exact'
-            ? t('recap.srcFingerprintExact', { score: tr.fingerprintMatch.score })
-            : t('recap.srcFingerprintCore', { score: tr.fingerprintMatch.score });
+          badgeEl.textContent = label;
         }
-      }
+        if (tr.fingerprintMatch?.score) {
+          if (tr.fingerprintMatch.origin === 'cloud') {
+            const votes = tr.fingerprintMatch.votes || 3;
+            badgeEl.title = tr.fingerprintMatch.tier === 'exact'
+              ? t('recap.srcCloudExact', { score: tr.fingerprintMatch.score, votes })
+              : t('recap.srcCloudCore', { score: tr.fingerprintMatch.score, votes });
+          } else {
+            badgeEl.title = tr.fingerprintMatch.tier === 'exact'
+              ? t('recap.srcFingerprintExact', { score: tr.fingerprintMatch.score })
+              : t('recap.srcFingerprintCore', { score: tr.fingerprintMatch.score });
+          }
+        } else {
+          badgeEl.removeAttribute('title');
+        }
+      };
+
+      const badge = createEl('span', 'recap-name-badge');
+      applyRowBadge(badge);
       primaryRow.append(input, badge);
 
       const regionText = tr.region ? (zh ? tr.region.zh : tr.region.en) : '';
@@ -1966,12 +1961,7 @@ export async function openRecapStudio({
       const syncRowBadgeInPlace = () => {
         const nextBadge = mainCol.querySelector('.recap-name-badge');
         if (nextBadge instanceof HTMLElement) {
-          const isCustom = tr.nameSource === 'custom';
-          const isCloud = tr.nameSource === 'cloud';
-          nextBadge.className = `recap-name-badge${isCustom ? ' is-custom' : (isCloud ? ' is-cloud' : (tr.nameSource === 'fallback' ? ' is-fallback' : ''))}`;
-          nextBadge.textContent = isCustom
-            ? (zh ? '已命名' : 'Named')
-            : (isCloud ? (zh ? '云端匹配' : 'Cloud') : (tr.nameSource === 'fallback' ? (zh ? '待命名' : 'Unnamed') : (zh ? '已识别' : 'Auto')));
+          applyRowBadge(nextBadge);
         }
         const shownAfter = zh ? (tr.smartNameZh || tr.name) : (tr.smartNameEn || tr.name);
         if (input.value !== shownAfter) input.value = shownAfter;
@@ -2367,6 +2357,8 @@ export async function openRecapStudio({
     if (typeof opts.zh === 'boolean') zh = opts.zh;
     stageCanvas.title = t('recap.zoomOpenTitle');
     saveOneLabel.textContent = t('recap.saveOne');
+    syncCloudShareBtnUi();
+    shareGuideText.textContent = t('recap.shareGuideText', { trim: formatDistance(250) });
     clearRenderCaches();
     rebuildDataset();
     if (editorOpen) renderNameEditorList();

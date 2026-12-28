@@ -1,5 +1,5 @@
 import { createFocusTrap } from './focus.js';
-import { iconElement } from './icons.js';
+import { COMPACT_ICON_SIZE, MEDIUM_ICON_SIZE, iconElement } from './icons.js';
 
 /**
  * Simple case-insensitive substring + ordered subsequence scorer for command palette filtering.
@@ -90,7 +90,7 @@ export function createCommandPalette({ el, t, getCommands, onOpen }) {
     dialog.setAttribute('aria-label', t('palette.title'));
 
     const searchWrap = el('div', 'command-palette-search');
-    const searchIcon = iconElement('compass', { size: 15 });
+    const searchIcon = iconElement('search', { size: MEDIUM_ICON_SIZE });
     searchIcon.classList.add('command-palette-search-icon');
     input = /** @type {HTMLInputElement} */ (el('input', 'command-palette-input'));
     input.type = 'text';
@@ -104,7 +104,7 @@ export function createCommandPalette({ el, t, getCommands, onOpen }) {
     });
     const closeBtn = /** @type {HTMLButtonElement} */ (el('button', 'command-palette-close'));
     closeBtn.type = 'button';
-    closeBtn.append(iconElement('close', { size: 13 }));
+    closeBtn.append(iconElement('close', { size: COMPACT_ICON_SIZE }));
     closeBtn.setAttribute('aria-label', t('layer.closeMenu'));
     closeBtn.addEventListener('click', () => close());
     searchWrap.append(searchIcon, input, closeBtn);

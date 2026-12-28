@@ -51,9 +51,9 @@
 
 每个主题必须明确归属以下三种明暗策略之一：
 
-1. **固定深色**（如 `slate`、`classic`）：始终使用深色前景与 QuickLook 深色标题栏。
-2. **固定浅色**（如 `swiss`）：始终使用深墨前景、浅色图标校准与 QuickLook 浅色标题栏。
-3. **随底图自适应**（如 `ios`）：由 `map-controls.js` 实时同步 `data-map-tone="dark" | "light"`，并通过 `theme.js` + `ViewerPreferences.cs` 独立持久化浅/深底图玻璃浓度（`glassTintLight` / `glassTintDark`，`0`–`1.5`，默认 `1.0`）：
+1. **固定深色**（`slate`、`classic`、`forest`、`desert`）：始终使用深色前景与 QuickLook 深色标题栏。
+2. **固定浅色**（`swiss`、`nordic`）：始终使用深墨前景、浅色图标校准与 QuickLook 浅色标题栏。
+3. **随底图自适应**（`ios`）：由 `map-controls.js` 实时同步 `data-map-tone="dark" | "light"`，并通过 `theme.js` + `ViewerPreferences.cs` 独立持久化浅/深底图玻璃浓度（`glassTintLight` / `glassTintDark`，`0`–`1.5`，默认 `1.0`）：
    - **卫星图 / 暗色底图（如 Carto Dark 等暗色自定义图源）**：走深态样式 + QuickLook 深色标题栏。
    - **常规路网 / 地形 / 浅色自定义图源**：走浅态样式 + QuickLook 浅色标题栏。
    - **无底图模式（`body.no-map`）及无障碍回退**：自动回退为实底卡片并清空玻璃滤镜与边缘透镜，避免纯色底上发灰。
@@ -98,10 +98,12 @@ npm run theme:check
 
 脚本自动拦截以下问题：
 - 前端、宿主、中英文文案、令牌块、色卡五处主题列表不一致；
-- 任意主题缺失核心语义令牌；
-- 正文 / 次文 / 主按钮文字对比度低于 WCAG AA（`4.5:1`）；
+- 任意主题缺失核心语义令牌，或样式中引用了未定义的 CSS 自定义属性；
+- 正文 / 次文 / 强调字 / 激活图标 / 成功色 / 心率读数 / 主按钮常态与悬停态（含原生 WPF 弹窗）对比度低于 WCAG AA（`4.5:1`）；
+- 组件样式对文字直接使用 `--accent` 或未做玻璃态适配的 `--accent` 底配白字；
 - 地图数据或工具箱中出现反向 `:not([data-theme=...])` 装饰选择器；
-- 主题覆写按钮常态背景却缺少对应 `:hover` 规则。
+- 主题覆写按钮常态背景却缺少对应 `:hover` 规则；
+- 前端图标调用引用了未在 `viewer/icons.js` 注册的图标名。
 
 ### 5.2 实机 7 面必检路线
 

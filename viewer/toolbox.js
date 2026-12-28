@@ -703,9 +703,9 @@ export function createToolbox({
     cloudShareButton.classList.toggle('is-active', on);
     cloudShareButton.setAttribute('aria-pressed', String(on));
     if (!cloudShareButton.querySelector('.route-share-icon')) {
-      setIcon(cloudShareButton, 'route-share', { size: 15, className: 'ui-icon toolbox-cloud-share-icon route-share-icon' });
+      setIcon(cloudShareButton, 'route-share', { size: 14, className: 'ui-icon toolbox-cloud-share-icon route-share-icon' });
     }
-    cloudShareButton.title = `${t('toolbox.cloudShare')}: ${stateLabel}\n${t('recap.cloudShareTitle')}`;
+    cloudShareButton.title = `${t('toolbox.cloudShare')}: ${stateLabel}\n${t('recap.cloudShareTitle', { trim: formatDistance(250) })}`;
     cloudShareButton.setAttribute('aria-label', `${t('toolbox.cloudShare')}: ${stateLabel}`);
   }
 

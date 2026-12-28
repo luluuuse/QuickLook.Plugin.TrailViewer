@@ -3,7 +3,7 @@
 .recap-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 4200;
+  z-index: var(--z-recap-modal);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -123,8 +123,8 @@ body.is-recap-open .compare-banner {
 
 .recap-icon-only-btn svg,
 .recap-edit-names-btn svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   flex: none;
 }
 
@@ -229,7 +229,7 @@ body.is-recap-open .compare-banner {
   padding: 0 9px;
   border: 0;
   border-radius: calc(var(--control-radius) - 2px);
-  corner-shape: superellipse(1.25);
+  corner-shape: var(--panel-corner-shape);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -260,7 +260,7 @@ body.is-recap-open .compare-banner {
 
 .recap-modal.is-submode .recap-thumbs {
   opacity: 0.76;
-  transition: opacity 140ms ease;
+  transition: opacity var(--motion-fast);
 }
 
 .recap-modal.is-submode .recap-thumbs:hover,
@@ -272,7 +272,7 @@ body.is-recap-open .compare-banner {
 .recap-page-info,
 .recap-export-btns,
 .recap-close-btn {
-  transition: opacity 140ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: opacity var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 
 .recap-modal.is-submode .recap-close-btn {
@@ -286,6 +286,11 @@ body.is-recap-open .compare-banner {
 
 .recap-seg-btn.is-active {
   background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.recap-seg-btn.is-active:hover:not(:disabled) {
+  background: var(--btn-primary-hover);
   color: var(--btn-primary-text);
 }
 
@@ -311,7 +316,7 @@ body.is-recap-open .compare-banner {
   border-radius: 50%;
   flex: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24), 0 0 0 0.5px rgba(0, 0, 0, 0.35);
-  transition: transform 140ms ease, box-shadow 140ms ease;
+  transition: transform var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 .recap-skin-btn:hover:not(:disabled) .recap-skin-swatch,
@@ -524,7 +529,7 @@ body.is-recap-open .compare-banner {
   width: 38px;
   height: 3px;
   margin-top: 14px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--stage-accent, var(--accent));
   opacity: 0.65;
 }
@@ -611,7 +616,7 @@ body.is-recap-open .compare-banner {
   width: 100%;
   height: 100%;
   border-radius: 10px;
-  corner-shape: superellipse(1.25);
+  corner-shape: var(--panel-corner-shape);
   overflow: hidden;
   transform-style: preserve-3d;
   transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
@@ -691,7 +696,7 @@ body.is-recap-open .compare-banner {
   inset: 0;
   pointer-events: none;
   opacity: var(--glare-op, 0);
-  transition: opacity 260ms ease;
+  transition: opacity var(--motion-slow);
   background: radial-gradient(
     circle 300px at var(--glare-x, 50%) var(--glare-y, 50%),
     rgba(255, 255, 255, 0.14),
@@ -814,11 +819,11 @@ body.is-recap-open .compare-banner {
   padding: 3px;
   border: 1.5px solid transparent;
   border-radius: 6px;
-  corner-shape: superellipse(1.25);
+  corner-shape: var(--panel-corner-shape);
   background: transparent;
   cursor: pointer;
   opacity: 0.68;
-  transition: border-color 140ms ease, background-color 140ms ease, opacity 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast), opacity var(--motion-fast), transform var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 .recap-thumb:hover:not(:disabled) {
@@ -870,7 +875,7 @@ body.is-recap-open .compare-banner {
   font: inherit;
   font-size: 13px;
   white-space: nowrap;
-  transition: background-color 130ms ease, filter 130ms ease, color 130ms ease, opacity 130ms ease;
+  transition: background-color var(--motion-fast), filter var(--motion-fast), color var(--motion-fast), opacity var(--motion-fast);
 }
 
 .recap-export-left {
@@ -893,14 +898,14 @@ body.is-recap-open .compare-banner {
 
 .recap-export-right {
   padding: 0 12px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--btn-primary-bg) 88%, #ffffff 12%) 0%, var(--btn-primary-bg) 100%);
+  background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
   font-weight: 700;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
 .recap-export-right:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: var(--btn-primary-hover);
 }
 
 .recap-export-right.is-done {
@@ -920,7 +925,7 @@ body.is-recap-open .compare-banner {
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.22);
   font-size: 11px;
   font-weight: 800;
@@ -1117,7 +1122,7 @@ body.is-recap-open .compare-banner {
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
 .recap-naming-split-left:hover {
@@ -1127,6 +1132,11 @@ body.is-recap-open .compare-banner {
 
 .recap-naming-split-left.is-active {
   background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.recap-naming-split-left.is-active:hover:not(:disabled) {
+  background: var(--btn-primary-hover);
   color: var(--btn-primary-text);
 }
 
@@ -1150,7 +1160,7 @@ body.is-recap-open .compare-banner {
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
 .recap-naming-split-right:hover {
@@ -1206,7 +1216,7 @@ body.is-recap-open .compare-banner {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  transition: background-color var(--motion-panel), color var(--motion-panel), border-color var(--motion-panel);
 }
 
 .recap-subpanel-pref-btn:hover {
@@ -1249,7 +1259,7 @@ body.is-recap-open .compare-banner {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color var(--motion-panel), border-color var(--motion-panel), color var(--motion-panel), transform var(--motion-panel);
 }
 
 .recap-name-editor-tools .recap-toggle-btn svg {
@@ -1260,14 +1270,14 @@ body.is-recap-open .compare-banner {
   transition: color 160ms ease, opacity 160ms ease, transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.recap-name-editor-tools .recap-toggle-btn:hover {
+.recap-name-editor-tools .recap-toggle-btn:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border-subtle));
   background: color-mix(in srgb, var(--accent) 10%, var(--surface-control));
   transform: translateY(-0.5px);
 }
 
-.recap-name-editor-tools .recap-toggle-btn:hover svg {
-  color: var(--accent);
+.recap-name-editor-tools .recap-toggle-btn:hover:not(:disabled) svg {
+  color: var(--accent-text);
   opacity: 1;
   transform: scale(1.08);
 }
@@ -1312,8 +1322,11 @@ body.is-recap-open .compare-banner {
   resize: vertical;
 }
 
-.recap-ai-textarea:focus {
+.recap-ai-textarea:focus,
+.recap-ai-textarea:focus-visible {
+  outline: none;
   border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-tint);
 }
 
 .recap-ai-batch-actions {
@@ -1360,9 +1373,15 @@ body.is-recap-open .compare-banner {
 }
 
 .recap-rename-tpl-btn.is-active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-border);
+  color: var(--btn-primary-text);
+}
+
+.recap-rename-tpl-btn.is-active:hover:not(:disabled) {
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
+  color: var(--btn-primary-text);
 }
 
 .recap-rename-list {
@@ -1422,10 +1441,14 @@ body.is-recap-open .compare-banner {
   font-weight: 500;
   outline: none;
   user-select: text;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
-.recap-rename-input:focus {
+.recap-rename-input:focus,
+.recap-rename-input:focus-visible {
+  outline: none;
   border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-tint);
 }
 
 .recap-rename-ext {
@@ -1453,7 +1476,7 @@ body.is-recap-open .compare-banner {
   gap: 8px 12px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--border-hairline);
-  background: color-mix(in srgb, #10b981 9%, var(--surface-control));
+  background: color-mix(in srgb, var(--success-text) 9%, var(--surface-control));
   font-size: 12px;
 }
 
@@ -1470,7 +1493,7 @@ body.is-recap-open .compare-banner {
 
 .recap-share-guide-icon {
   flex: none;
-  color: #10b981;
+  color: var(--success-text);
 }
 
 .recap-share-guide-text {
@@ -1497,10 +1520,10 @@ body.is-recap-open .compare-banner {
   gap: 5px;
   height: 22px;
   padding: 0 9px 0 7px;
-  border: 1px solid color-mix(in srgb, #10b981 36%, transparent);
-  border-radius: 99px;
-  background: color-mix(in srgb, #10b981 14%, transparent);
-  color: #10b981;
+  border: 1px solid var(--success-border);
+  border-radius: var(--radius-pill);
+  background: var(--success-tint);
+  color: var(--success-text);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -1557,7 +1580,7 @@ body.is-recap-open .compare-banner {
   border: 1px solid var(--border-hairline);
   border-radius: var(--control-radius);
   background: var(--surface-control);
-  transition: border-color 180ms ease, background-color 180ms ease;
+  transition: border-color var(--motion-panel), background-color var(--motion-panel);
 }
 
 .recap-name-row:hover {
@@ -1685,9 +1708,11 @@ body.is-recap-open .compare-banner {
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
-.recap-name-input:focus {
+.recap-name-input:focus,
+.recap-name-input:focus-visible {
+  outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: 0 0 0 2px var(--accent-tint);
 }
 
 .recap-name-badge {
@@ -1698,7 +1723,7 @@ body.is-recap-open .compare-banner {
   width: 68px;
   height: 22px;
   padding: 0 6px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   color: var(--muted);
   font-size: 11px;
@@ -1720,9 +1745,9 @@ body.is-recap-open .compare-banner {
   gap: 4px;
   width: 68px;
   padding: 0 6px;
-  border: 1px solid color-mix(in srgb, #10b981 34%, transparent);
-  background: color-mix(in srgb, #10b981 14%, transparent);
-  color: #10b981;
+  border: 1px solid var(--success-border);
+  background: var(--success-tint);
+  color: var(--success-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1730,7 +1755,7 @@ body.is-recap-open .compare-banner {
   position: relative;
   flex: 0 0 auto;
   overflow: hidden;
-  box-shadow: inset 2.5px 0 0 #10b981;
+  box-shadow: inset 2.5px 0 0 var(--success-text);
 }
 
 @keyframes recap-cloud-sheen {
@@ -1796,7 +1821,7 @@ body.is-recap-open .compare-banner {
 .recap-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 4400;
+  z-index: var(--z-recap-lightbox);
   display: flex;
   flex-direction: column;
   background: rgba(5, 8, 14, 0.94);
@@ -1917,14 +1942,14 @@ body.is-recap-open .compare-banner {
   position: fixed;
   top: 24px;
   left: 50%;
-  z-index: 4600;
+  z-index: var(--z-recap-toast);
   display: inline-flex;
   align-items: center;
   gap: 10px;
   max-width: min(560px, calc(100vw - 48px));
   padding: 9px 16px;
   border: 1px solid var(--border-subtle);
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--panel-solid);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   color: var(--text-bright);
@@ -1949,18 +1974,19 @@ body.is-recap-open .compare-banner {
 .recap-toast-action {
   flex: 0 0 auto;
   padding: 2px 9px;
-  border-radius: 99px;
-  border: 1px solid var(--accent);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent-muted);
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .recap-toast-action:hover {
-  background: var(--accent);
-  color: #fff;
+  border-color: var(--btn-primary-bg);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
 }
 
 .recap-loading-card {
@@ -2024,12 +2050,10 @@ body.is-recap-open .compare-banner {
   }
 }
 
-/* Liquid Glass (iOS) theme parity: unify all Recap Studio active & primary buttons with luminous frosted glass tokens. */
+/* Liquid Glass (iOS) theme parity: unify Recap Studio active toggles with frosted glass tokens while keeping primary CTAs solid. */
 :root[data-theme="ios"] .recap-seg-btn.is-active,
 :root[data-theme="ios"] .recap-toggle-btn.is-active,
 :root[data-theme="ios"] .recap-naming-split-left.is-active,
-:root[data-theme="ios"] .recap-btn-primary:not(:disabled),
-:root[data-theme="ios"] .recap-export-right:not(:disabled),
 :root[data-theme="ios"] .recap-rename-tpl-btn.is-active {
   background: var(--glass-selected-bg);
   border-color: var(--glass-selected-border);
@@ -2040,23 +2064,15 @@ body.is-recap-open .compare-banner {
 :root[data-theme="ios"] .recap-seg-btn.is-active:hover:not(:disabled),
 :root[data-theme="ios"] .recap-toggle-btn.is-active:hover:not(:disabled),
 :root[data-theme="ios"] .recap-naming-split-left.is-active:hover:not(:disabled),
-:root[data-theme="ios"] .recap-btn-primary:hover:not(:disabled),
-:root[data-theme="ios"] .recap-export-right:hover:not(:disabled),
 :root[data-theme="ios"] .recap-rename-tpl-btn.is-active:hover:not(:disabled) {
   background: color-mix(in srgb, var(--glass-selected-bg) 78%, var(--glass-selected-border) 22%);
   border-color: var(--glass-selected-border);
   color: var(--glass-selected-fg);
 }
 
-:root[data-theme="ios"] .recap-export-right:not(:disabled) {
-  border-left: 1px solid var(--glass-selected-border);
-}
-
 :root[data-theme="ios"][data-map-tone="light"] .recap-seg-btn.is-active,
 :root[data-theme="ios"][data-map-tone="light"] .recap-toggle-btn.is-active,
 :root[data-theme="ios"][data-map-tone="light"] .recap-naming-split-left.is-active,
-:root[data-theme="ios"][data-map-tone="light"] .recap-btn-primary:not(:disabled),
-:root[data-theme="ios"][data-map-tone="light"] .recap-export-right:not(:disabled),
 :root[data-theme="ios"][data-map-tone="light"] .recap-rename-tpl-btn.is-active {
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.72);
 }

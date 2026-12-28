@@ -1,7 +1,7 @@
 // Leaflet controls. Layer definitions and tile construction live in dedicated modules.
 
 import { readStored, writeStored } from './storage.js';
-import { setIcon } from './icons.js';
+import { iconElement, setIcon } from './icons.js';
 import { loadCustomLayers } from './custom-layers.js';
 import { syncGlassTint } from './theme.js';
 import {
@@ -1297,11 +1297,7 @@ export function createCollapsibleAttribution({
   const toggle = el('button', 'map-attrib-toggle');
   toggle.type = 'button';
   toggle.dataset.attribToggle = mode;
-  toggle.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" '
-    + 'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-    + '<circle cx="8" cy="4.4" r="0.7" fill="currentColor" stroke="none"/>'
-    + '<path d="M8 7.2v4.6"/>'
-    + '</svg>';
+  toggle.append(iconElement('info', { size: 12 }));
 
   pill.append(contentWrap, toggle);
 

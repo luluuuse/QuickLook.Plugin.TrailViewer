@@ -440,6 +440,69 @@ export function createCustomSourceManager({
     if (showFilters) {
       const filterBar = el('div', 'layer-custom-filter-bar');
       filterBar.setAttribute('role', 'tablist');
+      filterBar.dataset.osb = 'none';
+      const syncFilterFade = () => {
+        const maxScroll = filterBar.scrollWidth - filterBar.clientWidth;
+        filterBar.dataset.fadeLeft = filterBar.scrollLeft > 2 ? '1' : '0';
+        filterBar.dataset.fadeRight = maxScroll > 2 && filterBar.scrollLeft < maxScroll - 2 ? '1' : '0';
+      };
+      filterBar.addEventListener('scroll', syncFilterFade, { passive: true });
+      filterBar.addEventListener('pointerenter', syncFilterFade, { passive: true });
+      filterBar.addEventListener('wheel', (event) => {
+        if (filterBar.scrollWidth <= filterBar.clientWidth + 1) return;
+        const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+        if (!delta) return;
+        event.preventDefault();
+        event.stopPropagation();
+        filterBar.scrollLeft += delta;
+        syncFilterFade();
+      }, { passive: false });
+      let dragPointerId = null;
+      let dragStartX = 0;
+      let dragStartScroll = 0;
+      let dragged = false;
+      let suppressClick = false;
+      filterBar.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || filterBar.scrollWidth <= filterBar.clientWidth + 1) return;
+        dragPointerId = event.pointerId;
+        dragStartX = event.clientX;
+        dragStartScroll = filterBar.scrollLeft;
+        dragged = false;
+      });
+      filterBar.addEventListener('pointermove', (event) => {
+        if (dragPointerId !== event.pointerId) return;
+        const dx = event.clientX - dragStartX;
+        if (!dragged && Math.abs(dx) >= 4) {
+          dragged = true;
+          filterBar.classList.add('is-dragging');
+          filterBar.setPointerCapture?.(event.pointerId);
+        }
+        if (dragged) {
+          filterBar.scrollLeft = dragStartScroll - dx;
+          syncFilterFade();
+        }
+      });
+      const endDrag = (event) => {
+        if (dragPointerId !== event.pointerId) return;
+        if (dragged) {
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 0);
+        }
+        dragPointerId = null;
+        dragged = false;
+        filterBar.classList.remove('is-dragging');
+        if (filterBar.hasPointerCapture?.(event.pointerId)) {
+          filterBar.releasePointerCapture(event.pointerId);
+        }
+      };
+      filterBar.addEventListener('pointerup', endDrag);
+      filterBar.addEventListener('pointercancel', endDrag);
+      filterBar.addEventListener('click', (event) => {
+        if (!suppressClick) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }, true);
+
       const pills = [
         { id: 'all', label: `${t('overview.all')} ${totalVisible}` },
         ...nonEmptyCats.map((cat) => ({
@@ -460,6 +523,7 @@ export function createCustomSourceManager({
         filterBar.append(btn);
       }
       ui.list.append(filterBar);
+      requestAnimationFrame(syncFilterFade);
     }
 
     const visibleProviders = activeListFilter === 'all'
@@ -494,7 +558,7 @@ export function createCustomSourceManager({
       }
 
       const check = el('span', 'layer-custom-check');
-      if (isActive) check.append(iconElement('check', { size: 10 }));
+      if (isActive) check.append(iconElement('check', { size: 12 }));
       const title = el('span', 'layer-custom-name', displayName);
       choose.append(check, title);
 

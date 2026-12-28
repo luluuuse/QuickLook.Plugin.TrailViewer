@@ -1532,12 +1532,12 @@ export function createEditorDrawers(ctx) {
           }
           if (hasNote) {
             const noteTag = el('span', 'editor-wpt-meta-tag is-note');
-            noteTag.append(iconElement('edit', { size: 11 }));
+            noteTag.append(iconElement('edit', { size: 12 }));
             meta.append(noteTag);
           }
           if (isCustom) {
             const customTag = el('span', 'editor-wpt-meta-tag is-custom');
-            customTag.append(iconElement('text-title', { size: 11 }));
+            customTag.append(iconElement('text-title', { size: 12 }));
             meta.append(customTag);
           }
           right.append(meta);

@@ -110,7 +110,7 @@ internal static partial class TrackPickerDialog
         var allEntries = new List<PickerEntry>();
         var syncingRoots = false;
         var isDark = IsCurrentThemeDark();
-        var palette = isDark ? DarkPalette : LightPalette;
+        var palette = ResolveCurrentPalette();
 
         var dialog = new Window
         {
@@ -130,7 +130,7 @@ internal static partial class TrackPickerDialog
             ShowInTaskbar = false,
             ResizeMode = ResizeMode.CanResize,
         };
-        ApplyWindowTitleBarTheme(dialog, isDark);
+        ApplyWindowTitleBarTheme(dialog, isDark, palette);
 
         var rootGrid = new Grid { Margin = new Thickness(16) };
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -144,7 +144,7 @@ internal static partial class TrackPickerDialog
         navGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         navGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(148) });
 
-        var upBtn = CreateButton(english ? "↑ Up" : "↑ 上级", primary: false, palette);
+        var upBtn = CreateIconButton(UpArrowIconData, english ? "Up" : "上级", primary: false, palette);
         upBtn.Margin = new Thickness(0, 0, 8, 0);
         Grid.SetColumn(upBtn, 0);
 
@@ -160,6 +160,7 @@ internal static partial class TrackPickerDialog
             BorderBrush = palette.Border,
             BorderThickness = new Thickness(1),
             Cursor = Cursors.Hand,
+            FocusVisualStyle = null,
             Template = CreateComboBoxTemplate(palette),
             ItemContainerStyle = CreateComboBoxItemStyle(palette),
         };
@@ -203,7 +204,7 @@ internal static partial class TrackPickerDialog
         AttachImeTracking(filterBox, SetComposing);
         var filterPlaceholder = new TextBlock
         {
-            Text = english ? "Filter name…" : "筛选文件名…",
+            Text = english ? "Filter by name…" : "筛选文件名…",
             Foreground = palette.Muted,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(10, 0, 8, 0),
@@ -285,19 +286,19 @@ internal static partial class TrackPickerDialog
         Button? recapBtn = null;
         if (multiSelect && !recapOnly)
         {
-            recapBtn = CreateButton(english ? "✦ Year Recap" : "✦ 年度回顾", primary: false, palette);
+            recapBtn = CreateButton(english ? "✦ Recap" : "✦ 年度回顾", primary: false, palette);
             recapBtn.Margin = new Thickness(8, 0, 0, 0);
             recapBtn.IsEnabled = false;
             recapBtn.ToolTip = english
-                ? $"Select at least {minRecap} track(s) to generate Annual Trail Recap"
+                ? $"Select at least {minRecap} {(minRecap == 1 ? "track" : "tracks")} to generate Annual Recap"
                 : $"至少选择 {minRecap} 条轨迹即可直接生成年度回顾";
         }
         var confirmBtn = CreateButton(
             multiSelect
                 ? (recapOnly
-                    ? (english ? "✦ Generate Recap" : "✦ 生成年度回顾")
+                    ? (english ? "✦ Annual Recap" : "✦ 生成年度回顾")
                     : (english ? "Overlay selected" : "叠入已选"))
-                : (english ? "Append selected" : "选择拼接"),
+                : (english ? "Append track" : "选择拼接"),
             primary: true,
             palette);
         confirmBtn.Margin = new Thickness(8, 0, 0, 0);
@@ -344,7 +345,7 @@ internal static partial class TrackPickerDialog
                 recapBtn.IsEnabled = enoughForRecap;
                 recapBtn.Content = enoughForRecap
                     ? (english ? $"✦ Recap ({pickedFiles.Count})" : $"✦ 年度回顾 ({pickedFiles.Count})")
-                    : (english ? "✦ Year Recap" : "✦ 年度回顾");
+                    : (english ? "✦ Recap" : "✦ 年度回顾");
             }
             if (pickedFiles.Count > 0)
             {
@@ -358,7 +359,7 @@ internal static partial class TrackPickerDialog
                     if (recapOnly)
                     {
                         confirmBtn.Content = enoughForRecap
-                            ? (english ? $"✦ Generate Recap ({pickedFiles.Count})" : $"✦ 生成年度回顾 ({pickedFiles.Count})")
+                            ? (english ? $"✦ Annual Recap ({pickedFiles.Count})" : $"✦ 生成年度回顾 ({pickedFiles.Count})")
                             : (english ? $"✦ Select {minRecap - pickedFiles.Count} more" : $"✦ 还需选 {minRecap - pickedFiles.Count} 条");
                     }
                     else
@@ -372,7 +373,7 @@ internal static partial class TrackPickerDialog
                             ? $"Selected: {pickedFiles[0].Name} ({totalSizeText})"
                             : $"已选：{pickedFiles[0].Name}（{totalSizeText}）")
                         : (english
-                            ? $"Selected {pickedFiles.Count} tracks · {totalSizeText} total (Ctrl/Shift multi-select, Ctrl+A all)"
+                            ? $"Selected {pickedFiles.Count} tracks · {totalSizeText}"
                             : $"已选 {pickedFiles.Count} 条轨迹 · 共 {totalSizeText}（Ctrl / Shift 多选，Ctrl+A 全选）");
                 }
                 else
@@ -387,16 +388,17 @@ internal static partial class TrackPickerDialog
                 if (multiSelect)
                 {
                     confirmBtn.Content = recapOnly
-                        ? (english ? "✦ Generate Recap" : "✦ 生成年度回顾")
+                        ? (english ? "✦ Annual Recap" : "✦ 生成年度回顾")
                         : (english ? "Overlay selected" : "叠入已选");
                 }
                 var fileCount = allEntries.Count(e => !e.IsDirectory);
+                var trackFileLabel = fileCount == 1 ? "track file" : "track files";
                 statusLabel.Text = multiSelect
                     ? (english
-                        ? $"{fileCount} track file(s) · Ctrl/Shift multi-select, Ctrl+A all"
+                        ? $"{fileCount} {trackFileLabel} · Ctrl/Shift multi-select, Ctrl+A all"
                         : $"共 {fileCount} 个轨迹文件 · 按住 Ctrl / Shift 多选，Ctrl+A 全选")
                     : (english
-                        ? $"{fileCount} track file(s) in folder"
+                        ? $"{fileCount} {trackFileLabel} in folder"
                         : $"当前目录共 {fileCount} 个可拼接轨迹文件");
                 statusLabel.Foreground = palette.Muted;
             }

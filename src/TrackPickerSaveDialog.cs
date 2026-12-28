@@ -38,7 +38,7 @@ internal static partial class TrackPickerDialog
         var allEntries = new List<PickerEntry>();
         var syncingRoots = false;
         var isDark = IsCurrentThemeDark();
-        var palette = isDark ? DarkPalette : LightPalette;
+        var palette = ResolveCurrentPalette();
         string? pendingOverwritePath = null;
         SavePickResult? result = null;
         var isComposing = false;
@@ -65,7 +65,7 @@ internal static partial class TrackPickerDialog
             ShowInTaskbar = false,
             ResizeMode = ResizeMode.CanResize,
         };
-        ApplyWindowTitleBarTheme(dialog, isDark);
+        ApplyWindowTitleBarTheme(dialog, isDark, palette);
 
         var rootGrid = new Grid { Margin = new Thickness(16) };
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -81,7 +81,7 @@ internal static partial class TrackPickerDialog
         navGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         navGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var upBtn = CreateButton(english ? "↑ Up" : "↑ 上级", primary: false, palette);
+        var upBtn = CreateIconButton(UpArrowIconData, english ? "Up" : "上级", primary: false, palette);
         upBtn.Margin = new Thickness(0, 0, 8, 0);
         Grid.SetColumn(upBtn, 0);
 
@@ -97,6 +97,7 @@ internal static partial class TrackPickerDialog
             BorderBrush = palette.Border,
             BorderThickness = new Thickness(1),
             Cursor = Cursors.Hand,
+            FocusVisualStyle = null,
             Template = CreateComboBoxTemplate(palette),
             ItemContainerStyle = CreateComboBoxItemStyle(palette),
         };
@@ -119,7 +120,7 @@ internal static partial class TrackPickerDialog
         };
         Grid.SetColumn(pathBox, 2);
 
-        var newFolderBtn = CreateButton(english ? "+ New folder" : "+ 新建文件夹", primary: false, palette);
+        var newFolderBtn = CreateIconButton(PlusIconData, english ? "New folder" : "新建文件夹", primary: false, palette);
         Grid.SetColumn(newFolderBtn, 3);
 
         navGrid.Children.Add(upBtn);
@@ -215,7 +216,7 @@ internal static partial class TrackPickerDialog
 
         var nameLabel = new TextBlock
         {
-            Text = english ? "File name" : "文件名",
+            Text = english ? "Filename" : "文件名",
             Foreground = palette.Text,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 10, 0),
@@ -260,6 +261,7 @@ internal static partial class TrackPickerDialog
             BorderBrush = palette.Border,
             BorderThickness = new Thickness(1),
             Cursor = Cursors.Hand,
+            FocusVisualStyle = null,
             Template = CreateComboBoxTemplate(palette),
             ItemContainerStyle = CreateComboBoxItemStyle(palette),
         };
@@ -314,7 +316,7 @@ internal static partial class TrackPickerDialog
             var raw = (fileNameBox.Text ?? string.Empty).Trim();
             if (string.IsNullOrEmpty(raw))
             {
-                error = english ? "Enter a file name." : "请输入文件名。";
+                error = english ? "Enter a filename." : "请输入文件名。";
                 return null;
             }
             if (raw.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
@@ -322,7 +324,7 @@ internal static partial class TrackPickerDialog
                 || OverlayTransfer.IsReservedWindowsDeviceName(raw))
             {
                 error = english
-                    ? "File name contains invalid characters."
+                    ? "Filename contains invalid characters."
                     : "文件名包含无效字符。";
                 return null;
             }
@@ -354,8 +356,10 @@ internal static partial class TrackPickerDialog
             ResetOverwriteState();
             var folderCount = allEntries.Count(e => e.IsDirectory);
             var fileCount = allEntries.Count - folderCount;
+            var folderWord = folderCount == 1 ? "folder" : "folders";
+            var fileWord = fileCount == 1 ? "track file" : "track files";
             statusLabel.Text = english
-                ? $"{folderCount} folder(s) · {fileCount} track file(s)"
+                ? $"{folderCount} {folderWord} · {fileCount} {fileWord}"
                 : $"{folderCount} 个文件夹 · {fileCount} 个轨迹文件";
             statusLabel.Foreground = palette.Muted;
         }

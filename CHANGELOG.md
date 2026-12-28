@@ -19,6 +19,9 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **长轨迹加载与计算提速**：加快大体积 GPX 解析、海拔曲线与统计分析、空间索引、日照分析及路线指纹提取速度，3 万点轨迹首屏加载耗时下降约四分之一，并减少本地瓦片缓存读取开销。
 - **年度回顾全屏清晰度**：海报预览随窗口尺寸和屏幕缩放自动升档，全屏或高分屏下直接按 `1080×1920` 原图显示，静止画面更锐利。
 - **多语言输入法空格兼容**：在保持简体中文输入法按空格上屏且不误关预览的前提下，自动识别当前输入语言，支持日文输入法按空格转换候选，并对繁体中文、韩文等其他输入法安全防误关。
+- **全站视觉一致性统一**：7 套主题下的按钮悬停、选中、禁用与键盘焦点样式统一；暗蓝、瑞士浅色、液态玻璃浅色等主题的文字与按钮对比度提升到可读水平；状态指示点、圆角、层级与图标尺寸统一，手绘图标与字符图标全部换成统一图标库；系统开启「减弱动态效果」时不再错位悬停定位元素。
+- **文件选择与保存弹窗跟随主题**：弹窗配色、标题栏与「上级」「新建文件夹」图标随当前主题切换，预览启动底色与所选主题一致，按钮和下拉框支持键盘焦点框。
+- **图源添加页大区栏**：大区栏取消底部横向滚动条，支持滚轮与鼠标左键拖动横向滑动，两端渐隐提示；「全球」大区移到「内置」之后；图源列表分类筛选条在英文下不再折行。
 
 #### 修复
 
@@ -26,6 +29,9 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **多段轨迹衔接处爬坡识别**：修复两段紧邻轨迹衔接处的爬坡区间起止位置被截断的问题。
 - **输入法按键与切窗边界**：修复长按空格/回车/`Esc`、弹窗关闭瞬间、切窗松手及在未保存编辑框内按 `Esc` 取消候选词时可能误触快捷键或弹出退出确认的问题。
 - **FIT 活动类型识别与中英文显示**：修正 FIT 运动编号错位（如将登山误识别为单板滑雪），并补全跑步、步行、游泳、滑雪、划船、攀岩、桨板等常见运动的中英文名称显示。
+- **命令面板搜索图标**：修复命令面板搜索框左侧图标显示为问号的问题。
+- **海拔剖面图标与按钮显示**：统一心率、爬坡、播放按钮图标的视觉大小；浅色主题下游标外环与起点、终点、最高点标记不再发白看不清。
+- **英文界面按钮截断**：修复编辑器裁剪、拆分、拼接及清理预设标签被省略号截断，以及工具箱气象选项胶囊压缩的问题；切换中英文后图源搜索框提示和「已添加 / + 添加」按钮同步更新。
 
 ### English
 
@@ -37,6 +43,9 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Faster Long-Track Loading & Analysis:** Sped up large GPX parsing, elevation profile and summary calculations, spatial indexing, solar analysis, and route fingerprinting, cutting first-paint time by ~26% on 30,000-point tracks while reducing local tile cache read overhead.
 - **Sharper Full-Screen Annual Recap:** Automatically scales the poster preview resolution up to native `1080×1920` in full-screen or HiDPI windows and keeps static cards crisp without idle transform compositing.
 - **Multi-Language IME Space Compatibility:** Detects the active input language so Japanese IMEs convert candidates cleanly with Space while preserving Simplified Chinese Space commit without accidentally closing the preview, and safely handles Traditional Chinese, Korean, and other IMEs.
+- **Consistent Look Across All Themes:** Unified hover, selected, disabled and keyboard-focus styles for buttons across all 7 themes; raised text and button contrast on Slate, Swiss light and Liquid Glass light; aligned status dots, corner radii, layering and icon sizes; replaced hand-drawn and character icons with the shared icon set; and stopped hover-positioned elements from shifting when the system "reduce motion" setting is on.
+- **Themed File Pickers:** The open/save file dialogs now follow the current theme in colors, title bar and the Up / New folder icons, the preview start-up color matches the chosen theme, and buttons and drop-downs show keyboard focus.
+- **Add-Source Region Bar:** The region bar has no bottom scrollbar anymore, scrolls sideways with the mouse wheel or left-button drag with soft edge fades, "Global" now follows "Built-in", and the source list filter bar no longer wraps in English.
 
 #### Fixed
 
@@ -44,6 +53,9 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Multi-Segment Climb Detection:** Fixed climbs starting right at the boundary between two touching track segments being truncated.
 - **IME & Window-Switch Key Edge Cases:** Fixed stray shortcuts, leaked keys, or premature exit prompts when holding Space/Enter/Esc, switching windows mid-keypress, dismissing dialogs, or pressing Esc to cancel an active IME candidate inside an edited text field.
 - **FIT Activity Type Mapping & Labels:** Fixed misaligned FIT sport code mapping (such as mountaineering showing as snowboarding) and added localized Chinese/English labels for common outdoor sports including running, walking, swimming, skiing, rowing, rock climbing, and paddleboarding.
+- **Command Palette Search Icon:** Fixed the search icon in the command palette showing as a question mark.
+- **Elevation Profile Icons & Markers:** Matched the visual size of the heart-rate, climbs and playback buttons; the profile cursor ring and the start, end and peak markers are no longer washed out on light themes.
+- **English Label Truncation:** Fixed the editor Crop, Split, Append and cleanup preset labels being cut off and the toolbox weather options pill being squeezed; the source search hint and the "Added / + Add" buttons now follow language switches.
 
 ## 1.75.0 — 2026-12-26
 

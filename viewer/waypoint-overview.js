@@ -28,12 +28,12 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
   let noteIconTemplate = null;
 
   function clonePhotoIcon() {
-    if (!photoIconTemplate) photoIconTemplate = iconElement('photo-export', { size: 10 });
+    if (!photoIconTemplate) photoIconTemplate = iconElement('photo-export', { size: 12 });
     return photoIconTemplate.cloneNode(true);
   }
 
   function cloneNoteIcon() {
-    if (!noteIconTemplate) noteIconTemplate = iconElement('text-title', { size: 10 });
+    if (!noteIconTemplate) noteIconTemplate = iconElement('text-title', { size: 12 });
     return noteIconTemplate.cloneNode(true);
   }
 

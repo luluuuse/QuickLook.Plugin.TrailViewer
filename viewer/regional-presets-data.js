@@ -1,10 +1,10 @@
 export const PRESET_REGIONS = Object.freeze([
   { id: 'all', labelKey: 'layer.region.all' },
+  { id: 'global', labelKey: 'layer.region.global' },
   { id: 'eastAsia', labelKey: 'layer.region.eastAsia' },
   { id: 'europe', labelKey: 'layer.region.europe' },
   { id: 'northAmerica', labelKey: 'layer.region.northAmerica' },
   { id: 'oceania', labelKey: 'layer.region.oceania' },
-  { id: 'global', labelKey: 'layer.region.global' },
 ]);
 
 export const REGIONAL_PRESETS = Object.freeze([
@@ -70,6 +70,7 @@ export const REGIONAL_PRESETS = Object.freeze([
     maxZoom: 18,
     subdomains: '1234',
     attribution: '© 高德地图 (GCJ-02)',
+    attributionEn: '© Amap (GCJ-02)',
     tms: false,
     crs: 'gcj02',
   },
@@ -83,6 +84,7 @@ export const REGIONAL_PRESETS = Object.freeze([
     maxZoom: 18,
     subdomains: '1234',
     attribution: '© 高德地图 (GCJ-02)',
+    attributionEn: '© Amap (GCJ-02)',
     tms: false,
     crs: 'gcj02',
   },

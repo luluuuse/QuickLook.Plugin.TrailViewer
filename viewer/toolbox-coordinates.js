@@ -157,7 +157,7 @@ export function createCoordinateTool({
   amapBtn.type = 'button';
   amapBtn.dataset.mapLink = 'amap';
   const amapLabel = el('span', null, t('coordinates.openAmap'));
-  amapBtn.append(iconElement('pin', { size: 13 }), amapLabel);
+  amapBtn.append(iconElement('pin', { size: 14 }), amapLabel);
   amapBtn.title = t('coordinates.openAmapHint');
   amapBtn.setAttribute('aria-label', amapBtn.title);
   amapBtn.addEventListener('click', () => {
@@ -169,7 +169,7 @@ export function createCoordinateTool({
   googleBtn.type = 'button';
   googleBtn.dataset.mapLink = 'google';
   const googleLabel = el('span', null, t('coordinates.openGoogle'));
-  googleBtn.append(iconElement('globe', { size: 13 }), googleLabel);
+  googleBtn.append(iconElement('globe', { size: 14 }), googleLabel);
   googleBtn.title = t('coordinates.openGoogleHint');
   googleBtn.setAttribute('aria-label', googleBtn.title);
   googleBtn.addEventListener('click', () => {

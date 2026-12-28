@@ -1,5 +1,6 @@
 // Multi-track comparison overlay, floating banner, streaming import, and Annual Trail Recap entry coordinator.
 import { createRouteModel } from './route-model.js';
+import { iconElement, iconMarkup } from './icons.js';
 import { summarize } from './track-summary.js';
 import { readStored, writeStored } from './storage.js';
 
@@ -8,7 +9,6 @@ const COMPARISON_PALETTE = Object.freeze([
 ]);
 const RECAP_MIN_OVERLAY_TRACKS = 2;
 const RECAP_PROMO_DISMISSED_KEY = 'trailviewer.recap.promoDismissed.v1';
-const COMPARE_CLOSE_ICON = '<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
 
 /** @param {string} base64 */
 function decodeBase64Bytes(base64) {
@@ -347,7 +347,7 @@ export function createCompareSession(deps) {
       const metricsEl = el('span', 'compare-banner-metrics', metrics);
       const clearBtn = el('button', 'compare-banner-clear');
       clearBtn.type = 'button';
-      clearBtn.innerHTML = COMPARE_CLOSE_ICON;
+      clearBtn.append(iconElement('close', { size: 12 }));
       clearBtn.title = t('compare.clear');
       clearBtn.setAttribute('aria-label', t('compare.clear'));
       clearBtn.addEventListener('click', () => clearComparisonTrack());
@@ -378,14 +378,14 @@ export function createCompareSession(deps) {
     toggleBtn.setAttribute('aria-expanded', String(compareBannerExpanded));
     toggleBtn.title = t(compareBannerExpanded ? 'compare.collapse' : 'compare.expand');
     toggleBtn.innerHTML = `<span class="compare-banner-toggle-label">${t(compareBannerExpanded ? 'compare.collapse' : 'compare.expand')}</span>`
-      + `<span class="compare-banner-caret" aria-hidden="true">${compareBannerExpanded ? '▴' : '▾'}</span>`;
+      + `<span class="compare-banner-caret" aria-hidden="true">${iconMarkup(compareBannerExpanded ? 'chevron-up' : 'chevron-down', { size: 12 })}</span>`;
     toggleBtn.addEventListener('click', () => {
       compareBannerExpanded = !compareBannerExpanded;
       renderCompareBanner();
     });
     const clearAllBtn = el('button', 'compare-banner-clear');
     clearAllBtn.type = 'button';
-    clearAllBtn.innerHTML = COMPARE_CLOSE_ICON;
+    clearAllBtn.append(iconElement('close', { size: 12 }));
     clearAllBtn.title = t('compare.clearAll');
     clearAllBtn.setAttribute('aria-label', t('compare.clearAll'));
     clearAllBtn.addEventListener('click', () => clearComparisonTrack());
@@ -414,7 +414,7 @@ export function createCompareSession(deps) {
         const rowMetrics = el('span', 'compare-banner-row-metrics', comparisonMetricsText(item));
         const rmBtn = el('button', 'compare-banner-row-remove');
         rmBtn.type = 'button';
-        rmBtn.innerHTML = COMPARE_CLOSE_ICON;
+        rmBtn.append(iconElement('close', { size: 12 }));
         rmBtn.title = t('compare.removeOne', { name: item.name });
         rmBtn.setAttribute('aria-label', t('compare.removeOne', { name: item.name }));
         rmBtn.addEventListener('click', () => removeComparisonTrack(item.id));
@@ -835,8 +835,9 @@ export function createCompareSession(deps) {
         labelEl = labelSpan;
         mainBtn.append(star, yearEl, labelSpan);
         mainBtn.addEventListener('click', () => { void triggerAnnualRecapFlow(); });
-        closeBtn = /** @type {HTMLButtonElement} */ (el('button', 'recap-promo-close', '×'));
+        closeBtn = /** @type {HTMLButtonElement} */ (el('button', 'recap-promo-close'));
         closeBtn.type = 'button';
+        closeBtn.append(iconElement('close', { size: 12 }));
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           dismissSeasonalRecap(info.year);

@@ -226,7 +226,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 }
 
 #profile .playback-scrub:focus-visible {
-  outline: 2px solid var(--highlight-fg);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
@@ -277,7 +277,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-control);
   transform: translate(-50%, -50%);
   pointer-events: none;
-  transition: transform 90ms ease;
+  transition: transform var(--motion-fast);
 }
 
 :root[data-theme="swiss"] #profile .playback-scrub-thumb,
@@ -393,7 +393,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 }
 
 #profile .playback-btn:focus-visible {
-  outline: 2px solid var(--highlight-fg);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -1069,7 +1069,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   pointer-events: auto;
   white-space: nowrap;
   user-select: none;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), transform var(--motion-fast);
 }
 
 #profile .profile-heart-toggle:not(:disabled):active {
@@ -1106,7 +1106,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   color: currentColor;
 }
 
-#profile .profile-heart-toggle:hover .profile-heart-icon,
+#profile .profile-heart-toggle:hover:not(:disabled) .profile-heart-icon,
 #profile .profile-heart-toggle.active .profile-heart-icon {
   color: var(--heart-fg);
 }
@@ -1422,7 +1422,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   left: 0;
   right: 0;
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   --solar-night: #818cf8;
   --solar-twilight: #fbbf24;
   --solar-day: rgba(255, 255, 255, 0.22);
@@ -1707,7 +1707,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   user-select: none;
   cursor: pointer;
   pointer-events: auto;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease, box-shadow 120ms ease;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), scale var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 #profile .profile-climbs-toggle:has(.profile-toggle-badge) {
@@ -1722,11 +1722,11 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 }
 
 #profile .profile-climbs-toggle:not(:disabled):active {
-  transform: scale(0.965);
+  scale: 0.965;
 }
 
 #profile .profile-climbs-toggle:focus-visible {
-  outline: 2px solid var(--highlight-fg);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -1886,7 +1886,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
   white-space: nowrap;
   overflow: hidden;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 90ms ease;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), transform var(--motion-fast);
 }
 
 #profile .climb-chip[hidden] {
@@ -1905,7 +1905,7 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 
 #profile .climb-chip:focus-visible,
 #profile .climb-more-toggle:focus-visible {
-  outline: 2px solid var(--highlight-fg);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 

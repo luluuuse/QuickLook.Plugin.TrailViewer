@@ -79,52 +79,174 @@ internal static partial class TrackPickerDialog
     }
 
     internal static readonly DialogPalette DarkPalette = new(
-        bg: Freeze(Color.FromRgb(0x1C, 0x20, 0x26)),
-        surface: Freeze(Color.FromRgb(0x23, 0x28, 0x30)),
-        controlBg: Freeze(Color.FromRgb(0x2A, 0x30, 0x3A)),
-        border: Freeze(Color.FromRgb(0x36, 0x40, 0x4E)),
-        text: Freeze(Color.FromRgb(0xEE, 0xF2, 0xF7)),
-        muted: Freeze(Color.FromRgb(0x8F, 0x9B, 0xB0)),
-        accent: Freeze(Color.FromRgb(0x38, 0xBD, 0xF8)),
-        primaryBg: Freeze(Color.FromRgb(0x1D, 0x6F, 0xB8)),
-        primaryHover: Freeze(Color.FromRgb(0x25, 0x82, 0xD4)),
+        bg: Freeze(Color.FromRgb(0x18, 0x18, 0x18)),
+        surface: Freeze(Color.FromRgb(0x1E, 0x1E, 0x1E)),
+        controlBg: Freeze(Color.FromRgb(0x25, 0x25, 0x25)),
+        border: Freeze(Color.FromRgb(0x44, 0x44, 0x44)),
+        text: Freeze(Color.FromRgb(0xE6, 0xE6, 0xE6)),
+        muted: Freeze(Color.FromRgb(0xAE, 0xB8, 0xC4)),
+        accent: Freeze(Color.FromRgb(0x5C, 0xB3, 0xFF)),
+        primaryBg: Freeze(Color.FromRgb(0x16, 0x6E, 0xC7)),
+        primaryHover: Freeze(Color.FromRgb(0x12, 0x5D, 0xA8)),
         primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
-        successText: Freeze(Color.FromRgb(0x7E, 0xE7, 0x87)),
+        successText: Freeze(Color.FromRgb(0x86, 0xEF, 0xAC)),
         errorText: Freeze(Color.FromRgb(0xFC, 0xA5, 0xA5)),
         folderTint: Freeze(Color.FromRgb(0xF5, 0xB8, 0x41)),
         selectedRow: Freeze(Color.FromRgb(0x1E, 0x3A, 0x5F)),
-        hoverRow: Freeze(Color.FromRgb(0x2C, 0x33, 0x3F)));
+        hoverRow: Freeze(Color.FromRgb(0x38, 0x38, 0x38)));
+
+    internal static readonly DialogPalette SlatePalette = new(
+        bg: Freeze(Color.FromRgb(0x14, 0x1A, 0x22)),
+        surface: Freeze(Color.FromRgb(0x19, 0x20, 0x29)),
+        controlBg: Freeze(Color.FromRgb(0x1F, 0x29, 0x35)),
+        border: Freeze(Color.FromRgb(0x34, 0x43, 0x54)),
+        text: Freeze(Color.FromRgb(0xE6, 0xED, 0xF5)),
+        muted: Freeze(Color.FromRgb(0x93, 0xA3, 0xB5)),
+        accent: Freeze(Color.FromRgb(0x58, 0xAE, 0xED)),
+        primaryBg: Freeze(Color.FromRgb(0x29, 0x7B, 0xB8)),
+        primaryHover: Freeze(Color.FromRgb(0x21, 0x68, 0x9E)),
+        primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        successText: Freeze(Color.FromRgb(0x7E, 0xE7, 0x87)),
+        errorText: Freeze(Color.FromRgb(0xFC, 0xA5, 0xA5)),
+        folderTint: Freeze(Color.FromRgb(0xF0, 0xA4, 0x29)),
+        selectedRow: Freeze(Color.FromRgb(0x1E, 0x37, 0x50)),
+        hoverRow: Freeze(Color.FromRgb(0x2D, 0x3A, 0x4A)));
+
+    internal static readonly DialogPalette ForestPalette = new(
+        bg: Freeze(Color.FromRgb(0x11, 0x1A, 0x16)),
+        surface: Freeze(Color.FromRgb(0x15, 0x21, 0x1C)),
+        controlBg: Freeze(Color.FromRgb(0x1B, 0x2A, 0x23)),
+        border: Freeze(Color.FromRgb(0x2E, 0x45, 0x3A)),
+        text: Freeze(Color.FromRgb(0xE6, 0xF0, 0xEA)),
+        muted: Freeze(Color.FromRgb(0x93, 0xAB, 0xA0)),
+        accent: Freeze(Color.FromRgb(0x5C, 0xD6, 0x93)),
+        primaryBg: Freeze(Color.FromRgb(0x1F, 0x7A, 0x4A)),
+        primaryHover: Freeze(Color.FromRgb(0x19, 0x64, 0x3C)),
+        primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        successText: Freeze(Color.FromRgb(0x7E, 0xE7, 0x87)),
+        errorText: Freeze(Color.FromRgb(0xFC, 0xA5, 0xA5)),
+        folderTint: Freeze(Color.FromRgb(0xE5, 0xA9, 0x3C)),
+        selectedRow: Freeze(Color.FromRgb(0x1B, 0x3E, 0x2C)),
+        hoverRow: Freeze(Color.FromRgb(0x28, 0x3C, 0x33)));
+
+    internal static readonly DialogPalette DesertPalette = new(
+        bg: Freeze(Color.FromRgb(0x1A, 0x15, 0x12)),
+        surface: Freeze(Color.FromRgb(0x21, 0x1B, 0x17)),
+        controlBg: Freeze(Color.FromRgb(0x28, 0x20, 0x1B)),
+        border: Freeze(Color.FromRgb(0x47, 0x3A, 0x31)),
+        text: Freeze(Color.FromRgb(0xF0, 0xE8, 0xDF)),
+        muted: Freeze(Color.FromRgb(0xB0, 0x9F, 0x90)),
+        accent: Freeze(Color.FromRgb(0xF5, 0xA2, 0x5D)),
+        primaryBg: Freeze(Color.FromRgb(0xB8, 0x56, 0x14)),
+        primaryHover: Freeze(Color.FromRgb(0x9E, 0x47, 0x0E)),
+        primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        successText: Freeze(Color.FromRgb(0x7E, 0xE7, 0x87)),
+        errorText: Freeze(Color.FromRgb(0xFC, 0xA5, 0xA5)),
+        folderTint: Freeze(Color.FromRgb(0xE5, 0xB8, 0x4B)),
+        selectedRow: Freeze(Color.FromRgb(0x4A, 0x2B, 0x18)),
+        hoverRow: Freeze(Color.FromRgb(0x3A, 0x2F, 0x28)));
+
+    internal static readonly DialogPalette IosDarkPalette = new(
+        bg: Freeze(Color.FromRgb(0x11, 0x16, 0x1E)),
+        surface: Freeze(Color.FromRgb(0x1C, 0x22, 0x2B)),
+        controlBg: Freeze(Color.FromRgb(0x24, 0x2B, 0x36)),
+        border: Freeze(Color.FromRgb(0x36, 0x41, 0x50)),
+        text: Freeze(Color.FromRgb(0xF5, 0xF8, 0xFC)),
+        muted: Freeze(Color.FromRgb(0xA8, 0xB4, 0xC4)),
+        accent: Freeze(Color.FromRgb(0x64, 0xD2, 0xFF)),
+        primaryBg: Freeze(Color.FromRgb(0x00, 0x66, 0xD6)),
+        primaryHover: Freeze(Color.FromRgb(0x00, 0x55, 0xB3)),
+        primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        successText: Freeze(Color.FromRgb(0x5C, 0xE6, 0x7D)),
+        errorText: Freeze(Color.FromRgb(0xFF, 0x69, 0x61)),
+        folderTint: Freeze(Color.FromRgb(0xFF, 0xD6, 0x0A)),
+        selectedRow: Freeze(Color.FromRgb(0x1C, 0x3A, 0x54)),
+        hoverRow: Freeze(Color.FromRgb(0x2B, 0x34, 0x42)));
+
+    internal static readonly DialogPalette IosLightPalette = new(
+        bg: Freeze(Color.FromRgb(0xEE, 0xF2, 0xF6)),
+        surface: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        controlBg: Freeze(Color.FromRgb(0xF7, 0xF9, 0xFC)),
+        border: Freeze(Color.FromRgb(0xD0, 0xD7, 0xE2)),
+        text: Freeze(Color.FromRgb(0x10, 0x18, 0x24)),
+        muted: Freeze(Color.FromRgb(0x4E, 0x5A, 0x6A)),
+        accent: Freeze(Color.FromRgb(0x00, 0x7A, 0xFF)),
+        primaryBg: Freeze(Color.FromRgb(0x00, 0x66, 0xD6)),
+        primaryHover: Freeze(Color.FromRgb(0x00, 0x55, 0xB3)),
+        primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        successText: Freeze(Color.FromRgb(0x13, 0x6B, 0x2C)),
+        errorText: Freeze(Color.FromRgb(0xC8, 0x1E, 0x14)),
+        folderTint: Freeze(Color.FromRgb(0xD9, 0x8A, 0x16)),
+        selectedRow: Freeze(Color.FromRgb(0xDB, 0xEC, 0xFF)),
+        hoverRow: Freeze(Color.FromRgb(0xEC, 0xF1, 0xF7)));
 
     internal static readonly DialogPalette LightPalette = new(
-        bg: Freeze(Color.FromRgb(0xF3, 0xF5, 0xF8)),
+        bg: Freeze(Color.FromRgb(0xEE, 0xF2, 0xF6)),
         surface: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
-        controlBg: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        controlBg: Freeze(Color.FromRgb(0xF2, 0xF5, 0xF9)),
         border: Freeze(Color.FromRgb(0xD0, 0xD7, 0xE2)),
-        text: Freeze(Color.FromRgb(0x15, 0x20, 0x2B)),
-        muted: Freeze(Color.FromRgb(0x5B, 0x67, 0x78)),
+        text: Freeze(Color.FromRgb(0x14, 0x1C, 0x24)),
+        muted: Freeze(Color.FromRgb(0x4E, 0x5D, 0x6C)),
         accent: Freeze(Color.FromRgb(0x1B, 0x65, 0xC4)),
         primaryBg: Freeze(Color.FromRgb(0x1B, 0x65, 0xC4)),
         primaryHover: Freeze(Color.FromRgb(0x15, 0x51, 0xA0)),
         primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
-        successText: Freeze(Color.FromRgb(0x15, 0x80, 0x3D)),
-        errorText: Freeze(Color.FromRgb(0xC8, 0x1E, 0x14)),
+        successText: Freeze(Color.FromRgb(0x12, 0x6B, 0x32)),
+        errorText: Freeze(Color.FromRgb(0xB4, 0x23, 0x18)),
         folderTint: Freeze(Color.FromRgb(0xD9, 0x8A, 0x16)),
         selectedRow: Freeze(Color.FromRgb(0xDC, 0xEB, 0xFF)),
-        hoverRow: Freeze(Color.FromRgb(0xED, 0xF2, 0xF8)));
+        hoverRow: Freeze(Color.FromRgb(0xE7, 0xED, 0xF5)));
+
+    internal static readonly DialogPalette SwissPalette = new(
+        bg: Freeze(Color.FromRgb(0xEC, 0xEA, 0xE2)),
+        surface: Freeze(Color.FromRgb(0xFA, 0xF8, 0xF3)),
+        controlBg: Freeze(Color.FromRgb(0xF3, 0xEE, 0xE4)),
+        border: Freeze(Color.FromRgb(0xC9, 0xC1, 0xB2)),
+        text: Freeze(Color.FromRgb(0x1C, 0x26, 0x32)),
+        muted: Freeze(Color.FromRgb(0x52, 0x5E, 0x6C)),
+        accent: Freeze(Color.FromRgb(0xB8, 0x20, 0x14)),
+        primaryBg: Freeze(Color.FromRgb(0xC5, 0x22, 0x16)),
+        primaryHover: Freeze(Color.FromRgb(0xA8, 0x1C, 0x11)),
+        primaryText: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        successText: Freeze(Color.FromRgb(0x12, 0x6B, 0x32)),
+        errorText: Freeze(Color.FromRgb(0xB4, 0x23, 0x18)),
+        folderTint: Freeze(Color.FromRgb(0xB4, 0x53, 0x09)),
+        selectedRow: Freeze(Color.FromRgb(0xF5, 0xE0, 0xDC)),
+        hoverRow: Freeze(Color.FromRgb(0xEB, 0xE5, 0xD9)));
+
+    internal const string UpArrowIconData = "M12 19V5 M5 12l7-7 7 7";
+    internal const string PlusIconData = "M12 5v14 M5 12h14";
 
     internal static bool IsCurrentThemeDark() =>
         ViewerPreferences.ResolveHostTheme() != QuickLook.Common.Plugin.Themes.Light;
 
-    internal static void ApplyWindowTitleBarTheme(Window window, bool dark)
+    internal static DialogPalette ResolveCurrentPalette()
     {
+        return ViewerPreferences.ResolveThemeId() switch
+        {
+            "swiss" => SwissPalette,
+            "slate" => SlatePalette,
+            "forest" => ForestPalette,
+            "nordic" => LightPalette,
+            "desert" => DesertPalette,
+            "ios" => IsCurrentThemeDark() ? IosDarkPalette : IosLightPalette,
+            _ => DarkPalette,
+        };
+    }
+
+    private static int ToColorRef(Color color) => (color.B << 16) | (color.G << 8) | color.R;
+
+    internal static void ApplyWindowTitleBarTheme(Window window, bool dark, DialogPalette? palette = null)
+    {
+        var activePalette = palette ?? (dark ? DarkPalette : LightPalette);
         window.SourceInitialized += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(window).Handle;
             if (hwnd == IntPtr.Zero) return;
             var useDark = dark ? 1 : 0;
             // Win32 COLORREF is 0x00BBGGRR.
-            var captionColor = dark ? 0x0026201C : 0x00F8F5F3;
-            var textColor = dark ? 0x00F7F2EE : 0x002B2015;
+            var captionColor = ToColorRef(activePalette.Bg.Color);
+            var textColor = ToColorRef(activePalette.Text.Color);
             try
             {
                 _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref useDark, sizeof(int));
@@ -428,6 +550,8 @@ internal static partial class TrackPickerDialog
         var borderFactory = new FrameworkElementFactory(typeof(Border));
         borderFactory.Name = "ItemBg";
         borderFactory.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        borderFactory.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        borderFactory.SetValue(Border.BorderThicknessProperty, new Thickness(1));
         borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
         borderFactory.SetValue(Border.SnapsToDevicePixelsProperty, true);
 
@@ -445,8 +569,51 @@ internal static partial class TrackPickerDialog
         selectedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, palette.SelectedRow, "ItemBg"));
         template.Triggers.Add(selectedTrigger);
 
+        var focusTrigger = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        focusTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, palette.Accent, "ItemBg"));
+        template.Triggers.Add(focusTrigger);
+
         style.Setters.Add(new Setter(Control.TemplateProperty, template));
         return style;
+    }
+
+    internal static Button CreateIconButton(string iconPathData, string text, bool primary, DialogPalette palette)
+    {
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var iconPath = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(iconPathData),
+            Stroke = primary ? palette.PrimaryText : palette.Text,
+            StrokeThickness = 2.0,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            Width = 24,
+            Height = 24,
+        };
+        var iconBox = new Viewbox
+        {
+            Width = 12,
+            Height = 12,
+            Margin = new Thickness(0, 0, 5, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = iconPath,
+        };
+        var label = new TextBlock
+        {
+            Text = text,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        panel.Children.Add(iconBox);
+        panel.Children.Add(label);
+
+        var button = CreateButton(text, primary, palette);
+        button.Content = panel;
+        return button;
     }
 
     internal static Button CreateButton(string text, bool primary, DialogPalette palette)
@@ -477,6 +644,14 @@ internal static partial class TrackPickerDialog
             "BtnBg"));
         template.Triggers.Add(hoverTrigger);
 
+        var focusTrigger = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        focusTrigger.Setters.Add(new Setter(
+            Border.BorderBrushProperty,
+            primary ? palette.PrimaryText : palette.Accent,
+            "BtnBg"));
+        focusTrigger.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1.5), "BtnBg"));
+        template.Triggers.Add(focusTrigger);
+
         var pressedTrigger = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
         pressedTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.88, "BtnBg"));
         template.Triggers.Add(pressedTrigger);
@@ -497,6 +672,7 @@ internal static partial class TrackPickerDialog
             BorderBrush = primary ? palette.PrimaryBg : palette.Border,
             BorderThickness = new Thickness(1),
             Cursor = Cursors.Hand,
+            FocusVisualStyle = null,
             Template = template,
         };
     }
@@ -511,7 +687,7 @@ internal static partial class TrackPickerDialog
         toggleBorder.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
         toggleBorder.SetValue(FrameworkElement.MinHeightProperty, 30.0);
         toggleBorder.SetValue(Border.BackgroundProperty, palette.ControlBg);
-        toggleBorder.SetValue(Border.BorderBrushProperty, palette.Border);
+        toggleBorder.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
         toggleBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1));
         toggleBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
         toggleBorder.SetValue(Border.SnapsToDevicePixelsProperty, true);
@@ -546,6 +722,7 @@ internal static partial class TrackPickerDialog
         toggle.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
         toggle.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
         toggle.SetValue(Control.TemplateProperty, toggleTemplate);
+        toggle.SetValue(Control.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
         toggle.SetValue(UIElement.FocusableProperty, false);
         toggle.SetValue(ButtonBase.ClickModeProperty, ClickMode.Press);
         toggle.SetBinding(ToggleButton.IsCheckedProperty, new Binding("IsDropDownOpen")
@@ -596,7 +773,14 @@ internal static partial class TrackPickerDialog
         popup.AppendChild(popupBorder);
         rootGrid.AppendChild(popup);
 
-        return new ControlTemplate(typeof(ComboBox)) { VisualTree = rootGrid };
+        var comboTemplate = new ControlTemplate(typeof(ComboBox)) { VisualTree = rootGrid };
+        var focusTrigger = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        focusTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, palette.Accent));
+        comboTemplate.Triggers.Add(focusTrigger);
+        var focusWithinTrigger = new Trigger { Property = UIElement.IsKeyboardFocusWithinProperty, Value = true };
+        focusWithinTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, palette.Accent));
+        comboTemplate.Triggers.Add(focusWithinTrigger);
+        return comboTemplate;
     }
 
     private static Style CreateComboBoxItemStyle(DialogPalette palette)
@@ -611,6 +795,8 @@ internal static partial class TrackPickerDialog
         var borderFactory = new FrameworkElementFactory(typeof(Border));
         borderFactory.Name = "CbItemBg";
         borderFactory.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        borderFactory.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        borderFactory.SetValue(Border.BorderThicknessProperty, new Thickness(1));
         borderFactory.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
         borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
         borderFactory.SetValue(Border.SnapsToDevicePixelsProperty, true);
@@ -627,6 +813,10 @@ internal static partial class TrackPickerDialog
         var selected = new Trigger { Property = ComboBoxItem.IsSelectedProperty, Value = true };
         selected.Setters.Add(new Setter(Border.BackgroundProperty, palette.SelectedRow, "CbItemBg"));
         template.Triggers.Add(selected);
+
+        var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        focus.Setters.Add(new Setter(Border.BorderBrushProperty, palette.Accent, "CbItemBg"));
+        template.Triggers.Add(focus);
 
         style.Setters.Add(new Setter(Control.TemplateProperty, template));
         return style;

@@ -6,11 +6,21 @@ import {
   validateTemplate,
 } from './custom-layers.js';
 import { readStored, writeStored } from './storage.js';
+import { isChinese } from './i18n.js';
+import { iconElement } from './icons.js';
 import { BUILTIN_PROVIDERS } from './layer-registry.js';
 import { PRESET_REGIONS, REGIONAL_PRESETS } from './regional-presets-data.js';
 export { PRESET_REGIONS, REGIONAL_PRESETS };
 
 const AUTO_CAT_STORAGE_KEY = 'customAutoCategorize';
+
+function resolvePresetAttribution(preset) {
+  if (!preset) return '';
+  if (!isChinese() && 'attributionEn' in preset && preset.attributionEn) {
+    return preset.attributionEn;
+  }
+  return preset.attribution || '';
+}
 
 export const KEYED_PRESETS = Object.freeze([
   {
@@ -23,6 +33,7 @@ export const KEYED_PRESETS = Object.freeze([
     maxZoom: 18,
     subdomains: '01234567',
     attribution: '天地图 · GS(2024)0568号',
+    attributionEn: 'Tianditu · GS(2024)0568',
     tms: false,
   },
   {
@@ -35,6 +46,7 @@ export const KEYED_PRESETS = Object.freeze([
     maxZoom: 18,
     subdomains: '01234567',
     attribution: '天地图 · GS(2024)0568号',
+    attributionEn: 'Tianditu · GS(2024)0568',
     tms: false,
   },
   {
@@ -166,6 +178,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
   searchInput.type = 'search';
   searchInput.placeholder = t('layer.customSearchPlaceholder');
   searchInput.setAttribute('aria-label', t('layer.customSearchPlaceholder'));
+  searchInput.dataset.placeholderKey = 'layer.customSearchPlaceholder';
   searchInput.dataset.customPresetSearch = '';
 
   const autoCatBtn = el('button', 'layer-custom-autocat-pill');
@@ -191,12 +204,79 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
 
   const regionBar = el('div', 'layer-custom-region-tabs');
   regionBar.setAttribute('role', 'tablist');
+  regionBar.dataset.osb = 'none';
   const regionButtons = [];
   const allRegions = [
     PRESET_REGIONS[0],
     { id: 'builtin', labelKey: 'layer.region.builtin' },
     ...PRESET_REGIONS.slice(1),
   ];
+  const syncRegionBarFade = () => {
+    const maxScroll = regionBar.scrollWidth - regionBar.clientWidth;
+    regionBar.dataset.fadeLeft = regionBar.scrollLeft > 2 ? '1' : '0';
+    regionBar.dataset.fadeRight = maxScroll > 2 && regionBar.scrollLeft < maxScroll - 2 ? '1' : '0';
+  };
+  regionBar.addEventListener('scroll', syncRegionBarFade, { passive: true });
+  regionBar.addEventListener('pointerenter', syncRegionBarFade, { passive: true });
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(syncRegionBarFade).observe(regionBar);
+  }
+  regionBar.addEventListener('wheel', (event) => {
+    if (regionBar.scrollWidth <= regionBar.clientWidth + 1) return;
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    if (!delta) return;
+    event.preventDefault();
+    event.stopPropagation();
+    regionBar.scrollLeft += delta;
+    syncRegionBarFade();
+  }, { passive: false });
+
+  let dragPointerId = null;
+  let dragStartX = 0;
+  let dragStartScroll = 0;
+  let dragged = false;
+  let suppressTabClick = false;
+  regionBar.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || regionBar.scrollWidth <= regionBar.clientWidth + 1) return;
+    dragPointerId = event.pointerId;
+    dragStartX = event.clientX;
+    dragStartScroll = regionBar.scrollLeft;
+    dragged = false;
+  });
+  regionBar.addEventListener('pointermove', (event) => {
+    if (dragPointerId !== event.pointerId) return;
+    const dx = event.clientX - dragStartX;
+    if (!dragged && Math.abs(dx) >= 4) {
+      dragged = true;
+      regionBar.classList.add('is-dragging');
+      regionBar.setPointerCapture?.(event.pointerId);
+    }
+    if (dragged) {
+      regionBar.scrollLeft = dragStartScroll - dx;
+      syncRegionBarFade();
+    }
+  });
+  const endRegionDrag = (event) => {
+    if (dragPointerId !== event.pointerId) return;
+    if (dragged) {
+      suppressTabClick = true;
+      setTimeout(() => { suppressTabClick = false; }, 0);
+    }
+    dragPointerId = null;
+    dragged = false;
+    regionBar.classList.remove('is-dragging');
+    if (regionBar.hasPointerCapture?.(event.pointerId)) {
+      regionBar.releasePointerCapture(event.pointerId);
+    }
+  };
+  regionBar.addEventListener('pointerup', endRegionDrag);
+  regionBar.addEventListener('pointercancel', endRegionDrag);
+  regionBar.addEventListener('click', (event) => {
+    if (!suppressTabClick) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+
   for (const region of allRegions) {
     const tab = el('button', `layer-custom-region-tab${region.id === activeRegion ? ' active' : ''}`, t(region.labelKey));
     tab.type = 'button';
@@ -207,6 +287,8 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     tab.addEventListener('click', () => {
       activeRegion = region.id;
       filterRegionalRows();
+      tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      syncRegionBarFade();
     });
     regionButtons.push(tab);
     regionBar.append(tab);
@@ -226,6 +308,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     const addBtn = /** @type {HTMLButtonElement} */ (el('button', 'layer-custom-preset-add', t('layer.customQuickAdd')));
     addBtn.type = 'button';
     addBtn.dataset.presetQuickAdd = builtin.key;
+    addBtn.dataset.labelKey = 'layer.customQuickAdd';
     addBtn.addEventListener('click', () => {
       if (addBtn.disabled) return;
       const category = autoCategorize ? builtin.defaultCategory : 'custom';
@@ -252,15 +335,17 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     const addBtn = /** @type {HTMLButtonElement} */ (el('button', 'layer-custom-preset-add', t('layer.customQuickAdd')));
     addBtn.type = 'button';
     addBtn.dataset.presetQuickAdd = preset.id;
+    addBtn.dataset.labelKey = 'layer.customQuickAdd';
     addBtn.addEventListener('click', () => {
       if (addBtn.disabled) return;
       const category = autoCategorize ? presetDefaultCategory(preset.id) : 'custom';
+      const attribution = resolvePresetAttribution(preset);
       if (typeof onQuickAdd === 'function') {
-        const ok = onQuickAdd({ ...preset, presetId: preset.id, name: t(preset.labelKey), category });
+        const ok = onQuickAdd({ ...preset, presetId: preset.id, name: t(preset.labelKey), attribution, category });
         if (ok === false) showError('limit');
         else refreshQuickAddStates();
       } else {
-        fillEntry({ ...preset, presetId: preset.id, name: t(preset.labelKey), category });
+        fillEntry({ ...preset, presetId: preset.id, name: t(preset.labelKey), attribution, category });
         setMode('manual');
       }
     });
@@ -276,8 +361,10 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     const saved = getSavedPresetIds?.() || new Set();
     for (const item of regionalRows) {
       const exists = saved.has(item.preset.id);
+      const labelKey = exists ? 'layer.customQuickAdded' : 'layer.customQuickAdd';
       item.addBtn.disabled = exists;
-      item.addBtn.textContent = t(exists ? 'layer.customQuickAdded' : 'layer.customQuickAdd');
+      item.addBtn.dataset.labelKey = labelKey;
+      item.addBtn.textContent = t(labelKey);
       item.addBtn.classList.toggle('is-added', exists);
     }
   }
@@ -292,7 +379,8 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     let visibleCount = 0;
     for (const item of regionalRows) {
       const regionMatch = activeRegion === 'all' || item.preset.region === activeRegion;
-      const text = `${item.labelEl.textContent || ''} ${item.preset.id} ${item.preset.attribution || ''}`.toLocaleLowerCase();
+      const attribEn = 'attributionEn' in item.preset ? (item.preset.attributionEn || '') : '';
+      const text = `${item.labelEl.textContent || ''} ${item.preset.id} ${item.preset.attribution || ''} ${attribEn}`.toLocaleLowerCase();
       const queryMatch = !query || text.includes(query);
       const show = regionMatch && queryMatch;
       item.row.hidden = !show;
@@ -353,6 +441,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
       ...activeKeyedPreset,
       presetId: activeKeyedPreset.id,
       name: t(activeKeyedPreset.labelKey),
+      attribution: resolvePresetAttribution(activeKeyedPreset),
       url: resolvedUrl,
       overlayUrl: resolvedOverlay,
       category: autoCategorize ? presetDefaultCategory(activeKeyedPreset.id) : 'custom',
@@ -520,8 +609,11 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
   zoomWrap.append(zoomInline);
 
   const advanced = el('details', 'layer-custom-advanced');
-  const advancedSummary = el('summary', 'layer-custom-advanced-summary', t('layer.customAdvanced'));
-  advancedSummary.dataset.labelKey = 'layer.customAdvanced';
+  const advancedSummary = el('summary', 'layer-custom-advanced-summary');
+  const advancedChevron = iconElement('chevron-right', { size: 12, className: 'layer-custom-advanced-chevron' });
+  const advancedLabel = el('span', 'layer-custom-advanced-label', t('layer.customAdvanced'));
+  advancedLabel.dataset.labelKey = 'layer.customAdvanced';
+  advancedSummary.append(advancedChevron, advancedLabel);
   const advancedBody = el('div', 'layer-custom-advanced-body');
   advancedBody.append(buildField('subdomains', 'layer.customSubdomains', 'text', {
     maxlength: '16', placeholder: t('layer.customSubdomainsHint'),
@@ -621,6 +713,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     error.hidden = true;
     modeBar.hidden = false;
     setMode('regional');
+    requestAnimationFrame(syncRegionBarFade);
   }
 
   function fillEntry(entry) {
@@ -704,6 +797,7 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
     apiKeyInput.placeholder = t('layer.customApiKeyPlaceholder');
     syncAutoCatUi();
     refreshQuickAddStates();
+    if (activeMode === 'keyed') syncKeyedUrl();
   }
 
   return {

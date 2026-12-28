@@ -205,7 +205,7 @@ export function createEditorShell({
   function makeBtn(className, iconName, labelText, onClick) {
     const btn = el('button', className);
     btn.type = 'button';
-    if (iconName) btn.append(iconElement(iconName, { size: 15 }));
+    if (iconName) btn.append(iconElement(iconName, { size: 14 }));
     if (labelText) {
       const span = el('span', 'editor-btn-label', labelText);
       btn.append(span);

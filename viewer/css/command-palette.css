@@ -21,6 +21,7 @@
   max-height: min(440px, 72vh);
   border: 1px solid var(--border-control);
   border-radius: var(--panel-radius);
+  corner-shape: var(--panel-corner-shape);
   background: var(--tool-panel-background);
   -webkit-backdrop-filter: var(--tool-panel-filter);
   backdrop-filter: var(--tool-panel-filter);
@@ -128,7 +129,7 @@
 }
 
 .command-palette-item.is-selected:hover:not(:disabled) {
-  background: var(--accent-tint);
+  background: color-mix(in srgb, var(--accent-tint) 78%, var(--accent) 22%);
   border-color: var(--accent);
 }
 
@@ -192,4 +193,29 @@
   background: var(--surface-inset);
   color: var(--muted);
   font-size: var(--text-xs);
+}
+
+:root[data-theme="ios"] .command-palette-item:hover:not(:disabled) {
+  border-color: var(--glass-hover-border);
+  background: var(--glass-hover-bg);
+  color: var(--text-bright);
+}
+
+:root[data-theme="ios"] .command-palette-item.is-selected {
+  border-color: var(--glass-selected-border);
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+:root[data-theme="ios"] .command-palette-item.is-selected:hover:not(:disabled) {
+  border-color: var(--glass-selected-border);
+  background: linear-gradient(rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.10)), var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .command-palette-item.is-selected:hover:not(:disabled) {
+  border-color: var(--glass-selected-border);
+  background: color-mix(in srgb, var(--glass-selected-bg) 82%, var(--accent) 18%);
+  color: var(--glass-selected-fg);
 }

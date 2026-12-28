@@ -429,7 +429,7 @@ export function createProfileChart({
     });
     const brushStatsClose = el('button', 'brush-stats-close');
     brushStatsClose.type = 'button';
-    brushStatsClose.append(iconElement('close', { size: 11 }));
+    brushStatsClose.append(iconElement('close', { size: 12 }));
     localized(brushStatsClose, () => t('profile.brushClear'), 'title');
     localized(brushStatsClose, () => t('profile.brushClear'), 'aria-label');
     brushStats.append(brushStatsTag, brushStatsText, brushStatsCrop, brushStatsClose);
@@ -736,7 +736,7 @@ export function createProfileChart({
     playbackToggle.hidden = true;
     playbackToggle.setAttribute('aria-expanded', 'false');
     playbackToggle.append(
-      iconElement('play', { size: 13, className: 'profile-toggle-icon' }),
+      iconElement('play', { size: 14, className: 'profile-toggle-icon' }),
     );
     label.append(playbackToggle);
 
@@ -815,7 +815,7 @@ export function createProfileChart({
     pbLoopBtn.dataset.playback = 'loop';
     pbLoopBtn.setAttribute('aria-pressed', 'false');
     pbLoopBtn.append(
-      iconElement('repeat', { size: 11 }),
+      iconElement('repeat', { size: 12 }),
       localized(el('span', 'playback-btn-label'), () => t('playback.loop')),
     );
 
@@ -824,7 +824,7 @@ export function createProfileChart({
     pbFollowBtn.dataset.playback = 'follow';
     pbFollowBtn.setAttribute('aria-pressed', 'false');
     pbFollowBtn.append(
-      iconElement('follow', { size: 11 }),
+      iconElement('follow', { size: 12 }),
       localized(el('span', 'playback-btn-label'), () => t('playback.follow')),
     );
 

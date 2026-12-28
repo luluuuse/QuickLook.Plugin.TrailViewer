@@ -105,26 +105,32 @@ internal sealed partial class TrailViewerPanel
         var previous = _tileCacheOptions;
         ViewerPreferences.SaveFromQuery(query);
         var nextHostTheme = ViewerPreferences.ResolveHostTheme();
-        if (nextHostTheme != _hostTheme)
+        var nextBg = ViewerPreferences.ResolveBackgroundRgb();
+        var hostThemeChanged = nextHostTheme != _hostTheme;
+        var bgChanged = nextBg != _lastBg;
+        if (hostThemeChanged || bgChanged)
         {
             _hostTheme = nextHostTheme;
+            _lastBg = nextBg;
             if (!_disposed)
             {
                 _ = Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (!_disposed)
                     {
-                        var isLight = nextHostTheme == QuickLook.Common.Plugin.Themes.Light;
-                        Background = isLight
-                            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(238, 242, 246))
-                            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24));
-                        if (_webView != null)
+                        if (bgChanged)
                         {
-                            _webView.DefaultBackgroundColor = isLight
-                                ? System.Drawing.Color.FromArgb(255, 238, 242, 246)
-                                : System.Drawing.Color.FromArgb(255, 24, 24, 24);
+                            var bgBrush = new System.Windows.Media.SolidColorBrush(
+                                System.Windows.Media.Color.FromRgb(nextBg.R, nextBg.G, nextBg.B));
+                            bgBrush.Freeze();
+                            Background = bgBrush;
+                            if (_webView != null)
+                            {
+                                _webView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, nextBg.R, nextBg.G, nextBg.B);
+                            }
                         }
-                        HostThemeChanged?.Invoke(nextHostTheme);
+                        if (hostThemeChanged)
+                            HostThemeChanged?.Invoke(nextHostTheme);
                     }
                 }));
             }

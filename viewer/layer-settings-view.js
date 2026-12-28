@@ -176,7 +176,7 @@ export function createLayerSettingsView({
     btn.title = t(overlay.labelKey);
     btn.setAttribute('aria-label', btn.title);
     btn.setAttribute('aria-pressed', 'false');
-    const icon = iconElement(`overlay-${overlay.id}`, { size: 13, className: 'layer-overlay-icon' });
+    const icon = iconElement(`overlay-${overlay.id}`, { size: 14, className: 'layer-overlay-icon' });
     const label = el('span', 'layer-overlay-label', t(shortKey));
     label.dataset.labelKey = shortKey;
     btn.append(icon, label);
@@ -210,7 +210,7 @@ export function createLayerSettingsView({
   overlayOpacityToggle.title = t('layer.overlayOpacityHint');
   overlayOpacityToggle.setAttribute('aria-label', t('layer.overlayOpacity'));
   overlayOpacityToggle.setAttribute('aria-expanded', 'false');
-  const opacityIcon = iconElement('overlay-opacity', { size: 11, className: 'layer-overlay-icon' });
+  const opacityIcon = iconElement('overlay-opacity', { size: 12, className: 'layer-overlay-icon' });
   const overlayOpacityToggleValue = el('span', 'layer-overlay-opacity-pct', '55%');
   overlayOpacityToggle.append(opacityIcon, overlayOpacityToggleValue);
   overlayOpacityToggle.addEventListener('click', () => onToggleOverlayOpacity?.());
@@ -490,7 +490,7 @@ export function createLayerSettingsView({
   const customSection = el('section', 'layer-custom-section');
   const customEmpty = el('div', 'layer-custom-empty');
   const emptyIcon = el('span', 'layer-custom-empty-icon');
-  emptyIcon.append(iconElement('layers', { size: 18 }));
+  emptyIcon.append(iconElement('layers', { size: 16 }));
   const emptyText = el('p', null, t('layer.customEmpty'));
   emptyText.dataset.labelKey = 'layer.customEmpty';
   const customEmptyAction = el('button', 'layer-custom-empty-action', t('layer.customAdd'));
