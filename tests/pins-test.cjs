@@ -92,9 +92,9 @@ async function main() {
   check('the two ends are marked from the start', s.ends === 2, `${s.ends}`);
   check('the switch starts out on', s.visible === true && s.active === true);
   check('the switch exposes its on state', s.pressed === 'true', s.pressed);
-  check('it is named after what it controls', s.label === 'Markers', s.label);
+  check('it is named after what it controls', s.label === 'Waypoints', s.label);
   // The key is part of the tooltip now that there is no bar to spell it out on.
-  check('the tooltip offers to hide them', s.title === 'Hide markers and anomaly labels (W)', s.title);
+  check('the tooltip offers to hide them', s.title === 'Hide waypoints and anomaly labels (W)', s.title);
   check('the marker control keeps the key in its tooltip without a duplicate badge', s.key === '', s.key);
   check('and screen readers get the same action name', s.accessibleName === s.title, s.accessibleName);
   check('the marker control uses the shared pin icon', s.icon === 'pin' && s.iconColor === 'rgb(143, 217, 255)',
@@ -115,7 +115,7 @@ async function main() {
   check('the track is untouched', s.tracks === 1, `${s.tracks}`);
   check('the switch is off', s.visible === false && s.active === false);
   check('the switch exposes its off state', s.pressed === 'false', s.pressed);
-  check('the tooltip now offers to show them', s.title === 'Show markers and anomaly labels (W)', s.title);
+  check('the tooltip now offers to show them', s.title === 'Show waypoints and anomaly labels (W)', s.title);
   check('the pin icon is muted while markers are hidden', s.iconColor === 'rgb(174, 184, 196)', s.iconColor);
 
   // 3. A key press outranks the hidden state: the pins come back and the first one is selected.

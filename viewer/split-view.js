@@ -17,7 +17,7 @@ const COLUMN_WIDTHS = Object.freeze({
   cumulativeTime: 60,
   ascent: 44,
   descent: 44,
-  heartRate: 52,
+  heartRate: 56,
   movingSpeed: 64,
   verticalSpeed: 72,
 });
@@ -309,6 +309,17 @@ export function createSplitsView({
       movingSpeed: t('splits.movingSpeed'),
       verticalSpeed: t('splits.verticalSpeed'),
     };
+    const tooltipLabels = {
+      index: t('splits.indexTitle'),
+      distance: t('splits.distance'),
+      time: t('splits.time'),
+      cumulativeTime: t('splits.cumulativeTimeTitle'),
+      ascent: t('splits.ascentTitle'),
+      descent: t('splits.descentTitle'),
+      heartRate: t('splits.heartRateTitle'),
+      movingSpeed: t('splits.movingSpeedTitle'),
+      verticalSpeed: t('splits.verticalSpeedTitle'),
+    };
     const columns = mode === 'detailed'
       ? DETAIL_COLUMNS.filter((column) => column !== 'heartRate' || data.hasHeartRate)
       : BASIC_COLUMNS;
@@ -344,8 +355,9 @@ export function createSplitsView({
       cell.tabIndex = 0;
       const active = sortColumn === column;
       cell.setAttribute('aria-sort', active ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none');
-      const hint = t('splits.sortHint', { label: labels[column] });
-      cell.title = column === 'heartRate' ? `${t('splits.heartRateTitle')} · ${hint}` : hint;
+      const fullLabel = tooltipLabels[column] || labels[column];
+      const hint = t('splits.sortHint', { label: fullLabel });
+      cell.title = column === 'heartRate' ? `${t('splits.heartRateTitle')} · ${t('splits.sortHint', { label: labels[column] })}` : hint;
       cell.setAttribute('aria-label', cell.title);
       const toggleSort = () => {
         if (sortColumn !== column) {

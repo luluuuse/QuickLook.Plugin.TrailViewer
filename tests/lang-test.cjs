@@ -129,7 +129,7 @@ async function main() {
   check('the layer buttons follow', s.layers.join('/') === 'Road/Terrain/Satellite/Custom', s.layers.join('/'));
   check('the profile follows', s.profile === 'Hide elevation profile (P)', s.profile);
   check('and so does its axis', s.axis.every((a) => /^-?\d+ m$/.test(a)), s.axis.join(' / '));
-  check('and its legend', /^(Steep|No steep ground)\s*.*·\s*max\s*\d+%/.test(s.legend.replace(/\s+/g, ' ')), s.legend);
+  check('and its legend', /^(Steep|No steep sections)\s*.*·\s*max\s*\d+%/.test(s.legend.replace(/\s+/g, ' ')), s.legend);
   // The zoom buttons are pinned to the card's right edge, and the card is wider in one language than the other,
   // so they have to be re-measured rather than placed once.
   const pins = await page.evaluate(() => {
@@ -145,7 +145,7 @@ async function main() {
       && s.langLabel === 'Interface language: English. Click for 中文.',
     `${s.langButton} / ${s.langTitle} / ${s.langLabel}`);
   check('the next arrow tooltip is rebuilt in English',
-    /next of 3 pins with photos/i.test(s.nextTitle), s.nextTitle);
+    /next of 3 waypoints with photos/i.test(s.nextTitle), s.nextTitle);
   check('the selection survives the switch', s.selected === 'Album', s.selected);
   check('the card is still open after the switch', (await page.locator('.leaflet-popup').count()) === 1);
 

@@ -2078,3 +2078,72 @@ test('mid-route fork branch guard degrades half-shared divergent loops from exac
   const res = matchRouteFingerprints(fpA, fpB);
   assert.equal(res.tier, 'core');
 });
+
+test('Overseas multi-country recap uses Countries/countries instead of Provinces, and English situational labels & i18n trim distances format cleanly', async () => {
+  await ensureRecapGeoMaps();
+  const overseasTracks = [
+    extractRecapTrack(makeTrack({
+      id: 'jp-1',
+      name: 'Mt Takao',
+      lat: 35.625,
+      lon: 139.243,
+      startIso: '2026-03-10T08:00:00+09:00',
+      durationMinutes: 180,
+      eleStart: 200,
+      elePeak: 599,
+    }), 0),
+    extractRecapTrack(makeTrack({
+      id: 'ch-1',
+      name: 'Zermatt Ridge',
+      lat: 46.020,
+      lon: 7.749,
+      startIso: '2026-06-15T08:00:00+02:00',
+      durationMinutes: 180,
+      eleStart: 1600,
+      elePeak: 2100,
+    }), 1),
+    extractRecapTrack(makeTrack({
+      id: 'us-1',
+      name: 'Yosemite Valley',
+      lat: 37.745,
+      lon: -119.593,
+      startIso: '2026-09-20T08:00:00-07:00',
+      durationMinutes: 180,
+      eleStart: 1200,
+      elePeak: 1650,
+    }), 2),
+  ];
+  const ds = buildRecapDataset(overseasTracks, { year: 2026 });
+  assert.equal(ds.isChinaOnly, false);
+  assert.ok(ds.foreignCountryCount >= 3);
+  assert.doesNotMatch(ds.persona.enSub, /\bprovinces?\b/i);
+  assert.ok(ds.persona.tagsEn.every((tag) => !/\bprovinces?\b/i.test(tag)), ds.persona.tagsEn.join(', '));
+  assert.ok(
+    /\bcountries\b/i.test(ds.persona.enSub) || ds.persona.tagsEn.some((tag) => /\bCountries\b/.test(tag)),
+    `${ds.persona.enSub} | ${ds.persona.tagsEn.join(', ')}`,
+  );
+
+  // English situational labels
+  assert.equal(buildSituationalLabel('', { isLoop: true, ascent: 200, distanceMeters: 12000 }, false), 'Backcountry · Loop');
+  assert.equal(buildSituationalLabel('Alps', { ascent: 1200, distanceMeters: 15000 }, false), 'Alps · 1,000m+ Climb');
+  assert.equal(buildSituationalLabel('Alps', { ascent: 250, distanceMeters: 6000 }, false), 'Alps · Easy Hike');
+
+  // Dynamic 250 m / 820 ft trim distance & singular/plural checks across dictionaries
+  const [{ default: coreEn }, { default: coreZh }, { default: recapEn }, { default: recapZh }] = await Promise.all([
+    import('../../viewer/i18n-core-en.js'),
+    import('../../viewer/i18n-core-zh.js'),
+    import('../../viewer/i18n-recap-en.js'),
+    import('../../viewer/i18n-recap-zh.js'),
+  ]);
+  assert.match(coreEn['recap.cloudShareTitle']({ trim: '820 ft' }), /820 ft/);
+  assert.match(coreEn['route.shareInvitePrivacy']({ trim: '820 ft' }), /820 ft/);
+  assert.match(coreZh['recap.cloudShareTitle']({ trim: '820 ft' }), /820 ft/);
+  assert.match(recapEn['recap.shareGuideText']({ trim: '820 ft' }), /820 ft/);
+  assert.match(recapZh['recap.shareGuideText']({ trim: '820 ft' }), /820 ft/);
+  assert.equal(coreEn['splits.count']({ count: 1 }), '1 split');
+  assert.equal(coreEn['splits.count']({ count: 16 }), '16 splits');
+  assert.equal(coreEn['route.matchCloud']({ score: 92, votes: 1 }), 'Trail Share · 92% (1 vote)');
+  assert.equal(coreEn['route.matchCloud']({ score: 92, votes: 3 }), 'Trail Share · 92% (3 votes)');
+  assert.equal(recapEn['recap.renameDone']({ renamed: 1 }), 'Renamed 1 file');
+  assert.equal(recapEn['recap.renameDone']({ renamed: 4 }), 'Renamed 4 files');
+});

@@ -31,13 +31,13 @@ public class Plugin : IViewer, IMoreMenu
                 new MoreMenuItem
                 {
                     Icon = FontSymbols.Picture,
-                    Header = zh ? "导出透明叠加图" : "Export overlay PNG",
+                    Header = zh ? "导出透明叠加图" : "Export overlay",
                     Command = new RelayCommand(() => _panel?.InvokeHostAction("openExport")),
                 },
                 new MoreMenuItem
                 {
                     Icon = FontSymbols.Save,
-                    Header = zh ? "导出轨迹附件" : "Export attachments",
+                    Header = zh ? "导出轨迹附件" : "Export photo attachments",
                     Command = new RelayCommand(() => _panel?.InvokeHostAction("openAttachments")),
                 },
             };

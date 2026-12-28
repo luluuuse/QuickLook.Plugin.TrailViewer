@@ -153,7 +153,7 @@ async function main() {
   let s = await shape();
   let r = await rows();
   const cells = await stats();
-  check('the summary gains a moving average speed', r['Moving avg'] === '15.8 km/h', r['Moving avg']);
+  check('the summary gains a moving average speed', r['Moving speed'] === '15.8 km/h', r['Moving speed']);
   // 283 m of the walk used to disappear because the recording stopped while still climbing.
   check('the summary gains the climb', r.Ascent === '567 m', r.Ascent);
   check('the summary gains the drop', r.Descent === '598 m', r.Descent);
@@ -162,7 +162,7 @@ async function main() {
       && cells[0].top === cells[1].top && cells[1].top === cells[2].top,
     cells.slice(0, 3).map((c) => `${c.label}@${c.top}`).join(' '));
   check('the second row is time, speed and points',
-    cells.slice(3).map((c) => c.label).join(',') === 'Total time,Moving avg,Points'
+    cells.slice(3).map((c) => c.label).join(',') === 'Total time,Moving speed,Points'
       && cells[3].top === cells[4].top && cells[4].top === cells[5].top && cells[3].top > cells[2].top,
     cells.slice(3).map((c) => `${c.label}@${c.top}`).join(' '));
   // Distance and total time carry the blue rule; every other cell stays on the quiet surface.
@@ -206,7 +206,7 @@ async function main() {
   // The gaps between the spans are flex gaps, not characters, so the text runs together.
   check('the legend reads as concise max slope', /^(Max|最陡)\s*\d+%$/.test(s.legend.text),
     s.legend.text);
-  check('a legend entry says what the numbers mean', /10 % or steeper/.test(s.legend.title), s.legend.title);
+  check('a legend entry says what the numbers mean', /≥10% grade/.test(s.legend.title), s.legend.title);
   const expectedKm = s.legend.steep.metres >= 1000
     ? `${(s.legend.steep.metres / 1000).toFixed(2)} km`
     : `${Math.round(s.legend.steep.metres)} m`;
@@ -381,7 +381,7 @@ async function main() {
   await open('flat-city.gpx');
   s = await shape();
   check('a flat route is called flat, not 0 m steep',
-    /^No steep ground\s*\u00b7\s*max\s*\d+%/.test(s.legend.title || '') && s.legend.steep.metres === 0,
+    /^No steep sections\s*\u00b7\s*max\s*\d+%/.test(s.legend.title || '') && s.legend.steep.metres === 0,
     `${s.legend.title} (${s.legend.steep.metres} m)`);
 
   // 6c. Heart rate is optional, off by default and drawn on its own scale with gaps preserved.

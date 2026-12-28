@@ -22,6 +22,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **全站视觉一致性统一**：7 套主题下的按钮悬停、选中、禁用与键盘焦点样式统一；暗蓝、瑞士浅色、液态玻璃浅色等主题的文字与按钮对比度提升到可读水平；状态指示点、圆角、层级与图标尺寸统一，手绘图标与字符图标全部换成统一图标库；系统开启「减弱动态效果」时不再错位悬停定位元素。
 - **文件选择与保存弹窗跟随主题**：弹窗配色、标题栏与「上级」「新建文件夹」图标随当前主题切换，预览启动底色与所选主题一致，按钮和下拉框支持键盘焦点框。
 - **图源添加页大区栏**：大区栏取消底部横向滚动条，支持滚轮与鼠标左键拖动横向滑动，两端渐隐提示；「全球」大区移到「内置」之后；图源列表分类筛选条在英文下不再折行。
+- **英文界面文案与术语统一**：精简工具箱、分段表头（`km`/`mi`、`Total`、`Gain`、`Loss`、`HR`、`Speed`、`Vert.`）与地图缓存标签消除英文截断；润色多处直译表述，统一美式拼写、句首大写、`Annual Recap` / `Waypoints` / `Trail Share` 术语、单复数及符号风格，并精简多选轨迹弹窗底栏防截断。
 
 #### 修复
 
@@ -32,6 +33,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **命令面板搜索图标**：修复命令面板搜索框左侧图标显示为问号的问题。
 - **海拔剖面图标与按钮显示**：统一心率、爬坡、播放按钮图标的视觉大小；浅色主题下游标外环与起点、终点、最高点标记不再发白看不清。
 - **英文界面按钮截断**：修复编辑器裁剪、拆分、拼接及清理预设标签被省略号截断，以及工具箱气象选项胶囊压缩的问题；切换中英文后图源搜索框提示和「已添加 / + 添加」按钮同步更新。
+- **英文界面文案与显示细节**：修正哨兵二号无云影像年份（`2025`）、英文模式高德/天地图版权与批量重命名标点、编辑器 TCX 时间轴指引、回放退出提示与右键菜单叠加图格式说明；路标互助去头尾距离随公英制单位自动切换，海外多国年度回顾不再误标为省份，多选弹窗补全数量提示。
 
 ### English
 
@@ -46,6 +48,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Consistent Look Across All Themes:** Unified hover, selected, disabled and keyboard-focus styles for buttons across all 7 themes; raised text and button contrast on Slate, Swiss light and Liquid Glass light; aligned status dots, corner radii, layering and icon sizes; replaced hand-drawn and character icons with the shared icon set; and stopped hover-positioned elements from shifting when the system "reduce motion" setting is on.
 - **Themed File Pickers:** The open/save file dialogs now follow the current theme in colors, title bar and the Up / New folder icons, the preview start-up color matches the chosen theme, and buttons and drop-downs show keyboard focus.
 - **Add-Source Region Bar:** The region bar has no bottom scrollbar anymore, scrolls sideways with the mouse wheel or left-button drag with soft edge fades, "Global" now follows "Built-in", and the source list filter bar no longer wraps in English.
+- **English UI Copy & Terminology Polish:** Shortened toolbox, splits table (`km`/`mi`, `Total`, `Gain`, `Loss`, `HR`, `Speed`, `Vert.`), map cache, and multi-track picker status labels to prevent truncation; refined phrasing across the viewer, editor, and Annual Recap; standardized US spelling, sentence case, plurals, symbols, and consistent `Annual Recap`, `Waypoints`, and `Trail Share` naming.
 
 #### Fixed
 
@@ -56,6 +59,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 - **Command Palette Search Icon:** Fixed the search icon in the command palette showing as a question mark.
 - **Elevation Profile Icons & Markers:** Matched the visual size of the heart-rate, climbs and playback buttons; the profile cursor ring and the start, end and peak markers are no longer washed out on light themes.
 - **English Label Truncation:** Fixed the editor Crop, Split, Append and cleanup preset labels being cut off and the toolbox weather options pill being squeezed; the source search hint and the "Added / + Add" buttons now follow language switches.
+- **English Copy & Locale Details:** Updated Sentinel-2 Cloudless imagery year to `2025`, fixed English Amap/Tianditu attributions and batch-rename punctuation, aligned the editor TCX timeline hint, removed the unsupported `Esc` hint from playback exit, and updated overlay export menus to reflect PNG/SVG support; Trail Share trim distance now follows metric/imperial units, multi-country recaps outside China no longer show "Provinces", and the recap picker title now clarifies the remaining track count.
 
 ## 1.75.0 — 2026-12-26
 

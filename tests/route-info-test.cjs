@@ -53,7 +53,7 @@ async function main() {
   }));
 
   check('the score row separates moving speed from total time',
-    route.stats.slice(0, 6).join('|').includes('Moving avg') && route.stats.includes('Total time'),
+    route.stats.slice(0, 6).join('|').includes('Moving speed') && route.stats.includes('Total time'),
     route.stats.join('|'));
   check('moving duration is available beside the total',
     route.moving !== null && route.duration !== null && route.moving <= route.duration,
@@ -296,7 +296,7 @@ async function main() {
     totalTitle: [...document.querySelectorAll('#info .stats .pair')]
       .find((node) => node.querySelector('dt')?.textContent === 'Total time')?.title || '',
     speedTitle: [...document.querySelectorAll('#info .stats .pair')]
-      .find((node) => node.querySelector('dt')?.textContent === 'Moving avg')?.title,
+      .find((node) => node.querySelector('dt')?.textContent === 'Moving speed')?.title,
   }));
   check('recorded pause totals take priority over speed guessing',
     recorded.total === 3600 && recorded.paused === 1200 && recorded.moving === 2400,

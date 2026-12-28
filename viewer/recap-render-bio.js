@@ -317,7 +317,7 @@ function drawHeartCard(ctx, skin, ds, { zh, privacyMode = false }) {
     224,
   );
   const covParts = [
-    zh ? `${hr.trackCount}/${ds.trackCount} 趟含心率` : `${hr.trackCount}/${ds.trackCount} tracks`,
+    zh ? `${hr.trackCount}/${ds.trackCount} 趟含心率` : `${hr.trackCount}/${ds.trackCount} ${ds.trackCount === 1 ? 'track' : 'tracks'}`,
   ];
   if (hasTimed) covParts.push(fmtZoneHoursShort(hr.totalDurationSeconds));
   ctx.font = `600 21px ${FONT_MONO}`;
@@ -655,7 +655,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   ctx.font = `700 20px ${zh ? FONT_SANS : FONT_MONO}`;
   ctx.fillStyle = skin.ink;
   ctx.fillText(
-    zh ? `${ordered.length} 条年度山脊轮廓` : `${ordered.length} ANNUAL RIDGELINES`,
+    zh ? `${ordered.length} 条年度山脊轮廓` : `${ordered.length} ANNUAL ${ordered.length === 1 ? 'RIDGELINE' : 'RIDGELINES'}`,
     dnaX + 30,
     dnaY + 42,
   );
@@ -1161,7 +1161,7 @@ function drawPersonaCard(ctx, skin, ds, { zh }) {
   ctx.fillStyle = skin.inkMute;
   const totalAscStr = fmtEle(ds.totalAscent || 0, true);
   ctx.fillText(
-    zh ? `${ordered.length} 条轨迹 · +${totalAscStr}` : `${ordered.length} TRACKS · +${totalAscStr.toUpperCase()}`,
+    zh ? `${ordered.length} 条轨迹 · +${totalAscStr}` : `${ordered.length} ${ordered.length === 1 ? 'TRACK' : 'TRACKS'} · +${totalAscStr.toUpperCase()}`,
     cx,
     cy + 28,
   );

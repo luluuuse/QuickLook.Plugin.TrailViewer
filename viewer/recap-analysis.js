@@ -1446,6 +1446,21 @@ function resolvePersona(stats) {
     : `${mPerKm} m/km`);
   const fmtEleTight = (m) => formatElevation(m).replace(/\s+/g, '');
   const fmtDistKm = (km) => formatDistance(km * 1000);
+  const isChinaOnly = Boolean(stats.isChinaOnly);
+  const hasVisitedChinaProvinces = Array.isArray(stats.visitedProvinceIds) && stats.visitedProvinceIds.length > 0;
+  const foreignCountryCount = Number(stats.foreignCountryCount) || 0;
+  const geoScopeKind = isChinaOnly
+    ? 'province'
+    : (!hasVisitedChinaProvinces && foreignCountryCount > 0 ? 'country' : 'region');
+  const geoUnitEn = (count, capitalize = false) => {
+    const pair = geoScopeKind === 'province'
+      ? (capitalize ? ['Province', 'Provinces'] : ['province', 'provinces'])
+      : (geoScopeKind === 'country'
+        ? (capitalize ? ['Country', 'Countries'] : ['country', 'countries'])
+        : (capitalize ? ['Region', 'Regions'] : ['region', 'regions']));
+    return count === 1 ? pair[0] : pair[1];
+  };
+  const geoUnitZh = geoScopeKind === 'province' ? '省市' : '个国家/地区';
   const subPartsZh = [];
   const subPartsEn = [];
   const usedSubTopics = new Set();
@@ -1467,8 +1482,8 @@ function resolvePersona(stats) {
     subPartsEn.push(`${multiDayCount} multi-day trips`);
     usedSubTopics.add('multiDay');
   } else if (provinceCount >= 3) {
-    subPartsZh.push(`足迹跨 ${provinceCount} 省市`);
-    subPartsEn.push(`${provinceCount} provinces`);
+    subPartsZh.push(`足迹跨 ${provinceCount} ${geoUnitZh}`);
+    subPartsEn.push(`${provinceCount} ${geoUnitEn(provinceCount, false)}`);
     usedSubTopics.add('province');
   } else if (activeSeasons === 4) {
     subPartsZh.push('全年四季保持出行');
@@ -1500,7 +1515,7 @@ function resolvePersona(stats) {
     candidates.push({ topic: 'multiDay', priority: 74 + multiDayCount * 3, zh: `${multiDayCount} 次多日重装`, en: `${multiDayCount} Multi-Day` });
   }
   if (provinceCount >= 3) {
-    candidates.push({ topic: 'province', priority: 66 + provinceCount * 3, zh: `跨 ${provinceCount} 省市`, en: `${provinceCount} Provinces` });
+    candidates.push({ topic: 'province', priority: 66 + provinceCount * 3, zh: `跨 ${provinceCount} ${geoUnitZh}`, en: `${provinceCount} ${geoUnitEn(provinceCount, true)}` });
   }
   if (maxEle >= 3000) {
     const altPriority = highAltTripCount >= 2 ? (80 + maxEle / 120) : (60 + maxEle / 180);
@@ -2708,6 +2723,7 @@ export function buildRecapDataset(allExtracted, {
     peakSeasonIndex,
     regions,
     provinceCount,
+    foreignCountryCount: foreignCountries.size,
     visitedProvinceIds: [...visitedProvinceIds],
     spanKm,
     spanPair,

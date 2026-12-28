@@ -248,14 +248,14 @@ async function main() {
   }));
   const coordinateGrid = await page.locator('.toolbox-coordinate-grid').boundingBox();
   check('the four remaining coordinate modules stay on one row',
-    coordinateLabels.join('|') === 'Start|Peak|End|Centre'
+    coordinateLabels.join('|') === 'Start|Peak|End|Center'
       && coordinateRow.length === 4
       && coordinateRow.every((item) => item.top === coordinateRow[0].top)
       && coordinateRow.every((item) => item.left >= coordinateGrid.x
         && item.right <= coordinateGrid.x + coordinateGrid.width),
     coordinateLabels.join('|'));
-  check('the centre module uses its short label and track centre coordinate',
-    /^Centre:\s+\d+\.\d{6},\s+\d+\.\d{6}$/.test(
+  check('the center module uses its short label and track center coordinate',
+    /^Center:\s+\d+\.\d{6},\s+\d+\.\d{6}$/.test(
       await page.locator('[data-coordinate="center"]').getAttribute('title') || '',
     ));
 
@@ -279,7 +279,7 @@ async function main() {
   await page.waitForFunction(() => {
     const svg = document.querySelector('.snap-indicator-marker svg');
     const label = document.querySelector('.snap-label.coordinate-snap-label span');
-    return svg?.dataset.symbol === 'snap-marker' && Boolean(label?.textContent?.includes('marker'));
+    return svg?.dataset.symbol === 'snap-marker' && Boolean(label?.textContent?.includes('waypoint'));
   });
   const coordinateHoverSnap = await page.evaluate(() => {
     const reticle = document.querySelector('.snap-indicator-marker');
@@ -311,7 +311,7 @@ async function main() {
   await page.waitForFunction(() => window.__clipboardText.includes('30.581000'));
   check('a click near a marker snaps to its exact coordinate',
     await page.evaluate(() => window.__clipboardText) === '30.581000, 114.301000'
-      && /Snapped to marker/.test(await page.locator('.coordinate-focus-details').textContent())
+      && /Snapped to waypoint/.test(await page.locator('.coordinate-focus-details').textContent())
       && await page.locator('.coordinate-focus-label strong').textContent() === 'Picked point'
       && await page.locator('.coordinate-focus-label.is-snapped').count() === 1
       && await page.locator('.snap-label.coordinate-snap-label').count() === 0,
@@ -339,7 +339,7 @@ async function main() {
   await page.mouse.click(700, 500);
   await page.waitForFunction((previous) => window.__clipboardText !== previous, snappedCoordinate);
   check('a click away from markers remains a free arbitrary point',
-    !/Snapped to marker/.test(await page.locator('.coordinate-focus-details').textContent()));
+    !/Snapped to waypoint/.test(await page.locator('.coordinate-focus-details').textContent()));
   check('a free map point reports live DEM elevation status or unavailable fallback',
     /^Elevation:\s*(querying|unavailable|-?\d+)/i.test(await page.locator('.coordinate-focus-elevation').textContent() || '')
       && /^Elevation:\s*(querying|unavailable|-?\d+)/i.test(await page.locator('.toolbox-coordinate-elevation').textContent() || ''));
@@ -410,8 +410,8 @@ async function main() {
     await page.locator('.toolbox-attachment-meta').textContent()
       === '4 photos \u00b7 3 embedded \u00b7 1 external');
   check('the attachment page offers separate all and embedded exports',
-    attachmentActions.all === 'Export all photos'
-      && attachmentActions.local === 'Export embedded photos'
+    attachmentActions.all === 'Export all'
+      && attachmentActions.local === 'Embedded only'
       && attachmentActions.allIcon === 'image-export-all'
       && attachmentActions.localIcon === 'image-export-local',
     JSON.stringify(attachmentActions));
@@ -433,13 +433,13 @@ async function main() {
     links: window.__hostMessages.filter((message) => message.startsWith('attachmentlink\t')).length,
   }));
   await page.click('.toolbox-attachment-export.local');
-  await page.waitForFunction(() => /already completed/.test(document.getElementById('toast').textContent));
+  await page.waitForFunction(() => /already exported/.test(document.getElementById('toast').textContent));
   check('a repeated embedded export resumes without copying or linking again',
     await page.evaluate(() => window.__hostMessages
       .filter((message) => message.startsWith('attachmentlink\t')).length) === localOnlyBefore.links
       && await page.evaluate(() => window.__hostMessages
         .filter((message) => message.startsWith('attachmentlocal\t')).length) === localOnlyBefore.locals
-      && /3 already completed/.test(await page.locator('#toast').textContent()));
+      && /3 already exported/.test(await page.locator('#toast').textContent()));
 
   await switchLanguage(page, 'zh');
   check('summary and coordinate controls follow the interface language',

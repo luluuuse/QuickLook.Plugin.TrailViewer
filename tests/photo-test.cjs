@@ -610,7 +610,7 @@ async function main() {
 
   // 16. The info panel counts what can be clicked.
   const info = await page.evaluate(() => document.getElementById('info').textContent);
-  check('info box lists the photos', /Photos\s*4 photos on 3 pins/.test(info), info.replace(/\s+/g, ' ').slice(0, 160));
+  check('info box lists the photos', /Photos\s*4 photos across 3 waypoints/.test(info), info.replace(/\s+/g, ' ').slice(0, 160));
 
   if (shot) {
     await openCard('Album');

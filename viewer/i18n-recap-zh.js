@@ -83,7 +83,7 @@ export default {
   'recap.srcCloudShort': (v) => (v?.score ? `${v.score}%` : '路标'),
   'recap.cloudMatchedToast': (v) => `路标互助已自动认出 ${v.count} 条路线`,
   'recap.cloudMatchedCount': (v) => `路标认出 ${v.count} 条`,
-  'recap.shareGuideText': '开启脱敏共享：隐去起终点 250m 与时间，帮同路山友自动识线',
+  'recap.shareGuideText': (v) => `开启脱敏共享：隐去起终点 ${v?.trim || '250 m'} 与时间，帮同路山友自动识线`,
   'recap.shareGuideEnable': '开启互助',
   'recap.shareGuideDismiss': '暂不',
   'recap.srcCloudExact': '路标互助 · 匹配度 {score}%（{votes}位山友确认）',

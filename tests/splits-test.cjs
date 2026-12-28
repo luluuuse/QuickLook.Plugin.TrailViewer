@@ -146,7 +146,7 @@ async function main() {
       && state.mode === 'basic',
     `${state.expanded}/${state.contentPresent}/${state.rows.length}/${state.mode}`);
   check('the collapsed entry still names the feature and its size',
-    state.toggleText.includes('Splits') && state.toggleText.includes('16 rows'), state.toggleText);
+    state.toggleText.includes('Splits') && state.toggleText.includes('16 splits'), state.toggleText);
   check('the collapsed split panel does not calculate per-kilometre data',
     state.loaded === false && state.model === null, JSON.stringify({ loaded: state.loaded }));
 
@@ -184,7 +184,7 @@ async function main() {
   check('opening the split panel keeps the panel below summary and clear of zoom controls',
     state.belowInfo && state.zoomClear, JSON.stringify(state));
   check('phase one exposes four requested columns',
-    state.headers.join('|') === 'Split|Time|Ascent|Moving speed', state.headers.join('|'));
+    state.headers.join('|') === 'km|Time|Gain|Speed', state.headers.join('|'));
   check('the expanded panel starts in basic mode with a one-click details control',
     state.mode === 'basic' && state.modeButton === 'Details' && state.modePressed === 'false'
       && state.tableMode === 'basic',
@@ -246,7 +246,7 @@ async function main() {
       && state.modeButton === 'Basic' && state.modePressed === 'true',
     JSON.stringify({ mode: state.mode, button: state.modeButton, pressed: state.modePressed }));
   check('a route without heart rate omits that detailed column',
-    state.headers.join('|') === 'Split|Time|Cumulative|Ascent|Descent|Moving speed|Vertical speed',
+    state.headers.join('|') === 'km|Time|Total|Gain|Loss|Speed|Vert.',
     state.headers.join('|'));
   check('detailed rows carry cumulative time, elevation and vertical speed',
     state.rows[0].length === 7 && state.rows[0][2] === '3:20'
@@ -463,7 +463,7 @@ async function main() {
   }));
   check('a FIT with heart rate adds the detailed heart-rate column',
     heartRate.headers.includes('心率') && /^\d+ bpm$/.test(heartRate.value || '')
-      && heartRate.widths.join('|') === '30|55|61|44|44|52|65|73'
+      && heartRate.widths.join('|') === '30|55|61|44|44|57|65|73'
       && heartRate.panelWidth <= 510
       && heartRate.totals.map((item) => item.value).join('|') === '1:00:00|0:55:00|0:05:00'
       && heartRate.totals[2].label === '休息时间',

@@ -55,10 +55,10 @@ function drawCoverCard(ctx, skin, ds, { zh, yearLabel, coverLabelMode = 'date', 
   const sub = days > ds.tripCount
     ? (zh
       ? `收录全部 ${ds.trackCount} 条轨迹 · ${ds.tripCount} 次行程 · 共 ${days} 天`
-      : `All ${ds.trackCount} tracks · ${ds.tripCount} trips · ${days} active days`)
+      : `All ${ds.trackCount} ${ds.trackCount === 1 ? 'track' : 'tracks'} · ${ds.tripCount} ${ds.tripCount === 1 ? 'trip' : 'trips'} · ${days} active ${days === 1 ? 'day' : 'days'}`)
     : (zh
       ? `收录全部 ${ds.trackCount} 条轨迹 · 累计 ${ds.tripCount} 次出行`
-      : `All ${ds.trackCount} recorded tracks · ${ds.tripCount} trips`);
+      : `All ${ds.trackCount} recorded ${ds.trackCount === 1 ? 'track' : 'tracks'} · ${ds.tripCount} ${ds.tripCount === 1 ? 'trip' : 'trips'}`);
   fillAutoSpacedText(ctx, sub, 72, 352);
   ctx.restore();
 
@@ -627,16 +627,20 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
   ctx.font = `600 27px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
   const hasRepeatedRegion = (ds.regions || []).some((r) => (r.count || 0) > 1);
+  const areaCount = ds.regions.length;
+  const areaUnitEn = hasRepeatedRegion
+    ? (areaCount === 1 ? 'trail hub' : 'trail hubs')
+    : (areaCount === 1 ? 'trail area' : 'trail areas');
   let subtitle;
   if (showRegions && ds.isChinaOnly && ds.provinceCount > 0) {
     subtitle = zh
-      ? `走过 ${ds.provinceCount} 个省市 · 覆盖 ${ds.regions.length} 个${hasRepeatedRegion ? '常去' : '足迹'}区域`
-      : `Across ${ds.provinceCount} provinces · ${ds.regions.length} ${hasRepeatedRegion ? 'trail hubs' : 'trail areas'}`;
+      ? `走过 ${ds.provinceCount} 个省市 · 覆盖 ${areaCount} 个${hasRepeatedRegion ? '常去' : '足迹'}区域`
+      : `Across ${ds.provinceCount} ${ds.provinceCount === 1 ? 'province' : 'provinces'} · ${areaCount} ${areaUnitEn}`;
   } else if (showRegions && !ds.isChinaOnly && visitedCountrySet.size > 0) {
     const cnt = visitedCountrySet.size;
     subtitle = zh
-      ? `走过 ${cnt} 个国家/地区 · 覆盖 ${ds.regions.length} 个${hasRepeatedRegion ? '常去' : '足迹'}区域`
-      : `Across ${cnt} ${cnt === 1 ? 'country/region' : 'countries/regions'} · ${ds.regions.length} ${hasRepeatedRegion ? 'trail hubs' : 'trail areas'}`;
+      ? `走过 ${cnt} 个国家/地区 · 覆盖 ${areaCount} 个${hasRepeatedRegion ? '常去' : '足迹'}区域`
+      : `Across ${cnt} ${cnt === 1 ? 'country/region' : 'countries/regions'} · ${areaCount} ${areaUnitEn}`;
   } else {
     subtitle = zh
       ? `全年累计轨迹里程 · 最大地理跨度 ${fmtKmRound(ds.spanKm)}`
@@ -1232,7 +1236,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
     rankRows = ds.regions.slice(0, 4).map((r) => ({
       label: zh ? r.zh : r.en,
       val: r.count,
-      valText: zh ? `${r.count} 次` : `×${r.count}`,
+      valText: zh ? `${r.count} 次` : `${r.count}×`,
     }));
   }
 
@@ -1329,7 +1333,7 @@ function drawDistanceCard(ctx, skin, ds, { zh, showRegions }) {
         ctx.stroke();
       }
 
-      const countStr = `×${h.count}`;
+      const countStr = `${h.count}×`;
       ctx.font = `700 15px ${FONT_MONO}`;
       const cntW = ctx.measureText(countStr).width;
       const topText = isNavy ? '#0C1A36' : (isDark ? '#071411' : '#ffffff');
@@ -1695,7 +1699,7 @@ function drawElevationCard(ctx, skin, ds, { zh, privacyMode = false }) {
   ctx.font = `700 21px ${FONT_SANS}`;
   ctx.fillStyle = skin.ink;
   ctx.fillText(
-    zh ? `全量海拔带分布 · ${bandTotal} 条轨迹` : `ALTITUDE BANDS · ${bandTotal} TRACKS`,
+    zh ? `全量海拔带分布 · ${bandTotal} 条轨迹` : `ALTITUDE BANDS · ${bandTotal} ${bandTotal === 1 ? 'TRACK' : 'TRACKS'}`,
     stageX + 52,
     zoneY + 43,
   );
@@ -2083,7 +2087,7 @@ function drawElevationCard(ctx, skin, ds, { zh, privacyMode = false }) {
       label: zh ? '场均爬升' : 'AVG ASCENT',
       color: isNavy ? '#DFA06E' : skin.accentAlt,
       value: `+${fmtEle(avgAscent)}`,
-      sub: zh ? `${ds.trackCount || 0} 条轨迹` : `${ds.trackCount || 0} tracks`,
+      sub: zh ? `${ds.trackCount || 0} 条轨迹` : `${ds.trackCount || 0} ${ds.trackCount === 1 ? 'track' : 'tracks'}`,
     },
     {
       label: zh ? '平均爬升率' : 'CLIMB RATE',
@@ -2164,14 +2168,14 @@ function drawRhythmCard(ctx, skin, ds, { zh, privacyMode = false }) {
     ? (isMonthFreqTie
       ? (zh
         ? `当月累计 ${fmtKm(peakDistMonthVal)} · 全年 ${activeMonthsCount} 个活跃月各出行 ${ds.peakMonthCount} 次`
-        : `${fmtKm(peakDistMonthVal)} this month · ${activeMonthsCount} active months (${ds.peakMonthCount} trip each)`)
+        : `${fmtKm(peakDistMonthVal)} this month · ${activeMonthsCount} active ${activeMonthsCount === 1 ? 'month' : 'months'} (${ds.peakMonthCount} ${ds.peakMonthCount === 1 ? 'trip' : 'trips'} each)`)
       : (hasDistinctDistPeak
         ? (zh
           ? `当月 ${ds.peakMonthCount} 次出行（占全年 ${peakShare}%）· ${monthNamesZh[peakDistMonthIdx]} 里程峰值 ${fmtKmRound(peakDistMonthVal)}`
-          : `${ds.peakMonthCount} trips (${peakShare}%) · ${monthNamesEn[peakDistMonthIdx]} distance peak ${fmtKmRound(peakDistMonthVal)}`)
+          : `${ds.peakMonthCount} ${ds.peakMonthCount === 1 ? 'trip' : 'trips'} (${peakShare}%) · ${monthNamesEn[peakDistMonthIdx]} distance peak ${fmtKmRound(peakDistMonthVal)}`)
         : (zh
           ? `当月 ${ds.peakMonthCount} 次出行 · 累计 ${fmtKm(ds.monthlyDistKm?.[ds.peakMonthIndex])} · 占全年 ${peakShare}%`
-          : `${ds.peakMonthCount} trips · ${fmtKm(ds.monthlyDistKm?.[ds.peakMonthIndex])} · ${peakShare}% of annual total`)))
+          : `${ds.peakMonthCount} ${ds.peakMonthCount === 1 ? 'trip' : 'trips'} · ${fmtKm(ds.monthlyDistKm?.[ds.peakMonthIndex])} · ${peakShare}% of annual total`)))
     : (zh ? `全年累计移动时长 ${fmtHours(ds.totalMovingSeconds, true)}` : `${fmtHours(ds.totalMovingSeconds, false)} total moving time`);
   ctx.fillText(sub, 56, 304);
   ctx.restore();
@@ -3011,8 +3015,8 @@ function drawRhythmCard(ctx, skin, ds, { zh, privacyMode = false }) {
   ctx.fillStyle = skin.inkMute;
   ctx.fillText(
     hasMulti
-      ? (zh ? `占 ${ds.tripCount} 次行程 ${multiShare}%` : `${multiShare}% of ${ds.tripCount} trips`)
-      : (zh ? `${ds.trackCount} 条轨迹` : `${ds.trackCount} tracks`),
+      ? (zh ? `占 ${ds.tripCount} 次行程 ${multiShare}%` : `${multiShare}% of ${ds.tripCount} ${ds.tripCount === 1 ? 'trip' : 'trips'}`)
+      : (zh ? `${ds.trackCount} 条轨迹` : `${ds.trackCount} ${ds.trackCount === 1 ? 'track' : 'tracks'}`),
     col3X + 28,
     fY + 144,
   );

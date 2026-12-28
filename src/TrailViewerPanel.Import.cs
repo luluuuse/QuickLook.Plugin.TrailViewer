@@ -140,7 +140,7 @@ internal sealed partial class TrailViewerPanel
             {
                 var titleOverride = isRecap
                     ? (english
-                        ? $"TrailViewer · Select tracks for Annual Recap (at least {minRecapNeed})"
+                        ? $"TrailViewer · Select tracks for Annual Recap (at least {minRecapNeed} more)"
                         : $"选择用于年度回顾的轨迹（至少再选 {minRecapNeed} 条）")
                     : (english
                         ? "TrailViewer · Select reference tracks"

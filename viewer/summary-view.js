@@ -312,11 +312,12 @@ export function createSummaryView({
     } else if (shareInvite) {
       const inviteWrap = el('div', 'info-route-suggest');
       const card = el('div', 'info-share-invite');
-      card.title = t('recap.cloudShareTitle');
+      const trimDist = formatDistance(250);
+      card.title = t('recap.cloudShareTitle', { trim: trimDist });
       const titleRow = el('div', 'info-share-invite-title');
       titleRow.append(el('span', 'info-share-invite-star', '✦'), el('span', 'info-share-invite-text', t('route.shareInviteText')));
       const foot = el('div', 'info-rename-foot');
-      const privacyEl = el('span', 'info-share-invite-privacy', t('route.shareInvitePrivacy'));
+      const privacyEl = el('span', 'info-share-invite-privacy', t('route.shareInvitePrivacy', { trim: trimDist }));
       const actions = el('div', 'info-rename-actions');
       const dismissBtn = el('button', 'info-rename-btn', t('route.shareInviteDismiss'));
       dismissBtn.type = 'button';

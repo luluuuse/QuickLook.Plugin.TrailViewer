@@ -95,7 +95,7 @@ test('the copied summary prefers shareable values and omits missing ones', () =>
   assert.match(text, /^Ridge walk/);
   assert.match(text, /Distance: 145\.0 km/);
   assert.match(text, /Moving time: 7 h 30 min/);
-  assert.match(text, /Moving avg: 19\.3 km\/h/);
+  assert.match(text, /Moving speed: 19\.3 km\/h/);
   assert.match(text, /Peak elevation: 1,512 m/);
   assert.doesNotMatch(text, /undefined|null/);
 });

@@ -82,14 +82,21 @@ for (let i = 0; i < releaseHeadings.length; i += 1) {
 
 // Guardrail from AGENTS.md: QuickLook intercepts Esc and Enter at the host level,
 // so never advertise them as in-plugin shortcuts in docs, HTML, or UI strings.
+const viewerI18nFiles = fs.existsSync(path.join(root, 'viewer'))
+  ? fs.readdirSync(path.join(root, 'viewer'))
+    .filter((name) => /^i18n-[a-z0-9-]+-[a-z]{2}\.js$/i.test(name))
+    .sort()
+    .map((name) => `viewer/${name}`)
+  : [];
 const shortcutTargets = [
   'README.md',
   'README.en.md',
   'docs/USAGE.md',
   'viewer/index.html',
   'viewer/i18n.js',
+  ...viewerI18nFiles,
 ];
-const forbiddenShortcutPattern = /(?:\b(?:Esc|Enter)\b\s*(?:键|key|\/|\+|to\s|可|退出|关闭|取消|确认|保存|完成|exit|close|cancel|confirm|save)|<kbd>\s*(?:Esc|Enter)\s*<\/kbd>|`(?:Esc|Enter)`)/i;
+const forbiddenShortcutPattern = /(?:\b(?:Esc|Enter)\b\s*(?:键|key|\/|\+|to\s|可|退出|关闭|取消|确认|保存|完成|exit|close|cancel|confirm|save)|<kbd>\s*(?:Esc|Enter)\s*<\/kbd>|`(?:Esc|Enter)`|[（(]\s*(?:Esc|Enter)\s*[）)])/i;
 const allowedTroubleshootingWarning = /QuickLook|排障|Troubleshooting|保留|reserved|拦截|intercept/i;
 const shortcutViolations = [];
 for (const rel of shortcutTargets) {

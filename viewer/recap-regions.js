@@ -164,7 +164,7 @@ export function extractDescPeakHint(desc) {
  * @param {boolean} zh
  */
 export function buildSituationalLabel(baseRegion, stats, zh = true) {
-  const base = String(baseRegion || '').trim() || (zh ? '山野' : 'Wild');
+  const base = String(baseRegion || '').trim() || (zh ? '山野' : 'Backcountry');
   const maxEle = stats?.maxEle;
   const ascent = stats?.ascent || 0;
   const distKm = (stats?.distanceMeters || 0) / 1000;
@@ -175,13 +175,13 @@ export function buildSituationalLabel(baseRegion, stats, zh = true) {
   }
   if (ascent >= 1000) {
     if (zh) return `${base} · 千爬`;
-    return isImperial() ? `${base} · ${formatElevation(ascent).replace(/\s+/g, '')} Climb` : `${base} · 1k+ Climb`;
+    return isImperial() ? `${base} · ${formatElevation(ascent).replace(/\s+/g, '')} Climb` : `${base} · 1,000m+ Climb`;
   }
   if (isLoop) {
     return zh ? `${base} · 环线` : `${base} · Loop`;
   }
   if (distKm > 0 && distKm < 10 && ascent < 400) {
-    return zh ? `${base} · 轻徒` : `${base} · Easy Walk`;
+    return zh ? `${base} · 轻徒` : `${base} · Easy Hike`;
   }
   return zh ? `${base} · 穿越` : `${base} · Trail`;
 }

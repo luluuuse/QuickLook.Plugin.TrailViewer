@@ -1097,7 +1097,7 @@ function drawHardestCard(ctx, skin, ds, { zh, privacyMode = false }) {
       label: zh ? '累计爬升' : 'ASCENT',
       val: `+${fmtEleVal(tr.ascent)}`,
       unit: eleUnit(),
-      sub: `${zh ? '下降' : 'Drop'} -${fmtEle(tr.descent)}`,
+      sub: zh ? `下降 -${fmtEle(tr.descent)}` : `Descent ${fmtEle(tr.descent)}`,
       color: skin.gold,
     },
     {
@@ -1324,7 +1324,7 @@ function drawSolarCard(ctx, skin, ds, { zh, privacyMode = false }) {
     subParts.push(zh ? `${solar.dawnStartCount} 次日出前出发` : `${solar.dawnStartCount} pre-dawn`);
   }
   if (solar.nightFinishCount > 0) {
-    subParts.push(zh ? `${solar.nightFinishCount} 次日落后收尾` : `${solar.nightFinishCount} after-dusk`);
+    subParts.push(zh ? `${solar.nightFinishCount} 次日落后收尾` : `${solar.nightFinishCount} after dusk`);
   }
   ctx.font = `600 24px ${FONT_SANS}`;
   ctx.fillStyle = skin.inkSoft;
@@ -1449,9 +1449,9 @@ function drawSolarCard(ctx, skin, ds, { zh, privacyMode = false }) {
     ? (zh ? '暂无时间戳数据' : 'NO TIMESTAMP DATA')
     : (shownArcCount > 0 && shownArcCount < totalTimedCount
       ? (zh ? `精选 ${shownArcCount} / ${totalTimedCount} 条轨迹弧线` : `${shownArcCount} / ${totalTimedCount} TRACK ARCS`)
-      : (zh ? `${totalTimedCount} 条轨迹弧线` : `${totalTimedCount} TRACK ARCS`));
+      : (zh ? `${totalTimedCount} 条轨迹弧线` : `${totalTimedCount} ${totalTimedCount === 1 ? 'TRACK ARC' : 'TRACK ARCS'}`));
   const untimedTag = untimedInViewCount > 0
-    ? (zh ? `另有 ${untimedInViewCount} 条无时间戳` : `${untimedInViewCount} untimed`)
+    ? (zh ? `另有 ${untimedInViewCount} 条无时间戳` : `${untimedInViewCount} without timestamp`)
     : '';
   const subMeta = [arcCountLabel, untimedTag, latTag].filter(Boolean).join(' · ');
   ctx.fillText(subMeta, cardX + 30, cardY + 68);
@@ -2060,7 +2060,7 @@ function drawSolarCard(ctx, skin, ds, { zh, privacyMode = false }) {
       val: late ? fmtClockHour(late.localEndHour) : '--:--',
       sub1: late ? trackTitle(late, zh) : (zh ? '暂无记录' : 'No data'),
       sub2: late?.afterDuskMinutes > 0
-        ? (zh ? `日落后 ${fmtMinSpan(late.afterDuskMinutes, true)}` : `${fmtMinSpan(late.afterDuskMinutes, false)} after-dusk`)
+        ? (zh ? `日落后 ${fmtMinSpan(late.afterDuskMinutes, true)}` : `${fmtMinSpan(late.afterDuskMinutes, false)} after dusk`)
         : (late ? fmtDateShort(late.endDayKey || late.dayKey, zh, late.endTime, privacyMode) : ''),
       color: lateIconColor,
     },
@@ -2076,7 +2076,7 @@ function drawSolarCard(ctx, skin, ds, { zh, privacyMode = false }) {
         ? (overnightCount === 1
           ? (zh ? `跨夜 · ${trackTitle(overnight, zh)}` : `Overnight · ${trackTitle(overnight, zh)}`)
           : (zh ? `${overnightCount} 次跨夜 · ${trackTitle(overnight, zh)}` : `${overnightCount} overnight · ${trackTitle(overnight, zh)}`))
-        : (avgEndH !== null ? (zh ? `均 ${fmtClockHour(avgEndH)} 结束` : `Avg end ${fmtClockHour(avgEndH)}`) : ''),
+        : (avgEndH !== null ? (zh ? `均 ${fmtClockHour(avgEndH)} 结束` : `Avg finish ${fmtClockHour(avgEndH)}`) : ''),
       color: solarDistTiers[1].color,
     },
   ];

@@ -60,7 +60,7 @@ const COUNTS = {
   en: {
     track: ['track', 'tracks'], segment: ['segment', 'segments'], route: ['route', 'routes'],
     area: ['area', 'areas'], waypoint: ['waypoint', 'waypoints'], photo: ['photo', 'photos'],
-    pin: ['pin', 'pins'],
+    pin: ['waypoint', 'waypoints'],
   },
   zh: {
     track: ['条轨迹', '条轨迹'], segment: ['段', '段'], route: ['条路线', '条路线'],
