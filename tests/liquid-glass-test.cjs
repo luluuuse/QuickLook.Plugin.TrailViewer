@@ -249,7 +249,11 @@ async function main() {
 
     // Switch back to road basemap (light tone) and verify light slider updates independently.
     await page.evaluate(() => window.trailViewer.selectLayer('road.osm'));
-    await page.waitForTimeout(260);
+    await page.waitForFunction(
+      () => document.documentElement.dataset.mapTone === 'light'
+        && getComputedStyle(document.documentElement).getPropertyValue('--lg-tint-scale').trim() === '1',
+      { timeout: 2000 },
+    ).catch(() => {});
     await waitForLayout(page);
     await openThemesView(page);
 
@@ -358,7 +362,11 @@ async function main() {
     const queryLightScale = await hostPrefPage.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--lg-tint-scale').trim());
     await hostPrefPage.evaluate(() => window.trailViewer.selectLayer('satellite.esri'));
-    await hostPrefPage.waitForTimeout(260);
+    await hostPrefPage.waitForFunction(
+      () => document.documentElement.dataset.mapTone === 'dark'
+        && getComputedStyle(document.documentElement).getPropertyValue('--lg-tint-scale').trim() === '1.25',
+      { timeout: 2000 },
+    ).catch(() => {});
     const queryDarkScale = await hostPrefPage.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--lg-tint-scale').trim());
     const hostPrefErrors = await hostWatcher.collect();
