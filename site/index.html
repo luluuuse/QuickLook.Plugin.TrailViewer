@@ -3,844 +3,396 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>一瞥山 · TrailViewer — 按一下空格，山野即现</title>
-  <meta name="description" content="一瞥山（QuickLook.Plugin.TrailViewer）：在 Windows 资源管理器中按空格即时预览 GPX、KML、KMZ、FIT、TCX 与 GeoJSON 户外轨迹。">
+  <meta name="description" content="一瞥山（QuickLook.Plugin.TrailViewer）：在 Windows 资源管理器中按空格即时预览、回放与无损编辑 GPX、KML、KMZ、FIT、TCX 与 GeoJSON 户外轨迹。">
   <link rel="icon" href="assets/trailviewer-icon.svg" type="image/svg+xml">
-  <link rel="preload" href="assets/fonts/ma-shan-zheng-subset.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/fonts/caveat-700-subset.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=20261227a">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('tv_site_theme');
+        var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var lang = localStorage.getItem('tv_site_lang');
+        if (lang === 'en' || lang === 'zh') {
+          document.documentElement.lang = lang;
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=20261229a">
 </head>
 <body>
-  <!-- Shared SVG defs: hand-drawn wobble filters, hatch/dot patterns, slope gradient -->
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <defs>
-      <filter id="rough" x="-10%" y="-10%" width="120%" height="120%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.032" numOctaves="2" seed="4" result="noise"/>
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.5" xChannelSelector="R" yChannelSelector="G"/>
-      </filter>
-      <filter id="rough2" x="-10%" y="-10%" width="120%" height="120%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="2" seed="11" result="noise"/>
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.1" xChannelSelector="R" yChannelSelector="G"/>
-      </filter>
-      <linearGradient id="slopeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stop-color="#2e9e5b"/>
-        <stop offset="30%" stop-color="#98c33a"/>
-        <stop offset="56%" stop-color="#f2b418"/>
-        <stop offset="78%" stop-color="#f0712c"/>
-        <stop offset="100%" stop-color="#e34234"/>
-      </linearGradient>
-      <linearGradient id="railSlopeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="#2e9e5b"/>
-        <stop offset="30%" stop-color="#98c33a"/>
-        <stop offset="56%" stop-color="#f2b418"/>
-        <stop offset="78%" stop-color="#f0712c"/>
-        <stop offset="100%" stop-color="#e34234"/>
-      </linearGradient>
-      <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
-        <line x1="0" y1="0" x2="0" y2="8" stroke="#8b919b" stroke-width="2.2"/>
-      </pattern>
-      <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse">
-        <circle cx="3" cy="3" r="1.35" fill="#7c8490"/>
-      </pattern>
-    </defs>
-  </svg>
+  <!-- Sticky Minimal Frosted Navigation -->
+  <header class="site-header" role="banner">
+    <div class="container header-inner">
+      <a class="brand" href="#top" id="top">
+        <img src="assets/trailviewer-icon.svg" width="24" height="24" alt="一瞥山 TrailViewer">
+        <span class="brand-title" data-i18n="brandName">一瞥山</span>
+        <span class="brand-en">TrailViewer</span>
+        <span class="version-pill" data-i18n="navFormats">v1.76.0 · 6 种格式</span>
+      </a>
 
-  <!-- Left Margin Natural Scroll Trail -->
-  <aside class="trail-rail" aria-hidden="true">
-    <svg viewBox="0 0 48 640" preserveAspectRatio="xMidYMid meet">
-      <g filter="url(#rough)">
-        <!-- Unvisited dashed trail -->
-        <path
-          id="railTrailBase"
-          d="M 24 20 C 37 64, 11 108, 25 156 C 39 204, 10 250, 23 302 C 36 354, 12 400, 26 452 C 40 504, 13 552, 24 618"
-          fill="none"
-          stroke="#cfd7e3"
-          stroke-width="2"
-          stroke-dasharray="4 6"
-          stroke-linecap="round"
-        />
-        <!-- Visited slope-colored trail -->
-        <path
-          id="railTrailActive"
-          d="M 24 20 C 37 64, 11 108, 25 156 C 39 204, 10 250, 23 302 C 36 354, 12 400, 26 452 C 40 504, 13 552, 24 618"
-          fill="none"
-          stroke="url(#railSlopeGrad)"
-          stroke-width="3.2"
-          stroke-linecap="round"
-        />
-        <!-- Start marker -->
-        <circle cx="24" cy="20" r="4.5" fill="#ffffff" stroke="#2e9e5b" stroke-width="2.2"/>
-        <!-- End summit triangle -->
-        <polygon id="railSummit" points="24,611 30.5,622 17.5,622" fill="#ffffff" stroke="#8b919b" stroke-width="1.8" stroke-linejoin="round"/>
-      </g>
-      <!-- Live leading trailhead dot -->
-      <circle id="railHead" cx="24" cy="20" r="5.5" fill="#e34234" stroke="#ffffff" stroke-width="2.2"/>
-    </svg>
-  </aside>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#scenes" data-i18n="navScenes">实景</a>
+        <a href="#formats" data-i18n="navFormatsLink">格式</a>
+        <a href="#install" data-i18n="navInstall">安装</a>
+      </nav>
 
-  <!-- Top Navigation -->
-  <header class="top" role="banner">
-    <a class="brand" href="#top" id="top">
-      <img src="assets/trailviewer-icon.svg" alt="一瞥山 TrailViewer Alpine Emblem">
-      <span class="brand-name"><span data-i18n="brandName">一瞥山</span><span class="brand-dot">.</span></span>
-      <span class="brand-sub">TrailViewer</span>
-    </a>
+      <div class="header-actions">
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch color theme" title="切换明暗主题">
+          <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
 
-    <div class="top-right">
-      <button class="series-btn" id="seriesBtn" type="button" aria-expanded="false" aria-controls="seriesPanel">
-        <span class="series-dots" aria-hidden="true">
-          <i style="background:#e34234"></i>
-          <i style="background:#f0712c"></i>
-          <i style="background:#f2b418"></i>
-          <i style="background:#2e9e5b"></i>
-          <i style="background:#2d7dd2"></i>
-          <i style="background:#6d5bd0"></i>
-        </span>
-        <span class="series-label" data-i18n="navFormats">v1.76.0 · 6 种格式</span>
-        <span class="series-caret" aria-hidden="true">▾</span>
-      </button>
+        <button class="pill-btn" id="langToggle" type="button" aria-label="Switch language">EN</button>
 
-      <div class="series-panel" id="seriesPanel" role="dialog" aria-label="Supported trail formats">
-        <div class="series-head">
-          <strong data-i18n-html="popTitle">支持<wbr>的<wbr>轨迹<wbr>格式</strong>
-          <span>v1.76.0</span>
-        </div>
-        <ul class="series-list">
-          <li class="series-item">
-            <span class="fmt-badge" style="background:#e34234">GPX</span>
-            <p><strong class="truncate">GPX 1.0 / 1.1</strong><span data-i18n="popGpx">轨迹、航点、心率扩展、外链照片与原地覆写</span></p>
-          </li>
-          <li class="series-item">
-            <span class="fmt-badge" style="background:#f0712c">KML</span>
-            <p><strong class="truncate">KML 2.2</strong><span data-i18n="popKml">折线、gx:Track、闭合多边形与逐点心率</span></p>
-          </li>
-          <li class="series-item">
-            <span class="fmt-badge" style="background:#e09f1f">KMZ</span>
-            <p><strong class="truncate">KMZ Archive</strong><span data-i18n="popKmz">最高1088&nbsp;MB离线图文包，内置与外链照片直览</span></p>
-          </li>
-          <li class="series-item">
-            <span class="fmt-badge" style="background:#2e9e5b">FIT</span>
-            <p><strong class="truncate">Garmin FIT</strong><span data-i18n="popFit">运动手表GPS记录、暂停自动拆段、海拔心率与室内摘要</span></p>
-          </li>
-          <li class="series-item">
-            <span class="fmt-badge" style="background:#2d7dd2">TCX</span>
-            <p><strong class="truncate">Training Center XML</strong><span data-i18n="popTcx">训练轨迹、海拔、心率与航点按需解析</span></p>
-          </li>
-          <li class="series-item">
-            <span class="fmt-badge" style="background:#6d5bd0">JSON</span>
-            <p><strong class="truncate">GeoJSON</strong><span data-i18n="popGeo">轨迹线、点位与多边形区域即时渲染</span></p>
-          </li>
-        </ul>
-        <div class="series-foot">
-          <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener" data-i18n="popRelease">GitHub 下载 ↗</a>
-          <a href="https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases" target="_blank" rel="noopener" data-i18n="popGitcode">GitCode 镜像 ↗</a>
-          <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/blob/main/docs/USAGE.md" target="_blank" rel="noopener" data-i18n="popUsage">完整手册 ↗</a>
-        </div>
-      </div>
-
-      <div class="lang-toggle" role="group" aria-label="Language switch">
-        <button type="button" id="langZh" class="active">中文</button>
-        <button type="button" id="langEn">EN</button>
+        <a class="nav-cta" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener" data-i18n="navDownload">下载</a>
       </div>
     </div>
   </header>
 
   <main>
-    <!-- Hero Section -->
-    <section class="landing" aria-label="Hero">
-      <div class="hero-topo" data-topo="hero" aria-hidden="true"></div>
+    <!-- Section 1: Minimalist Architectural Hero + Single Faint Mountain Watermark + Interactive Space Stage -->
+    <section class="hero-section" aria-label="Hero">
+      <div class="hero-topo-wrap" id="heroTopo" aria-hidden="true"></div>
 
-      <div class="hero">
-        <h1 data-i18n-html="heroTitle">
-          按<wbr>一下<wbr>空格，<wbr>别再<wbr>打开
-          <span class="circled">笨重软件<svg viewBox="0 0 240 84" fill="none" aria-hidden="true"><ellipse cx="120" cy="43" rx="112" ry="34" stroke="#e34234" stroke-width="4.2" stroke-linecap="round" filter="url(#rough2)"/></svg></span>
-        </h1>
+      <div class="container hero-content">
+        <div class="eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span data-i18n-html="heroEyebrow">Windows QuickLook 插件 · 本地离线 · <span class="nowrap">GPL-3.0</span></span>
+        </div>
+
+        <h1 class="hero-title" data-i18n-html="heroTitle">按一下<wbr>空格，<wbr>山野<wbr>即现</h1>
 
         <p class="hero-sub" data-i18n="heroSub">
-          一瞥山（QuickLook.Plugin.TrailViewer）—&nbsp;在Windows资源管理器中按一下空格，即时浏览、回放、编辑轨迹并生成年度回顾。
+          无需打开笨重的桌面地图软件，也不必上传私人轨迹。在资源管理器中轻按 Space，即可浏览、回放与无损编辑 6 种主流户外轨迹。
         </p>
 
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener">
+            <span data-i18n="ctaDownload">下载最新版本</span>
+            <span class="btn-meta">v1.76.0</span>
+          </a>
+          <a class="btn btn-secondary" href="#install" data-i18n="ctaInstall">一分钟安装</a>
+        </div>
+
         <div class="hero-meta">
-          <span>GPX · KML · KMZ · FIT · TCX · GeoJSON</span>
           <span>Windows x64 / x86</span>
-          <span data-i18n="heroMetaLocal">本地解析 · GPL-3.0 开源</span>
+          <span data-i18n="metaZeroUpload">零轨迹上传</span>
+          <span data-i18n="metaOpenSource">GPL-3.0 开源</span>
         </div>
 
-        <div class="hero-links">
-          <a class="res-link" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener">
-            <svg class="res-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="7 10 12 15 17 10"/>
-              <line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
-            <span data-i18n="linkDownload">下载插件</span>
-            <svg class="squiggle" viewBox="0 0 140 12" fill="none" aria-hidden="true">
-              <path d="M2 7 Q 36 2, 70 7 T 138 6" stroke="url(#slopeGrad)" stroke-width="3.2" stroke-linecap="round" filter="url(#rough)"/>
-            </svg>
-          </a>
-
-          <a class="res-link" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer" target="_blank" rel="noopener">
-            <svg class="res-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.54 2.87 8.39 6.84 9.75.5.1.68-.22.68-.48 0-.24-.01-.87-.01-1.7-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.3 9.3 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.81 0 .27.18.59.69.48A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/>
-            </svg>
-            <span data-i18n="linkCode">GitHub 源码</span>
-            <svg class="squiggle" viewBox="0 0 140 12" fill="none" aria-hidden="true">
-              <path d="M2 8 Q 38 3, 72 7 T 138 6" stroke="url(#slopeGrad)" stroke-width="3.2" stroke-linecap="round" filter="url(#rough)"/>
-            </svg>
-          </a>
-
-          <a class="res-link" href="#install">
-            <svg class="res-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="4 17 10 11 4 5"/>
-              <line x1="12" y1="19" x2="20" y2="19"/>
-            </svg>
-            <span data-i18n="linkInstall">快速安装</span>
-            <svg class="squiggle" viewBox="0 0 140 12" fill="none" aria-hidden="true">
-              <path d="M2 6 Q 34 10, 70 6 T 138 7" stroke="url(#slopeGrad)" stroke-width="3.2" stroke-linecap="round" filter="url(#rough)"/>
-            </svg>
-          </a>
-        </div>
-
-        <a class="scroll-cue" href="#pin" data-i18n="scrollCue">向下滑动，看 5 幕手绘故事 ↓</a>
-      </div>
-    </section>
-
-    <!-- 5-Stage Sticky Scroll Comic (#pin) -->
-    <section id="pin" aria-label="Interactive illustrated story">
-      <div class="pin-in">
-        <div class="pin-head">
-          <h2 data-i18n-html="comicHeading">一图<wbr>看懂</h2>
-        </div>
-
-        <div class="comic-stage">
-          <svg id="comic" viewBox="0 0 760 420" role="img" aria-label="Continuous hand-drawn story of TrailViewer">
-            <!-- Persistent Central Window: morphs continuously across all 5 stages -->
-            <g id="cmWindow" class="comic-part" filter="url(#rough)">
-              <rect id="cmWinRect" x="150" y="54" width="460" height="278" rx="12" fill="#ffffff" stroke="#1e242c" stroke-width="2.6"/>
-              <line x1="150" y1="92" x2="610" y2="92" stroke="#1e242c" stroke-width="1.8"/>
-              <circle cx="174" cy="73" r="5" fill="#e34234"/>
-              <circle cx="192" cy="73" r="5" fill="#f2b418"/>
-              <circle cx="210" cy="73" r="5" fill="#2e9e5b"/>
-              <text id="cmWinTitleOld" x="232" y="79" font-family="ui-monospace, monospace" font-size="13.5" fill="#5d6470">D:\Trails\2026-Archive\</text>
-              <text id="cmWinTitleNew" x="232" y="79" font-family="ui-monospace, monospace" font-size="13" fill="#1e242c" opacity="0">wugongshan-v3.gpx · 24.6 km ▲ 1,580 m</text>
-
-              <!-- Layer A: Generic Explorer Files (Stage 1 -> fades as Space opens) -->
-              <g id="cmFiles" font-family="ui-monospace, monospace" font-size="14.5" fill="#1e242c">
-                <rect x="174" y="110" width="412" height="38" rx="6" fill="#f5f7fa" stroke="#c5cbd4" stroke-width="1.4"/>
-                <text x="192" y="134">📄  wugongshan-final-v3.gpx</text>
-                <text x="512" y="134" fill="#8b919b">4.2 MB</text>
-
-                <rect x="174" y="158" width="412" height="38" rx="6" fill="#ffffff" stroke="#d5d9df" stroke-width="1.4"/>
-                <text x="192" y="182">📄  taibai-south-camp.kmz</text>
-                <text x="512" y="182" fill="#8b919b">38 MB</text>
-
-                <rect x="174" y="206" width="412" height="38" rx="6" fill="#ffffff" stroke="#d5d9df" stroke-width="1.4"/>
-                <text x="192" y="230">📄  ultra-100k-race.fit</text>
-                <text x="512" y="230" fill="#8b919b">1.8 MB</text>
-
-                <rect x="174" y="254" width="412" height="38" rx="6" fill="#ffffff" stroke="#d5d9df" stroke-width="1.4"/>
-                <text x="192" y="278">📄  lake-loop-backup.tcx</text>
-                <text x="512" y="278" fill="#8b919b">920 KB</text>
-              </g>
-
-              <!-- Layer B: Live Trail & Contour Lines (draws progressively in Stage 3-5) -->
-              <g id="cmTrailGroup" opacity="0">
-                <path d="M174 268 Q255 190 330 220 T475 152 T586 244" fill="none" stroke="#dce4ef" stroke-width="2" stroke-dasharray="5 5"/>
-                <path d="M180 226 Q268 158 345 186 T492 124 T582 204" fill="none" stroke="#e6edf6" stroke-width="1.5" stroke-dasharray="4 4"/>
-                <path id="cmTrailPath" d="M192 238 C236 232, 266 144, 326 162 C378 178, 412 114, 476 124 C525 132, 545 196, 572 214" fill="none" stroke="url(#slopeGrad)" stroke-width="6.2" stroke-linecap="round"/>
-                <circle id="cmPinStart" cx="192" cy="238" r="7" fill="#2e9e5b" stroke="#ffffff" stroke-width="2.5" opacity="0"/>
-                <circle id="cmPinEnd" cx="572" cy="214" r="7" fill="#e34234" stroke="#ffffff" stroke-width="2.5" opacity="0"/>
-              </g>
-
-              <!-- Layer D: Stage 5 Workbench Overlays inside window (dashed reference track + measure line + trim pins) -->
-              <g id="cmEditOverlay" opacity="0">
-                <!-- Dashed reference track overlay -->
-                <path d="M194 232 C245 212, 286 176, 344 176 C404 176, 434 142, 488 154 C530 163, 550 202, 570 212" fill="none" stroke="#2d7dd2" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round"/>
-                <!-- Snap measurement ruler segment -->
-                <line x1="278" y1="164" x2="438" y2="124" stroke="#1e3250" stroke-width="2" stroke-dasharray="4 3"/>
-                <circle cx="278" cy="164" r="4.5" fill="#ffffff" stroke="#1e3250" stroke-width="2"/>
-                <circle cx="438" cy="124" r="4.5" fill="#ffffff" stroke="#1e3250" stroke-width="2"/>
-                <rect x="330" y="114" width="66" height="22" rx="5" fill="#1e3250"/>
-                <text x="363" y="129" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#ffffff">4.8 km</text>
-                <!-- Ref track diff floating pill inside top-right of window -->
-                <rect x="448" y="100" width="148" height="24" rx="12" fill="#f3f8ff" stroke="#2d7dd2" stroke-width="1.3"/>
-                <text x="522" y="116" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#2d7dd2">+1.6 km · ▲ +140 m</text>
-              </g>
-
-              <!-- Layer C: ClimbPro Elevation Profile Strip + Solar Daylight Band (rises inside bottom of window in Stage 4-5) -->
-              <g id="cmProfile" opacity="0">
-                <rect x="170" y="242" width="420" height="78" rx="6" fill="#f8fafc" stroke="#c5cbd4" stroke-width="1.5"/>
-                <text x="182" y="258" font-family="ui-monospace, monospace" font-size="11" fill="#e34234" font-weight="700">ClimbPro · 11.4% · D1 / D2</text>
-                <path d="M178 308 L224 296 L278 274 L338 288 L404 270 L472 284 L536 278 L582 308 Z" fill="#ffe8d6" stroke="#e34234" stroke-width="2" stroke-linejoin="round"/>
-                <!-- Solar daylight / twilight / night axis strip -->
-                <rect x="178" y="311" width="46" height="4" rx="2" fill="#1e3250"/>
-                <rect x="226" y="311" width="28" height="4" rx="2" fill="#f08c4b"/>
-                <rect x="256" y="311" width="248" height="4" rx="2" fill="#f5cc50"/>
-                <rect x="506" y="311" width="28" height="4" rx="2" fill="#f08c4b"/>
-                <rect x="536" y="311" width="46" height="4" rx="2" fill="#1e3250"/>
-              </g>
-            </g>
-
-            <!-- Persistent Hiker Character (starts puzzled beside folder -> trapped inside cage -> disappears as preview opens) -->
-            <g id="cmHiker" class="comic-part" filter="url(#rough)">
-              <rect x="-26" y="-26" width="52" height="52" rx="10" fill="#ffffff" stroke="#1e242c" stroke-width="2.5"/>
-              <circle class="blink" cx="-9" cy="-4" r="3.3" fill="#1e242c"/>
-              <circle class="blink" cx="9" cy="-4" r="3.3" fill="#1e242c"/>
-              <path d="M-8 11 Q0 6 8 11" fill="none" stroke="#1e242c" stroke-width="2.2" stroke-linecap="round"/>
-              <text id="cmQuestion" x="-8" y="-36" font-family="Caveat, cursive" font-size="34" font-weight="700" fill="#e34234">?</text>
-            </g>
-
-            <!-- Stage 2 Red Cage (slides in smoothly from left/right/top, then shatters outward when Space presses!) -->
-            <g id="cmCageLeft" class="comic-part" opacity="0" filter="url(#rough)">
-              <rect x="130" y="72" width="250" height="272" rx="10" fill="#fff5f4" fill-opacity="0.72" stroke="#e34234" stroke-width="2.8"/>
-              <line x1="255" y1="72" x2="255" y2="344" stroke="#e34234" stroke-width="2.2" stroke-dasharray="10 6"/>
-              <text x="193" y="136" text-anchor="middle" font-size="13.5" fill="#b82c20" font-weight="700" data-i18n="svgStep1">等待启动</text>
-              <text x="193" y="300" text-anchor="middle" font-size="13.5" fill="#b82c20" font-weight="700" data-i18n="svgStep3">登录/上传</text>
-            </g>
-            <g id="cmCageRight" class="comic-part" opacity="0" filter="url(#rough)">
-              <rect x="380" y="72" width="250" height="272" rx="10" fill="#fff5f4" fill-opacity="0.72" stroke="#e34234" stroke-width="2.8"/>
-              <line x1="505" y1="72" x2="505" y2="344" stroke="#e34234" stroke-width="2.2" stroke-dasharray="10 6"/>
-              <text x="567" y="136" text-anchor="middle" font-size="13.5" fill="#b82c20" font-weight="700" data-i18n="svgStep2">导入解析</text>
-              <text x="567" y="300" text-anchor="middle" font-size="13.5" fill="#b82c20" font-weight="700" data-i18n="svgStep4">关窗重找</text>
-            </g>
-            <g id="cmCageLid" class="comic-part" opacity="0" filter="url(#rough)">
-              <rect x="145" y="24" width="470" height="38" rx="8" fill="#e34234"/>
-              <text x="380" y="48" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff" data-i18n="svgHeavyLid">启动大型软件 · 上传云端 · 手动导入 · 切换图层</text>
-              <text x="380" y="286" text-anchor="middle" font-size="14.5" fill="#e34234" font-weight="700" data-i18n="svgHeavyNote">只是想看一眼，却要绕 4 步</text>
-            </g>
-
-            <!-- Spacebar Key (rises from below in Stage 3, presses down, then glides out) -->
-            <g id="cmSpace" class="comic-part" opacity="0" filter="url(#rough)">
-              <rect x="235" y="346" width="290" height="50" rx="10" fill="#ffffff" stroke="#1e242c" stroke-width="2.8"/>
-              <rect x="235" y="388" width="290" height="8" rx="4" fill="#d5d9df"/>
-              <text x="380" y="377" text-anchor="middle" font-family="ui-monospace, monospace" font-size="18" font-weight="700" fill="#1e242c">SPACE</text>
-            </g>
-
-            <!-- Stage 4 Floating Alpine Callouts (Scheme 1: Pre-trip analysis loop with micro-illustrations) -->
-            <!-- Top-Left: On-Demand 3D Relief -->
-            <g id="cmCallTL" class="comic-part" opacity="0" filter="url(#rough)">
-              <rect x="6" y="32" width="172" height="92" rx="9" fill="#ffffff" stroke="#1e3250" stroke-width="2"/>
-              <g transform="translate(52, 42)" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M0 28 L24 8 L44 20 L62 4 L80 28 Z" fill="#eef3f8" stroke="#1e3250" stroke-width="1.6"/>
-                <path d="M12 28 L28 14 L46 22 L62 11" stroke="#e34234" stroke-width="2.2"/>
-                <line x1="0" y1="28" x2="80" y2="28" stroke="#1e3250" stroke-width="1.4"/>
-              </g>
-              <text x="92" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e3250" data-i18n="svgCall3d">按需 3D 与动态回放</text>
-              <text x="92" y="111" text-anchor="middle" font-size="11" fill="#5d6470" data-i18n="svgCall3dSub">全球 DEM · 3D 弹性跟拍</text>
-              <path d="M178 82 L202 102" stroke="#1e3250" stroke-width="1.8" stroke-dasharray="4 3"/>
-            </g>
-
-            <!-- Top-Right: Alpine Timeline Waypoints & 4:3 Photos -->
-            <g id="cmCallTR" class="comic-part" opacity="0" filter="url(#rough)">
-              <rect x="582" y="32" width="172" height="92" rx="9" fill="#ffffff" stroke="#2e9e5b" stroke-width="2"/>
-              <g transform="translate(604, 42)">
-                <!-- Mini timeline column -->
-                <line x1="8" y1="4" x2="8" y2="28" stroke="#c5cbd4" stroke-width="1.6"/>
-                <circle cx="8" cy="6" r="3.2" fill="#2d7dd2"/>
-                <circle cx="8" cy="16" r="3.2" fill="#2e9e5b"/>
-                <circle cx="8" cy="26" r="3.2" fill="#e34234"/>
-                <line x1="17" y1="6" x2="48" y2="6" stroke="#1e242c" stroke-width="1.8" stroke-linecap="round"/>
-                <line x1="17" y1="16" x2="42" y2="16" stroke="#5d6470" stroke-width="1.8" stroke-linecap="round"/>
-                <line x1="17" y1="26" x2="46" y2="26" stroke="#5d6470" stroke-width="1.8" stroke-linecap="round"/>
-                <!-- Mini 4:3 photo card -->
-                <rect x="64" y="2" width="58" height="28" rx="4" fill="#e9f6ee" stroke="#2e9e5b" stroke-width="1.4"/>
-                <path d="M70 25 L84 12 L94 21 L103 14 L116 25 Z" fill="#9fd9b5" stroke="#2e9e5b" stroke-width="1.2" stroke-linejoin="round"/>
-                <circle cx="109" cy="9" r="2.5" fill="#f2b418"/>
-              </g>
-              <text x="668" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e242c" data-i18n="svgCallWp">航点相册与语义提示</text>
-              <text x="668" y="111" text-anchor="middle" font-size="11" fill="#5d6470" data-i18n="svgCallWpSub">补给语义 · 800% 灯箱</text>
-              <path d="M582 82 L558 102" stroke="#2e9e5b" stroke-width="1.8" stroke-dasharray="4 3"/>
-            </g>
-
-            <!-- Bottom-Left: Multi-Source Maps & Outdoor Overlays -->
-            <g id="cmCallBL" class="comic-part" opacity="0" filter="url(#rough)">
-              <rect x="6" y="246" width="172" height="92" rx="9" fill="#ffffff" stroke="#e34234" stroke-width="2"/>
-              <g transform="translate(56, 256)" fill="none" stroke-linejoin="round">
-                <polygon points="36,20 68,28 36,36 4,28" fill="#f5f7fa" stroke="#8b919b" stroke-width="1.5"/>
-                <polygon points="36,11 68,19 36,27 4,19" fill="#fff2f0" stroke="#e34234" stroke-width="1.6"/>
-                <polygon points="36,2 68,10 36,18 4,10" fill="#ffffff" stroke="#1e3250" stroke-width="1.6"/>
-                <path d="M22 10 Q36 6 50 11" stroke="#e34234" stroke-width="1.8" stroke-linecap="round"/>
-              </g>
-              <text x="92" y="309" text-anchor="middle" font-size="13.5" font-weight="700" fill="#e34234" data-i18n="svgCallMap">40 套图源与户外叠层</text>
-              <text x="92" y="328" text-anchor="middle" font-size="11" fill="#5d6470" data-i18n="svgCallMapSub">7+33 图源 · GCJ-02 纠偏</text>
-              <path d="M178 286 L202 272" stroke="#e34234" stroke-width="1.8" stroke-dasharray="4 3"/>
-            </g>
-
-            <!-- Bottom-Right: Per-km Splits & Heart Rate -->
-            <g id="cmCallBR" class="comic-part" opacity="0" filter="url(#rough)">
-              <rect x="582" y="246" width="172" height="92" rx="9" fill="#ffffff" stroke="#2d7dd2" stroke-width="2"/>
-              <g transform="translate(612, 256)">
-                <!-- Mini split bars + HR curve -->
-                <rect x="0" y="16" width="14" height="14" rx="2" fill="#d9e8fb" stroke="#2d7dd2" stroke-width="1.2"/>
-                <rect x="20" y="10" width="14" height="20" rx="2" fill="#b8d5f8" stroke="#2d7dd2" stroke-width="1.2"/>
-                <rect x="40" y="6" width="14" height="24" rx="2" fill="#8cbcf3" stroke="#2d7dd2" stroke-width="1.2"/>
-                <rect x="60" y="13" width="14" height="17" rx="2" fill="#b8d5f8" stroke="#2d7dd2" stroke-width="1.2"/>
-                <rect x="80" y="9" width="14" height="21" rx="2" fill="#2d7dd2" stroke="#1e3250" stroke-width="1.2"/>
-                <path d="M2 12 L26 6 L47 2 L67 9 L92 4" fill="none" stroke="#e34234" stroke-width="2" stroke-dasharray="3 2" stroke-linecap="round"/>
-              </g>
-              <text x="668" y="309" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2d7dd2" data-i18n="svgCallHr">每公里分段与心率</text>
-              <text x="668" y="328" text-anchor="middle" font-size="11" fill="#5d6470" data-i18n="svgCallHrSub">Naismith 用时 · 异常识别</text>
-              <path d="M582 286 L558 272" stroke="#2d7dd2" stroke-width="1.8" stroke-dasharray="4 3"/>
-            </g>
-
-            <!-- Stage 5 Finale (Scheme 2): Evolved Window + Floating Header + Hand-Drawn Workbench Tool Rail -->
-            <g id="cmFinalHeader" class="comic-part" opacity="0" filter="url(#rough)">
-              <text x="380" y="42" text-anchor="middle" font-family="Caveat, Ma Shan Zheng, cursive" font-size="34" font-weight="700" fill="url(#slopeGrad)" data-i18n="svgFinalTag">一瞥山 · 一屏闭环</text>
-            </g>
-
-            <g id="cmToolRail" class="comic-part" opacity="0" filter="url(#rough)">
-              <!-- Dashed connector spine from evolved window right edge (~498) to tool rail (546) -->
-              <line x1="504" y1="120" x2="546" y2="120" stroke="#e34234" stroke-width="1.8" stroke-dasharray="4 3"/>
-              <line x1="504" y1="188" x2="546" y2="188" stroke="#1e3250" stroke-width="1.8" stroke-dasharray="4 3"/>
-              <line x1="504" y1="256" x2="546" y2="256" stroke="#2d7dd2" stroke-width="1.8" stroke-dasharray="4 3"/>
-              <line x1="504" y1="324" x2="546" y2="324" stroke="#2e9e5b" stroke-width="1.8" stroke-dasharray="4 3"/>
-
-              <!-- Tool 1: Non-destructive Edit & DEM Fill -->
-              <rect x="546" y="92" width="198" height="56" rx="9" fill="#ffffff" stroke="#e34234" stroke-width="2"/>
-              <g transform="translate(560, 109)" fill="none" stroke="#e34234" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="5" cy="5" r="3"/>
-                <circle cx="5" cy="17" r="3"/>
-                <line x1="7.5" y1="7" x2="19" y2="18"/>
-                <line x1="7.5" y1="15" x2="19" y2="4"/>
-              </g>
-              <text x="592" y="117" font-size="13.5" font-weight="700" fill="#e34234" data-i18n="svgTool1">无损剪辑 &amp; DEM</text>
-              <text x="592" y="135" font-size="11" fill="#5d6470" data-i18n="svgTool1Sub">裁剪补海拔 · 自动 .bak</text>
-
-              <!-- Tool 2: Snap Measurement -->
-              <rect x="546" y="160" width="198" height="56" rx="9" fill="#ffffff" stroke="#1e3250" stroke-width="2"/>
-              <g transform="translate(560, 177)" fill="none" stroke="#1e3250" stroke-width="1.8" stroke-linecap="round">
-                <rect x="1" y="5" width="20" height="12" rx="2"/>
-                <line x1="6" y1="5" x2="6" y2="10"/>
-                <line x1="11" y1="5" x2="11" y2="12"/>
-                <line x1="16" y1="5" x2="16" y2="10"/>
-              </g>
-              <text x="592" y="185" font-size="13.5" font-weight="700" fill="#1e3250" data-i18n="svgTool2">2D / 3D 动态回放</text>
-              <text x="592" y="203" font-size="11" fill="#5d6470" data-i18n="svgTool2Sub">H/J/K 穿梭 · 6 款图标</text>
-
-              <!-- Tool 3: Reference Track Compare & Annual Recap -->
-              <rect x="546" y="228" width="198" height="56" rx="9" fill="#ffffff" stroke="#2d7dd2" stroke-width="2"/>
-              <g transform="translate(560, 245)" fill="none" stroke-width="2" stroke-linecap="round">
-                <path d="M1 16 Q10 4 21 10" stroke="#e34234"/>
-                <path d="M1 20 Q11 10 21 16" stroke="#2d7dd2" stroke-dasharray="3 3"/>
-              </g>
-              <text x="592" y="253" font-size="13.5" font-weight="700" fill="#2d7dd2" data-i18n="svgTool3">多轨对比 &amp; 年度回顾</text>
-              <text x="592" y="271" font-size="11" fill="#5d6470" data-i18n="svgTool3Sub">8 张 9:16 路牌海报</text>
-
-              <!-- Tool 4: Measure & Transparent Overlay Export -->
-              <rect x="546" y="296" width="198" height="56" rx="9" fill="#ffffff" stroke="#2e9e5b" stroke-width="2"/>
-              <g transform="translate(560, 313)" fill="none" stroke="#2e9e5b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="3" width="18" height="16" rx="3"/>
-                <path d="M6 14 L10 9 L14 12 L17 7"/>
-              </g>
-              <text x="592" y="321" font-size="13.5" font-weight="700" fill="#2e9e5b" data-i18n="svgTool4">测距 &amp; 透明叠加图</text>
-              <text x="592" y="339" font-size="11" fill="#5d6470" data-i18n="svgTool4Sub">吸附测距 · PNG/SVG 直出</text>
-            </g>
-          </svg>
-        </div>
-
-        <div class="capw" id="capWrap">
-          <p class="cap-title" id="capTitle"></p>
-          <p class="cap-sub" id="capSub"></p>
-        </div>
-
-        <div class="steps" id="comicSteps" role="tablist" aria-label="Story stages">
-          <button type="button" class="on" data-goto="0" aria-label="Stage 1"></button>
-          <button type="button" data-goto="1" aria-label="Stage 2"></button>
-          <button type="button" data-goto="2" aria-label="Stage 3"></button>
-          <button type="button" data-goto="3" aria-label="Stage 4"></button>
-          <button type="button" data-goto="4" aria-label="Stage 5"></button>
-        </div>
-
-        <div class="pin-hint" id="pinHint" data-i18n="pinHint">继续向下滚动 ↓</div>
-      </div>
-    </section>
-
-    <!-- Abstract / Why TrailViewer -->
-    <section class="wrap" id="why">
-      <h2 data-i18n-html="whyHeading">为什么<wbr>做<wbr>它</h2>
-      <p data-i18n="whyP1">
-        走过几条线之后，电脑里总会攒下几十上百个GPX、KML、KMZ或手表导出的FIT文件。很多时候你并不是要精修整趟行程，只是想确认「这是不是上次武功山反穿那条」、「营地水源标在哪」、或者「总爬升到底有多虐」。
-      </p>
-      <p data-i18n="whyP2">
-        为此专门打开笨重的桌面地图软件，或是把私人轨迹上传到网页端，都太打断节奏了。一瞥山把户外地形浏览、3D动态回放、海拔心率分析、无损轻量编辑与个人年度轨迹回顾直接装进Windows QuickLook——选中文件，按一下Space，看完即走。
-      </p>
-
-      <div class="interlude">
-        <img src="assets/trailviewer-icon.svg" alt="TrailViewer Emblem">
-        <p class="tagline" data-i18n-html="tagline">按<wbr>一下<wbr>空格，<wbr>山野<wbr>即现！</p>
-      </div>
-    </section>
-
-    <!-- Unobstructed 3D Mountain Band 1: Wugongshan -->
-    <div class="topo-vignette" data-topo="pin" aria-hidden="true"></div>
-
-    <!-- Three Pillars & Workflow Comparison -->
-    <section class="wrap-wide" id="principles">
-      <h2 data-i18n-html="pillarsHeading">只留<wbr>真正<wbr>好用<wbr>的</h2>
-      <div class="notes">
-        <article class="note-card">
-          <h3 data-i18n-html="p1Title">按<wbr>空格<wbr>就能<wbr>看</h3>
-          <p data-i18n="p1Desc">不离开文件资源管理器，按Space秒开预览，方向键切换相邻轨迹文件，支持中英文与公英制就地切换，高频操作全键盘可达。</p>
-        </article>
-        <article class="note-card">
-          <h3 data-i18n-html="p2Title">常<wbr>见格式<wbr>直接开</h3>
-          <p data-i18n="p2Desc">直接兼容GPX、KML、KMZ、FIT、TCX与GeoJSON，大体积图文包与多轨赛事合集即选即看，告别来回转格式。</p>
-        </article>
-        <article class="note-card">
-          <h3 data-i18n-html="p3Title">看完顺手<wbr>就能<wbr>改</h3>
-          <p data-i18n="p3Desc">不止于「看」：内置ClimbPro、2D/3D动态回放、无损剪辑与DEM补高程、透明叠加图导出，叠入多轨还能一键生成8张年度回顾海报。</p>
-        </article>
-      </div>
-
-      <figure class="method-figure">
-        <svg class="wf-desktop" viewBox="0 0 880 250" width="100%" role="img" aria-label="Workflow comparison between traditional GIS/Web apps and TrailViewer" filter="url(#rough)">
-          <!-- Left: Traditional -->
-          <text x="20" y="28" font-family="Caveat, Ma Shan Zheng, cursive" font-size="24" font-weight="700" fill="#5d6470" data-i18n="wfOldTitle">传统方式：看一条轨迹绕四步</text>
-          <g font-size="14" fill="#5d6470">
-            <rect x="20" y="46" width="168" height="46" rx="8" fill="#f5f7fa" stroke="#c5cbd4" stroke-width="1.6"/>
-            <text x="104" y="74" text-anchor="middle" data-i18n="wfOld1">1. 打开桌面/网页工具</text>
-
-            <path d="M196 69 L224 69" stroke="#9ba3af" stroke-width="2" marker-end="url(#arr)"/>
-            <rect x="230" y="46" width="168" height="46" rx="8" fill="#f5f7fa" stroke="#c5cbd4" stroke-width="1.6"/>
-            <text x="314" y="74" text-anchor="middle" data-i18n="wfOld2">2. 拖入或上传轨迹</text>
-
-            <path d="M406 69 L434 69" stroke="#9ba3af" stroke-width="2"/>
-            <rect x="440" y="46" width="176" height="46" rx="8" fill="#f5f7fa" stroke="#c5cbd4" stroke-width="1.6"/>
-            <text x="528" y="74" text-anchor="middle" data-i18n="wfOld3">3. 手动切底图与剖面</text>
-
-            <path d="M624 69 L652 69" stroke="#9ba3af" stroke-width="2"/>
-            <rect x="658" y="46" width="198" height="46" rx="8" fill="#fff5f4" stroke="#e34234" stroke-width="1.6" stroke-dasharray="5 4"/>
-            <text x="757" y="74" text-anchor="middle" fill="#b82c20" data-i18n="wfOld4">4. 换条轨迹再来一遍…</text>
-          </g>
-
-          <!-- Divider -->
-          <line x1="20" y1="120" x2="856" y2="120" stroke="#e3ebf6" stroke-width="2" stroke-dasharray="6 6"/>
-
-          <!-- Right/Bottom: TrailViewer -->
-          <text x="20" y="156" font-family="Caveat, Ma Shan Zheng, cursive" font-size="26" font-weight="700" fill="#e34234" data-i18n="wfNewTitle">TrailViewer：一步空格，全部就位</text>
-          <g font-size="14.5" font-weight="600" fill="#1e242c">
-            <rect x="20" y="174" width="190" height="52" rx="10" fill="#ffffff" stroke="#1e242c" stroke-width="2.2"/>
-            <text x="115" y="205" text-anchor="middle" data-i18n="wfNew1">选中文件 + 按 Space</text>
-
-            <path d="M218 200 L256 200" stroke="#e34234" stroke-width="2.6"/>
-            <rect x="262" y="174" width="594" height="52" rx="10" fill="#fff2f0" stroke="#e34234" stroke-width="2.2"/>
-            <text x="559" y="205" text-anchor="middle" fill="#1e242c" data-i18n="wfNew2">40 套图源 + 3D 地形与回放 + ClimbPro + 航点相册 + 无损编辑 + 年度回顾</text>
-          </g>
-        </svg>
-
-        <!-- Mobile-native vertical workflow comparison -->
-        <div class="wf-mobile" aria-label="Workflow comparison">
-          <div class="wf-m-block">
-            <p class="wf-m-title" data-i18n-html="wfOldTitleHtml">传统<wbr>方式：<wbr>看<wbr>一条<wbr>轨<wbr>迹绕<wbr>四步</p>
-            <div class="wf-m-steps">
-              <div class="wf-m-pill" data-i18n="wfOld1">1. 打开桌面/网页工具</div>
-              <div class="wf-m-pill" data-i18n="wfOld2">2. 拖入或上传轨迹</div>
-              <div class="wf-m-pill" data-i18n="wfOld3">3. 手动切底图与剖面</div>
-              <div class="wf-m-pill wf-m-pill--warn" data-i18n="wfOld4">4. 换条轨迹再来一遍…</div>
+        <!-- Interactive Spacebar QuickLook Stage -->
+        <div class="space-stage" id="spaceStage" data-open="false">
+          <div class="stage-chrome">
+            <div class="stage-dots" aria-hidden="true">
+              <i></i><i></i><i></i>
             </div>
+            <span class="stage-path" id="stagePath">D:\Trails\2026-Archive\</span>
+            <button class="space-trigger" id="spaceTrigger" type="button" aria-pressed="false">
+              <kbd>Space</kbd>
+              <span id="spaceTriggerLabel" data-i18n="spaceOpen">展开预览</span>
+            </button>
           </div>
-          <hr class="wf-m-divider">
-          <div class="wf-m-block">
-            <p class="wf-m-title wf-m-title--accent" data-i18n-html="wfNewTitleHtml">一瞥<wbr>山：<wbr>一步<wbr>空格，<wbr>全部<wbr>就位</p>
-            <div class="wf-m-steps">
-              <div class="wf-m-pill wf-m-pill--key" data-i18n="wfNew1">选中文件 + 按 Space</div>
-              <div class="wf-m-pill wf-m-pill--accent" data-i18n="wfNew2">40 套图源 + 3D 地形与回放 + ClimbPro + 航点相册 + 无损编辑 + 年度回顾</div>
+
+          <div class="stage-body">
+            <!-- Explorer File List View -->
+            <div class="explorer-view" id="explorerView">
+              <div class="explorer-list" role="listbox" aria-label="Sample trail files">
+                <button type="button" class="explorer-row is-selected" data-file="0" role="option" aria-selected="true">
+                  <span class="file-ext ext-gpx">GPX</span>
+                  <span class="file-name">wugongshan-traverse-d1.gpx</span>
+                  <span class="file-meta" data-i18n="file0Meta">24.6 km · 4.2 MB</span>
+                </button>
+                <button type="button" class="explorer-row" data-file="1" role="option" aria-selected="false">
+                  <span class="file-ext ext-kmz">KMZ</span>
+                  <span class="file-name">gongga-west-camp-photos.kmz</span>
+                  <span class="file-meta" data-i18n="file1Meta">38.4 MB · 42 张照片</span>
+                </button>
+                <button type="button" class="explorer-row" data-file="2" role="option" aria-selected="false">
+                  <span class="file-ext ext-fit">FIT</span>
+                  <span class="file-name">moganshan-ultra-50k.fit</span>
+                  <span class="file-meta" data-i18n="file2Meta">50.2 km · 逐点心率</span>
+                </button>
+              </div>
+              <p class="stage-hint" data-i18n-html="stageHintClosed">
+                点选任意轨迹，再点击右上角或轻按键盘 <kbd>Space</kbd> 体验即时展开
+              </p>
+            </div>
+
+            <!-- Instant QuickLook Preview View -->
+            <div class="preview-view" id="previewView" hidden>
+              <div class="preview-grid">
+                <div class="preview-canvas">
+                  <svg id="previewSvg" viewBox="0 0 440 176" role="img" aria-label="Interactive trail elevation and route preview"></svg>
+                </div>
+                <div class="preview-metrics">
+                  <div class="pm-item">
+                    <span class="pm-label" data-i18n="pmDist">总里程</span>
+                    <strong class="pm-val" id="pmDist">24.6 km</strong>
+                  </div>
+                  <div class="pm-item">
+                    <span class="pm-label" data-i18n="pmGain">累计爬升</span>
+                    <strong class="pm-val pm-accent" id="pmGain">▲ 1,580 m</strong>
+                  </div>
+                  <div class="pm-item">
+                    <span class="pm-label" data-i18n="pmHighlightLabel">核心特征</span>
+                    <strong class="pm-val pm-sub" id="pmHighlight">ClimbPro · 11.4%</strong>
+                  </div>
+                  <div class="pm-files" role="group" aria-label="Switch preview file">
+                    <button type="button" class="pm-file-chip is-active" data-file="0">GPX</button>
+                    <button type="button" class="pm-file-chip" data-file="1">KMZ</button>
+                    <button type="button" class="pm-file-chip" data-file="2">FIT</button>
+                  </div>
+                </div>
+              </div>
+              <p class="stage-hint" data-i18n-html="stageHintOpen">
+                毫秒级本地解析，支持切换底部格式或再按 <kbd>Space</kbd> 回到文件列表
+              </p>
             </div>
           </div>
         </div>
-        <figcaption data-i18n="wfCaption">把重复的文件切换成本压缩为一次按键，把80%常用的户外路线整理留在预览窗口内完成。</figcaption>
-      </figure>
+      </div>
     </section>
 
-    <!-- Unobstructed 3D Mountain Band 2: Mt. Fuji -->
-    <div class="topo-vignette" data-topo="principles" aria-hidden="true"></div>
-
-    <!-- Headline KPIs & Hand-Drawn Animated Charts (#fig) -->
-    <section class="wrap-wide" id="fig">
-      <h2 data-i18n-html="figHeading">轻量<wbr>壳里<wbr>的<wbr>硬核<wbr>能<wbr>力</h2>
-      <p class="lead" data-i18n="figLead">不靠云端服务器，单靠本地离线引擎与按需懒加载，覆盖户外路线整理全链路。</p>
-
-      <div class="margin">
-        <div class="kpi kpi-accent">
-          <div class="kpi-head">
-            <span class="kpi-label"><i class="kpi-dot" style="background:#e34234"></i><em style="font-style:normal" data-i18n="kpi1Label">格式</em></span>
-            <span class="kpi-code" data-i18n="kpi1Code">FORMAT</span>
+    <!-- Section 2: 4-Scene Interactive Showcase Switcher -->
+    <section class="section" id="scenes" aria-labelledby="scenesHeading">
+      <div class="container">
+        <div class="section-head section-head--split">
+          <div>
+            <p class="section-kicker">SHOWCASE</p>
+            <h2 class="section-title" id="scenesHeading" data-i18n="scenesHeading">四个场景，一屏切换</h2>
           </div>
-          <strong>6</strong>
-          <span class="kpi-desc" data-i18n="kpi1">GPX · KML · KMZ · FIT · TCX · GeoJSON</span>
-        </div>
-        <div class="kpi">
-          <div class="kpi-head">
-            <span class="kpi-label"><i class="kpi-dot" style="background:#2e9e5b"></i><em style="font-style:normal" data-i18n="kpi2Label">图源</em></span>
-            <span class="kpi-code" data-i18n="kpi2Code">MAPS</span>
+
+          <div class="scene-tabs" id="sceneTabs" role="tablist" aria-label="Real preview scenes">
+            <button type="button" class="scene-tab is-active" role="tab" aria-selected="true" data-scene="0" data-i18n="tab0">01 坡度与回放</button>
+            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="1" data-i18n="tab1">02 航点与相册</button>
+            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="2" data-i18n="tab2">03 无损编辑</button>
+            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="3" data-i18n="tab3">04 年度回顾</button>
           </div>
-          <strong>40</strong>
-          <span class="kpi-desc" data-i18n="kpi2">7&nbsp;套内置+33&nbsp;套预设+3&nbsp;套叠层</span>
         </div>
-        <div class="kpi">
-          <div class="kpi-head">
-            <span class="kpi-label"><i class="kpi-dot" style="background:#2d7dd2"></i><em style="font-style:normal" data-i18n="kpi3Label">图文</em></span>
-            <span class="kpi-code" data-i18n="kpi3Code">KMZ</span>
+
+        <div class="showcase-card">
+          <div class="showcase-media">
+            <a class="showcase-frame" id="sceneLightboxLink" href="assets/case-climbpro.webp" aria-label="View full resolution screenshot">
+              <img id="sceneImg" src="assets/case-climbpro.webp" alt="ClimbPro elevation profile and Swiss Paper theme preview">
+              <span class="zoom-pill" data-i18n="zoomLabel">点击查看原图 ↗</span>
+            </a>
           </div>
-          <strong>1&nbsp;GB</strong>
-          <span class="kpi-desc" data-i18n="kpi3">最高1000&nbsp;张内嵌照片离线直览</span>
-        </div>
-        <div class="kpi kpi-accent">
-          <div class="kpi-head">
-            <span class="kpi-label"><i class="kpi-dot" style="background:#1e3250"></i><em style="font-style:normal" data-i18n="kpi4Label">地形</em></span>
-            <span class="kpi-code" data-i18n="kpi4Code">RELIEF</span>
+
+          <div class="showcase-info">
+            <div class="showcase-copy">
+              <div class="showcase-title-row">
+                <h3 id="sceneTitle" data-i18n="scene0Title">主坡段一眼看穿，2D/3D 流畅回放</h3>
+                <span class="showcase-badge" id="sceneBadge" data-i18n="scene0Badge">ClimbPro · 瑞士纸境 · 多日分段 D1/D2</span>
+              </div>
+              <p class="showcase-desc" id="sceneDesc" data-i18n="scene0Desc">
+                自动识别主爬坡段并按坡度着彩，支持区间刷选、离线日照带、2D/3D 动态跟拍（H/J/K 穿梭与 6 款图标）及每公里心率分段，出发前摸透每一处难点。
+              </p>
+            </div>
+
+            <div class="showcase-nav" aria-label="Step scenes">
+              <button type="button" class="step-arrow" id="scenePrev" aria-label="Previous scene">←</button>
+              <span class="step-counter" id="sceneCounter">01 / 04</span>
+              <button type="button" class="step-arrow" id="sceneNext" aria-label="Next scene">→</button>
+            </div>
           </div>
-          <strong>3D</strong>
-          <span class="kpi-desc" data-i18n="kpi4">按需3D地形与回放，退出释显存</span>
-        </div>
-      </div>
-
-      <div class="panels" id="chartPanels">
-        <!-- Chart 1: Steps to preview a track -->
-        <div class="chart-card">
-          <h3 data-i18n-html="c1Title">查看单条<wbr>轨迹<wbr>的<wbr>操作<wbr>步数</h3>
-          <p class="chart-sub" data-i18n="c1Sub">越少越顺手（从文件夹选中到看到地图与海拔剖面）</p>
-          <svg class="chart-svg" viewBox="0 0 400 220" role="img" aria-label="Steps to inspect one track comparison">
-            <g filter="url(#rough)">
-              <line x1="36" y1="176" x2="378" y2="176" stroke="#1e242c" stroke-width="2"/>
-              <line x1="36" y1="36" x2="378" y2="36" stroke="#e3ebf6" stroke-width="1" stroke-dasharray="4 4"/>
-              <line x1="36" y1="106" x2="378" y2="106" stroke="#e3ebf6" stroke-width="1" stroke-dasharray="4 4"/>
-
-              <!-- Bar 1: Web map -->
-              <rect class="bar-rect" data-base="176" data-h="140" data-delay="0" x="62" y="176" width="66" height="0" rx="4" fill="url(#hatch)" stroke="#5d6470" stroke-width="1.8"/>
-              <text class="bar-val" x="95" y="26" text-anchor="middle" font-family="Caveat, cursive" font-size="22" font-weight="700" fill="#5d6470">5 steps</text>
-              <text x="95" y="198" text-anchor="middle" font-size="13.5" fill="#5d6470" data-i18n="c1Bar1">网页上传</text>
-
-              <!-- Bar 2: Desktop GIS -->
-              <rect class="bar-rect" data-base="176" data-h="112" data-delay="140" x="168" y="176" width="66" height="0" rx="4" fill="#c7ccd3" stroke="#5d6470" stroke-width="1.8"/>
-              <text class="bar-val" x="201" y="54" text-anchor="middle" font-family="Caveat, cursive" font-size="22" font-weight="700" fill="#5d6470">4 steps</text>
-              <text x="201" y="198" text-anchor="middle" font-size="13.5" fill="#5d6470" data-i18n="c1Bar2">桌面软件</text>
-
-              <!-- Bar 3: TrailViewer -->
-              <rect class="bar-rect" data-base="176" data-h="28" data-delay="280" x="274" y="176" width="66" height="0" rx="4" fill="#e34234" stroke="#b82c20" stroke-width="1.8"/>
-              <text class="bar-val" x="307" y="136" text-anchor="middle" font-family="Caveat, cursive" font-size="24" font-weight="700" fill="#e34234">1 press!</text>
-              <text x="307" y="198" text-anchor="middle" font-size="14" font-weight="700" fill="#e34234" data-i18n="barBrand">一瞥山</text>
-            </g>
-          </svg>
-        </div>
-
-        <!-- Chart 2: Built-in outdoor capability coverage -->
-        <div class="chart-card">
-          <h3 data-i18n-html="c2Title">内置户<wbr>外分析<wbr>与<wbr>编辑能<wbr>力项</h3>
-          <p class="chart-sub" data-i18n="c2Sub">涵盖6格式解析、40套图源、ClimbPro、3D回放、灯箱、无损编辑与年度回顾</p>
-          <svg class="chart-svg" viewBox="0 0 400 220" role="img" aria-label="Built-in capability coverage comparison">
-            <g filter="url(#rough)">
-              <line x1="36" y1="176" x2="378" y2="176" stroke="#1e242c" stroke-width="2"/>
-              <line x1="36" y1="36" x2="378" y2="36" stroke="#e3ebf6" stroke-width="1" stroke-dasharray="4 4"/>
-              <line x1="36" y1="106" x2="378" y2="106" stroke="#e3ebf6" stroke-width="1" stroke-dasharray="4 4"/>
-
-              <!-- Bar 1: Raw XML -->
-              <rect class="bar-rect" data-base="176" data-h="12" data-delay="80" x="62" y="176" width="66" height="0" rx="4" fill="url(#dots)" stroke="#5d6470" stroke-width="1.6"/>
-              <text class="bar-val" x="95" y="154" text-anchor="middle" font-family="Caveat, cursive" font-size="22" font-weight="700" fill="#5d6470">1</text>
-              <text x="95" y="198" text-anchor="middle" font-size="13.5" fill="#5d6470" data-i18n="c2Bar1">默认文本预览</text>
-
-              <!-- Bar 2: Basic GPX viewer -->
-              <rect class="bar-rect" data-base="176" data-h="46" data-delay="220" x="168" y="176" width="66" height="0" rx="4" fill="url(#hatch)" stroke="#5d6470" stroke-width="1.8"/>
-              <text class="bar-val" x="201" y="120" text-anchor="middle" font-family="Caveat, cursive" font-size="22" font-weight="700" fill="#5d6470">4</text>
-              <text x="201" y="198" text-anchor="middle" font-size="13.5" fill="#5d6470" data-i18n="c2Bar2">基础轨迹查看</text>
-
-              <!-- Bar 3: TrailViewer -->
-              <rect class="bar-rect" data-base="176" data-h="140" data-delay="360" x="274" y="176" width="66" height="0" rx="4" fill="#e34234" stroke="#b82c20" stroke-width="1.8"/>
-              <text class="bar-val" x="307" y="25" text-anchor="middle" font-family="Caveat, cursive" font-size="24" font-weight="700" fill="#e34234">16+</text>
-              <text x="307" y="198" text-anchor="middle" font-size="14" font-weight="700" fill="#e34234" data-i18n="barBrand">一瞥山</text>
-            </g>
-          </svg>
         </div>
       </div>
     </section>
 
-    <!-- Unobstructed 3D Mountain Band 3: Minya Konka (Gongga) -->
-    <div class="topo-vignette" data-topo="fig" aria-hidden="true"></div>
+    <!-- Section 3: Quiet 3-Column Pillars + Tabular Metrics -->
+    <section class="section" id="highlights" aria-labelledby="highlightsHeading">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">PRINCIPLES</p>
+          <h2 class="section-title" id="highlightsHeading" data-i18n="highlightsHeading">安静克制，但能力完整</h2>
+        </div>
 
-    <!-- Four Cases, Up Close (.cases) -->
-    <section class="wrap-wide" id="cases">
-      <h2 data-i18n-html="casesHeading">四个<wbr>场景，<wbr>近<wbr>看细节</h2>
-      <p class="lead" data-i18n="casesLead">以下均为Windows实机预览截图，点击任意图片可放大查看全分辨率细节。</p>
+        <div class="pillars-grid">
+          <article class="pillar">
+            <span class="pillar-num">01</span>
+            <h3 data-i18n="p1Title">不打断文件流</h3>
+            <p data-i18n="p1Desc">不离开 Windows 资源管理器，按 Space 秒开预览，方向键连看相邻轨迹，高频操作与中英/公英制切换全键盘可达。</p>
+          </article>
+          <article class="pillar">
+            <span class="pillar-num">02</span>
+            <h3 data-i18n="p2Title">纯本地高性能引擎</h3>
+            <p data-i18n="p2Desc">原始轨迹零上传，支持最高 1088 MB 离线图文 KMZ 直览；3D 地形按需加载、退出释放显存，日常预览轻盈无感。</p>
+          </article>
+          <article class="pillar">
+            <span class="pillar-num">03</span>
+            <h3 data-i18n="p3Title">预览即轻量工作台</h3>
+            <p data-i18n="p3Desc">不止于看图：内置 ClimbPro、剪辑拼接、DEM 补高程、吸附测距与 8 张 9:16 年度回顾海报，常用整理一屏闭环。</p>
+          </article>
+        </div>
 
-      <div class="cases">
-        <figure class="case-item">
-          <div class="case-head">
-            <h3 data-i18n-html="case1Title">主坡<wbr>段<wbr>一眼<wbr>看穿，<wbr>不必猜<wbr>哪里<wbr>最虐</h3>
-            <span class="case-tag" data-i18n="case1Tag">ClimbPro · 瑞士纸境 · 多日行程 D1/D2</span>
+        <div class="metrics-strip">
+          <div class="metric-cell">
+            <strong>6</strong>
+            <span data-i18n="m1Label">原生支持轨迹格式</span>
           </div>
-          <a class="case-frame" href="assets/case-climbpro.webp" data-lightbox="true">
-            <img src="assets/case-climbpro.webp" alt="ClimbPro main climbs, Swiss Paper theme and multi-day elevation profile" loading="lazy">
-          </a>
-          <figcaption class="case-cap" data-i18n="case1Cap">
-            海拔剖面自动识别ClimbPro主爬坡段并按坡度着彩，支持区间拖拽刷选、离线日照带、重装多日分段与2D/3D动态回放（H/J/K穿梭与6款活态图标）；搭配每公里分段表与逐点心率叠加，出发前就能把难点路段摸透。
-          </figcaption>
-        </figure>
-
-        <figure class="case-item">
-          <div class="case-head">
-            <h3 data-i18n-html="case2Title">航<wbr>点<wbr>相册与<wbr>语义<wbr>筛选，<wbr>补给<wbr>下撤<wbr>不漏<wbr>看</h3>
-            <span class="case-tag" data-i18n="case2Tag">液态玻璃 · 4:3 照片卡 · 800% 灯箱</span>
+          <div class="metric-cell">
+            <strong>40</strong>
+            <span data-i18n="m2Label">内置与预设图源叠层</span>
           </div>
-          <a class="case-frame" href="assets/case-waypoints.webp" data-lightbox="true">
-            <img src="assets/case-waypoints.webp" alt="Waypoint photo cards, supply semantic filtering and Liquid Glass theme" loading="lazy">
-          </a>
-          <figcaption class="case-cap" data-i18n="case2Cap">
-            按路线顺序浏览航点图钉与竖幅4:3照片卡片，点击进入最高800%缩放全览灯箱；自动识别水源、营地、补给、危险与下撤语义，搭配支持明暗浓度调节的液态玻璃等7套界面主题，看图查点清透顺手。
-          </figcaption>
-        </figure>
-
-        <figure class="case-item">
-          <div class="case-head">
-            <h3 data-i18n-html="case3Title">原<wbr>地<wbr>无损<wbr>编辑，<wbr>告别<wbr>为<wbr>剪<wbr>一段<wbr>线开<wbr>专业<wbr>软件</h3>
-            <span class="case-tag" data-i18n="case3Tag">裁剪拆分 · DEM 补海拔 · 自动留存 .bak</span>
+          <div class="metric-cell">
+            <strong>1 GB</strong>
+            <span data-i18n="m3Label">KMZ 离线图文包上限</span>
           </div>
-          <a class="case-frame" href="assets/case-editor.webp" data-lightbox="true">
-            <img src="assets/case-editor.webp" alt="Non-destructive trail editor with split and trim tools" loading="lazy">
-          </a>
-          <figcaption class="case-cap" data-i18n="case3Cap">
-            工具箱一键切入编辑器：支持剖面裁剪、点击拆分、外部轨迹拼接、漂移清洗、AWS Terrarium DEM一键补全海拔、手绘补线与航点批量工具，并支持40套图源统一管理（含GCJ-02火星坐标纠偏）与6格式导出，覆写原文件自动留存.bak备份。
-          </figcaption>
-        </figure>
-
-        <figure class="case-item">
-          <div class="case-head">
-            <h3 data-i18n-html="case4Title">年度<wbr>轨迹<wbr>回顾，<wbr>一年<wbr>山野<wbr>一屏<wbr>成图</h3>
-            <span class="case-tag" data-i18n="case4Tag">8 张 9:16 路牌海报 · 4 套主题 · 隐私模式</span>
+          <div class="metric-cell">
+            <strong>7</strong>
+            <span data-i18n="m4Label">明暗与液态界面主题</span>
           </div>
-          <a class="case-frame" href="assets/case-recap.webp" data-lightbox="true">
-            <img src="assets/case-recap.webp" alt="Full-screen Annual Recap with 8 portrait trail-signpost posters in Glass theme" loading="lazy">
-          </a>
-          <figcaption class="case-cap" data-i18n="case4Cap">
-            叠入多条轨迹即可全屏打开个人年度轨迹回顾，自动清洗漂移与车程并生成8张1080×1920登山路牌海报——涵盖年度封面、省界与世界足迹、海拔区间、月度与52周热力图、巅峰一役地形图、24小时时段、心率记录与徒步画像；提供液态/暗夜/雪线/蓝调4套主题、一键隐私脱敏、源文件批量规范改名与PNG导出。
-          </figcaption>
-        </figure>
+        </div>
       </div>
     </section>
 
-    <!-- Unobstructed 3D Mountain Band 4: Mont Blanc -->
-    <div class="topo-vignette" data-topo="formats" aria-hidden="true"></div>
+    <!-- Section 4: Minimal Hairline 6-Format Matrix -->
+    <section class="section" id="formats" aria-labelledby="formatsHeading">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">FORMATS</p>
+          <h2 class="section-title" id="formatsHeading" data-i18n="formatsHeading">6 种格式，开箱即读</h2>
+          <p class="section-lead" data-i18n="formatsLead">主流户外路线与运动手表格式即选即看，并支持跨格式无损导出。</p>
+        </div>
 
-    <!-- All Formats Table (.all) -->
-    <section class="wrap-wide" id="formats">
-      <h2 data-i18n-html="tableHeading">格式<wbr>与能力<wbr>全览</h2>
-      <p class="lead" data-i18n="tableLead">主流户外与运动记录格式即选即看，并支持跨格式无损导出。</p>
-      <p class="table-swipe-hint" data-i18n="tableSwipe">← 左右滑动查看完整能力 →</p>
-
-      <div class="table-wrap">
-        <table class="booktabs">
-          <thead>
-            <tr>
-              <th data-i18n="thFmt">格式</th>
-              <th data-i18n="thLimit">单文件上限</th>
-              <th data-i18n="thTrack">轨迹与海拔</th>
-              <th data-i18n="thHr">逐点心率</th>
-              <th data-i18n="thPhoto">航点与照片</th>
-              <th data-i18n="thSave">编辑导出 / 原地覆写</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr class="hl-row">
-              <td>GPX 1.0 / 1.1</td>
-              <td>64&nbsp;MB</td>
-              <td class="yes-red">✓</td>
-              <td class="yes-red">✓</td>
-              <td class="yes-red" data-i18n="tdGpxPhoto">航点+外链照片</td>
-              <td class="yes-red" data-i18n="tdOverwrite">导出+原地覆写(.bak)</td>
-            </tr>
-            <tr class="hl-row">
-              <td>KML 2.2</td>
-              <td>64&nbsp;MB</td>
-              <td class="yes-red">✓</td>
-              <td class="yes-red">✓</td>
-              <td class="yes-red" data-i18n="tdKmlPhoto">航点+外链照片</td>
-              <td class="yes-red" data-i18n="tdOverwrite">导出+原地覆写(.bak)</td>
-            </tr>
-            <tr class="hl-row">
-              <td>KMZ</td>
-              <td>1088&nbsp;MB</td>
-              <td class="yes-red">✓</td>
-              <td class="yes-red">✓</td>
-              <td class="yes-red" data-i18n="tdKmzPhoto">内嵌(1000&nbsp;张)+外链</td>
-              <td class="yes-red" data-i18n="tdKmzSave">离线打包覆写(.bak)</td>
-            </tr>
-            <tr>
-              <td>FIT</td>
-              <td>64&nbsp;MB</td>
-              <td class="yes">✓</td>
-              <td class="yes">✓</td>
-              <td class="yes" data-i18n="tdFitPhoto">路线点/暂停拆段/室内摘要</td>
-              <td data-i18n="tdExportOther">另存为GPX/KML/CSV等</td>
-            </tr>
-            <tr>
-              <td>TCX</td>
-              <td>64&nbsp;MB</td>
-              <td class="yes">✓</td>
-              <td class="yes">✓</td>
-              <td class="yes" data-i18n="tdTcxPhoto">航点(CoursePoint)</td>
-              <td data-i18n="tdExportSelf">另存为TCX（需含时间戳）</td>
-            </tr>
-            <tr>
-              <td>GeoJSON</td>
-              <td>64&nbsp;MB</td>
-              <td class="yes">✓</td>
-              <td class="yes" data-i18n="tdGeoHr">✓(扩展属性)</td>
-              <td class="yes" data-i18n="tdGeoPhoto">点位与多边形区域</td>
-              <td data-i18n="tdExportGeo">另存为GeoJSON/CSV等</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="matrix-wrap">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th data-i18n="thFmt">格式</th>
+                <th data-i18n="thLimit">单文件上限</th>
+                <th data-i18n="thTrack">轨迹与海拔</th>
+                <th data-i18n="thHr">逐点心率</th>
+                <th data-i18n="thPhoto">航点与照片</th>
+                <th data-i18n="thSave">编辑导出 / 原地覆写</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="fmt-code">GPX 1.0 / 1.1</span></td>
+                <td class="num">64 MB</td>
+                <td class="check">✓</td>
+                <td class="check">✓</td>
+                <td data-i18n="tdGpxPhoto">航点 + 外链照片</td>
+                <td class="accent-cell" data-i18n="tdOverwrite">导出 + 原地覆写 (.bak)</td>
+              </tr>
+              <tr>
+                <td><span class="fmt-code">KML 2.2</span></td>
+                <td class="num">64 MB</td>
+                <td class="check">✓</td>
+                <td class="check">✓</td>
+                <td data-i18n="tdKmlPhoto">航点 + 外链照片</td>
+                <td class="accent-cell" data-i18n="tdOverwrite">导出 + 原地覆写 (.bak)</td>
+              </tr>
+              <tr>
+                <td><span class="fmt-code">KMZ</span></td>
+                <td class="num">1088 MB</td>
+                <td class="check">✓</td>
+                <td class="check">✓</td>
+                <td data-i18n="tdKmzPhoto">内嵌 (1000 张) + 外链</td>
+                <td class="accent-cell" data-i18n="tdKmzSave">离线打包覆写 (.bak)</td>
+              </tr>
+              <tr>
+                <td><span class="fmt-code">FIT</span></td>
+                <td class="num">64 MB</td>
+                <td class="check">✓</td>
+                <td class="check">✓</td>
+                <td data-i18n="tdFitPhoto">路线点 / 暂停拆段 / 室内摘要</td>
+                <td data-i18n="tdExportOther">另存为 GPX / KML / CSV 等</td>
+              </tr>
+              <tr>
+                <td><span class="fmt-code">TCX</span></td>
+                <td class="num">64 MB</td>
+                <td class="check">✓</td>
+                <td class="check">✓</td>
+                <td data-i18n="tdTcxPhoto">航点 (CoursePoint)</td>
+                <td data-i18n="tdExportSelf">另存为 TCX（需含时间戳）</td>
+              </tr>
+              <tr>
+                <td><span class="fmt-code">GeoJSON</span></td>
+                <td class="num">64 MB</td>
+                <td class="check">✓</td>
+                <td data-i18n="tdGeoHr">✓ (扩展属性)</td>
+                <td data-i18n="tdGeoPhoto">点位与多边形区域</td>
+                <td data-i18n="tdExportGeo">另存为 GeoJSON / CSV 等</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
-    <!-- Panoramic 3D Mountain Finale: Mt. Everest (100% unobstructed above closing manifesto) -->
-    <div class="topo-vignette topo-vignette--pano" data-topo="install" aria-hidden="true"></div>
+    <!-- Section 5: One-Minute Install & Minimal Footer -->
+    <section class="section section--install" id="install" aria-labelledby="installHeading">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">GET STARTED</p>
+          <h2 class="section-title" id="installHeading" data-i18n="installHeading">一分钟完成安装</h2>
+        </div>
 
-    <!-- Closing Manifesto & Quick Install -->
-    <section class="wrap" id="install">
-      <h2 data-i18n-html="closingHeading">出发<wbr>之前</h2>
-      <p data-i18n="closingP">
-        好工具不该抢戏。当你整理周末的重装计划、回看去年翻过的垭口，或者筛选比赛提供的多组GPX文件包时，它就在资源管理器的空格键下面安静等着你。
-      </p>
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-tag">STEP 01</span>
+            <h3 data-i18n="step1Title">安装宿主 QuickLook</h3>
+            <p data-i18n="step1Desc">已安装可跳过。运行下方 winget 命令，或直接从 Microsoft Store 获取。</p>
+          </div>
+          <div class="step-card">
+            <span class="step-tag">STEP 02</span>
+            <h3 data-i18n="step2Title">下载最新 .qlplugin</h3>
+            <p data-i18n="step2Desc">前往 GitHub Releases 或 GitCode 国内镜像，下载最新插件安装包。</p>
+          </div>
+          <div class="step-card">
+            <span class="step-tag">STEP 03</span>
+            <h3 data-i18n="step3Title">选中按 Space 安装</h3>
+            <p data-i18n="step3Desc">选中安装包按空格并重启 QuickLook，之后选中任意轨迹按空格即看。</p>
+          </div>
+        </div>
 
-      <blockquote class="closing" data-i18n-html="closingQuote">
-        「最好<wbr>的<wbr>轨迹<wbr>工具，<wbr>是<wbr>让<wbr>你<em>不用<wbr>打开</em><wbr>的<wbr>那个。」
-      </blockquote>
-
-      <h2 data-i18n-html="installHeading">一<wbr>分钟<wbr>安装</h2>
-      <div class="install-box">
-        <ol class="install-steps">
-          <li data-i18n-html="step1">先安装宿主软件 <strong>QuickLook</strong>（已安装可跳过），在终端运行下方命令，或从 Microsoft Store 安装。</li>
-          <li data-i18n-html="step2">前往 <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener">GitHub Releases</a> 或 <a href="https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases" target="_blank" rel="noopener">GitCode 国内镜像</a> 下载最新 <code>.qlplugin</code> 安装包。</li>
-          <li data-i18n-html="step3">选中 <code>.qlplugin</code> 按 <kbd>Space</kbd> 安装并重启 QuickLook，之后选中任意轨迹文件按 <kbd>Space</kbd> 即可预览。</li>
-        </ol>
-
-        <div class="cmd-row">
+        <div class="cmd-bar">
           <code id="installCmd">winget install QL-Win.QuickLook</code>
           <button class="copy-btn" id="copyBtn" type="button" data-i18n="copyBtn">复制命令</button>
         </div>
+
+        <div class="install-links">
+          <a class="btn btn-primary" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener" data-i18n="linkGhRelease">GitHub Releases ↗</a>
+          <a class="btn btn-secondary" href="https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases" target="_blank" rel="noopener" data-i18n="linkGitcode">GitCode 国内镜像 ↗</a>
+          <a class="btn btn-secondary" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/blob/main/docs/USAGE.md" target="_blank" rel="noopener" data-i18n="linkUsage">完整使用手册 ↗</a>
+        </div>
+
+        <p class="manifesto" data-i18n="manifesto">「最好的轨迹工具，是让你不用打开的那个。」</p>
       </div>
     </section>
   </main>
 
-  <footer class="site-foot">
-    <span data-i18n="footLeft">一瞥山 · QuickLook.Plugin.TrailViewer · GPL-3.0 开源协议 · 零轨迹上传</span>
-    <span>
-      <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer" target="_blank" rel="noopener">GitHub</a> ·
-      <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener" data-i18n="footReleases">发布页</a> ·
-      <a href="https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases" target="_blank" rel="noopener" data-i18n="footGitcode">GitCode 镜像</a> ·
-      <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/blob/main/docs/USAGE.md" target="_blank" rel="noopener" data-i18n="footDocs">使用文档</a>
-    </span>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span data-i18n="footLeft">一瞥山 · QuickLook.Plugin.TrailViewer · GPL-3.0 开源协议 · 零轨迹上传</span>
+      <div class="footer-links">
+        <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener" data-i18n="footReleases">发布页</a>
+        <a href="https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases" target="_blank" rel="noopener" data-i18n="footGitcode">GitCode 镜像</a>
+        <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/blob/main/docs/USAGE.md" target="_blank" rel="noopener" data-i18n="footDocs">使用文档</a>
+      </div>
+    </div>
   </footer>
 
-  <!-- Full-Res Screenshot Lightbox -->
-  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Full resolution screenshot">
-    <div class="lightbox-inner">
+  <!-- Full-Resolution Screenshot Lightbox -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Full resolution screenshot" hidden>
+    <div class="lightbox-dialog">
       <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close">×</button>
       <img id="lightboxImg" src="" alt="">
     </div>
   </div>
 
-  <script src="topo-data.js?v=20261227a"></script>
-  <script src="app.js?v=20261227a"></script>
+  <script src="topo-data.js?v=20261229a"></script>
+  <script src="app.js?v=20261229a"></script>
 </body>
 </html>
