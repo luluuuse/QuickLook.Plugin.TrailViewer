@@ -20,14 +20,13 @@
       metaOpenSource: 'GPL-3.0 开源',
       spaceOpen: '展开预览',
       spaceClose: '收起预览',
-      file0Meta: '24.6 km · 4.2 MB',
-      file1Meta: '38.4 MB · 42 张照片',
-      file2Meta: '50.2 km · 逐点心率',
-      stageHintClosed: '点选任意轨迹，再点击右上角或轻按键盘 <kbd>Space</kbd> 体验即时展开',
-      stageHintOpen: '毫秒级本地解析，支持切换底部格式或再按 <kbd>Space</kbd> 回到文件列表',
-      pmDist: '总里程',
-      pmGain: '累计爬升',
-      pmHighlightLabel: '核心特征',
+      openNewTab: '新窗口打开 ↗',
+      viewerLoading: '正在载入实机预览…',
+      file0Meta: '7.7 km · GPX',
+      file1Meta: '65.6 km · KML · 171 航点',
+      file2Meta: '19.7 km · FIT · 运动手表',
+      stageHintClosed: '点选任意轨迹，再点击右上角或轻按键盘 <kbd>Space</kbd> 体验实机预览',
+      stageHintOpen: '实机嵌入式 TrailViewer，支持缩放、坡度剖面与图源切换；按 <kbd>Space</kbd> 或右上角收起',
       scenesHeading: '四个场景，一屏切换',
       tab0: '01 坡度与回放',
       tab1: '02 航点与相册',
@@ -106,14 +105,13 @@
       metaOpenSource: 'GPL-3.0 Open Source',
       spaceOpen: 'Preview',
       spaceClose: 'Close',
-      file0Meta: '24.6 km · 4.2 MB',
-      file1Meta: '38.4 MB · 42 photos',
-      file2Meta: '50.2 km · Heart rate',
-      stageHintClosed: 'Select a file, then click above or press <kbd>Space</kbd> to preview instantly',
-      stageHintOpen: 'Local parsing in milliseconds — switch formats below or press <kbd>Space</kbd> to close',
-      pmDist: 'Distance',
-      pmGain: 'Elev Gain',
-      pmHighlightLabel: 'Highlight',
+      openNewTab: 'Open in new tab ↗',
+      viewerLoading: 'Loading live preview…',
+      file0Meta: '7.7 km · GPX',
+      file1Meta: '65.6 km · KML · 171 waypoints',
+      file2Meta: '19.7 km · FIT · Sports watch',
+      stageHintClosed: 'Select a file, then click above or press <kbd>Space</kbd> for a live preview',
+      stageHintOpen: 'Live embedded TrailViewer — zoom, inspect climbs, or press <kbd>Space</kbd> to close',
       scenesHeading: 'Four scenes, one calm stage',
       tab0: '01 Climbs & Replay',
       tab1: '02 Waypoints & Photos',
@@ -176,42 +174,26 @@
     },
   };
 
-  const SAMPLE_FILES = [
+  const VIEWER_VER = '1.76.0';
+
+  const DEMO_TRACKS = [
     {
-      name: 'wugongshan-traverse-d1.gpx',
-      header: 'wugongshan-traverse-d1.gpx · 24.6 km · ▲ 1,580 m',
-      dist: '24.6 km',
-      gain: '▲ 1,580 m',
-      zhHighlight: 'ClimbPro · 11.4% 主坡',
-      enHighlight: 'ClimbPro · 11.4% peak',
-      route: 'M24 98 C78 90, 118 28, 186 46 C250 62, 294 18, 356 32 C386 38, 404 56, 418 66',
-      area: 'M24 152 L84 140 L146 118 L208 130 L282 106 L354 122 L418 152 Z',
-      line: 'M24 152 L84 140 L146 118 L208 130 L282 106 L354 122 L418 152',
-      label: 'ClimbPro · 40 Maps · 3D Relief',
+      file: 'wugongshan-d1.gpx',
+      ext: 'GPX',
+      zhHeader: 'wugongshan-d1.gpx · 7.7 km · 武功山沈明线 D1',
+      enHeader: 'wugongshan-d1.gpx · 7.7 km · Wugongshan Traverse D1',
     },
     {
-      name: 'gongga-west-camp-photos.kmz',
-      header: 'gongga-west-camp-photos.kmz · 38.4 MB · 42 photos',
-      dist: '31.8 km',
-      gain: '▲ 1,940 m',
-      zhHighlight: '42 张内嵌照片 · 800% 灯箱',
-      enHighlight: '42 embedded photos · 800%',
-      route: 'M24 104 C92 70, 148 92, 212 42 C268 18, 330 62, 418 28',
-      area: 'M24 152 L96 132 L166 138 L228 112 L302 126 L364 102 L418 152 Z',
-      line: 'M24 152 L96 132 L166 138 L228 112 L302 126 L364 102 L418 152',
-      label: 'Offline KMZ · Water / Camp / Bailout',
+      file: 'wutai-loop.kml',
+      ext: 'KML',
+      zhHeader: 'wutai-loop.kml · 65.6 km · 171 航点',
+      enHeader: 'wutai-loop.kml · 65.6 km · 171 waypoints',
     },
     {
-      name: 'moganshan-ultra-50k.fit',
-      header: 'moganshan-ultra-50k.fit · 50.2 km · 154 bpm avg',
-      dist: '50.2 km',
-      gain: '▲ 2,420 m',
-      zhHighlight: '154 bpm · 自动暂停拆段',
-      enHighlight: '154 bpm · Auto pause-split',
-      route: 'M24 84 C74 42, 134 94, 198 54 C256 20, 318 86, 372 44 C394 28, 408 38, 418 46',
-      area: 'M24 152 L76 124 L138 142 L202 116 L268 100 L330 132 L382 110 L418 152 Z',
-      line: 'M24 152 L76 124 L138 142 L202 116 L268 100 L330 132 L382 110 L418 152',
-      label: 'Garmin FIT · Per-km Splits & HR',
+      file: 'shuangfeng-loop.fit',
+      ext: 'FIT',
+      zhHeader: 'shuangfeng-loop.fit · 19.7 km · 运动手表',
+      enHeader: 'shuangfeng-loop.fit · 19.7 km · Sports watch',
     },
   ];
 
@@ -308,6 +290,7 @@
         localStorage.setItem('tv_site_theme', resolved);
       } catch (_) {}
     }
+    syncViewerIframe();
   }
 
   themeToggle.addEventListener('click', () => {
@@ -348,54 +331,73 @@
     `;
   }
 
-  // ---------- Interactive Spacebar Stage ----------
+  // ---------- Interactive Spacebar Stage (Lazy Embedded Real TrailViewer) ----------
   const spaceStage = document.getElementById('spaceStage');
   const stagePath = document.getElementById('stagePath');
+  const stageExpandedTools = document.getElementById('stageExpandedTools');
+  const stageExtLink = document.getElementById('stageExtLink');
   const spaceTrigger = document.getElementById('spaceTrigger');
   const spaceTriggerLabel = document.getElementById('spaceTriggerLabel');
   const explorerView = document.getElementById('explorerView');
   const previewView = document.getElementById('previewView');
-  const previewSvg = document.getElementById('previewSvg');
-  const pmDist = document.getElementById('pmDist');
-  const pmGain = document.getElementById('pmGain');
-  const pmHighlight = document.getElementById('pmHighlight');
+  const viewerFrameWrap = document.getElementById('viewerFrameWrap');
+  const viewerLoading = document.getElementById('viewerLoading');
   const explorerRows = Array.from(document.querySelectorAll('.explorer-row'));
-  const pmChips = Array.from(document.querySelectorAll('.pm-file-chip'));
+  const stagePills = Array.from(document.querySelectorAll('.stage-pill'));
 
-  function renderPreviewGraphic(file) {
-    previewSvg.innerHTML = `
-      <defs>
-        <linearGradient id="stageSlope" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#1f8b4c"/>
-          <stop offset="48%" stop-color="#eab308"/>
-          <stop offset="100%" stop-color="#dc3b2e"/>
-        </linearGradient>
-        <linearGradient id="stageFill" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#dc3b2e" stop-opacity="0.24"/>
-          <stop offset="100%" stop-color="#dc3b2e" stop-opacity="0.01"/>
-        </linearGradient>
-      </defs>
-      <path d="M18 92 Q125 36 225 60 T422 36" fill="none" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="4 4"/>
-      <path d="${file.route}" fill="none" stroke="url(#stageSlope)" stroke-width="4.2" stroke-linecap="round"/>
-      <circle cx="24" cy="98" r="4.5" fill="#1f8b4c"/>
-      <circle cx="418" cy="46" r="4.5" fill="#dc3b2e"/>
-      <path d="${file.area}" fill="url(#stageFill)"/>
-      <path d="${file.line}" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round"/>
-      <rect x="24" y="158" width="66" height="4" rx="2" fill="var(--subtle)" opacity="0.45"/>
-      <rect x="94" y="158" width="252" height="4" rx="2" fill="#eab308" opacity="0.85"/>
-      <rect x="350" y="158" width="68" height="4" rx="2" fill="var(--subtle)" opacity="0.45"/>
-      <text x="24" y="18" font-family="ui-monospace, monospace" font-size="11.5" fill="var(--subtle)">${file.label}</text>
-    `;
+  let viewerIframe = null;
+  let loadedViewerUrl = '';
+
+  function buildViewerUrl(trackIndex) {
+    const track = DEMO_TRACKS[trackIndex] || DEMO_TRACKS[0];
+    const viewerTheme = document.documentElement.dataset.theme === 'dark' ? 'slate' : 'swiss';
+    return (
+      `demo/viewer/index.html?src=../tracks/${encodeURIComponent(track.file)}` +
+      `&name=${encodeURIComponent(track.file)}` +
+      `&lang=${currentLang}` +
+      `&theme=${viewerTheme}` +
+      `&suggestRegion=0&ver=${VIEWER_VER}`
+    );
+  }
+
+  function ensureViewerIframe() {
+    if (viewerIframe) return viewerIframe;
+    const iframe = document.createElement('iframe');
+    iframe.className = 'viewer-iframe';
+    iframe.id = 'viewerIframe';
+    iframe.setAttribute('title', 'TrailViewer Live Preview');
+    iframe.setAttribute('allow', 'fullscreen');
+    iframe.addEventListener('load', () => {
+      viewerLoading.classList.add('is-hidden');
+    });
+    viewerFrameWrap.appendChild(iframe);
+    viewerIframe = iframe;
+    return iframe;
+  }
+
+  function syncViewerIframe() {
+    if (!stageExtLink) return;
+    const nextUrl = buildViewerUrl(selectedFile);
+    stageExtLink.setAttribute('href', nextUrl);
+    if (!stageOpen) return;
+    const iframe = ensureViewerIframe();
+    if (loadedViewerUrl === nextUrl) return;
+    loadedViewerUrl = nextUrl;
+    viewerLoading.classList.remove('is-hidden');
+    iframe.src = nextUrl;
   }
 
   function renderStage() {
-    const file = SAMPLE_FILES[selectedFile];
+    const track = DEMO_TRACKS[selectedFile] || DEMO_TRACKS[0];
     const dict = STRINGS[currentLang];
     spaceStage.dataset.open = String(stageOpen);
     spaceTrigger.setAttribute('aria-pressed', String(stageOpen));
     spaceTriggerLabel.textContent = stageOpen ? dict.spaceClose : dict.spaceOpen;
-    stagePath.textContent = stageOpen ? file.header : 'D:\\Trails\\2026-Archive\\';
+    stagePath.textContent = stageOpen
+      ? (currentLang === 'en' ? track.enHeader : track.zhHeader)
+      : 'D:\\Trails\\2026-Archive\\';
 
+    stageExpandedTools.hidden = !stageOpen;
     explorerView.hidden = stageOpen;
     previewView.hidden = !stageOpen;
 
@@ -405,14 +407,13 @@
       row.setAttribute('aria-selected', String(active));
     });
 
-    pmChips.forEach((chip, idx) => {
-      chip.classList.toggle('is-active', idx === selectedFile);
+    stagePills.forEach((pill, idx) => {
+      const active = idx === selectedFile;
+      pill.classList.toggle('is-active', active);
+      pill.setAttribute('aria-pressed', String(active));
     });
 
-    pmDist.textContent = file.dist;
-    pmGain.textContent = file.gain;
-    pmHighlight.textContent = currentLang === 'en' ? file.enHighlight : file.zhHighlight;
-    renderPreviewGraphic(file);
+    syncViewerIframe();
   }
 
   spaceTrigger.addEventListener('click', () => {
@@ -430,11 +431,19 @@
       }
       renderStage();
     });
+
+    row.addEventListener('dblclick', () => {
+      selectedFile = Number(row.dataset.file);
+      stageOpen = true;
+      renderStage();
+    });
   });
 
-  pmChips.forEach((chip) => {
-    chip.addEventListener('click', () => {
-      selectedFile = Number(chip.dataset.file);
+  stagePills.forEach((pill) => {
+    pill.addEventListener('click', () => {
+      const idx = Number(pill.dataset.file);
+      if (idx === selectedFile && stageOpen) return;
+      selectedFile = idx;
       renderStage();
     });
   });

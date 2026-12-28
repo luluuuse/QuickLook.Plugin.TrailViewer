@@ -1,0 +1,671 @@
+/* Map controls, attachments, pins and measurement graphics. */
+
+.leaflet-container .leaflet-control-attribution,
+.map-attrib-pill .leaflet-control-attribution {
+  background: transparent;
+  color: var(--muted);
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  box-shadow: none;
+  float: none;
+  clear: none;
+}
+
+.leaflet-container .leaflet-control-attribution a,
+.map-attrib-pill .leaflet-control-attribution a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.map-attrib-pill .leaflet-control-attribution a:hover {
+  text-decoration: underline;
+}
+
+.map-attrib-pill {
+  position: fixed;
+  right: 10px;
+  bottom: calc(var(--profile-height, 0px) + 18px);
+  z-index: var(--z-floating-panel);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: min(68vw, 460px);
+  height: 24px;
+  padding: 0 2px 0 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--control-radius);
+  background: var(--attrib-bg);
+  -webkit-backdrop-filter: var(--toolbar-blur);
+  backdrop-filter: var(--toolbar-blur);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  user-select: none;
+  pointer-events: auto;
+  transition:
+    padding 180ms cubic-bezier(0.32, 0.72, 0, 1),
+    background var(--motion-panel),
+    border-color var(--motion-panel);
+}
+
+body:not(.with-profile) .map-attrib-pill,
+body.chrome-hidden .map-attrib-pill {
+  bottom: 10px;
+}
+
+.map-attrib-content {
+  overflow: hidden;
+  max-width: 440px;
+  opacity: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-right: 4px;
+  transition:
+    max-width 200ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 140ms ease,
+    margin-right 180ms ease;
+}
+
+.map-attrib-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: calc(var(--control-radius) - 2px);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background var(--motion-panel), color var(--motion-panel);
+}
+
+.map-attrib-toggle:hover,
+.map-attrib-toggle:focus-visible {
+  background: var(--toolbar-hover-tint);
+  color: var(--text-bright);
+}
+
+.map-attrib-pill.is-collapsed {
+  width: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+.map-attrib-pill.is-collapsed .map-attrib-content {
+  max-width: 0;
+  opacity: 0;
+  margin-right: 0;
+  pointer-events: none;
+}
+
+body.is-3d .map-attrib-pill[data-attrib="2d"] {
+  display: none;
+}
+
+.leaflet-control-scale-line {
+  background: var(--scale-bg);
+  color: var(--text);
+  border-color: var(--scale-border);
+  font-weight: 600;
+  text-shadow: none;
+}
+
+:root[data-theme="swiss"] .leaflet-control-scale,
+:root[data-theme="slate"] .leaflet-control-scale {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+/* Swiss topographic 4-segment alternating scale bar paired with live 1 : N cartographic ratio. */
+:root[data-theme="swiss"] .leaflet-control-scale-line,
+:root[data-theme="slate"] .leaflet-control-scale-line {
+  padding: 1px 5px 5px;
+  border: 1px solid var(--scale-border);
+  border-radius: 1px;
+  background-color: var(--scale-bg);
+  background-image: linear-gradient(
+    90deg,
+    var(--scale-border) 0 25%,
+    transparent 25% 50%,
+    var(--scale-border) 50% 75%,
+    transparent 75% 100%
+  );
+  background-size: 100% 3px;
+  background-position: left bottom;
+  background-repeat: no-repeat;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+:root[data-theme="ios"] .leaflet-control-scale-line {
+  padding: 2px 8px;
+  border: 1px solid var(--scale-border);
+  border-radius: var(--radius-pill);
+  background: var(--scale-bg);
+  -webkit-backdrop-filter: var(--toolbar-blur);
+  backdrop-filter: var(--toolbar-blur);
+  box-shadow: var(--toolbar-shadow);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .leaflet-control-scale-line {
+  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.72);
+}
+
+.swiss-scale-ratio {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border: 1px solid var(--scale-border);
+  border-radius: 1px;
+  background: var(--scale-bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.swiss-scale-ratio[hidden],
+:root[data-theme="classic"] .swiss-scale-ratio,
+:root[data-theme="ios"] .swiss-scale-ratio,
+:root[data-theme="forest"] .swiss-scale-ratio,
+:root[data-theme="nordic"] .swiss-scale-ratio,
+:root[data-theme="desert"] .swiss-scale-ratio {
+  display: none;
+}
+
+@media (max-width: 420px) {
+  .swiss-scale-ratio {
+    display: none;
+  }
+}
+
+.gpx-track-casing {
+  stroke: var(--track-casing);
+  pointer-events: none;
+}
+
+:root[data-theme="classic"] .gpx-track-casing,
+body.no-map .gpx-track-casing {
+  display: none;
+}
+
+.no-map-graticule {
+  stroke: var(--graticule-line);
+  stroke-opacity: 1;
+}
+
+.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-tooltip {
+  background: var(--surface-raised);
+  color: var(--text);
+  border-color: var(--border-control);
+}
+
+/* Both pin cards sit on the same translucent surface as the waypoint list, without adding a blur. */
+.photo-popup .leaflet-popup-content-wrapper,
+.photo-popup .leaflet-popup-tip,
+.place-popup .leaflet-popup-content-wrapper,
+.place-popup .leaflet-popup-tip {
+  background: var(--panel);
+}
+
+/* Liquid Glass uses a very low-alpha --panel paired with backdrop blur; give text-only waypoint cards
+   the raised frosted glass surface so map lines never bleed through the copy. */
+:root[data-theme="ios"] .place-popup .leaflet-popup-content-wrapper {
+  background: var(--surface-raised);
+  backdrop-filter: var(--tool-panel-filter);
+  -webkit-backdrop-filter: var(--tool-panel-filter);
+  box-shadow: var(--hud-shadow);
+}
+
+:root[data-theme="ios"] .place-popup .leaflet-popup-tip {
+  background: var(--surface-raised);
+}
+
+/* Pin selection & plain place-card popups (needed on first paint for 0-waypoint start/end markers too). */
+.place-text {
+  max-height: 96px;
+  margin: 0;
+  overflow: auto;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gpx-pin.has-photo {
+  cursor: pointer;
+}
+
+.gpx-pin.selected {
+  z-index: var(--z-selected-pin) !important;
+}
+
+.gpx-pin.selected .pin-symbol-wrap svg {
+  filter: drop-shadow(0 0 4px var(--snap-border));
+}
+
+.gpx-start.selected,
+.gpx-end.selected {
+  stroke: var(--snap-accent);
+  stroke-width: 4;
+}
+
+.photo-popup .leaflet-popup-content-wrapper,
+.place-popup .leaflet-popup-content-wrapper {
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  animation: pin-card-enter var(--motion-panel) both;
+}
+
+.photo-popup .leaflet-popup-content,
+.place-popup .leaflet-popup-content {
+  width: 224px !important;
+  margin: 0;
+}
+
+.photo-popup .leaflet-popup-content {
+  overflow: visible;
+}
+
+.photo-popup .leaflet-popup-close-button,
+.place-popup .leaflet-popup-close-button {
+  display: none;
+}
+
+@keyframes pin-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.photo-card-title,
+.place-card-title {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-card-meta,
+.place-card-meta {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-card-title {
+  color: var(--text);
+}
+
+.place-card-meta {
+  color: var(--muted);
+}
+
+.photo-card-close,
+.place-card-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: var(--radius-sm);
+  background: rgba(18, 18, 18, 0.82);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.place-card-close {
+  border-color: var(--border-control);
+  background: var(--surface-control);
+  color: var(--muted);
+}
+
+.place-card-close:hover {
+  border-color: var(--border-muted);
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+.place-card {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding: 9px 10px 10px;
+  background: transparent;
+}
+
+.place-head {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding-right: 26px;
+}
+
+.place-head:empty {
+  display: none;
+}
+
+.gpx-pin {
+  background: none;
+  border: 0;
+  contain: layout style;
+}
+
+.pin-symbol-wrap {
+  position: relative;
+  display: block;
+  width: 24px;
+  height: 27px;
+}
+
+.pin-symbol {
+  color: var(--pin-fill);
+}
+
+.pin-camera {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  color: #ffffff;
+}
+
+.pin-camera .symbol-detail {
+  stroke: var(--pin-stroke);
+}
+
+/* Measurement graphics sit above the recorded route but never take pointers, so panning and right-click
+   collection continue to work over the line itself. */
+body.measuring #map.leaflet-container,
+body.measuring #map.leaflet-container .leaflet-interactive {
+  cursor: crosshair;
+}
+
+.measure-section-label,
+.snap-label {
+  background: none;
+  border: 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.measure-section-label span,
+.snap-label span {
+  display: inline-block;
+  padding: 2px 5px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.measure-section-label span {
+  border: 1px solid rgba(114, 231, 255, 0.45);
+  background: rgba(7, 20, 26, 0.58);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  color: #f1fcff;
+}
+
+:root:is([data-theme="swiss"], [data-theme="nordic"], [data-theme="ios"][data-map-tone="light"]) .measure-section-label span {
+  border-color: rgba(3, 105, 161, 0.42);
+  background: rgba(255, 255, 255, 0.90);
+  box-shadow: var(--shadow-sm);
+  color: #0f172a;
+}
+
+.measure-section-label.current span {
+  border-color: var(--snap-accent);
+}
+
+/* Standardized snap target reticle and lightweight label shared across snapping tools (measure, coordinates). */
+.snap-indicator {
+  background: none;
+  border: 0;
+  pointer-events: none;
+}
+
+.snap-reticle {
+  display: block;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.snap-symbol {
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.snap-indicator.is-animated .snap-symbol {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: snap-reticle-in var(--snap-motion) forwards;
+}
+
+.snap-symbol .snap-casing {
+  fill: none;
+  stroke: var(--snap-casing);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: miter;
+}
+
+.snap-symbol .snap-stroke {
+  fill: none;
+  stroke: var(--snap-accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: miter;
+}
+
+.snap-symbol .snap-dot {
+  fill: var(--snap-accent);
+  stroke: var(--snap-casing);
+  stroke-width: 0.9;
+}
+
+.snap-label span {
+  border: 1px solid var(--snap-border);
+  background: var(--snap-label-background);
+  box-shadow: var(--snap-label-shadow);
+  color: var(--snap-text);
+}
+
+@keyframes snap-reticle-in {
+  0% {
+    opacity: 0.55;
+    transform: scale(1.28);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snap-indicator.is-animated .snap-symbol {
+    animation: none;
+  }
+}
+
+/* Distance samples are passive map furniture: an arrow gives the direction at each kilometre, and the label
+   names the ground already covered. Neither takes a click away from the track beneath it. */
+.gpx-distance {
+  pointer-events: none;
+}
+
+.gpx-direction {
+  display: grid;
+  width: 12px;
+  height: 12px;
+  margin: 8px auto 0;
+  place-items: center;
+  color: #ffffff;
+  transform: rotate(var(--bearing));
+  transform-origin: 50% 50%;
+}
+
+.gpx-direction-symbol .symbol-fill {
+  fill: #ffffff;
+  stroke: #111111;
+  stroke-width: 1.5;
+}
+
+.gpx-km {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  padding: 1px 4px;
+  border: 1.25px solid var(--km-border);
+  border-radius: var(--radius-sm);
+  background: var(--km-bg);
+  color: var(--km-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transform: translateX(-50%);
+}
+
+:root[data-theme="swiss"] .gpx-km,
+:root[data-theme="slate"] .gpx-km {
+  padding: 1px 5px 1px 4px;
+  border: 1px solid var(--km-border);
+  border-left: 2.5px solid var(--accent);
+  border-radius: 2px;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme="ios"] .gpx-km {
+  padding: 1.5px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44), 0 3px 10px rgba(0, 0, 0, 0.32);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="ios"][data-map-tone="light"] .gpx-km {
+  border-color: rgba(15, 23, 42, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 2px 8px rgba(15, 23, 42, 0.14);
+  text-shadow: none;
+}
+
+/* A break in the recording is not joined as if it were walked ground: the connector is dashed and the warning
+   sits at the discontinuity. */
+.gpx-gap {
+  pointer-events: none;
+}
+
+.gpx-gap-marker {
+  border: 0;
+  background: none;
+  cursor: help;
+}
+
+.gpx-gap-marker span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #e54638;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 0 5px rgba(0, 0, 0, 0.8);
+}
+
+.gpx-gap-marker span b,
+.gpx-anomaly-marker span b {
+  font: inherit;
+}
+
+.gpx-gap-marker.clustered span {
+  width: auto;
+  min-width: 27px;
+  padding: 0 4px;
+  border-radius: var(--radius-lg);
+  font-size: 11px;
+}
+
+.gpx-anomaly-segment {
+  pointer-events: none;
+}
+
+.gpx-anomaly-marker {
+  border: 0;
+  background: none;
+  cursor: help;
+}
+
+.gpx-anomaly-marker span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  box-sizing: border-box;
+  min-width: 29px;
+  height: 18px;
+  padding: 0 4px;
+  border: 2px solid #fff;
+  border-radius: var(--radius-md);
+  background: #1bc4d3;
+  color: #07191c;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  white-space: nowrap;
+  box-shadow: 0 0 5px rgba(0, 0, 0, 0.8);
+}
+
+.gpx-split-highlight {
+  pointer-events: none;
+}
+
+.has-split-highlight .gpx-track,
+.has-split-highlight .gpx-track-casing,
+.has-split-highlight .gpx-track-colored,
+.has-split-highlight .gpx-track-halo,
+.has-split-highlight .gpx-route {
+  opacity: 0.58 !important;
+  transition: opacity var(--motion-fast);
+}

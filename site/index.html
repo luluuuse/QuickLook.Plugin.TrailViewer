@@ -20,7 +20,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261229a">
+  <link rel="stylesheet" href="styles.css?v=20261229b">
 </head>
 <body>
   <!-- Sticky Minimal Frosted Navigation -->
@@ -95,6 +95,14 @@
               <i></i><i></i><i></i>
             </div>
             <span class="stage-path" id="stagePath">D:\Trails\2026-Archive\</span>
+            <div class="stage-expanded-tools" id="stageExpandedTools" hidden>
+              <div class="stage-pills" role="group" aria-label="Switch demo track">
+                <button type="button" class="stage-pill is-active" data-file="0" aria-pressed="true">GPX</button>
+                <button type="button" class="stage-pill" data-file="1" aria-pressed="false">KML</button>
+                <button type="button" class="stage-pill" data-file="2" aria-pressed="false">FIT</button>
+              </div>
+              <a class="stage-ext-link" id="stageExtLink" href="#" target="_blank" rel="noopener" data-i18n="openNewTab">新窗口打开 ↗</a>
+            </div>
             <button class="space-trigger" id="spaceTrigger" type="button" aria-pressed="false">
               <kbd>Space</kbd>
               <span id="spaceTriggerLabel" data-i18n="spaceOpen">展开预览</span>
@@ -107,53 +115,35 @@
               <div class="explorer-list" role="listbox" aria-label="Sample trail files">
                 <button type="button" class="explorer-row is-selected" data-file="0" role="option" aria-selected="true">
                   <span class="file-ext ext-gpx">GPX</span>
-                  <span class="file-name">wugongshan-traverse-d1.gpx</span>
-                  <span class="file-meta" data-i18n="file0Meta">24.6 km · 4.2 MB</span>
+                  <span class="file-name">wugongshan-d1.gpx</span>
+                  <span class="file-meta" data-i18n="file0Meta">7.7 km · GPX</span>
                 </button>
                 <button type="button" class="explorer-row" data-file="1" role="option" aria-selected="false">
-                  <span class="file-ext ext-kmz">KMZ</span>
-                  <span class="file-name">gongga-west-camp-photos.kmz</span>
-                  <span class="file-meta" data-i18n="file1Meta">38.4 MB · 42 张照片</span>
+                  <span class="file-ext ext-kml">KML</span>
+                  <span class="file-name">wutai-loop.kml</span>
+                  <span class="file-meta" data-i18n="file1Meta">65.6 km · KML · 171 航点</span>
                 </button>
                 <button type="button" class="explorer-row" data-file="2" role="option" aria-selected="false">
                   <span class="file-ext ext-fit">FIT</span>
-                  <span class="file-name">moganshan-ultra-50k.fit</span>
-                  <span class="file-meta" data-i18n="file2Meta">50.2 km · 逐点心率</span>
+                  <span class="file-name">shuangfeng-loop.fit</span>
+                  <span class="file-meta" data-i18n="file2Meta">19.7 km · FIT · 运动手表</span>
                 </button>
               </div>
               <p class="stage-hint" data-i18n-html="stageHintClosed">
-                点选任意轨迹，再点击右上角或轻按键盘 <kbd>Space</kbd> 体验即时展开
+                点选任意轨迹，再点击右上角或轻按键盘 <kbd>Space</kbd> 体验实机预览
               </p>
             </div>
 
-            <!-- Instant QuickLook Preview View -->
+            <!-- Live Embedded TrailViewer Preview -->
             <div class="preview-view" id="previewView" hidden>
-              <div class="preview-grid">
-                <div class="preview-canvas">
-                  <svg id="previewSvg" viewBox="0 0 440 176" role="img" aria-label="Interactive trail elevation and route preview"></svg>
-                </div>
-                <div class="preview-metrics">
-                  <div class="pm-item">
-                    <span class="pm-label" data-i18n="pmDist">总里程</span>
-                    <strong class="pm-val" id="pmDist">24.6 km</strong>
-                  </div>
-                  <div class="pm-item">
-                    <span class="pm-label" data-i18n="pmGain">累计爬升</span>
-                    <strong class="pm-val pm-accent" id="pmGain">▲ 1,580 m</strong>
-                  </div>
-                  <div class="pm-item">
-                    <span class="pm-label" data-i18n="pmHighlightLabel">核心特征</span>
-                    <strong class="pm-val pm-sub" id="pmHighlight">ClimbPro · 11.4%</strong>
-                  </div>
-                  <div class="pm-files" role="group" aria-label="Switch preview file">
-                    <button type="button" class="pm-file-chip is-active" data-file="0">GPX</button>
-                    <button type="button" class="pm-file-chip" data-file="1">KMZ</button>
-                    <button type="button" class="pm-file-chip" data-file="2">FIT</button>
-                  </div>
+              <div class="viewer-frame-wrap" id="viewerFrameWrap">
+                <div class="viewer-loading" id="viewerLoading" role="status" aria-live="polite">
+                  <span class="viewer-spinner" aria-hidden="true"></span>
+                  <span class="viewer-loading-text" data-i18n="viewerLoading">正在载入实机预览…</span>
                 </div>
               </div>
-              <p class="stage-hint" data-i18n-html="stageHintOpen">
-                毫秒级本地解析，支持切换底部格式或再按 <kbd>Space</kbd> 回到文件列表
+              <p class="stage-hint stage-hint--open" data-i18n-html="stageHintOpen">
+                实机嵌入式 TrailViewer，支持缩放、坡度剖面与图源切换；按 <kbd>Space</kbd> 或右上角收起
               </p>
             </div>
           </div>
@@ -392,7 +382,7 @@
     </div>
   </div>
 
-  <script src="topo-data.js?v=20261229a"></script>
-  <script src="app.js?v=20261229a"></script>
+  <script src="topo-data.js?v=20261229b"></script>
+  <script src="app.js?v=20261229b"></script>
 </body>
 </html>
