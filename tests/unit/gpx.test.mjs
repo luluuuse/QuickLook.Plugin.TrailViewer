@@ -400,3 +400,21 @@ test('tryFastParseGpx rejects non-digit ISO timestamps, NBSP elevation, and igno
   assert.equal(tryFastParseGpx(`<gpx version="1.1"><trk><trkseg>${filler}<trkpt lat="30.5" lon="120.5"><ele>1</ele></trkseg></trk></gpx>`), null);
   assert.equal(tryFastParseGpx(`<gpx version="1.1"><trk><trkseg>${filler}</trk></gpx>`), null);
 });
+
+test('tryFastParseGpx preserves closing </trk> on empty <trk></trk> and trailing <trkseg/>', async () => {
+  const { tryFastParseGpx } = await import('../../viewer/gpx.js');
+  const filler = '<trkpt lat="30.001" lon="120.001"><ele>100</ele></trkpt>'.repeat(1400);
+
+  const withEmptyTrk = `<gpx version="1.1"><trk><trkseg>${filler}</trkseg></trk><trk></trk></gpx>`;
+  const parsedEmpty = tryFastParseGpx(withEmptyTrk);
+  assert.ok(parsedEmpty, 'expected fast parser to succeed when followed by empty <trk></trk>');
+  assert.equal(parsedEmpty.tracks.length, 2);
+  assert.equal(parsedEmpty.tracks[0].segments[0].length, 1400);
+  assert.equal(parsedEmpty.tracks[1].segments.length, 0);
+
+  const withTrailingSelfClose = `<gpx version="1.1"><trk><trkseg>${filler}</trkseg><trkseg/></trk></gpx>`;
+  const parsedTrailing = tryFastParseGpx(withTrailingSelfClose);
+  assert.ok(parsedTrailing, 'expected fast parser to succeed with trailing self-closing <trkseg/>');
+  assert.equal(parsedTrailing.tracks.length, 1);
+  assert.equal(parsedTrailing.tracks[0].segments[0].length, 1400);
+});

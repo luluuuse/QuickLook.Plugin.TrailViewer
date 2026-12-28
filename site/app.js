@@ -253,7 +253,7 @@
       whyP1:
         'After a few seasons on the trail, your disk collects dozens of GPX, KML, KMZ, and watch-exported FIT files. Most of the time you are not planning a full GIS edit—you just want to check which pass a file crosses, where water and camp waypoints sit, or how steep the climbs really are.',
       whyP2:
-        'Booting a heavyweight desktop suite or uploading private tracks to a browser breaks your flow. TrailViewer packs outdoor topo browsing, 3D track playback, elevation and heart-rate analysis, non-destructive editing, and an Annual Trail Recap right into Windows QuickLook—select a file, press Space, and move on.',
+        'Booting a heavyweight desktop suite or uploading private tracks to a browser breaks your flow. TrailViewer packs outdoor topo browsing, 3D track playback, elevation and heart-rate analysis, non-destructive editing, and an Annual Recap right into Windows QuickLook—select a file, press Space, and move on.',
       tagline: 'Press Space, see the mountains!',
       pillarsHeading: 'What actually matters',
       p1Title: 'Press Space to Preview',
@@ -261,7 +261,7 @@
       p2Title: 'Open Common Formats Directly',
       p2Desc: 'Open GPX, KML, KMZ, FIT, TCX, and GeoJSON directly—from photo-heavy KMZ archives to multi-track race bundles, with zero format conversion.',
       p3Title: 'Edit Without Leaving',
-      p3Desc: 'Beyond viewing: ClimbPro climbs, 2D/3D playback, non-destructive editing with DEM elevation fill, transparent overlays, and an 8-poster Annual Trail Recap.',
+      p3Desc: 'Beyond viewing: ClimbPro climbs, 2D/3D playback, non-destructive editing with DEM elevation fill, transparent overlays, and an 8-poster Annual Recap.',
       wfOldTitle: 'Traditional workflow: four detours per track',
       wfOldTitleHtml: 'Traditional workflow: four detours per track',
       wfOld1: '1. Launch desktop / web app',
@@ -309,10 +309,10 @@
       case3Tag: 'Trim & split · DEM elevation fill · .bak safety',
       case3Cap:
         'Jump straight into the editor from the toolbox: trim on the profile, split, splice tracks, clean GPS drift, fill elevation via AWS Terrarium DEM, and export to 6 formats with automatic .bak backups—backed by 40 unified map sources with GCJ-02 alignment.',
-      case4Title: 'Full-screen Annual Trail Recap in 8 posters',
+      case4Title: 'Full-screen Annual Recap in 8 posters',
       case4Tag: '8 Portrait Posters · 4 Themes · Privacy Mode',
       case4Cap:
-        'Overlay multiple tracks to launch a full-screen Annual Trail Recap that auto-cleans GPS drift and vehicle tails to render 8 1080×1920 trail-signpost posters—Cover, China & world footprint map, elevation bands, monthly/weekly activity, Hardest Day relief, 24-hour timing, Heart Rate, and Hiking Profile—with Glass/Night/Glacier/Navy themes, one-click Privacy Mode, batch file renaming, and PNG export.',
+        'Overlay multiple tracks to launch a full-screen Annual Recap that auto-cleans GPS drift and vehicle tails to render 8 1080×1920 trail-signpost posters—Cover, China & world footprint map, elevation bands, monthly/weekly activity, Hardest Day relief, 24-hour timing, Heart Rate, and Hiking Profile—with Glass/Night/Glacier/Navy themes, one-click Privacy Mode, batch file renaming, and PNG export.',
       tableHeading: 'Format & capability matrix',
       tableLead: 'Preview major outdoor and fitness formats immediately, and export cleanly across formats.',
       tableSwipe: '← Swipe horizontally for all columns →',

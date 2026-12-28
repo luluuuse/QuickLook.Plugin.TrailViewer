@@ -661,6 +661,9 @@ internal static partial class TrackPickerDialog
         disabledTrigger.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Arrow));
         template.Triggers.Add(disabledTrigger);
 
+        var buttonStyle = new Style(typeof(Button));
+        buttonStyle.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Hand));
+
         return new Button
         {
             Content = text,
@@ -671,8 +674,8 @@ internal static partial class TrackPickerDialog
             Foreground = primary ? palette.PrimaryText : palette.Text,
             BorderBrush = primary ? palette.PrimaryBg : palette.Border,
             BorderThickness = new Thickness(1),
-            Cursor = Cursors.Hand,
             FocusVisualStyle = null,
+            Style = buttonStyle,
             Template = template,
         };
     }
@@ -775,10 +778,10 @@ internal static partial class TrackPickerDialog
 
         var comboTemplate = new ControlTemplate(typeof(ComboBox)) { VisualTree = rootGrid };
         var focusTrigger = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-        focusTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, palette.Accent));
+        focusTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, palette.Accent, "ToggleButton"));
         comboTemplate.Triggers.Add(focusTrigger);
         var focusWithinTrigger = new Trigger { Property = UIElement.IsKeyboardFocusWithinProperty, Value = true };
-        focusWithinTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, palette.Accent));
+        focusWithinTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, palette.Accent, "ToggleButton"));
         comboTemplate.Triggers.Add(focusWithinTrigger);
         return comboTemplate;
     }

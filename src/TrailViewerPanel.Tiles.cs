@@ -239,32 +239,48 @@ internal sealed partial class TrailViewerPanel
     {
         if (_disposed || InFlightBackgroundRefreshes.Count >= MaxInFlightBackgroundRefreshes)
             return;
-        if (!InFlightBackgroundRefreshes.TryAdd(key, 0))
+
+        CancellationToken token;
+        try
+        {
+            token = _lifecycle.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+        if (token.IsCancellationRequested || !InFlightBackgroundRefreshes.TryAdd(key, 0))
             return;
 
-        var token = _lifecycle.Token;
-        _ = Task.Run(async () =>
+        try
         {
-            var entered = false;
-            try
+            _ = Task.Run(async () =>
             {
-                await BackgroundRefreshGate.WaitAsync(token).ConfigureAwait(false);
-                entered = true;
-                if (_disposed) return;
-                await FetchRefreshedTileAsync(uri, userAgent, referer, options, key, token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException || IsViewerShutdown(ex))
-            {
-            }
-            finally
-            {
-                if (entered) BackgroundRefreshGate.Release();
-                InFlightBackgroundRefreshes.TryRemove(key, out _);
-            }
-        });
+                var entered = false;
+                try
+                {
+                    await BackgroundRefreshGate.WaitAsync(token).ConfigureAwait(false);
+                    entered = true;
+                    if (_disposed) return;
+                    await FetchRefreshedTileAsync(uri, userAgent, referer, options, key, token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException || IsViewerShutdown(ex))
+                {
+                }
+                finally
+                {
+                    if (entered) BackgroundRefreshGate.Release();
+                    InFlightBackgroundRefreshes.TryRemove(key, out _);
+                }
+            });
+        }
+        catch
+        {
+            InFlightBackgroundRefreshes.TryRemove(key, out _);
+        }
     }
 
     private async Task FetchRefreshedTileAsync(

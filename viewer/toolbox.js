@@ -868,6 +868,8 @@ export function createToolbox({
         ['P', 'toolbox.shortcutProfile'],
         ['L', 'toolbox.shortcutColor'],
         ['X', 'toolbox.shortcutNoMap'],
+        ['3', 'toolbox.shortcut3d'],
+        ['+ / -', 'toolbox.shortcutZoom'],
         ['1 – 6', 'editor.shortcut.tools'],
       ]) {
         const row = el('div', 'toolbox-shortcut-row');

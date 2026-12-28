@@ -5,6 +5,7 @@ import { SNAP_PIXELS, chooseSnap } from './measure.js';
 import { createSnapReticleMarker } from './snap-indicator.js';
 import { createPointIndex } from './spatial.js';
 import { sliceRouteByDistance } from './track-analysis.js';
+import { createAdaptiveCanvas } from './track-layer.js';
 import { SPLIT_COLORS, detectAnomalyPoints, normalizedTracks, trackTotalDistance } from './track-ops.js';
 
 function readEditorToken(name, fallback) {
@@ -380,7 +381,7 @@ export function createEditorOverlay({
 
   function ensureEditorCanvasRenderer() {
     if (!editorCanvasRenderer && typeof L.canvas === 'function') {
-      editorCanvasRenderer = L.canvas({ padding: 0.5 });
+      editorCanvasRenderer = createAdaptiveCanvas(L);
     }
     return editorCanvasRenderer;
   }
@@ -555,7 +556,9 @@ export function createEditorOverlay({
     panState = null;
     map.getContainer().classList.remove('editor-cursor-grabbing');
     if (state.started) {
-      document.body.classList.remove('is-map-dragging');
+      if (!map._wheelZooming && !map._animatingZoom && !map._panAnim?._inProgress) {
+        document.body.classList.remove('is-map-dragging');
+      }
       map.fire('moveend');
     }
   }

@@ -637,15 +637,16 @@ test('wheel zoom suppresses intermediate move events, settles renderer on dragst
     assert.equal(moveCalls[0].data?.pinch, true);
     assert.equal(moveCalls[0].suppressMove, true);
 
-    // Interrupt mid-wheel-zoom with dragstart: must settle zoomend + re-sync renderer, keeping is-map-dragging until dragend.
+    // Interrupt mid-wheel-zoom with dragstart: must settle zoomend + re-sync renderer once, keeping is-map-dragging until dragend.
     events.length = 0;
     rendererUpdates = 0;
     rendererPathUpdates = 0;
     map.fire('dragstart');
     assert.equal(map._wheelZooming, false);
     assert.ok(events.includes('zoomend'), 'dragstart during wheel zoom must fire zoomend to reproject vectors');
+    assert.equal(events.includes('moveend'), false, 'dragstart interruption should not emit premature moveend');
     assert.equal(rendererUpdates, 1);
-    assert.equal(rendererPathUpdates, 1);
+    assert.equal(rendererPathUpdates, 0, 'renderer._update already dispatches update/_updatePaths in Leaflet');
     assert.equal(dom.classes.has('is-map-dragging'), true);
     map.fire('dragend');
     assert.equal(dom.classes.has('is-map-dragging'), false);
@@ -658,7 +659,21 @@ test('wheel zoom suppresses intermediate move events, settles renderer on dragst
     view.focusSelection([0, 0], { gentle: true, animate: false });
     assert.equal(map._wheelZooming, false);
     assert.ok(events.includes('zoomend'));
+    assert.ok(events.includes('moveend'), 'no-op focusSelection interrupting wheel zoom must emit closing moveend');
     assert.equal(dom.classes.has('is-map-dragging'), false, 'no-op focusSelection must not strand is-map-dragging');
+
+    // Wheel zoom starting while Leaflet CSS _animatingZoom is active must finalize it cleanly first.
+    let transitionEnds = 0;
+    map._animatingZoom = true;
+    map._onZoomTransitionEnd = () => {
+      transitionEnds += 1;
+      map._animatingZoom = false;
+      currentZoom = 16;
+    };
+    view.zoomBy(0.5);
+    assert.equal(transitionEnds, 1, 'expected active _animatingZoom to be finalized before starting wheel spring');
+    assert.equal(map._animatingZoom, false);
+    assert.equal(map._wheelZoomTarget, 16.5);
   } finally {
     dom.restore();
   }

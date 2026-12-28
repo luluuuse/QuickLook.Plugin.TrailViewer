@@ -189,7 +189,7 @@ internal sealed class TileCache
         get { lock (_memoryLock) return _memoryMap.Count; }
     }
 
-    private void PutMemory(string normalizedKey, TileCacheEntry entry)
+    private void PutMemory(string normalizedKey, string path, TileCacheEntry entry)
     {
         if (_maxMemoryBytes <= 0 || entry.Data.Length > _maxMemoryBytes)
             return;
@@ -203,7 +203,7 @@ internal sealed class TileCache
                 _memoryMap.Remove(normalizedKey);
             }
 
-            var node = new LinkedListNode<MemoryCacheItem>(new MemoryCacheItem(normalizedKey, entry));
+            var node = new LinkedListNode<MemoryCacheItem>(new MemoryCacheItem(normalizedKey, path, entry));
             _memoryLru.AddFirst(node);
             _memoryMap[normalizedKey] = node;
             _memoryBytes += entry.Data.Length;
@@ -241,7 +241,7 @@ internal sealed class TileCache
             while (node != null)
             {
                 var next = node.Next;
-                if (deletedPaths.Contains(PathForKey(node.Value.Key)))
+                if (deletedPaths.Contains(node.Value.Path))
                 {
                     _memoryLru.Remove(node);
                     _memoryMap.Remove(node.Value.Key);
@@ -635,7 +635,7 @@ internal sealed class TileCache
         }
 
         entry = new TileCacheEntry(payload, contentType, writtenUtc);
-        PutMemory(normalizedKey, entry);
+        PutMemory(normalizedKey, path, entry);
 
         var expired = options.MaxAgeDays > 0
             && (utcNow - writtenUtc) > TimeSpan.FromDays(options.MaxAgeDays);
@@ -691,7 +691,7 @@ internal sealed class TileCache
 
         var memCopy = new byte[imageBytes.Length];
         Buffer.BlockCopy(imageBytes, 0, memCopy, 0, imageBytes.Length);
-        PutMemory(normalizedKey, new TileCacheEntry(memCopy, detectedContentType, utcNow));
+        PutMemory(normalizedKey, path, new TileCacheEntry(memCopy, detectedContentType, utcNow));
 
         EnsureApproxBytesInitialized();
         var approxNow = Interlocked.Add(ref _approxBytes, envelope.Length);
@@ -1131,11 +1131,13 @@ internal sealed class TileCache
     private sealed class MemoryCacheItem
     {
         internal string Key { get; }
+        internal string Path { get; }
         internal TileCacheEntry Entry { get; }
 
-        internal MemoryCacheItem(string key, TileCacheEntry entry)
+        internal MemoryCacheItem(string key, string path, TileCacheEntry entry)
         {
             Key = key;
+            Path = path;
             Entry = entry;
         }
     }

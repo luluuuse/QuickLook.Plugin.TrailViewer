@@ -154,6 +154,8 @@ export default {
   'toolbox.shortcutProfile': '剖面图',
   'toolbox.shortcutColor': '轨迹着彩',
   'toolbox.shortcutNoMap': '无底图模式',
+  'toolbox.shortcut3d': '3D 视角',
+  'toolbox.shortcutZoom': '缩放地图',
   'toolbox.languageSwitch': (v) => `界面语言：${v.current}，点击切换到 ${v.target}`,
   'toolbox.help': '快捷键速查',
   'toolbox.helpHint': '地图获得焦点时可用。',

@@ -1268,7 +1268,11 @@ export function createMap3D() {
     let rotateInertiaActive = false;
     let rotateInertiaLastMs = 0;
 
+    let dragging = false;
+    let is3DDragging = false;
     const set3DDragging = (active) => {
+      if (is3DDragging === active) return;
+      is3DDragging = active;
       if (typeof document === 'undefined' || !document.body) return;
       document.body.classList.toggle('is-map-dragging', active);
     };
@@ -1600,19 +1604,24 @@ export function createMap3D() {
     };
     map.on('movestart', on3DInteractStart);
     map.on('dragstart', () => {
+      dragging = true;
       cancelRotateInertia();
       set3DDragging(true);
       beginElasticFollowHold();
       onUserInteract?.();
     });
     map.on('dragend', () => {
+      dragging = false;
       releaseElasticFollowHold();
+      if (!rotating && !rotateInertiaActive && !map.isMoving?.()) {
+        set3DDragging(false);
+      }
     });
     map.on('zoomstart', on3DInteractStart);
     map.on('rotatestart', on3DInteractStart);
     map.on('pitchstart', on3DInteractStart);
     map.on('moveend', () => {
-      if (!isFollowJumping && !rotating && !rotateInertiaActive) {
+      if (!dragging && !rotating && !rotateInertiaActive) {
         set3DDragging(false);
       }
     });

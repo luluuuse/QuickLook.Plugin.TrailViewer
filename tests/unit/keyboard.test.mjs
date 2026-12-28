@@ -352,12 +352,18 @@ test('IME composing Escape and Enter keydown events are ignored while editing or
   assert.deepEqual(calls, []);
 });
 
-test('keyboard +, = and - trigger zoomIn/zoomOut unless guarded by photo lightbox or editable input', () => {
+test('keyboard +, = and - trigger zoomIn/zoomOut, throttle repeats, and respect overlays/inputs', () => {
   const { controller, calls } = makeController();
   for (const ev of [keyEvent('+'), keyEvent('='), keyEvent('-')]) {
     controller.onKeyDown(ev);
     assert.equal(ev.prevented, 1, ev.key);
   }
+  assert.deepEqual(calls, ['zoom-in', 'zoom-in', 'zoom-out']);
+
+  // Immediate key-repeat is swallowed and throttled.
+  const repeated = keyEvent('+', { repeat: true });
+  controller.onKeyDown(repeated);
+  assert.equal(repeated.prevented, 1);
   assert.deepEqual(calls, ['zoom-in', 'zoom-in', 'zoom-out']);
 
   const editable = { closest: (selector) => selector.includes('input') };
@@ -370,4 +376,19 @@ test('keyboard +, = and - trigger zoomIn/zoomOut unless guarded by photo lightbo
   photo.controller.onKeyDown(photoPlus);
   assert.equal(photoPlus.prevented, 0);
   assert.deepEqual(photo.calls, []);
+
+  // Recap and command palette overlays must not have +/- prevented or forwarded.
+  const overlayCalls = [];
+  const overlayCtrl = createKeyboardController({
+    LAYERS: { road: {}, none: {} },
+    photoViewer: { isOpen: () => false },
+    waypointController: { hasControl: () => false, toggle: () => {}, stepByKey: () => {} },
+    recap: () => ({ isOpen: () => true }),
+    zoomIn: () => overlayCalls.push('zoom-in'),
+    zoomOut: () => overlayCalls.push('zoom-out'),
+  });
+  const recapPlus = keyEvent('+');
+  overlayCtrl.onKeyDown(recapPlus);
+  assert.equal(recapPlus.prevented, 0);
+  assert.deepEqual(overlayCalls, []);
 });

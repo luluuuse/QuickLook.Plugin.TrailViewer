@@ -70,7 +70,7 @@ export function computeAdaptiveCanvasMetrics(
   return { padding, scale };
 }
 
-function createAdaptiveCanvas(L, basePadding = CANVAS_BUFFER_PADDING) {
+export function createAdaptiveCanvas(L, basePadding = CANVAS_BUFFER_PADDING) {
   const renderer = L.canvas({ padding: basePadding });
   if (!renderer || typeof renderer._update !== 'function' || !L?.Renderer?.prototype?._update) {
     return renderer;

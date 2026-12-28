@@ -406,7 +406,9 @@ export function createMeasurement({
     panState = null;
     map.getContainer().style.cursor = '';
     if (state.started) {
-      document.body.classList.remove('is-map-dragging');
+      if (!map._wheelZooming && !map._animatingZoom && !map._panAnim?._inProgress) {
+        document.body.classList.remove('is-map-dragging');
+      }
       map.fire('moveend');
     }
   }

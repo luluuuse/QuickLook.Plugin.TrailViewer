@@ -1394,6 +1394,13 @@ function resolvePersona(stats) {
   let zhTitle = '周末轻徒步派';
   let enTitle = 'Weekend Hiker';
 
+  const isChinaOnly = Boolean(stats.isChinaOnly);
+  const hasVisitedChinaProvinces = Array.isArray(stats.visitedProvinceIds) && stats.visitedProvinceIds.length > 0;
+  const foreignCountryCount = Number(stats.foreignCountryCount) || 0;
+  const geoScopeKind = isChinaOnly
+    ? 'province'
+    : (!hasVisitedChinaProvinces && foreignCountryCount > 0 ? 'country' : 'region');
+
   if (minAxis.score >= 78 && (topAxis.score - minAxis.score) <= 14) {
     id = 'all-rounder';
     zhTitle = '全能进阶派';
@@ -1424,7 +1431,9 @@ function resolvePersona(stats) {
     enTitle = 'Endurance Hiker';
   } else if (topAxis.key === 'exploration' && (provinceCount >= 3 || spanKm >= 600)) {
     id = 'horizon-roamer';
-    zhTitle = '跨省远行派';
+    zhTitle = geoScopeKind === 'province'
+      ? '跨省远行派'
+      : (foreignCountryCount > 0 ? '跨国远行派' : '山野远行派');
     enTitle = 'Range Explorer';
   } else if (activeSeasons === 4 && totalDays >= 12) {
     id = 'all-season';
@@ -1446,12 +1455,6 @@ function resolvePersona(stats) {
     : `${mPerKm} m/km`);
   const fmtEleTight = (m) => formatElevation(m).replace(/\s+/g, '');
   const fmtDistKm = (km) => formatDistance(km * 1000);
-  const isChinaOnly = Boolean(stats.isChinaOnly);
-  const hasVisitedChinaProvinces = Array.isArray(stats.visitedProvinceIds) && stats.visitedProvinceIds.length > 0;
-  const foreignCountryCount = Number(stats.foreignCountryCount) || 0;
-  const geoScopeKind = isChinaOnly
-    ? 'province'
-    : (!hasVisitedChinaProvinces && foreignCountryCount > 0 ? 'country' : 'region');
   const geoUnitEn = (count, capitalize = false) => {
     const pair = geoScopeKind === 'province'
       ? (capitalize ? ['Province', 'Provinces'] : ['province', 'provinces'])
@@ -2444,10 +2447,13 @@ export function buildRecapDataset(allExtracted, {
     }
   }
 
-  const isChinaOnly = tracks.length > 0 && tracks.every((tr) => (
-    tr.centroid.lat >= 17.5 && tr.centroid.lat <= 54.5
-    && tr.centroid.lon >= 72.5 && tr.centroid.lon <= 136.0
-  ));
+  const isChinaOnly = tracks.length > 0
+    && foreignCountries.size === 0
+    && (!chinaProvinceFinder || visitedProvinceIds.size > 0)
+    && tracks.every((tr) => (
+      tr.centroid.lat >= 17.5 && tr.centroid.lat <= 54.5
+      && tr.centroid.lon >= 72.5 && tr.centroid.lon <= 136.0
+    ));
 
   const chronologicalTracks = tracks.slice().sort((a, b) => {
     const ta = a.startTime instanceof Date ? a.startTime.getTime() : 0;

@@ -383,7 +383,7 @@ function scanFastPlainTrkseg(inner) {
 }
 
 /**
- * Fast hybrid GPX parser for large tracks (>= 180 KB).
+ * Fast hybrid GPX parser for large tracks (>= 64 KB).
  * Parses <trkpt> elements inside <trkseg> without constructing hundreds of thousands of XML DOM nodes,
  * while delegating the tiny document skeleton (metadata, waypoints, routes, track headers) to DOMParser.
  * Returns null to fall back cleanly to full DOMParser on comments, CDATA, truncated XML, or complex <trkpt>.
@@ -498,7 +498,6 @@ export function tryFastParseGpx(text) {
       while (segCursor < trkClose && !aborted) {
         const segOpen = text.indexOf('<trkseg', segCursor);
         if (segOpen < 0 || segOpen >= trkClose) {
-          parts.push(text.slice(segCursor, trkClose + 6));
           break;
         }
         const after = segOpen + 7;
@@ -521,7 +520,9 @@ export function tryFastParseGpx(text) {
         const inner = text.slice(gt + 1, segClose);
         parts.push(parseTrksegInner(text.slice(segOpen, segClose + 9), inner));
         segCursor = segClose + 9;
-        if (segCursor >= trkClose) parts.push(text.slice(segCursor, trkClose + 6));
+      }
+      if (!aborted) {
+        parts.push(text.slice(segCursor, trkClose + 6));
       }
       cursor = trkClose + 6;
     }

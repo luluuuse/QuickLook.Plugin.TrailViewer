@@ -2254,6 +2254,49 @@ internal static class SelfTests
                 && firedKeys.Count == 2
                 && firedKeys[0] == "edit-guard-blocked" && firedKeys[1] == "edit-guard-blocked");
         }
+
+        // 13. Zoom shortcuts (+, =, -, Numpad +/-) work in unfocused Explorer preview and respect Shift/Ctrl/text-input
+        ResetEnv();
+        foreground = hwndExplorer;
+        using (var k = CreateKeys())
+        {
+            const int vkModShift = 0x10;
+            const int vkModControl = 0x11;
+            const int vkAdd = 0x6B;
+            const int vkSubtract = 0x6D;
+            const int vkOemPlus = 0xBB;
+            const int vkOemMinus = 0xBD;
+
+            var eqDown = Press(k, vkOemPlus, 13000);
+            Release(k, vkOemPlus, 13020);
+            physicalDown.Add(vkModShift);
+            var plusDown = Press(k, vkOemPlus, 13040);
+            Release(k, vkOemPlus, 13060);
+            var underscoreDown = Press(k, vkOemMinus, 13080); // Shift + '-' = '_' must not be swallowed
+            Release(k, vkOemMinus, 13100);
+            physicalDown.Remove(vkModShift);
+
+            var numPlus = Press(k, vkAdd, 13120);
+            Release(k, vkAdd, 13140);
+            var minusDown = Press(k, vkOemMinus, 13160);
+            Release(k, vkOemMinus, 13180);
+            var numMinus = Press(k, vkSubtract, 13200);
+            Release(k, vkSubtract, 13220);
+
+            physicalDown.Add(vkModControl);
+            var ctrlPlus = Press(k, vkOemPlus, 13240);
+            Release(k, vkOemPlus, 13260);
+            physicalDown.Remove(vkModControl);
+
+            textInput = true;
+            var typingPlus = Press(k, vkOemPlus, 13280);
+            Release(k, vkOemPlus, 13300);
+
+            Check("unfocused Explorer preview routes +, =, -, Numpad +/- and ignores Shift+-, Ctrl+=, and text input",
+                eqDown && plusDown && !underscoreDown && numPlus && minusDown && numMinus && !ctrlPlus && !typingPlus
+                && string.Join(",", firedKeys) == "+,+,+,-,-",
+                $"fired={string.Join(",", firedKeys)}");
+        }
     }
 
     private static string FindRepositoryRoot()

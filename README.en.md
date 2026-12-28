@@ -7,7 +7,7 @@
 
 </div>
 
-Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Windows (**TrailViewer** · Chinese name: **一瞥山**). Press <kbd>Space</kbd> on a track file in Explorer to inspect the route, 3D terrain, waypoints, photos, elevation profile and Annual Trail Recap without opening a map application.
+Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Windows (**TrailViewer** · Chinese name: **一瞥山**). Press <kbd>Space</kbd> on a track file in Explorer to inspect the route, 3D terrain, waypoints, photos, elevation profile and Annual Recap without opening a map application.
 
 <table>
   <tr>
@@ -20,11 +20,11 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
   </tr>
   <tr>
     <th width="50%" align="center">Non-destructive track editor</th>
-    <th width="50%" align="center">Full-screen Annual Trail Recap (8 posters)</th>
+    <th width="50%" align="center">Full-screen Annual Recap (8 posters)</th>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="site/assets/case-editor.webp" alt="Non-destructive track editor with trim/split panel, segment list and profile crop" width="100%"></td>
-    <td width="50%" align="center"><img src="site/assets/case-recap.webp" alt="Full-screen Annual Trail Recap in Glass theme showing 8 portrait 9:16 trail-signpost posters and Privacy Mode" width="100%"></td>
+    <td width="50%" align="center"><img src="site/assets/case-recap.webp" alt="Full-screen Annual Recap in Glass theme showing 8 portrait 9:16 trail-signpost posters and Privacy Mode" width="100%"></td>
   </tr>
 </table>
 
@@ -64,7 +64,7 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
 ### Track analysis and browsing
 
 - **Track coloring, multi-track switching & route networks:** Per-segment coloring with adaptive direction arrows and distance labels, plus **Single / Elevation / Speed / Heart rate** coloring; multi-track files (such as 50/70/100 km race packs) provide a collapsible **Tracks** switcher to isolate any track's viewport, matching waypoints, stats, profile, and exports while dimming other tracks as reference lines; merged multi-route networks are detected automatically for fast loading.
-- **Route intelligence & per-km splits:** Moving time, recording gaps, GPS jump detection, and Naismith / Langmuir / steep-uphill time estimates; per-kilometre splits and the multi-track switcher share a smooth collapsible left panel with sortable columns, outlier-resistant proportion bars, synchronized profile spotlighting, and global overlay scrollbars.
+- **Route intelligence & per-km splits:** Moving time, recording gaps, GPS jump detection, and Naismith / Langmuir / steep-uphill time estimates; per-kilometer splits and the multi-track switcher share a smooth collapsible left panel with sortable columns, outlier-resistant proportion bars, synchronized profile spotlighting, and global overlay scrollbars.
 - **Elevation profile, ClimbPro, track playback & multi-day detection:** Compact single-row header, gradient-colored terrain, quartile distance ticks, horizontal range brush stats, automatic ClimbPro major climb chips, optional heart-rate overlay with whole-route average line, an inline 2D/3D **Track Playback** drawer (DaVinci-style <kbd>H</kbd>/<kbd>J</kbd>/<kbd>K</kbd> shuttle, `0.5×`–`8×` speeds, loop, 3D default elastic camera follow with optimal auto-zoom, and 6 animated 3D outdoor markers including **UFO**), a timezone-independent daylight/twilight/night solar band on the bottom axis, multi-day backpacking (`D1 / D2 / ...`) detection with hover stats and click-to-focus, and <kbd>P</kbd> collapse.
 - **Waypoints and photo albums:** Route-ordered navigation, portrait 4:3 photo cards, full-screen lightbox (deepened blurred backdrop, bottom thumbnail strip for multi-photo waypoints, true source-pixel percentages, wheel zoom up to 800%, drag-to-pan, next-photo preloading, and open-in-browser), scrollable plain cards, and local danger/water/camp/exit insight labels.
 
@@ -83,7 +83,7 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
 - **Weather, sun & offline solar times:** Switch between **Weather** (Windy / Ventusky / Zoom Earth) and **Sun** (PeakFinder / ShadeMap) with per-category local persistence, and click the left icon of the card to expand zero-network NOAA sunrise, sunset, and civil dusk times.
 - **Dual-source updater, bilingual UI & unit switch:** Quiet 24-hour background checks racing **GitHub Releases + GitCode mirror** with automatic failover (subtle cyan glow dot on the Toolbox toggle and emerald pill in the footer), bilingual release notes, version muting, **SHA256 package verification**, and native QuickLook installer handoff; switch in place between English/Chinese and Metric/Imperial (`km/m` ↔ `mi/ft`) with persistent preferences.
 
-Detailed behaviour, advanced controls and export examples are in [docs/USAGE.md](docs/USAGE.md).
+Detailed behavior, advanced controls and export examples are in [docs/USAGE.md](docs/USAGE.md).
 
 ## Compatibility
 

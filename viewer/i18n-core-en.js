@@ -154,6 +154,8 @@ export default {
   'toolbox.shortcutProfile': 'Profile',
   'toolbox.shortcutColor': 'Track color',
   'toolbox.shortcutNoMap': 'No-map mode',
+  'toolbox.shortcut3d': '3D view',
+  'toolbox.shortcutZoom': 'Zoom map',
   'toolbox.languageSwitch': (v) => `Interface language: ${v.current}. Click for ${v.target}.`,
   'toolbox.help': 'Keyboard shortcuts',
   'toolbox.helpHint': 'Keys work while the map is focused.',

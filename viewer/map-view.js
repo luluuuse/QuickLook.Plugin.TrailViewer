@@ -262,7 +262,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
 
   let startingWheelZoom = false;
 
-  function cancelWheelZoom({ settle = false, keepDragging = false } = {}) {
+  function cancelWheelZoom({ settle = false, keepDragging = false, emitMoveEnd = !keepDragging } = {}) {
     if (!wheelState.active) return;
     if (wheelState.frameId) {
       cancelAnimationFrame(wheelState.frameId);
@@ -280,11 +280,19 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
       if (typeof map._move === 'function') {
         map._move(center, zoom, { round: false });
       }
-      map.fire?.('zoomend');
+      if (emitMoveEnd) {
+        if (typeof map._moveEnd === 'function') {
+          map._moveEnd(true);
+        } else {
+          map.fire?.('zoomend');
+          map.fire?.('moveend');
+        }
+      } else {
+        map.fire?.('zoomend');
+      }
       for (const renderer of collectActiveRenderers()) {
         if (typeof renderer._update === 'function') {
           renderer._update();
-          renderer._updatePaths?.();
         }
       }
     }
@@ -363,6 +371,9 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
 
   function startOrAccumulateZoom(zoomDelta, anchorPt) {
     if (!Number.isFinite(zoomDelta) || zoomDelta === 0) return;
+    if (!wheelState.active && map._animatingZoom && typeof map._onZoomTransitionEnd === 'function') {
+      map._onZoomTransitionEnd();
+    }
     const current = wheelState.active ? wheelState.currentZoom : map.getZoom();
     const baseTarget = wheelState.active ? wheelState.targetZoom : current;
     const nextTarget = clampMapZoom(baseTarget + zoomDelta);

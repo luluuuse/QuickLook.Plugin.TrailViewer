@@ -236,39 +236,50 @@ export function createCustomSourceForm({ el, t, onCancel, onSubmit, onQuickAdd =
   let dragStartScroll = 0;
   let dragged = false;
   let suppressTabClick = false;
+  const endRegionDrag = (event) => {
+    if (dragPointerId === null || (event && dragPointerId !== event.pointerId)) return;
+    if (dragged) {
+      suppressTabClick = true;
+      setTimeout(() => { suppressTabClick = false; }, 0);
+    }
+    const prevId = dragPointerId;
+    dragPointerId = null;
+    dragged = false;
+    regionBar.classList.remove('is-dragging');
+    window.removeEventListener('pointerup', endRegionDrag);
+    window.removeEventListener('pointercancel', endRegionDrag);
+    try {
+      if (regionBar.hasPointerCapture?.(prevId)) {
+        regionBar.releasePointerCapture(prevId);
+      }
+    } catch {}
+  };
   regionBar.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || regionBar.scrollWidth <= regionBar.clientWidth + 1) return;
     dragPointerId = event.pointerId;
     dragStartX = event.clientX;
     dragStartScroll = regionBar.scrollLeft;
     dragged = false;
+    window.addEventListener('pointerup', endRegionDrag);
+    window.addEventListener('pointercancel', endRegionDrag);
   });
   regionBar.addEventListener('pointermove', (event) => {
     if (dragPointerId !== event.pointerId) return;
+    if ((event.buttons & 1) === 0) {
+      endRegionDrag(event);
+      return;
+    }
     const dx = event.clientX - dragStartX;
     if (!dragged && Math.abs(dx) >= 4) {
       dragged = true;
       regionBar.classList.add('is-dragging');
-      regionBar.setPointerCapture?.(event.pointerId);
+      try { regionBar.setPointerCapture?.(event.pointerId); } catch {}
     }
     if (dragged) {
       regionBar.scrollLeft = dragStartScroll - dx;
       syncRegionBarFade();
     }
   });
-  const endRegionDrag = (event) => {
-    if (dragPointerId !== event.pointerId) return;
-    if (dragged) {
-      suppressTabClick = true;
-      setTimeout(() => { suppressTabClick = false; }, 0);
-    }
-    dragPointerId = null;
-    dragged = false;
-    regionBar.classList.remove('is-dragging');
-    if (regionBar.hasPointerCapture?.(event.pointerId)) {
-      regionBar.releasePointerCapture(event.pointerId);
-    }
-  };
   regionBar.addEventListener('pointerup', endRegionDrag);
   regionBar.addEventListener('pointercancel', endRegionDrag);
   regionBar.addEventListener('click', (event) => {

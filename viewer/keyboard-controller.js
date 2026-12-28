@@ -227,6 +227,9 @@ export function createKeyboardController({
     if (turn) cycleLayer(turn);
   }
 
+  const ZOOM_KEY_REPEAT_MS = 180;
+  let lastZoomKeyTime = 0;
+
   function onKeyDown(event) {
     const key = event.key.toLowerCase();
     const photoOpen = photoViewer.isOpen();
@@ -257,8 +260,12 @@ export function createKeyboardController({
       return;
     }
     if (event.ctrlKey || event.altKey || event.metaKey) return;
-    if (!photoOpen && (key === '+' || key === '=' || key === '-')) {
+    if (!photoOpen && (key === '+' || key === '=' || key === '-')
+      && !getRecap?.()?.isOpen?.() && !getCommandPalette?.()?.isOpen?.()) {
       event.preventDefault();
+      const now = Date.now();
+      if (event.repeat && now - lastZoomKeyTime < ZOOM_KEY_REPEAT_MS) return;
+      lastZoomKeyTime = now;
       pressKey(key === '-' ? '-' : '+');
       return;
     }

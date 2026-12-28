@@ -319,8 +319,9 @@ internal sealed class GlobalKeys : IDisposable
             var alt = Down(VkMenu);
             var win = Down(VkLWin) || Down(VkRWin);
             var plain = !control && !shift && !alt && !win;
+            var zoomPlusShift = !control && shift && !alt && !win && vk == 0xBB;
             var editorOnlyKey = name == "1" || name == "2" || name == "4" || name == "5" || name == "6";
-            var plainAction = plain && name != "z";
+            var plainAction = (plain && name != "z") || zoomPlusShift;
             var measureHistory = control && !alt && !win && name == "z";
             var editorSave = control && !shift && !alt && !win && name == "s";
             var commandPalette = control && !shift && !alt && !win && name == "k";
@@ -1313,6 +1314,10 @@ internal sealed class GlobalKeys : IDisposable
         0x57 => "w",
         0x58 => "x",
         0x5A => "z",
+        0x6B => "+",
+        0x6D => "-",
+        0xBB => "+",
+        0xBD => "-",
         0xDB => "[",
         0xDD => "]",
         _ => null,

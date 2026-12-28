@@ -37,6 +37,7 @@ export function createCustomSourceManager({
   let editingId = null;
   let editingBuiltinKey = null;
   let activeListFilter = 'all';
+  let savedFilterScrollLeft = 0;
   let ui = null;
 
   function bind(next) {
@@ -442,6 +443,7 @@ export function createCustomSourceManager({
       filterBar.setAttribute('role', 'tablist');
       filterBar.dataset.osb = 'none';
       const syncFilterFade = () => {
+        savedFilterScrollLeft = filterBar.scrollLeft;
         const maxScroll = filterBar.scrollWidth - filterBar.clientWidth;
         filterBar.dataset.fadeLeft = filterBar.scrollLeft > 2 ? '1' : '0';
         filterBar.dataset.fadeRight = maxScroll > 2 && filterBar.scrollLeft < maxScroll - 2 ? '1' : '0';
@@ -462,39 +464,50 @@ export function createCustomSourceManager({
       let dragStartScroll = 0;
       let dragged = false;
       let suppressClick = false;
+      const endDrag = (event) => {
+        if (dragPointerId === null || (event && dragPointerId !== event.pointerId)) return;
+        if (dragged) {
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 0);
+        }
+        const prevId = dragPointerId;
+        dragPointerId = null;
+        dragged = false;
+        filterBar.classList.remove('is-dragging');
+        window.removeEventListener('pointerup', endDrag);
+        window.removeEventListener('pointercancel', endDrag);
+        try {
+          if (filterBar.hasPointerCapture?.(prevId)) {
+            filterBar.releasePointerCapture(prevId);
+          }
+        } catch {}
+      };
       filterBar.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 || filterBar.scrollWidth <= filterBar.clientWidth + 1) return;
         dragPointerId = event.pointerId;
         dragStartX = event.clientX;
         dragStartScroll = filterBar.scrollLeft;
         dragged = false;
+        window.addEventListener('pointerup', endDrag);
+        window.addEventListener('pointercancel', endDrag);
       });
       filterBar.addEventListener('pointermove', (event) => {
         if (dragPointerId !== event.pointerId) return;
+        if ((event.buttons & 1) === 0) {
+          endDrag(event);
+          return;
+        }
         const dx = event.clientX - dragStartX;
         if (!dragged && Math.abs(dx) >= 4) {
           dragged = true;
           filterBar.classList.add('is-dragging');
-          filterBar.setPointerCapture?.(event.pointerId);
+          try { filterBar.setPointerCapture?.(event.pointerId); } catch {}
         }
         if (dragged) {
           filterBar.scrollLeft = dragStartScroll - dx;
           syncFilterFade();
         }
       });
-      const endDrag = (event) => {
-        if (dragPointerId !== event.pointerId) return;
-        if (dragged) {
-          suppressClick = true;
-          setTimeout(() => { suppressClick = false; }, 0);
-        }
-        dragPointerId = null;
-        dragged = false;
-        filterBar.classList.remove('is-dragging');
-        if (filterBar.hasPointerCapture?.(event.pointerId)) {
-          filterBar.releasePointerCapture(event.pointerId);
-        }
-      };
       filterBar.addEventListener('pointerup', endDrag);
       filterBar.addEventListener('pointercancel', endDrag);
       filterBar.addEventListener('click', (event) => {
@@ -510,20 +523,31 @@ export function createCustomSourceManager({
           label: `${t(catLabelKeys[cat])} ${byCategory.get(cat)?.length || 0}`,
         })),
       ];
+      let activeBtn = null;
       for (const pill of pills) {
-        const btn = el('button', `layer-custom-filter-pill${activeListFilter === pill.id ? ' active' : ''}`, pill.label);
+        const isActive = activeListFilter === pill.id;
+        const btn = el('button', `layer-custom-filter-pill${isActive ? ' active' : ''}`, pill.label);
         btn.type = 'button';
         btn.setAttribute('role', 'tab');
-        btn.setAttribute('aria-selected', String(activeListFilter === pill.id));
+        btn.setAttribute('aria-selected', String(isActive));
         btn.dataset.customFilter = pill.id;
         btn.addEventListener('click', () => {
+          savedFilterScrollLeft = filterBar.scrollLeft;
           activeListFilter = pill.id;
           renderList();
         });
+        if (isActive) activeBtn = btn;
         filterBar.append(btn);
       }
       ui.list.append(filterBar);
-      requestAnimationFrame(syncFilterFade);
+      if (savedFilterScrollLeft > 0) filterBar.scrollLeft = savedFilterScrollLeft;
+      requestAnimationFrame(() => {
+        if (savedFilterScrollLeft > 0 && filterBar.scrollLeft !== savedFilterScrollLeft) {
+          filterBar.scrollLeft = savedFilterScrollLeft;
+        }
+        activeBtn?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        syncFilterFade();
+      });
     }
 
     const visibleProviders = activeListFilter === 'all'

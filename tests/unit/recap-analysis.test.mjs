@@ -2147,3 +2147,49 @@ test('Overseas multi-country recap uses Countries/countries instead of Provinces
   assert.equal(recapEn['recap.renameDone']({ renamed: 1 }), 'Renamed 1 file');
   assert.equal(recapEn['recap.renameDone']({ renamed: 4 }), 'Renamed 4 files');
 });
+
+test('Asian non-China multi-country recap is not mislabeled as China provinces and uses cross-border persona title', async () => {
+  await ensureRecapGeoMaps();
+  const asiaForeign = [
+    extractRecapTrack(makeTrack({
+      id: 'np-1',
+      name: 'Annapurna Foothills',
+      lat: 28.209,
+      lon: 83.985,
+      startIso: '2026-03-10T08:00:00+05:45',
+      durationMinutes: 180,
+      eleStart: 1000,
+      elePeak: 1300,
+    }), 0),
+    extractRecapTrack(makeTrack({
+      id: 'kr-1',
+      name: 'Bukhansan Ridge',
+      lat: 37.658,
+      lon: 126.977,
+      startIso: '2026-06-15T08:00:00+09:00',
+      durationMinutes: 180,
+      eleStart: 200,
+      elePeak: 500,
+    }), 1),
+    extractRecapTrack(makeTrack({
+      id: 'jp-kyoto',
+      name: 'Kurama Trail',
+      lat: 35.115,
+      lon: 135.770,
+      startIso: '2026-10-20T08:00:00+09:00',
+      durationMinutes: 180,
+      eleStart: 200,
+      elePeak: 500,
+    }), 2),
+  ];
+  const ds = buildRecapDataset(asiaForeign, { year: 2026 });
+  assert.equal(ds.isChinaOnly, false);
+  assert.equal(ds.visitedProvinceIds.length, 0);
+  assert.equal(ds.foreignCountryCount, 3);
+  assert.doesNotMatch(ds.persona.enSub, /\bprovinces?\b/i);
+  assert.equal(ds.persona.zhSub.includes('省市'), false, ds.persona.zhSub);
+  assert.notEqual(ds.persona.zhTitle, '跨省远行派');
+  if (ds.persona.id === 'horizon-roamer') {
+    assert.equal(ds.persona.zhTitle, '跨国远行派');
+  }
+});

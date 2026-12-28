@@ -147,11 +147,11 @@ async function main() {
   }));
   check('the help icon opens one keyboard reference page',
     shortcutPage.mainHidden === true && shortcutPage.pageHidden === false
-      && shortcutPage.keys.join('|') === 'Ctrl+K|W|S|A / D|Q / E|C|M|T|P|L|X|1 – 6',
+      && shortcutPage.keys.join('|') === 'Ctrl+K|W|S|A / D|Q / E|C|M|T|P|L|X|3|+ / -|1 – 6',
     JSON.stringify(shortcutPage));
-  check('the keyboard reference names T, P, L and X with concise labels',
-    shortcutPage.labels.length === 12
-      && shortcutPage.labels.slice(-5, -1).join('|') === 'Toolbox|Profile|Track color|No-map mode',
+  check('the keyboard reference names T, P, L, X, 3 and +/- with concise labels',
+    shortcutPage.labels.length === 14
+      && shortcutPage.labels.slice(-7, -1).join('|') === 'Toolbox|Profile|Track color|No-map mode|3D view|Zoom map',
     shortcutPage.labels.join('|'));
   await page.locator('.toolbox-shortcut-page .toolbox-back').click();
   check('the shortcut page returns through the shared back action',
@@ -468,7 +468,7 @@ async function main() {
     await page.locator('.toolbox-shortcut-page .toolbox-subtitle').textContent() === '快捷键速查'
       && await page.locator('.toolbox-shortcut-page .toolbox-subhint').textContent() === '地图获得焦点时可用。'
       && (await page.locator('.toolbox-shortcut-page .toolbox-shortcut-row span').allTextContents())
-        .join('|') === '全局指令面板|航点|隐藏界面|点位/照片|切换图源|全轨迹|测距|工具箱|剖面图|轨迹着彩|无底图模式|切换编辑工具');
+        .join('|') === '全局指令面板|航点|隐藏界面|点位/照片|切换图源|全轨迹|测距|工具箱|剖面图|轨迹着彩|无底图模式|3D 视角|缩放地图|切换编辑工具');
   await page.click('.toolbox-shortcut-page .toolbox-back');
 
   await page.setViewportSize({ width: 360, height: 740 });
