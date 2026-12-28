@@ -304,37 +304,92 @@
     }
   });
 
+  // ---------- Motion Preferences & Segmented Thumb Helper ----------
+  const reducedMotionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const finePointerMql = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const prefersReducedMotion = () => reducedMotionMql.matches;
+
+  function updateSegThumb(container, activeBtn, instant) {
+    if (!container || !activeBtn) return;
+    const thumb = container.querySelector('.seg-thumb');
+    if (!thumb || activeBtn.offsetWidth === 0) return;
+
+    const snap = Boolean(instant || prefersReducedMotion());
+    if (snap) thumb.classList.add('is-instant');
+
+    thumb.style.width = `${activeBtn.offsetWidth}px`;
+    thumb.style.height = `${activeBtn.offsetHeight}px`;
+    thumb.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px, 0)`;
+    container.classList.add('has-thumb');
+
+    if (snap) {
+      void thumb.offsetWidth;
+      window.requestAnimationFrame(() => thumb.classList.remove('is-instant'));
+    }
+  }
+
   // ---------- Single Panoramic Mountain Watermark ----------
   const heroTopo = document.getElementById('heroTopo');
+  let topoRendered = false;
 
   function renderHeroTopo() {
     const peak = window.TRAILVIEWER_TOPO && window.TRAILVIEWER_TOPO.hero;
     if (!heroTopo || !peak) return;
+    const peakName = currentLang === 'en' ? peak.en : peak.zh;
+    const metaText = `${peakName} · ${peak.elev} · ${peak.coord}`;
+
+    if (topoRendered) {
+      const metaEl = heroTopo.querySelector('.hero-topo-meta');
+      if (metaEl) metaEl.textContent = metaText;
+      return;
+    }
+
     const paths = peak.paths
       .map((item, idx) => {
         const isAccent = idx === peak.accentIdx;
+        const delay = idx * 52;
         const mask = item.maskD
-          ? `<path d="${item.maskD}" fill="var(--bg)" fill-opacity="0.82"/>`
+          ? `<path class="topo-mask" style="--topo-delay: ${delay}ms" d="${item.maskD}" fill="var(--bg)" fill-opacity="0.82"/>`
           : '';
         const stroke = isAccent ? 'var(--topo-accent)' : 'var(--topo-stroke)';
         const width = isAccent ? '1.35' : '1.0';
-        return `${mask}<path d="${item.d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        return `${mask}<path class="topo-line" style="--topo-delay: ${delay}ms" d="${item.d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
       })
       .join('');
 
-    const peakName = currentLang === 'en' ? peak.en : peak.zh;
     heroTopo.innerHTML = `
       <svg viewBox="0 0 ${peak.width} ${peak.height}" preserveAspectRatio="xMidYMid meet">
         ${paths}
       </svg>
-      <div class="hero-topo-meta">${peakName} · ${peak.elev} · ${peak.coord}</div>
+      <div class="hero-topo-meta">${metaText}</div>
     `;
+    topoRendered = true;
+
+    if (prefersReducedMotion()) {
+      heroTopo.classList.add('is-drawn');
+      return;
+    }
+
+    heroTopo.querySelectorAll('.topo-line').forEach((pathEl) => {
+      try {
+        const len = Math.ceil(pathEl.getTotalLength());
+        pathEl.style.strokeDasharray = String(len);
+        pathEl.style.strokeDashoffset = String(len);
+      } catch (_) {}
+    });
+
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        heroTopo.classList.add('is-drawn');
+      });
+    });
   }
 
   // ---------- Interactive Spacebar Stage (Lazy Embedded Real TrailViewer) ----------
   const spaceStage = document.getElementById('spaceStage');
   const stagePath = document.getElementById('stagePath');
   const stageExpandedTools = document.getElementById('stageExpandedTools');
+  const stagePillsWrap = document.getElementById('stagePills');
   const stageExtLink = document.getElementById('stageExtLink');
   const spaceTrigger = document.getElementById('spaceTrigger');
   const spaceTriggerLabel = document.getElementById('spaceTriggerLabel');
@@ -347,6 +402,31 @@
 
   let viewerIframe = null;
   let loadedViewerUrl = '';
+  let triggerPulseTimer = null;
+  let stageHaloTimer = null;
+  let stageScrollSyncTimer = null;
+  let wasStageOpen = false;
+
+  function pulseSpaceTrigger(withStageHalo) {
+    if (prefersReducedMotion()) return;
+    spaceTrigger.classList.remove('is-pressing');
+    void spaceTrigger.offsetWidth;
+    spaceTrigger.classList.add('is-pressing');
+    window.clearTimeout(triggerPulseTimer);
+    triggerPulseTimer = window.setTimeout(() => {
+      spaceTrigger.classList.remove('is-pressing');
+    }, 180);
+
+    if (withStageHalo) {
+      spaceStage.classList.remove('is-pulsing');
+      void spaceStage.offsetWidth;
+      spaceStage.classList.add('is-pulsing');
+      window.clearTimeout(stageHaloTimer);
+      stageHaloTimer = window.setTimeout(() => {
+        spaceStage.classList.remove('is-pulsing');
+      }, 540);
+    }
+  }
 
   function buildViewerUrl(trackIndex) {
     const track = DEMO_TRACKS[trackIndex] || DEMO_TRACKS[0];
@@ -369,6 +449,7 @@
     iframe.setAttribute('allow', 'fullscreen');
     iframe.addEventListener('load', () => {
       viewerLoading.classList.add('is-hidden');
+      iframe.classList.add('is-ready');
     });
     viewerFrameWrap.appendChild(iframe);
     viewerIframe = iframe;
@@ -383,13 +464,19 @@
     const iframe = ensureViewerIframe();
     if (loadedViewerUrl === nextUrl) return;
     loadedViewerUrl = nextUrl;
+    iframe.classList.remove('is-ready');
     viewerLoading.classList.remove('is-hidden');
     iframe.src = nextUrl;
   }
 
-  function renderStage() {
+  function renderStage(options) {
+    const opts = options || {};
     const track = DEMO_TRACKS[selectedFile] || DEMO_TRACKS[0];
     const dict = STRINGS[currentLang];
+    const toggled = stageOpen !== wasStageOpen;
+    const justOpened = stageOpen && !wasStageOpen;
+    wasStageOpen = stageOpen;
+
     spaceStage.dataset.open = String(stageOpen);
     spaceTrigger.setAttribute('aria-pressed', String(stageOpen));
     spaceTriggerLabel.textContent = stageOpen ? dict.spaceClose : dict.spaceOpen;
@@ -413,11 +500,22 @@
       pill.setAttribute('aria-pressed', String(active));
     });
 
+    if (stageOpen) {
+      updateSegThumb(stagePillsWrap, stagePills[selectedFile], justOpened || Boolean(opts.instantThumb));
+    }
+
     syncViewerIframe();
+
+    if (toggled) {
+      scheduleScrollUpdate();
+      window.clearTimeout(stageScrollSyncTimer);
+      stageScrollSyncTimer = window.setTimeout(scheduleScrollUpdate, 380);
+    }
   }
 
   spaceTrigger.addEventListener('click', () => {
     stageOpen = !stageOpen;
+    pulseSpaceTrigger(stageOpen);
     renderStage();
   });
 
@@ -426,6 +524,7 @@
       const idx = Number(row.dataset.file);
       if (idx === selectedFile) {
         stageOpen = true;
+        pulseSpaceTrigger(true);
       } else {
         selectedFile = idx;
       }
@@ -435,7 +534,18 @@
     row.addEventListener('dblclick', () => {
       selectedFile = Number(row.dataset.file);
       stageOpen = true;
+      pulseSpaceTrigger(true);
       renderStage();
+    });
+
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        selectedFile = (selectedFile + delta + explorerRows.length) % explorerRows.length;
+        renderStage();
+        explorerRows[selectedFile].focus({ preventScroll: true });
+      }
     });
   });
 
@@ -449,8 +559,10 @@
   });
 
   // ---------- 4-Scene Interactive Showcase Switcher ----------
+  const sceneTabsWrap = document.getElementById('sceneTabs');
   const sceneTabs = Array.from(document.querySelectorAll('.scene-tab'));
   const sceneFrame = document.getElementById('sceneLightboxLink');
+  const showcaseCopy = document.getElementById('showcaseCopy');
   const sceneImg = document.getElementById('sceneImg');
   const sceneTitle = document.getElementById('sceneTitle');
   const sceneBadge = document.getElementById('sceneBadge');
@@ -459,10 +571,32 @@
   const scenePrev = document.getElementById('scenePrev');
   const sceneNext = document.getElementById('sceneNext');
   let swapTimer = null;
+  let swapRaf = 0;
+  let swapImgFallbackTimer = null;
+  let sceneSwapSeq = 0;
 
-  function renderScene(animate) {
+  function clearSceneAnimClasses() {
+    sceneFrame.classList.remove('is-swapping-next', 'is-swapping-prev', 'is-entering-next', 'is-entering-prev');
+    if (showcaseCopy) {
+      showcaseCopy.classList.remove('is-swapping-next', 'is-swapping-prev', 'is-entering-next', 'is-entering-prev');
+    }
+  }
+
+  function applySceneContent(item, copy) {
+    sceneTitle.textContent = copy.title;
+    sceneBadge.textContent = copy.badge;
+    sceneDesc.textContent = copy.desc;
+    sceneCounter.textContent = `0${currentScene + 1} / 0${SCENES.length}`;
+    sceneFrame.setAttribute('href', item.img);
+    sceneImg.src = item.img;
+    sceneImg.alt = copy.alt;
+  }
+
+  function renderScene(animate, direction) {
     const item = SCENES[currentScene];
     const copy = item[currentLang];
+    const dir = direction === -1 ? -1 : 1;
+    const seq = ++sceneSwapSeq;
 
     sceneTabs.forEach((tab, idx) => {
       const on = idx === currentScene;
@@ -470,60 +604,206 @@
       tab.setAttribute('aria-selected', String(on));
     });
 
-    sceneTitle.textContent = copy.title;
-    sceneBadge.textContent = copy.badge;
-    sceneDesc.textContent = copy.desc;
-    sceneCounter.textContent = `0${currentScene + 1} / 0${SCENES.length}`;
-    sceneFrame.setAttribute('href', item.img);
-
-    if (!animate) {
-      sceneImg.src = item.img;
-      sceneImg.alt = copy.alt;
-      return;
+    const activeTab = sceneTabs[currentScene];
+    updateSegThumb(sceneTabsWrap, activeTab, !animate);
+    if (
+      animate &&
+      activeTab &&
+      sceneTabsWrap &&
+      sceneTabsWrap.scrollWidth > sceneTabsWrap.clientWidth + 2 &&
+      typeof activeTab.scrollIntoView === 'function'
+    ) {
+      activeTab.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        block: 'nearest',
+        inline: 'nearest',
+      });
     }
 
     window.clearTimeout(swapTimer);
-    sceneFrame.classList.add('is-swapping');
+    window.clearTimeout(swapImgFallbackTimer);
+    if (swapRaf) {
+      window.cancelAnimationFrame(swapRaf);
+      swapRaf = 0;
+    }
+
+    if (!animate || prefersReducedMotion()) {
+      clearSceneAnimClasses();
+      applySceneContent(item, copy);
+      return;
+    }
+
+    const outClass = dir > 0 ? 'is-swapping-next' : 'is-swapping-prev';
+    const inClass = dir > 0 ? 'is-entering-next' : 'is-entering-prev';
+
+    clearSceneAnimClasses();
+    sceneFrame.classList.add(outClass);
+    if (showcaseCopy) showcaseCopy.classList.add(outClass);
+
     swapTimer = window.setTimeout(() => {
-      sceneImg.src = item.img;
-      sceneImg.alt = copy.alt;
-      sceneFrame.classList.remove('is-swapping');
-    }, 110);
+      if (seq !== sceneSwapSeq) return;
+      applySceneContent(item, copy);
+      sceneFrame.classList.remove(outClass);
+      sceneFrame.classList.add(inClass);
+      if (showcaseCopy) {
+        showcaseCopy.classList.remove(outClass);
+        showcaseCopy.classList.add(inClass);
+      }
+      void sceneFrame.offsetWidth;
+
+      const revealImage = () => {
+        if (seq !== sceneSwapSeq) return;
+        window.clearTimeout(swapImgFallbackTimer);
+        window.requestAnimationFrame(() => {
+          if (seq !== sceneSwapSeq) return;
+          sceneFrame.classList.remove(inClass);
+        });
+      };
+
+      swapRaf = window.requestAnimationFrame(() => {
+        if (seq !== sceneSwapSeq) return;
+        if (showcaseCopy) showcaseCopy.classList.remove(inClass);
+        swapRaf = 0;
+        if (sceneImg.complete && sceneImg.naturalWidth > 0) {
+          sceneFrame.classList.remove(inClass);
+        }
+      });
+
+      if (!(sceneImg.complete && sceneImg.naturalWidth > 0)) {
+        sceneImg.addEventListener('load', revealImage, { once: true });
+        sceneImg.addEventListener('error', revealImage, { once: true });
+        swapImgFallbackTimer = window.setTimeout(revealImage, 1200);
+      }
+    }, 135);
   }
 
   sceneTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
       const idx = Number(tab.dataset.scene);
       if (idx === currentScene) return;
+      const dir = idx > currentScene ? 1 : -1;
       currentScene = idx;
-      renderScene(true);
+      renderScene(true, dir);
+    });
+
+    tab.addEventListener('keydown', (e) => {
+      let nextIdx = -1;
+      if (e.key === 'ArrowRight') nextIdx = (currentScene + 1) % SCENES.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (currentScene - 1 + SCENES.length) % SCENES.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = SCENES.length - 1;
+      if (nextIdx < 0) return;
+      e.preventDefault();
+      if (nextIdx !== currentScene) {
+        const dir = e.key === 'ArrowLeft' || nextIdx < currentScene ? -1 : 1;
+        currentScene = nextIdx;
+        renderScene(true, dir);
+      }
+      sceneTabs[currentScene].focus({ preventScroll: true });
     });
   });
 
   scenePrev.addEventListener('click', () => {
     currentScene = (currentScene - 1 + SCENES.length) % SCENES.length;
-    renderScene(true);
+    renderScene(true, -1);
   });
 
   sceneNext.addEventListener('click', () => {
     currentScene = (currentScene + 1) % SCENES.length;
-    renderScene(true);
+    renderScene(true, 1);
   });
 
-  // ---------- Lightbox ----------
+  // Preload showcase images softly after first paint for instantaneous transitions
+  window.setTimeout(() => {
+    SCENES.slice(1).forEach((scene) => {
+      const preload = new Image();
+      preload.src = scene.img;
+    });
+  }, 420);
+
+  // ---------- Lightbox (Smooth Enter, Exit & Scene Stepping) ----------
   const lightbox = document.getElementById('lightbox');
   const lightboxImg = document.getElementById('lightboxImg');
   const lightboxClose = document.getElementById('lightboxClose');
+  let lightboxCloseTimer = null;
+  let lightboxSwapTimer = null;
+  let lightboxSwapSeq = 0;
 
   function openLightbox(src, alt) {
+    window.clearTimeout(lightboxCloseTimer);
+    window.clearTimeout(lightboxSwapTimer);
+    lightboxImg.classList.remove('is-swapping');
+    const alreadyLocked = document.body.style.overflow === 'hidden';
+    const scrollbarW = alreadyLocked ? 0 : (window.innerWidth - document.documentElement.clientWidth);
     lightboxImg.src = src;
     lightboxImg.alt = alt;
     lightbox.hidden = false;
+    document.body.style.overflow = 'hidden';
+    if (!alreadyLocked && scrollbarW > 0) {
+      document.body.style.paddingRight = `${scrollbarW}px`;
+    }
+    void lightbox.offsetWidth;
+    lightbox.classList.add('is-open');
+    lightboxClose.focus({ preventScroll: true });
+  }
+
+  function stepLightboxScene(delta) {
+    if (lightbox.hidden || !lightbox.classList.contains('is-open')) return;
+    currentScene = (currentScene + delta + SCENES.length) % SCENES.length;
+    renderScene(false);
+    const item = SCENES[currentScene];
+    const copy = item[currentLang];
+    const seq = ++lightboxSwapSeq;
+    window.clearTimeout(lightboxSwapTimer);
+
+    if (prefersReducedMotion()) {
+      lightboxImg.classList.remove('is-swapping');
+      lightboxImg.src = item.img;
+      lightboxImg.alt = copy.alt;
+      return;
+    }
+
+    lightboxImg.classList.add('is-swapping');
+    lightboxSwapTimer = window.setTimeout(() => {
+      if (seq !== lightboxSwapSeq || lightbox.hidden) return;
+      lightboxImg.src = item.img;
+      lightboxImg.alt = copy.alt;
+      const done = () => {
+        if (seq !== lightboxSwapSeq) return;
+        lightboxImg.classList.remove('is-swapping');
+      };
+      if (lightboxImg.complete && lightboxImg.naturalWidth > 0) {
+        window.requestAnimationFrame(done);
+      } else {
+        lightboxImg.addEventListener('load', done, { once: true });
+        lightboxImg.addEventListener('error', done, { once: true });
+      }
+    }, 110);
   }
 
   function closeLightbox() {
-    lightbox.hidden = true;
-    lightboxImg.src = '';
+    if (lightbox.hidden || !lightbox.classList.contains('is-open')) return;
+    lightbox.classList.remove('is-open');
+    window.clearTimeout(lightboxCloseTimer);
+    window.clearTimeout(lightboxSwapTimer);
+    lightboxImg.classList.remove('is-swapping');
+
+    const finalize = () => {
+      lightbox.hidden = true;
+      lightboxImg.src = '';
+      document.body.style.overflow = '';
+      document.body.style.paddingRight = '';
+    };
+
+    if (prefersReducedMotion()) {
+      finalize();
+    } else {
+      lightboxCloseTimer = window.setTimeout(finalize, 240);
+    }
+
+    if (sceneFrame && typeof sceneFrame.focus === 'function') {
+      sceneFrame.focus({ preventScroll: true });
+    }
   }
 
   sceneFrame.addEventListener('click', (e) => {
@@ -536,26 +816,50 @@
     if (e.target === lightbox) closeLightbox();
   });
 
-  // ---------- Keyboard Shortcuts (Space near hero + Esc lightbox) ----------
+  // ---------- Keyboard Shortcuts (Space near hero + Esc/Arrows lightbox) ----------
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !lightbox.hidden) {
-      closeLightbox();
-      return;
+    if (!lightbox.hidden && lightbox.classList.contains('is-open')) {
+      if (e.key === 'Escape') {
+        closeLightbox();
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepLightboxScene(1);
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepLightboxScene(-1);
+        return;
+      }
     }
     if (e.code === 'Space' && lightbox.hidden) {
-      const tag = e.target && e.target.tagName;
+      const target = e.target;
+      const isStagePill = Boolean(target && target.classList && target.classList.contains('stage-pill'));
+      if (isStagePill && stageOpen) {
+        e.preventDefault();
+        stageOpen = false;
+        pulseSpaceTrigger(false);
+        renderStage();
+        spaceTrigger.focus({ preventScroll: true });
+        return;
+      }
+      const tag = target && target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A') return;
       const rect = spaceStage.getBoundingClientRect();
       const inView = rect.top < window.innerHeight * 0.85 && rect.bottom > 80;
       if (inView) {
         e.preventDefault();
         stageOpen = !stageOpen;
+        pulseSpaceTrigger(stageOpen);
         renderStage();
       }
     }
   });
 
   // ---------- Copy Install Command ----------
+  const cmdBar = document.getElementById('cmdBar');
   const copyBtn = document.getElementById('copyBtn');
   const installCmd = document.getElementById('installCmd');
   let copyTimer = null;
@@ -575,12 +879,352 @@
       document.body.removeChild(ta);
     }
     copyBtn.textContent = STRINGS[currentLang].copiedBtn;
+    copyBtn.classList.remove('is-copied');
+    void copyBtn.offsetWidth;
     copyBtn.classList.add('is-copied');
+    if (cmdBar) cmdBar.classList.add('is-copied-flash');
     window.clearTimeout(copyTimer);
     copyTimer = window.setTimeout(() => {
       copyBtn.textContent = STRINGS[currentLang].copyBtn;
       copyBtn.classList.remove('is-copied');
+      if (cmdBar) cmdBar.classList.remove('is-copied-flash');
     }, 1800);
+  });
+
+  // ---------- Scroll Reveals & Tabular Metric Count-Up ----------
+  const metricsStrip = document.getElementById('metricsStrip');
+  const revealNodes = Array.from(document.querySelectorAll('[data-reveal]'));
+  let metricsAnimated = false;
+  let revealObserver = null;
+
+  function animateMetrics() {
+    if (metricsAnimated || !metricsStrip) return;
+    metricsAnimated = true;
+    const counters = Array.from(metricsStrip.querySelectorAll('.metric-num[data-count]'));
+    if (prefersReducedMotion()) {
+      counters.forEach((el) => {
+        el.textContent = el.getAttribute('data-count');
+      });
+      return;
+    }
+
+    counters.forEach((el, idx) => {
+      const target = Number(el.getAttribute('data-count'));
+      if (!Number.isFinite(target) || target <= 0) return;
+      const delay = idx * 70;
+      const duration = target <= 2 ? 360 : target < 10 ? 540 : 760;
+      const startTime = performance.now() + delay;
+      el.textContent = '0';
+
+      const tick = (now) => {
+        if (now < startTime) {
+          window.requestAnimationFrame(tick);
+          return;
+        }
+        const progress = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const val = progress >= 1 ? target : Math.round(eased * target);
+        el.textContent = String(val);
+        if (progress < 1) {
+          window.requestAnimationFrame(tick);
+        }
+      };
+      window.requestAnimationFrame(tick);
+    });
+  }
+
+  function revealElement(el, instant) {
+    if (!el || el.classList.contains('is-visible')) return;
+    el.classList.add('is-visible');
+    if (el === metricsStrip) animateMetrics();
+
+    if (instant || prefersReducedMotion()) {
+      el.classList.add('is-settled');
+      return;
+    }
+
+    const rawDelay = el.style.getPropertyValue('--reveal-delay') || '0';
+    const delayMs = parseFloat(rawDelay) || 0;
+    window.setTimeout(() => {
+      el.classList.add('is-settled');
+    }, delayMs + 680);
+  }
+
+  function revealAllImmediately() {
+    revealNodes.forEach((el) => revealElement(el, true));
+    if (revealObserver) {
+      revealObserver.disconnect();
+      revealObserver = null;
+    }
+    document.documentElement.classList.remove('reveal-ready');
+  }
+
+  function sweepVisibleReveals() {
+    const viewH = window.innerHeight || 800;
+    const atBottom = window.scrollY + viewH >= document.documentElement.scrollHeight - 48;
+    revealNodes.forEach((el) => {
+      if (el.classList.contains('is-visible')) return;
+      const rect = el.getBoundingClientRect();
+      if (atBottom || rect.top < viewH * 0.96) {
+        revealElement(el, false);
+        if (revealObserver) revealObserver.unobserve(el);
+      }
+    });
+  }
+
+  function initScrollReveals() {
+    if (prefersReducedMotion() || !('IntersectionObserver' in window)) {
+      revealAllImmediately();
+      return;
+    }
+
+    document.documentElement.classList.add('reveal-ready');
+    revealObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            revealElement(entry.target, false);
+            if (revealObserver) revealObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: '0px 0px -6% 0px', threshold: 0.04 }
+    );
+
+    const viewH = window.innerHeight || 800;
+    revealNodes.forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top < viewH * 0.96) {
+        revealElement(el, true);
+      } else {
+        revealObserver.observe(el);
+      }
+    });
+  }
+
+  // ---------- Scroll Progress, Header Depth, Active Nav Indicator & Hero Parallax ----------
+  const siteHeader = document.getElementById('siteHeader');
+  const scrollProgress = document.getElementById('scrollProgress');
+  const navLinksWrap = document.getElementById('navLinks');
+  const navLinks = Array.from(document.querySelectorAll('.nav-links a[data-nav]'));
+  const navIndicator = document.getElementById('navIndicator');
+  const heroSection = document.getElementById('heroSection');
+  const navSections = navLinks
+    .map((link) => ({ link, section: document.getElementById(link.dataset.nav) }))
+    .filter((entry) => Boolean(entry.section));
+
+  let activeNavLink = null;
+  let hoveredNavLink = null;
+  let scrollRafPending = false;
+
+  const brandLink = document.querySelector('.brand[href="#top"]');
+  if (brandLink) {
+    brandLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      if (window.location.hash) {
+        try {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch (_) {}
+      }
+    });
+  }
+
+  function positionNavIndicator(targetLink, instant) {
+    if (!navIndicator || !navLinksWrap) return;
+    if (!targetLink || targetLink.offsetWidth === 0) {
+      navIndicator.classList.remove('is-visible');
+      return;
+    }
+    const wasVisible = navIndicator.classList.contains('is-visible');
+    const snap = Boolean(instant || !wasVisible || prefersReducedMotion());
+    if (snap) navIndicator.classList.add('is-instant');
+    navIndicator.style.width = `${targetLink.offsetWidth}px`;
+    navIndicator.style.transform = `translate3d(${targetLink.offsetLeft}px, 0, 0)`;
+    if (snap) void navIndicator.offsetWidth;
+    navIndicator.classList.add('is-visible');
+    if (snap) {
+      window.requestAnimationFrame(() => navIndicator.classList.remove('is-instant'));
+    }
+  }
+
+  navLinks.forEach((link) => {
+    link.addEventListener('mouseenter', () => {
+      hoveredNavLink = link;
+      positionNavIndicator(link, false);
+    });
+  });
+
+  if (navLinksWrap) {
+    navLinksWrap.addEventListener('mouseleave', () => {
+      hoveredNavLink = null;
+      positionNavIndicator(activeNavLink, false);
+    });
+  }
+
+  function updateOnScroll() {
+    scrollRafPending = false;
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const ratio = Math.min(1, Math.max(0, scrollY / maxScroll));
+
+    if (scrollProgress) {
+      scrollProgress.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    }
+
+    if (siteHeader) {
+      siteHeader.classList.toggle('is-scrolled', scrollY > 10);
+    }
+
+    if (heroTopo && heroSection && !prefersReducedMotion()) {
+      const heroRect = heroSection.getBoundingClientRect();
+      if (heroRect.bottom > 0 && heroRect.top < window.innerHeight) {
+        const offset = Math.min(44, Math.max(0, scrollY * 0.12));
+        heroTopo.style.setProperty('--topo-sy', `${offset.toFixed(1)}px`);
+      }
+    }
+
+    let nextActive = null;
+    const probeY = scrollY + Math.min(260, window.innerHeight * 0.34);
+    for (let i = 0; i < navSections.length; i += 1) {
+      const entry = navSections[i];
+      if (entry.section.offsetTop <= probeY) {
+        nextActive = entry.link;
+      }
+    }
+    if (scrollY + window.innerHeight >= document.documentElement.scrollHeight - 24 && navSections.length > 0) {
+      nextActive = navSections[navSections.length - 1].link;
+    }
+
+    if (nextActive !== activeNavLink) {
+      activeNavLink = nextActive;
+      navLinks.forEach((link) => link.classList.toggle('is-active', link === activeNavLink));
+      if (!hoveredNavLink) {
+        positionNavIndicator(activeNavLink, false);
+      }
+    }
+
+    sweepVisibleReveals();
+  }
+
+  function scheduleScrollUpdate() {
+    if (scrollRafPending) return;
+    scrollRafPending = true;
+    window.requestAnimationFrame(updateOnScroll);
+  }
+
+  window.addEventListener('scroll', scheduleScrollUpdate, { passive: true });
+  window.addEventListener('hashchange', () => {
+    window.setTimeout(scheduleScrollUpdate, 60);
+  });
+
+  // Subtle pointer micro-parallax on Hero Mt. Everest ridgeline (desktop fine pointers only)
+  if (heroSection && heroTopo && finePointerMql.matches) {
+    let px = 0;
+    let py = 0;
+    let tx = 0;
+    let ty = 0;
+    let parallaxRaf = 0;
+
+    const stepParallax = () => {
+      if (prefersReducedMotion()) {
+        parallaxRaf = 0;
+        heroTopo.style.setProperty('--topo-px', '0px');
+        heroTopo.style.setProperty('--topo-py', '0px');
+        return;
+      }
+      px += (tx - px) * 0.1;
+      py += (ty - py) * 0.1;
+      heroTopo.style.setProperty('--topo-px', `${px.toFixed(2)}px`);
+      heroTopo.style.setProperty('--topo-py', `${py.toFixed(2)}px`);
+
+      if (Math.abs(tx - px) > 0.04 || Math.abs(ty - py) > 0.04) {
+        parallaxRaf = window.requestAnimationFrame(stepParallax);
+      } else {
+        parallaxRaf = 0;
+      }
+    };
+
+    const kickParallax = () => {
+      if (!parallaxRaf && !prefersReducedMotion()) {
+        parallaxRaf = window.requestAnimationFrame(stepParallax);
+      }
+    };
+
+    heroSection.addEventListener(
+      'pointermove',
+      (e) => {
+        if (prefersReducedMotion()) return;
+        const rect = heroSection.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const nx = (e.clientX - rect.left) / rect.width - 0.5;
+        const ny = (e.clientY - rect.top) / rect.height - 0.5;
+        tx = nx * -10;
+        ty = ny * -6;
+        kickParallax();
+      },
+      { passive: true }
+    );
+
+    heroSection.addEventListener('pointerleave', () => {
+      tx = 0;
+      ty = 0;
+      kickParallax();
+    });
+  }
+
+  // Subtle ambient cursor spotlight on install step cards
+  if (finePointerMql.matches) {
+    document.querySelectorAll('[data-spotlight]').forEach((card) => {
+      card.addEventListener(
+        'pointermove',
+        (e) => {
+          const rect = card.getBoundingClientRect();
+          card.style.setProperty('--mx', `${(e.clientX - rect.left).toFixed(1)}px`);
+          card.style.setProperty('--my', `${(e.clientY - rect.top).toFixed(1)}px`);
+        },
+        { passive: true }
+      );
+    });
+  }
+
+  // Keep sliding thumbs and active nav indicator synced across resizes & font loading
+  function syncAllIndicators() {
+    updateSegThumb(sceneTabsWrap, sceneTabs[currentScene], true);
+    if (stageOpen) {
+      updateSegThumb(stagePillsWrap, stagePills[selectedFile], true);
+    }
+    positionNavIndicator(hoveredNavLink || activeNavLink, true);
+  }
+
+  if ('ResizeObserver' in window) {
+    const ro = new ResizeObserver(syncAllIndicators);
+    if (sceneTabsWrap) ro.observe(sceneTabsWrap);
+    if (stagePillsWrap) ro.observe(stagePillsWrap);
+    if (navLinksWrap) ro.observe(navLinksWrap);
+  }
+  window.addEventListener('resize', () => {
+    if (!lightbox.hidden && window.innerWidth <= 860) {
+      document.body.style.paddingRight = '';
+    }
+    syncAllIndicators();
+    scheduleScrollUpdate();
+  }, { passive: true });
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(syncAllIndicators).catch(() => {});
+  }
+
+  reducedMotionMql.addEventListener('change', (e) => {
+    if (e.matches) {
+      revealAllImmediately();
+      if (heroTopo) {
+        heroTopo.classList.add('is-drawn');
+        heroTopo.style.setProperty('--topo-px', '0px');
+        heroTopo.style.setProperty('--topo-py', '0px');
+        heroTopo.style.setProperty('--topo-sy', '0px');
+      }
+    }
   });
 
   // ---------- Language Switcher ----------
@@ -598,6 +1242,10 @@
       if (dict[key] !== undefined) el.textContent = dict[key];
     });
 
+    if (copyBtn && copyBtn.classList.contains('is-copied')) {
+      copyBtn.textContent = dict.copiedBtn;
+    }
+
     document.querySelectorAll('[data-i18n-html]').forEach((el) => {
       const key = el.getAttribute('data-i18n-html');
       if (dict[key] !== undefined) el.innerHTML = dict[key];
@@ -605,8 +1253,10 @@
 
     applyTheme(document.documentElement.dataset.theme || (darkMql.matches ? 'dark' : 'light'), false);
     renderHeroTopo();
-    renderStage();
+    renderStage({ instantThumb: true });
     renderScene(false);
+    positionNavIndicator(hoveredNavLink || activeNavLink, true);
+    scheduleScrollUpdate();
 
     if (persist) {
       try {
@@ -623,4 +1273,6 @@
   const initialTheme = getSavedTheme() || (darkMql.matches ? 'dark' : 'light');
   applyTheme(initialTheme, false);
   applyLang(currentLang, false);
+  initScrollReveals();
+  updateOnScroll();
 })();

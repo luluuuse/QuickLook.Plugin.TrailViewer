@@ -20,23 +20,24 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261229b">
+  <link rel="stylesheet" href="styles.css?v=20261229d">
 </head>
-<body>
+<body id="top">
   <!-- Sticky Minimal Frosted Navigation -->
-  <header class="site-header" role="banner">
+  <header class="site-header" id="siteHeader" role="banner">
     <div class="container header-inner">
-      <a class="brand" href="#top" id="top">
+      <a class="brand" href="#top">
         <img src="assets/trailviewer-icon.svg" width="24" height="24" alt="一瞥山 TrailViewer">
         <span class="brand-title" data-i18n="brandName">一瞥山</span>
         <span class="brand-en">TrailViewer</span>
         <span class="version-pill" data-i18n="navFormats">v1.76.0 · 6 种格式</span>
       </a>
 
-      <nav class="nav-links" aria-label="Primary">
-        <a href="#scenes" data-i18n="navScenes">实景</a>
-        <a href="#formats" data-i18n="navFormatsLink">格式</a>
-        <a href="#install" data-i18n="navInstall">安装</a>
+      <nav class="nav-links" id="navLinks" aria-label="Primary">
+        <a href="#scenes" data-nav="scenes" data-i18n="navScenes">实景</a>
+        <a href="#formats" data-nav="formats" data-i18n="navFormatsLink">格式</a>
+        <a href="#install" data-nav="install" data-i18n="navInstall">安装</a>
+        <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
       </nav>
 
       <div class="header-actions">
@@ -55,26 +56,27 @@
         <a class="nav-cta" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener" data-i18n="navDownload">下载</a>
       </div>
     </div>
+    <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
   </header>
 
   <main>
     <!-- Section 1: Minimalist Architectural Hero + Single Faint Mountain Watermark + Interactive Space Stage -->
-    <section class="hero-section" aria-label="Hero">
+    <section class="hero-section" id="heroSection" aria-label="Hero">
       <div class="hero-topo-wrap" id="heroTopo" aria-hidden="true"></div>
 
       <div class="container hero-content">
-        <div class="eyebrow">
+        <div class="eyebrow hero-stagger" style="--hero-delay: 0ms">
           <span class="eyebrow-dot" aria-hidden="true"></span>
           <span data-i18n-html="heroEyebrow">Windows QuickLook 插件 · 本地离线 · <span class="nowrap">GPL-3.0</span></span>
         </div>
 
-        <h1 class="hero-title" data-i18n-html="heroTitle">按一下<wbr>空格，<wbr>山野<wbr>即现</h1>
+        <h1 class="hero-title hero-stagger" style="--hero-delay: 75ms" data-i18n-html="heroTitle">按一下<wbr>空格，<wbr>山野<wbr>即现</h1>
 
-        <p class="hero-sub" data-i18n="heroSub">
+        <p class="hero-sub hero-stagger" style="--hero-delay: 145ms" data-i18n="heroSub">
           无需打开笨重的桌面地图软件，也不必上传私人轨迹。在资源管理器中轻按 Space，即可浏览、回放与无损编辑 6 种主流户外轨迹。
         </p>
 
-        <div class="hero-cta">
+        <div class="hero-cta hero-stagger" style="--hero-delay: 210ms">
           <a class="btn btn-primary" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener">
             <span data-i18n="ctaDownload">下载最新版本</span>
             <span class="btn-meta">v1.76.0</span>
@@ -82,21 +84,22 @@
           <a class="btn btn-secondary" href="#install" data-i18n="ctaInstall">一分钟安装</a>
         </div>
 
-        <div class="hero-meta">
+        <div class="hero-meta hero-stagger" style="--hero-delay: 265ms">
           <span>Windows x64 / x86</span>
           <span data-i18n="metaZeroUpload">零轨迹上传</span>
           <span data-i18n="metaOpenSource">GPL-3.0 开源</span>
         </div>
 
         <!-- Interactive Spacebar QuickLook Stage -->
-        <div class="space-stage" id="spaceStage" data-open="false">
+        <div class="space-stage hero-stagger" style="--hero-delay: 320ms" id="spaceStage" data-open="false">
           <div class="stage-chrome">
             <div class="stage-dots" aria-hidden="true">
               <i></i><i></i><i></i>
             </div>
             <span class="stage-path" id="stagePath">D:\Trails\2026-Archive\</span>
             <div class="stage-expanded-tools" id="stageExpandedTools" hidden>
-              <div class="stage-pills" role="group" aria-label="Switch demo track">
+              <div class="stage-pills" id="stagePills" role="group" aria-label="Switch demo track">
+                <span class="seg-thumb" aria-hidden="true"></span>
                 <button type="button" class="stage-pill is-active" data-file="0" aria-pressed="true">GPX</button>
                 <button type="button" class="stage-pill" data-file="1" aria-pressed="false">KML</button>
                 <button type="button" class="stage-pill" data-file="2" aria-pressed="false">FIT</button>
@@ -154,13 +157,14 @@
     <!-- Section 2: 4-Scene Interactive Showcase Switcher -->
     <section class="section" id="scenes" aria-labelledby="scenesHeading">
       <div class="container">
-        <div class="section-head section-head--split">
+        <div class="section-head section-head--split" data-reveal>
           <div>
             <p class="section-kicker">SHOWCASE</p>
             <h2 class="section-title" id="scenesHeading" data-i18n="scenesHeading">四个场景，一屏切换</h2>
           </div>
 
           <div class="scene-tabs" id="sceneTabs" role="tablist" aria-label="Real preview scenes">
+            <span class="seg-thumb" aria-hidden="true"></span>
             <button type="button" class="scene-tab is-active" role="tab" aria-selected="true" data-scene="0" data-i18n="tab0">01 坡度与回放</button>
             <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="1" data-i18n="tab1">02 航点与相册</button>
             <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="2" data-i18n="tab2">03 无损编辑</button>
@@ -168,7 +172,7 @@
           </div>
         </div>
 
-        <div class="showcase-card">
+        <div class="showcase-card" data-reveal style="--reveal-delay: 80ms">
           <div class="showcase-media">
             <a class="showcase-frame" id="sceneLightboxLink" href="assets/case-climbpro.webp" aria-label="View full resolution screenshot">
               <img id="sceneImg" src="assets/case-climbpro.webp" alt="ClimbPro elevation profile and Swiss Paper theme preview">
@@ -177,7 +181,7 @@
           </div>
 
           <div class="showcase-info">
-            <div class="showcase-copy">
+            <div class="showcase-copy" id="showcaseCopy">
               <div class="showcase-title-row">
                 <h3 id="sceneTitle" data-i18n="scene0Title">主坡段一眼看穿，2D/3D 流畅回放</h3>
                 <span class="showcase-badge" id="sceneBadge" data-i18n="scene0Badge">ClimbPro · 瑞士纸境 · 多日分段 D1/D2</span>
@@ -188,9 +192,9 @@
             </div>
 
             <div class="showcase-nav" aria-label="Step scenes">
-              <button type="button" class="step-arrow" id="scenePrev" aria-label="Previous scene">←</button>
+              <button type="button" class="step-arrow step-arrow--prev" id="scenePrev" aria-label="Previous scene">←</button>
               <span class="step-counter" id="sceneCounter">01 / 04</span>
-              <button type="button" class="step-arrow" id="sceneNext" aria-label="Next scene">→</button>
+              <button type="button" class="step-arrow step-arrow--next" id="sceneNext" aria-label="Next scene">→</button>
             </div>
           </div>
         </div>
@@ -200,44 +204,44 @@
     <!-- Section 3: Quiet 3-Column Pillars + Tabular Metrics -->
     <section class="section" id="highlights" aria-labelledby="highlightsHeading">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" data-reveal>
           <p class="section-kicker">PRINCIPLES</p>
           <h2 class="section-title" id="highlightsHeading" data-i18n="highlightsHeading">安静克制，但能力完整</h2>
         </div>
 
         <div class="pillars-grid">
-          <article class="pillar">
+          <article class="pillar" data-reveal style="--reveal-delay: 0ms">
             <span class="pillar-num">01</span>
             <h3 data-i18n="p1Title">不打断文件流</h3>
             <p data-i18n="p1Desc">不离开 Windows 资源管理器，按 Space 秒开预览，方向键连看相邻轨迹，高频操作与中英/公英制切换全键盘可达。</p>
           </article>
-          <article class="pillar">
+          <article class="pillar" data-reveal style="--reveal-delay: 90ms">
             <span class="pillar-num">02</span>
             <h3 data-i18n="p2Title">纯本地高性能引擎</h3>
             <p data-i18n="p2Desc">原始轨迹零上传，支持最高 1088 MB 离线图文 KMZ 直览；3D 地形按需加载、退出释放显存，日常预览轻盈无感。</p>
           </article>
-          <article class="pillar">
+          <article class="pillar" data-reveal style="--reveal-delay: 180ms">
             <span class="pillar-num">03</span>
             <h3 data-i18n="p3Title">预览即轻量工作台</h3>
             <p data-i18n="p3Desc">不止于看图：内置 ClimbPro、剪辑拼接、DEM 补高程、吸附测距与 8 张 9:16 年度回顾海报，常用整理一屏闭环。</p>
           </article>
         </div>
 
-        <div class="metrics-strip">
-          <div class="metric-cell">
-            <strong>6</strong>
+        <div class="metrics-strip" id="metricsStrip" data-reveal="fade">
+          <div class="metric-cell" style="--cell-delay: 0ms">
+            <strong><span class="metric-num" data-count="6">6</span></strong>
             <span data-i18n="m1Label">原生支持轨迹格式</span>
           </div>
-          <div class="metric-cell">
-            <strong>40</strong>
+          <div class="metric-cell" style="--cell-delay: 70ms">
+            <strong><span class="metric-num" data-count="40">40</span></strong>
             <span data-i18n="m2Label">内置与预设图源叠层</span>
           </div>
-          <div class="metric-cell">
-            <strong>1 GB</strong>
+          <div class="metric-cell" style="--cell-delay: 140ms">
+            <strong><span class="metric-num" data-count="1">1</span> GB</strong>
             <span data-i18n="m3Label">KMZ 离线图文包上限</span>
           </div>
-          <div class="metric-cell">
-            <strong>7</strong>
+          <div class="metric-cell" style="--cell-delay: 210ms">
+            <strong><span class="metric-num" data-count="7">7</span></strong>
             <span data-i18n="m4Label">明暗与液态界面主题</span>
           </div>
         </div>
@@ -247,13 +251,13 @@
     <!-- Section 4: Minimal Hairline 6-Format Matrix -->
     <section class="section" id="formats" aria-labelledby="formatsHeading">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" data-reveal>
           <p class="section-kicker">FORMATS</p>
           <h2 class="section-title" id="formatsHeading" data-i18n="formatsHeading">6 种格式，开箱即读</h2>
           <p class="section-lead" data-i18n="formatsLead">主流户外路线与运动手表格式即选即看，并支持跨格式无损导出。</p>
         </div>
 
-        <div class="matrix-wrap">
+        <div class="matrix-wrap" data-reveal="fade">
           <table class="matrix-table">
             <thead>
               <tr>
@@ -266,7 +270,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr>
+              <tr style="--row-idx: 0">
                 <td><span class="fmt-code">GPX 1.0 / 1.1</span></td>
                 <td class="num">64 MB</td>
                 <td class="check">✓</td>
@@ -274,7 +278,7 @@
                 <td data-i18n="tdGpxPhoto">航点 + 外链照片</td>
                 <td class="accent-cell" data-i18n="tdOverwrite">导出 + 原地覆写 (.bak)</td>
               </tr>
-              <tr>
+              <tr style="--row-idx: 1">
                 <td><span class="fmt-code">KML 2.2</span></td>
                 <td class="num">64 MB</td>
                 <td class="check">✓</td>
@@ -282,7 +286,7 @@
                 <td data-i18n="tdKmlPhoto">航点 + 外链照片</td>
                 <td class="accent-cell" data-i18n="tdOverwrite">导出 + 原地覆写 (.bak)</td>
               </tr>
-              <tr>
+              <tr style="--row-idx: 2">
                 <td><span class="fmt-code">KMZ</span></td>
                 <td class="num">1088 MB</td>
                 <td class="check">✓</td>
@@ -290,7 +294,7 @@
                 <td data-i18n="tdKmzPhoto">内嵌 (1000 张) + 外链</td>
                 <td class="accent-cell" data-i18n="tdKmzSave">离线打包覆写 (.bak)</td>
               </tr>
-              <tr>
+              <tr style="--row-idx: 3">
                 <td><span class="fmt-code">FIT</span></td>
                 <td class="num">64 MB</td>
                 <td class="check">✓</td>
@@ -298,7 +302,7 @@
                 <td data-i18n="tdFitPhoto">路线点 / 暂停拆段 / 室内摘要</td>
                 <td data-i18n="tdExportOther">另存为 GPX / KML / CSV 等</td>
               </tr>
-              <tr>
+              <tr style="--row-idx: 4">
                 <td><span class="fmt-code">TCX</span></td>
                 <td class="num">64 MB</td>
                 <td class="check">✓</td>
@@ -306,7 +310,7 @@
                 <td data-i18n="tdTcxPhoto">航点 (CoursePoint)</td>
                 <td data-i18n="tdExportSelf">另存为 TCX（需含时间戳）</td>
               </tr>
-              <tr>
+              <tr style="--row-idx: 5">
                 <td><span class="fmt-code">GeoJSON</span></td>
                 <td class="num">64 MB</td>
                 <td class="check">✓</td>
@@ -323,41 +327,41 @@
     <!-- Section 5: One-Minute Install & Minimal Footer -->
     <section class="section section--install" id="install" aria-labelledby="installHeading">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" data-reveal>
           <p class="section-kicker">GET STARTED</p>
           <h2 class="section-title" id="installHeading" data-i18n="installHeading">一分钟完成安装</h2>
         </div>
 
         <div class="steps-grid">
-          <div class="step-card">
+          <div class="step-card" data-reveal data-spotlight style="--reveal-delay: 0ms">
             <span class="step-tag">STEP 01</span>
             <h3 data-i18n="step1Title">安装宿主 QuickLook</h3>
             <p data-i18n="step1Desc">已安装可跳过。运行下方 winget 命令，或直接从 Microsoft Store 获取。</p>
           </div>
-          <div class="step-card">
+          <div class="step-card" data-reveal data-spotlight style="--reveal-delay: 90ms">
             <span class="step-tag">STEP 02</span>
             <h3 data-i18n="step2Title">下载最新 .qlplugin</h3>
             <p data-i18n="step2Desc">前往 GitHub Releases 或 GitCode 国内镜像，下载最新插件安装包。</p>
           </div>
-          <div class="step-card">
+          <div class="step-card" data-reveal data-spotlight style="--reveal-delay: 180ms">
             <span class="step-tag">STEP 03</span>
             <h3 data-i18n="step3Title">选中按 Space 安装</h3>
             <p data-i18n="step3Desc">选中安装包按空格并重启 QuickLook，之后选中任意轨迹按空格即看。</p>
           </div>
         </div>
 
-        <div class="cmd-bar">
+        <div class="cmd-bar" id="cmdBar" data-reveal style="--reveal-delay: 120ms">
           <code id="installCmd">winget install QL-Win.QuickLook</code>
           <button class="copy-btn" id="copyBtn" type="button" data-i18n="copyBtn">复制命令</button>
         </div>
 
-        <div class="install-links">
+        <div class="install-links" data-reveal style="--reveal-delay: 180ms">
           <a class="btn btn-primary" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener" data-i18n="linkGhRelease">GitHub Releases ↗</a>
           <a class="btn btn-secondary" href="https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases" target="_blank" rel="noopener" data-i18n="linkGitcode">GitCode 国内镜像 ↗</a>
           <a class="btn btn-secondary" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/blob/main/docs/USAGE.md" target="_blank" rel="noopener" data-i18n="linkUsage">完整使用手册 ↗</a>
         </div>
 
-        <p class="manifesto" data-i18n="manifesto">「最好的轨迹工具，是让你不用打开的那个。」</p>
+        <p class="manifesto" data-reveal style="--reveal-delay: 120ms" data-i18n="manifesto">「最好的轨迹工具，是让你不用打开的那个。」</p>
       </div>
     </section>
   </main>
@@ -382,7 +386,7 @@
     </div>
   </div>
 
-  <script src="topo-data.js?v=20261229b"></script>
-  <script src="app.js?v=20261229b"></script>
+  <script src="topo-data.js?v=20261229d"></script>
+  <script src="app.js?v=20261229d"></script>
 </body>
 </html>
