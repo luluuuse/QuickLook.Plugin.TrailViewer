@@ -562,7 +562,7 @@
           })),
         };
         document.title = `${pendingPayload.fileName} — ${STRINGS[currentLang].brandName}`;
-        const src = `../demo/viewer/index.html?mode=local&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0&ver=${VIEWER_VER}&r=${reqCounter}`;
+        const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0&ver=${VIEWER_VER}&r=${reqCounter}`;
         mountIframe(src);
       }
 
@@ -580,7 +580,7 @@
         errorBanner.hidden = true;
         pendingPayload = null;
         document.title = `${file} — ${STRINGS[currentLang].brandName}`;
-        const src = `../demo/viewer/index.html?src=../tracks/${encodeURIComponent(file)}&name=${encodeURIComponent(file)}&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0&ver=${VIEWER_VER}`;
+        const src = `../demo/viewer/index.html?src=../tracks/${encodeURIComponent(file)}&name=${encodeURIComponent(file)}&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0&ver=${VIEWER_VER}`;
         mountIframe(src);
       }
 
@@ -663,6 +663,38 @@
       });
 
       applyLang(currentLang);
+
+      // Quietly prewarm viewer core assets while user is choosing a file on the empty landing screen.
+      const prewarmViewer = () => {
+        if (activeFrame) return;
+        const base = new URL('../demo/viewer/', window.location.href);
+        fetch(new URL('index.html', base).href, { credentials: 'same-origin' })
+          .then((res) => (res.ok ? res.text() : ''))
+          .then((html) => {
+            if (!html || activeFrame) return;
+            const seen = new Set();
+            const re = /\b(?:href|src)="([^"]+)"/gi;
+            let m;
+            while ((m = re.exec(html)) !== null) {
+              const target = m[1];
+              if (!target || target.startsWith('http') || target.endsWith('.svg')) continue;
+              const abs = new URL(target, base).href;
+              if (seen.has(abs)) continue;
+              seen.add(abs);
+              const link = document.createElement('link');
+              link.rel = 'prefetch';
+              link.as = target.includes('.css') ? 'style' : 'script';
+              link.href = abs;
+              document.head.appendChild(link);
+            }
+          })
+          .catch(() => {});
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(prewarmViewer, { timeout: 1200 });
+      } else {
+        setTimeout(prewarmViewer, 300);
+      }
     })();
   </script>
 </body>

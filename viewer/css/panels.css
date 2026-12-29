@@ -2921,13 +2921,6 @@ body.info-compact .info-intent-bar {
   display: none;
 }
 
-.web-local-open-control a.web-local-open-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
 #web-drop-overlay {
   position: fixed;
   inset: 0;

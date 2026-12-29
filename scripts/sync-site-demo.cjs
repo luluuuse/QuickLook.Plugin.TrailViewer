@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { buildViewer } = require('./build-viewer.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const WORKSPACE_ROOT = path.resolve(ROOT, '..');
@@ -28,44 +29,26 @@ const REQUIRED_VIEWER_FILES = [
   'index.html',
   'app.js',
   'assets/trailviewer-icon.svg',
-  'css/tokens.css',
-  'css/panels.css',
-  'css/profile.css',
-  'css/layers.css',
-  'css/map-data.css',
+  'css/app.css',
   'vendor/leaflet/leaflet.js',
   'vendor/leaflet/leaflet.css',
   'vendor/maplibre/maplibre-gl.js',
   'vendor/maplibre/maplibre-gl.css',
 ];
 
-function shouldSkipViewerFile(name) {
-  const lower = name.toLowerCase();
-  return lower.endsWith('.d.ts')
-    || lower.endsWith('.map')
-    || lower === '.ds_store'
-    || lower === 'thumbs.db';
-}
-
-function copyViewerTree(srcDir, destDir, stats, baseSrcDir = srcDir) {
-  fs.mkdirSync(destDir, { recursive: true });
-  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
-    const srcPath = path.join(srcDir, entry.name);
-    const destPath = path.join(destDir, entry.name);
+function collectBuiltFiles(baseDir, currentDir = baseDir, stats = { files: 0, bytes: 0, skipped: [], relFiles: [] }) {
+  for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    const fullPath = path.join(currentDir, entry.name);
     if (entry.isDirectory()) {
-      copyViewerTree(srcPath, destPath, stats, baseSrcDir);
+      collectBuiltFiles(baseDir, fullPath, stats);
       continue;
     }
-    if (shouldSkipViewerFile(entry.name)) {
-      stats.skipped.push(path.relative(baseSrcDir, srcPath).replace(/\\/g, '/'));
-      continue;
-    }
-    fs.copyFileSync(srcPath, destPath);
-    const rel = path.relative(baseSrcDir, srcPath).replace(/\\/g, '/');
+    const rel = path.relative(baseDir, fullPath).replace(/\\/g, '/');
     stats.relFiles.push(rel);
     stats.files += 1;
-    stats.bytes += fs.statSync(destPath).size;
+    stats.bytes += fs.statSync(fullPath).size;
   }
+  return stats;
 }
 
 function computeViewerAssetHash(demoViewerDir, relFiles) {
@@ -91,6 +74,7 @@ function stampDemoCacheBust(demoViewerDir, relFiles, versionHash) {
   const existing = new Set(relFiles);
   const stampIfLocal = (rel) => {
     const normalized = rel.replace(/^\.\//, '');
+    if (normalized.startsWith('chunks/')) return rel;
     return existing.has(normalized) ? `${rel}?v=${versionHash}` : rel;
   };
 
@@ -108,9 +92,9 @@ function stampDemoCacheBust(demoViewerDir, relFiles, versionHash) {
     rewrittenFiles += 1;
   }
 
-  // 2. Stamp top-level viewer ES module imports and lazy CSS/vendor loads (never mutate vendor/ internals)
+  // 2. Stamp app.js and esbuild chunks for lazy CSS/vendor loads (never mutate vendor/ internals)
   for (const rel of relFiles) {
-    if (!rel.endsWith('.js') || rel.includes('/')) continue;
+    if (!rel.endsWith('.js') || rel.startsWith('vendor/')) continue;
     const fullPath = path.join(demoViewerDir, rel);
     const before = fs.readFileSync(fullPath, 'utf8');
     let after = before.replace(
@@ -163,7 +147,7 @@ function syncTracks(workspaceRoot, tracksDir) {
   return results;
 }
 
-function syncSiteDemo({
+async function syncSiteDemo({
   root = ROOT,
   workspaceRoot = WORKSPACE_ROOT,
 } = {}) {
@@ -176,9 +160,8 @@ function syncSiteDemo({
     throw new Error(`Viewer source directory not found: ${viewerSrc}`);
   }
 
-  fs.rmSync(demoViewerDir, { recursive: true, force: true });
-  const viewerStats = { files: 0, bytes: 0, skipped: [], relFiles: [] };
-  copyViewerTree(viewerSrc, demoViewerDir, viewerStats);
+  await buildViewer(root, demoViewerDir);
+  const viewerStats = collectBuiltFiles(demoViewerDir);
 
   for (const rel of REQUIRED_VIEWER_FILES) {
     const full = path.join(demoViewerDir, rel);
@@ -199,8 +182,7 @@ function syncSiteDemo({
 module.exports = { syncSiteDemo, DEMO_TRACKS };
 
 if (require.main === module) {
-  try {
-    const summary = syncSiteDemo();
+  syncSiteDemo().then((summary) => {
     const viewerKb = (summary.viewer.bytes / 1024).toFixed(1);
     const skippedNote = summary.viewer.skipped.length > 0
       ? `, skipped ${summary.viewer.skipped.join(', ')}`
@@ -213,8 +195,8 @@ if (require.main === module) {
         `site-demo track:  ${track.name} (${(track.bytes / 1024).toFixed(1)} KB, ${track.bytes} bytes, ${track.status})`,
       );
     }
-  } catch (error) {
+  }).catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
-  }
+  });
 }

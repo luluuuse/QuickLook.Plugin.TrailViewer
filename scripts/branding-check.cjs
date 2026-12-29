@@ -29,7 +29,7 @@ const failures = [];
 
 for (const file of tracked) {
   if (!/\.(?:cs|cjs|mjs|js|json|md|ya?ml|csproj|props|targets|html|css|txt)$/.test(file)) continue;
-  if (allowedFiles.has(file)) continue;
+  if (allowedFiles.has(file) || file.startsWith('site/demo/viewer/')) continue;
   if (!fs.existsSync(path.join(root, file))) continue;
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   for (const [index, line] of text.split(/\r?\n/).entries()) {

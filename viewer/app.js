@@ -1828,19 +1828,18 @@ async function main() {
   });
   // A file that draws no dots and has no waypoints gets no switch: there is nothing for it to show or hide.
   waypointController.createControl(map);
+  const isWebWorkbench = !hasQuickLookHost && (activeBridgeMode === 'local' || params.get('app') === '1');
   /** @type {(() => void) | null} */
   let relabelLocalOpen = null;
   /** @type {(() => void) | null} */
   let relabelDropOverlay = null;
-  if (!hasQuickLookHost && activeBridgeMode === 'local') {
+  if (isWebWorkbench) {
     const LocalOpenControl = L.Control.extend({
       options: { position: 'topleft' },
       onAdd() {
-        const container = L.DomUtil.create('div', 'leaflet-bar web-local-open-control');
-        const btn = L.DomUtil.create('a', 'web-local-open-btn', container);
-        btn.href = '#';
-        btn.setAttribute('role', 'button');
-        btn.setAttribute('draggable', 'false');
+        const container = el('div', 'locate-switch leaflet-bar web-local-open-control');
+        const btn = /** @type {HTMLButtonElement} */ (el('button', 'web-local-open-btn'));
+        btn.type = 'button';
         btn.appendChild(iconElement('folder-open', { size: 15 }));
         const syncLabel = () => {
           const label = t('webLocal.openFile');
@@ -1868,6 +1867,7 @@ async function main() {
           }, { once: true });
           input.click();
         });
+        container.append(btn);
         return container;
       },
     });
@@ -1916,7 +1916,7 @@ async function main() {
       for (const f of files) {
         loaded.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
       }
-      if (activeBridgeMode === 'local') {
+      if (isWebWorkbench) {
         notifyParentOpenLocalFiles(loaded);
       } else {
         await compareSession.addComparisonItems(loaded);
@@ -2338,6 +2338,37 @@ async function main() {
   const overlayScrollbars = installOverlayScrollbars();
   installViewerMessages(api, clipboardResult);
   document.body.classList.add('loaded');
+  if (!hasQuickLookHost) {
+    let prewarmed3D = false;
+    const prewarm3DAssets = (includeModule = false) => {
+      if (prewarmed3D) return;
+      prewarmed3D = true;
+      const addPrefetch = (href, asType) => {
+        if (document.querySelector(`link[rel="prefetch"][href="${href}"]`)) return;
+        const link = document.createElement('link');
+        link.rel = 'prefetch';
+        link.as = asType;
+        link.href = href;
+        document.head.appendChild(link);
+      };
+      addPrefetch('vendor/maplibre/maplibre-gl.js', 'script');
+      addPrefetch('vendor/maplibre/maplibre-gl.css', 'style');
+      if (includeModule) {
+        import('./map-3d.js').catch(() => {});
+      }
+    };
+    const btn3D = document.querySelector('.map3d-switch button');
+    btn3D?.addEventListener('pointerenter', () => prewarm3DAssets(true), { once: true });
+    btn3D?.addEventListener('focus', () => prewarm3DAssets(true), { once: true });
+    const scheduleIdlePrewarm = () => {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(() => prewarm3DAssets(false), { timeout: 3000 });
+      } else {
+        prewarm3DAssets(false);
+      }
+    };
+    setTimeout(scheduleIdlePrewarm, 1500);
+  }
   timing.readyMs = performance.now() - started;
   requestAnimationFrame(() => requestAnimationFrame(() => {
     timing.firstPaintMs = performance.now() - started;
