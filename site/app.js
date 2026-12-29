@@ -273,8 +273,8 @@
       },
     },
     {
-      img: 'assets/case-compare.webp',
-      fullImg: 'assets/case-compare-full.webp',
+      img: 'assets/case-compare.webp?v=20261230c',
+      fullImg: 'assets/case-compare-full.webp?v=20261230c',
       zh: {
         title: '多条轨迹同屏叠加，2D/3D 直观对比差异',
         badge: '6 格式混叠 · 里程爬升差 · 2D/3D 同步',
