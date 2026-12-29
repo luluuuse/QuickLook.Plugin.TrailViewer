@@ -305,8 +305,8 @@
       },
     },
     {
-      img: 'assets/case-recap.webp',
-      fullImg: 'assets/case-recap-full.webp',
+      img: 'assets/case-recap.webp?v=20261230b',
+      fullImg: 'assets/case-recap-full.webp?v=20261230b',
       zh: {
         title: '年度轨迹回顾，一年山野一屏成图',
         badge: '8 张 9:16 路牌海报 · 4 套主题 · 隐私模式',
