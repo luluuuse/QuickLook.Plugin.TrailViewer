@@ -71,14 +71,34 @@ SHA256，并使用 `gh release create --notes-file` 发布。
 - README、CHANGELOG、使用文档和 handoff 之间保持同一组事实；不要把“版本号”“tag”“workflow 编号”
   等发布流程信息写进面向用户的 Release 正文。
 
+## 分支模型与网页端部署
+
+仓库维护三条长期分支，分工清晰：
+
+| 分支 | 用途 | 触发目标 |
+| :--- | :--- | :--- |
+| `dev` | 日常开发、本地热装与未发布记录（`Unreleased`） | 本地构建验证 |
+| `web` | 官网首页（`1.wtod.fun`）与网页工作台（`1.wtod.fun/app/`）独立上线 | EdgeOne Pages 自动部署 |
+| `main` | 严格与最新公开桌面正式版（GitHub Release）保持一致 | GitHub Release 工作流 |
+
+**仅更新官网或网页工作台时（不推进 `main`、不发桌面版）**：
+
+```powershell
+node scripts/sync-site-demo.cjs
+git push origin dev
+git push origin dev:web
+```
+
+`scripts/sync-site-demo.cjs` 会复用 `scripts/build-viewer.cjs`（`esbuild` 打包压缩、首屏 CSS 合并与代码分割）输出到 `site/demo/viewer/` 并为静态入口自动加内容哈希防缓存。
+
 ## Tag 与发布
 
-在 `dev` 完成版本升级、文档同步并跑通 `npm run release:check` 后，**不要在本地手动打 tag**，改为合入 `main` 并触发 `release.yml`（由工作流自动打 tag 与发布）：
+在 `dev` 完成版本升级、执行 `node scripts/sync-site-demo.cjs` 同步网页产物、完成文档同步并跑通 `npm run release:check` 后，**不要在本地手动打 tag**，改为合入 `main` 并触发 `release.yml`（由工作流自动打 tag 与发布）：
 
 ```powershell
 git checkout main
 git merge --ff-only dev
-git push origin main dev
+git push origin main dev web
 gh workflow run release.yml --ref main -R luluuuse/QuickLook.Plugin.TrailViewer
 ```
 

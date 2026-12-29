@@ -65,11 +65,12 @@ Debug 构建与本地测试继续直接使用源码 `viewer/`，无需预构建�
 
 | 路径 | 作用 |
 |---|---|
-| `viewer/` | Web 前端 |
-| `src/` | QuickLook/WebView2 宿主 |
+| `viewer/` | 查看器内核（桌面插件、官网演示窗与网页工作台共用） |
+| `site/` | 官网首页（`1.wtod.fun`）与全屏网页工作台（`site/app/` → `/app/`） |
+| `src/` | QuickLook/WebView2 桌面宿主 |
 | `tests/` | 浏览器、单元、夹具和测试支持 |
 | `tools/Harness/` | 无 QuickLook UI 的宿主测试与渲染工具 |
-| `scripts/` | 测试、版本、发布说明和打包脚本 |
+| `scripts/` | 测试、版本、发布说明、打包（`pack.cjs`）与官网打包同步（`sync-site-demo.cjs`）脚本 |
 | `Directory.Build.props` | 产品、页面协议和偏好 schema 版本 |
 
 ## 用户数据

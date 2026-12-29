@@ -3,7 +3,7 @@
 
 # QuickLook.Plugin.TrailViewer
 
-[简体中文](README.md) | English | [Website](https://1.wtod.fun)
+[简体中文](README.md) | English | [Website](https://1.wtod.fun) | [Try Online](https://1.wtod.fun/app/)
 
 </div>
 
@@ -34,6 +34,8 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
 2. Download the latest `.qlplugin` (Windows x64 / x86) from [GitHub Releases](https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest) or the [GitCode Mirror](https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases).
 3. Press <kbd>Space</kbd> on (or open) the `.qlplugin` package to install it, then click **Restart now...** in the panel to restart QuickLook.
 4. Select a `.gpx`, `.kml`, `.kmz`, `.fit`, `.tcx` or `.geojson` file in Explorer and press <kbd>Space</kbd>.
+
+> **Try online without installing:** Open the [Web App](https://1.wtod.fun/app/) to drop and inspect local tracks across all 6 formats directly in your browser (100% local parsing, zero track uploads, with 3D terrain, ClimbPro, lossless editing, and multi-track comparison).
 
 ### Common controls
 

@@ -148,6 +148,14 @@ DNS 校验只缓存成功结果，瞬时失败会从缓存移除。下载完成�
 发布后，宿主原子更新已完成项和文件大小。重新打开同一源文件时，页面先查询清单，已完成且大小匹配的项目
 不会重新复制、上传或下载；文件删除或大小改变时该项会重新调度。清单损坏或源文件变化时直接忽略旧清单。
 
+### 网页工作台与纯前端运行（`!hasQuickLookHost`）
+
+桌面插件与官网网页工作台（`site/app/index.html` → `https://1.wtod.fun/app/`）共用同一套 `viewer/` 内核，通过 `scripts/sync-site-demo.cjs` 复用 `scripts/build-viewer.cjs` 打包压缩并加内容哈希同步至 `site/demo/viewer/`：
+
+- `viewer/kmz-browser.js`：纯浏览器零依赖 ZIP/KMZ 解压器（支持 Store 与 `DecompressionStream('deflate-raw')`），校验路径穿越与解压炸弹上限，将内嵌栅格图片转为 `blob:` URL 还原航点相册。
+- `viewer/web-bridge.js`：仅在 `!hasQuickLookHost` 时启用的安全 `postMessage` 桥接，支持同源父页面二进制传输（`mode=local`，含 `extraFiles` 多文件叠加对比与 `trailviewer:open-local` 换轨）及受限来源协议通信。
+- 网页端降级与性能：无宿主时自动隐藏磁盘覆写、瓦片磁盘缓存、更新器等桌面专属项；编辑器保存直接触发浏览器文件下载；3D 模式支持中键及 `Shift`/`Ctrl`+左键旋转以避开浏览器右键手势，并在 2D 就绪后空闲/悬停预取 3D 引擎脚本。
+
 ## 宿主边界
 
 `src/TrailViewerPanel.cs` 负责 WebView2、文件读取和快捷键路由；`OverlayTransfer.cs` 负责导出分块状态机；

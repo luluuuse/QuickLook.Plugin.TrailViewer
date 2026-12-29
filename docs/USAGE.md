@@ -9,6 +9,7 @@
 ### 1. 打开文件与兼容边界
 
 - 在资源管理器中选中 `.gpx`、`.kml`、`.kmz`、`.fit`、`.tcx` 或 `.geojson` 文件，按 <kbd>Space</kbd> 即可预览。
+- **网页工作台（免安装）**：访问 [https://1.wtod.fun/app/](https://1.wtod.fun/app/) 可直接在浏览器中拖放或选择本地 6 种格式轨迹（含纯前端 KMZ 解压与内嵌照片还原，100% 本地解析、零上传）；一次拖入多条文件自动以主轨迹叠加对比，全屏状态下可随时点左上角文件图标或再次拖入切换轨迹。
 - **格式范围**：支持 GPX 1.0/1.1、KML 2.2（含 `gx:Track`、`MultiGeometry`、`LinearRing` 多边形及 `gx:SimpleArrayData` 心率）、压缩 `.kmz`、FIT 活动/路线，以及按需懒加载的 TCX 与 GeoJSON。
 - **FIT 简要模式**：读取 GPS、时间、海拔、心率、运动类型、会话用时与 `course_point` 路线点；步频、功率、温度、训练步骤等设备指标暂不展示。
 - **体积与渲染上限**：GPX / KML / FIT / TCX / GeoJSON 单文件上限 `64 MB`；`.kmz` 总上限 `1088 MB`（内含 `.kml` 文档上限 `64 MB`，照片上限 `1000 张 / 1 GB`）。超限时直接提示错误，长轨迹按视口抽样航点以保持拖动流畅。
@@ -23,7 +24,7 @@
   - **卫星**：Esri World Imagery、Esri Clarity、Sentinel-2 Cloudless
 - **户外专题叠加层**：图层面板底部可自由开关 3 套透明叠加层（**徒步路网**、**骑行路网**、**滑雪雪道**），默认以 55% 透明度与轻度降饱和柔和退底以突出主轨迹；开启后点击同槽右侧百分比按钮可原地滑出透明度滑块（20%–100%，自动记忆）或直接滚轮微调，可叠加于任意底图并共用本地瓦片缓存。
 - **无底图网格模式**：点击图层标题栏中的网格图标或按 <kbd>X</kbd> 一键开关，仅在本地网格上显示轨迹与测距，不请求在线瓦片；再次点击、再按 <kbd>X</kbd> 或切换底图分类即恢复原底图。
-- **3D 立体地形模式**：点击右上角 **3D** 按钮或按 <kbd>3</kbd> 按需开启（首次点击才加载本地 3D 引擎，退出立即释放显存），样式就绪即先行显示并复用当前底图与叠加层贴合全球高程山体（高程瓦片共用本地缓存，保持真实 `1×` 高程比例），无底图模式下自动叠加自然海拔分层设色与四向山体阴影；左上角环标指北针实时显示方位角并支持单击回正，左键平移、右键旋转/俯仰（松手带惯性阻尼）、滚轮缩放，并与底部海拔剖面悬停游标联动；2D/3D 图源署名统一位于右下角并在 4 秒后自动收起为 `i` 图标（悬停展开、移开即收、点击可钉住）；进入编辑、测距或点位坐标时自动切回 2D 并同步视野。
+- **3D 立体地形模式**：点击右上角 **3D** 按钮或按 <kbd>3</kbd> 按需开启（首次点击才加载本地 3D 引擎，退出立即释放显存），样式就绪即先行显示并复用当前底图与叠加层贴合全球高程山体（高程瓦片共用本地缓存，保持真实 `1×` 高程比例），无底图模式下自动叠加自然海拔分层设色与四向山体阴影；左上角环标指北针实时显示方位角并支持单击回正，左键平移、右键旋转/俯仰（松手带惯性阻尼；浏览器内被右键手势拦截时可用**中键拖动**或 `Shift`/`Ctrl`+左键拖动旋转）、滚轮缩放，并与底部海拔剖面悬停游标联动；2D/3D 图源署名统一位于右下角并在 4 秒后自动收起为 `i` 图标（悬停展开、移开即收、点击可钉住）；进入编辑、测距或点位坐标时自动切回 2D 并同步视野。
 - **面板互斥**：工具箱、图层面板与航点列表互斥，打开其一会自动关闭另外两个。
 
 #### 地图设置
@@ -161,6 +162,7 @@
 ### 1. Opening files & limits
 
 - Select a `.gpx`, `.kml`, `.kmz`, `.fit`, `.tcx` or `.geojson` file in Explorer and press <kbd>Space</kbd> to preview.
+- **Web App (no install):** open [https://1.wtod.fun/app/](https://1.wtod.fun/app/) to drop or pick local files across all 6 formats directly in your browser (including pure-browser KMZ photo extraction, 100% local with zero uploads); dropping multiple files overlays them automatically, and you can switch tracks anytime via the top-left folder button or by dropping new files.
 - **Supported formats:** GPX 1.0/1.1, KML 2.2 (including `gx:Track`, `MultiGeometry`, closed `LinearRing` polygons and `gx:SimpleArrayData` heart-rate arrays), zipped `.kmz` archives, FIT activities/courses, plus lazy-loaded TCX and GeoJSON.
 - **FIT brief mode:** reads GPS records, timestamps, elevation, heart rate, activity types, session totals and `course_point` markers; laps, cadence, power, temperature and workout steps are not shown.
 - **Size & rendering limits:** single GPX, KML, FIT, TCX and GeoJSON files are limited to `64 MB`; `.kmz` archives allow up to `1088 MB` total (`64 MB` inner `.kml`, `1000 images / 1 GB` embedded media). Oversized files report an error before WebView starts, and long tracks sample waypoints by viewport to stay responsive.
@@ -175,7 +177,7 @@
   - **Satellite:** Esri World Imagery, Esri Clarity, Sentinel-2 Cloudless
 - **Transparent outdoor overlays:** toggle 3 overlays at the bottom of the layer panel (**Waymarked Hiking**, **Waymarked Cycling**, **OpenSnowMap Pistes**) over any basemap, backed by the local tile cache. Overlays default to a softened 55% opacity with subtle desaturation so the main track stands out; click the inline percentage button to swap in the opacity slider (20%–100%, saved) or scroll the wheel on it directly.
 - **No-map Grid mode:** click the grid icon in the layer header or press <kbd>X</kbd> to toggle local coordinate-grid mode without fetching online tiles; click again, press <kbd>X</kbd>, or switch categories to restore the previous basemap.
-- **3D terrain preview:** click the **3D** button in the top-right controls or press <kbd>3</kbd> to launch on-demand 3D terrain (loaded lazily on first click and destroyed on exit to free GPU memory), displaying immediately once the map style is ready and draping the active basemap and overlays over global DEM tiles (cached locally, true `1×` elevation scale), with elevation color-relief and 4-direction hillshade in no-map mode; use the top-left ring compass to read heading or click to reset north, with left-drag pan, right-drag orbit/tilt with damped inertia, wheel zoom, and live elevation-profile hover sync; unified bottom-right 2D/3D map attribution auto-collapses to a compact `i` badge after 4 s (hover to expand, instant collapse on leave, click to pin); entering edit, measure or coordinates automatically exits 3D and preserves the viewport.
+- **3D terrain preview:** click the **3D** button in the top-right controls or press <kbd>3</kbd> to launch on-demand 3D terrain (loaded lazily on first click and destroyed on exit to free GPU memory), displaying immediately once the map style is ready and draping the active basemap and overlays over global DEM tiles (cached locally, true `1×` elevation scale), with elevation color-relief and 4-direction hillshade in no-map mode; use the top-left ring compass to read heading or click to reset north, with left-drag pan, right-drag orbit/tilt with damped inertia (or **middle-drag** / `Shift`/`Ctrl`+left-drag in browsers with right-click gestures), wheel zoom, and live elevation-profile hover sync; unified bottom-right 2D/3D map attribution auto-collapses to a compact `i` badge after 4 s (hover to expand, instant collapse on leave, click to pin); entering edit, measure or coordinates automatically exits 3D and preserves the viewport.
 - **Mutual exclusion:** the Toolbox, Layer panel and Waypoint list are mutually exclusive—opening one closes the others.
 
 #### Map settings
