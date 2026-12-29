@@ -298,8 +298,8 @@ async function run() {
       const kmzRemoteRow = document.querySelector('[data-save-option="kmz-remote"]');
       return {
         opts,
-        overwriteHidden: overwriteRow?.hidden === true,
-        kmzRemoteHidden: kmzRemoteRow?.hidden === true,
+        overwriteHidden: overwriteRow?.hidden === true && getComputedStyle(overwriteRow).display === 'none',
+        kmzRemoteHidden: kmzRemoteRow?.hidden === true && getComputedStyle(kmzRemoteRow).display === 'none',
       };
     });
     check('browser mode hides kmz format, overwrite original and remote photo packing options',

@@ -140,7 +140,8 @@ body.is-editing #map.editor-cursor-grabbing {
 .editor-meta-popover[hidden],
 .editor-save-popover[hidden],
 .editor-save-progress[hidden],
-.editor-save-note[hidden] {
+.editor-save-note[hidden],
+.editor-check-row[hidden] {
   display: none !important;
 }
 

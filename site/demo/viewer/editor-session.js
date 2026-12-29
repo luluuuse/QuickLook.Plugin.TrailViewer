@@ -133,6 +133,21 @@ export function createEditorSession(deps) {
   /** @type {string | null} */
   let savedColorModeBeforeEdit = null;
 
+  function notifyEmbedEditorState(editing) {
+    if (hasQuickLookHost) return;
+    if (typeof window === 'undefined' || !window.parent || window.parent === window) return;
+    try {
+      window.parent.postMessage({
+        channel: 'trailviewer-bridge',
+        version: 1,
+        type: 'trailviewer:ui',
+        editing: Boolean(editing),
+      }, '*');
+    } catch {
+      // Ignore postMessage failures when parent frame is unavailable.
+    }
+  }
+
   async function ensureEditorLoaded() {
     if (editorShell && editorStore && editorOverlay) return;
     if (!editorLoadPromise) {
@@ -287,6 +302,7 @@ export function createEditorSession(deps) {
               }
             },
             onExit: ({ overwroteOriginal = false, committed = null } = {}) => {
+              notifyEmbedEditorState(false);
               setViewMode(exitEditor(getViewMode()));
               let routeUpdated = false;
               if (overwroteOriginal && committed) {
@@ -462,11 +478,13 @@ export function createEditorSession(deps) {
       hiddenBaseTrack = true;
       editorOverlay.setWaypointsVisible(waypointController?.visible?.() ?? true);
       editorShell.open({ parsed: source, initialTool, initialSubMode, cropRange });
+      notifyEmbedEditorState(true);
       requestAnimationFrame(() => {
         getMapViewController()?.refreshControls({ refitHome: true, revealFocus: false });
       });
     } catch (err) {
       if (committed) {
+        notifyEmbedEditorState(false);
         setViewMode(exitEditor(getViewMode()));
       }
       if (hiddenBaseTrack) {

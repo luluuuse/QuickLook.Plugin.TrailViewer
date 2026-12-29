@@ -1065,7 +1065,12 @@ export function createEditorShell({
     if (saveBtn) saveBtn.disabled = true;
     let lastProgress = { completed: 0, total: 0, failed: 0 };
     try {
-      const baseName = (getTrackName() || 'track').replace(/\.[^.]+$/, '');
+      const rawName = (current.name && String(current.name).trim()) || getTrackName() || 'track';
+      const baseName = rawName
+        .replace(/\.[^.]+$/, '')
+        .replace(/[\\/:*?"<>|]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() || 'track';
       const srcFmt = resolveSourceFormat();
       const savingVersion = store.getVersion();
       for (let attempt = 0; attempt < 2; attempt += 1) {
