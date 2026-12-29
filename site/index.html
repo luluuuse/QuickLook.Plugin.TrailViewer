@@ -20,7 +20,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261229e">
+  <link rel="stylesheet" href="styles.css?v=20261230a">
 </head>
 <body id="top">
   <!-- Sticky Minimal Frosted Navigation -->
@@ -75,7 +75,7 @@
         <h1 class="hero-title hero-stagger" style="--hero-delay: 75ms" data-i18n-html="heroTitle">按一下<wbr>空格，<wbr>山野<wbr>即现</h1>
 
         <p class="hero-sub hero-stagger" style="--hero-delay: 145ms" data-i18n="heroSub">
-          无需打开笨重的桌面地图软件，也不必上传私人轨迹。在资源管理器中轻按 Space，即可浏览、回放与无损编辑 6 种主流户外轨迹。
+          无需打开复杂软件，在资源管理器中轻按 Space，即可浏览、回放与无损编辑 6 种主流户外轨迹。
         </p>
 
         <div class="hero-cta hero-stagger" style="--hero-delay: 210ms">
@@ -89,7 +89,6 @@
 
         <div class="hero-meta hero-stagger" style="--hero-delay: 265ms">
           <span>Windows x64 / x86</span>
-          <span data-i18n="metaZeroUpload">零轨迹上传</span>
           <span data-i18n="metaOpenSource">GPL-3.0 开源</span>
         </div>
 
@@ -157,28 +156,31 @@
       </div>
     </section>
 
-    <!-- Section 2: 4-Scene Interactive Showcase Switcher -->
+    <!-- Section 2: 7-Scene Interactive Showcase Switcher -->
     <section class="section" id="scenes" aria-labelledby="scenesHeading">
       <div class="container">
-        <div class="section-head section-head--split" data-reveal>
+        <div class="section-head section-head--stack" data-reveal>
           <div>
             <p class="section-kicker">SHOWCASE</p>
-            <h2 class="section-title" id="scenesHeading" data-i18n="scenesHeading">四个场景，一屏切换</h2>
+            <h2 class="section-title" id="scenesHeading" data-i18n="scenesHeading">七个场景，一屏切换</h2>
           </div>
 
           <div class="scene-tabs" id="sceneTabs" role="tablist" aria-label="Real preview scenes">
             <span class="seg-thumb" aria-hidden="true"></span>
-            <button type="button" class="scene-tab is-active" role="tab" aria-selected="true" data-scene="0" data-i18n="tab0">01 坡度与回放</button>
-            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="1" data-i18n="tab1">02 航点与相册</button>
-            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="2" data-i18n="tab2">03 无损编辑</button>
-            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="3" data-i18n="tab3">04 年度回顾</button>
+            <button type="button" class="scene-tab is-active" role="tab" aria-selected="true" data-scene="0" data-i18n="tab0">01 坡度剖面</button>
+            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="1" data-i18n="tab1">02 3D 回放</button>
+            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="2" data-i18n="tab2">03 航点相册</button>
+            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="3" data-i18n="tab3">04 分段心率</button>
+            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="4" data-i18n="tab4">05 多轨对比</button>
+            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="5" data-i18n="tab5">06 无损编辑</button>
+            <button type="button" class="scene-tab" role="tab" aria-selected="false" data-scene="6" data-i18n="tab6">07 年度回顾</button>
           </div>
         </div>
 
         <div class="showcase-card" data-reveal style="--reveal-delay: 80ms">
           <div class="showcase-media">
-            <a class="showcase-frame" id="sceneLightboxLink" href="assets/case-climbpro.webp" aria-label="View full resolution screenshot">
-              <img id="sceneImg" src="assets/case-climbpro.webp" alt="ClimbPro elevation profile and Swiss Paper theme preview">
+            <a class="showcase-frame" id="sceneLightboxLink" href="assets/case-climbpro-full.webp" aria-label="View full resolution screenshot">
+              <img id="sceneImg" src="assets/case-climbpro.webp" width="1920" height="1248" decoding="async" fetchpriority="high" alt="ClimbPro 主爬坡段与瑞士纸境多日海拔剖面实机截图">
               <span class="zoom-pill" data-i18n="zoomLabel">点击查看原图 ↗</span>
             </a>
           </div>
@@ -186,17 +188,17 @@
           <div class="showcase-info">
             <div class="showcase-copy" id="showcaseCopy">
               <div class="showcase-title-row">
-                <h3 id="sceneTitle" data-i18n="scene0Title">主坡段一眼看穿，2D/3D 流畅回放</h3>
+                <h3 id="sceneTitle" data-i18n="scene0Title">主坡段一眼看穿，剖面细节全掌握</h3>
                 <span class="showcase-badge" id="sceneBadge" data-i18n="scene0Badge">ClimbPro · 瑞士纸境 · 多日分段 D1/D2</span>
               </div>
               <p class="showcase-desc" id="sceneDesc" data-i18n="scene0Desc">
-                自动识别主爬坡段并按坡度着彩，支持区间刷选、离线日照带、2D/3D 动态跟拍（H/J/K 穿梭与 6 款图标）及每公里心率分段，出发前摸透每一处难点。
+                自动识别主爬坡段并按坡度着彩，支持区间刷选、离线日照带与多日行程自动拆段，出发前摸透每一处难点。
               </p>
             </div>
 
             <div class="showcase-nav" aria-label="Step scenes">
               <button type="button" class="step-arrow step-arrow--prev" id="scenePrev" aria-label="Previous scene">←</button>
-              <span class="step-counter" id="sceneCounter">01 / 04</span>
+              <span class="step-counter" id="sceneCounter">01 / 07</span>
               <button type="button" class="step-arrow step-arrow--next" id="sceneNext" aria-label="Next scene">→</button>
             </div>
           </div>
@@ -221,7 +223,7 @@
           <article class="pillar" data-reveal style="--reveal-delay: 90ms">
             <span class="pillar-num">02</span>
             <h3 data-i18n="p2Title">纯本地高性能引擎</h3>
-            <p data-i18n="p2Desc">原始轨迹零上传，支持最高 1088 MB 离线图文 KMZ 直览；3D 地形按需加载、退出释放显存，日常预览轻盈无感。</p>
+            <p data-i18n="p2Desc">支持最高 1088 MB 离线图文 KMZ 直览；3D 地形按需加载、退出释放显存，日常预览轻盈无感。</p>
           </article>
           <article class="pillar" data-reveal style="--reveal-delay: 180ms">
             <span class="pillar-num">03</span>
@@ -233,19 +235,19 @@
         <div class="metrics-strip" id="metricsStrip" data-reveal="fade">
           <div class="metric-cell" style="--cell-delay: 0ms">
             <strong><span class="metric-num" data-count="6">6</span></strong>
-            <span data-i18n="m1Label">原生支持轨迹格式</span>
+            <span class="metric-label" data-i18n="m1Label">原生支持轨迹格式</span>
           </div>
           <div class="metric-cell" style="--cell-delay: 70ms">
             <strong><span class="metric-num" data-count="40">40</span></strong>
-            <span data-i18n="m2Label">内置与预设图源叠层</span>
+            <span class="metric-label" data-i18n="m2Label">内置与预设图源叠层</span>
           </div>
           <div class="metric-cell" style="--cell-delay: 140ms">
-            <strong><span class="metric-num" data-count="1">1</span> GB</strong>
-            <span data-i18n="m3Label">KMZ 离线图文包上限</span>
+            <strong><span class="metric-num" data-count="1">1</span><span class="metric-unit">GB</span></strong>
+            <span class="metric-label" data-i18n="m3Label">KMZ 离线图文包上限</span>
           </div>
           <div class="metric-cell" style="--cell-delay: 210ms">
             <strong><span class="metric-num" data-count="7">7</span></strong>
-            <span data-i18n="m4Label">明暗与液态界面主题</span>
+            <span class="metric-label" data-i18n="m4Label">明暗与液态界面主题</span>
           </div>
         </div>
       </div>
@@ -371,7 +373,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span data-i18n="footLeft">一瞥山 · QuickLook.Plugin.TrailViewer · GPL-3.0 开源协议 · 零轨迹上传</span>
+      <span data-i18n="footLeft">一瞥山 · QuickLook.Plugin.TrailViewer · GPL-3.0 开源协议</span>
       <div class="footer-links">
         <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener" data-i18n="footReleases">发布页</a>
@@ -390,6 +392,6 @@
   </div>
 
   <script src="topo-data.js?v=20261229d"></script>
-  <script src="app.js?v=20261229e"></script>
+  <script src="app.js?v=20261230a"></script>
 </body>
 </html>

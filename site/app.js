@@ -14,11 +14,10 @@
       heroEyebrow: 'Windows QuickLook 插件 · 本地离线 · <span class="nowrap">GPL-3.0</span>',
       heroTitle: '按一下<wbr>空格，<wbr>山野<wbr>即现',
       heroSub:
-        '无需打开笨重的桌面地图软件，也不必上传私人轨迹。在资源管理器中轻按 Space，即可浏览、回放与无损编辑 6 种主流户外轨迹。',
+        '无需打开复杂软件，在资源管理器中轻按 Space，即可浏览、回放与无损编辑 6 种主流户外轨迹。',
       ctaDownload: '下载最新版本',
       ctaWebApp: '在线使用（免安装）',
       ctaInstall: '一分钟安装',
-      metaZeroUpload: '零轨迹上传',
       metaOpenSource: 'GPL-3.0 开源',
       spaceOpen: '展开预览',
       spaceClose: '收起预览',
@@ -30,11 +29,14 @@
       file2Meta: '19.7 km · FIT · 运动手表',
       stageHintClosed: '点选任意轨迹按 <kbd>Space</kbd> 预览，或直接拖入本地 GPX / KML / KMZ / FIT / TCX / GeoJSON 文件',
       stageHintOpen: '实机嵌入式 TrailViewer，支持缩放、坡度剖面与图源切换；按 <kbd>Space</kbd> 或右上角收起',
-      scenesHeading: '四个场景，一屏切换',
-      tab0: '01 坡度与回放',
-      tab1: '02 航点与相册',
-      tab2: '03 无损编辑',
-      tab3: '04 年度回顾',
+      scenesHeading: '七个场景，一屏切换',
+      tab0: '01 坡度剖面',
+      tab1: '02 3D 回放',
+      tab2: '03 航点相册',
+      tab3: '04 分段心率',
+      tab4: '05 多轨对比',
+      tab5: '06 无损编辑',
+      tab6: '07 年度回顾',
       zoomLabel: '点击查看原图 ↗',
       highlightsHeading: '安静克制，但能力完整',
       p1Title: '不打断文件流',
@@ -42,7 +44,7 @@
         '不离开 Windows 资源管理器，按 Space 秒开预览，方向键连看相邻轨迹，高频操作与中英/公英制切换全键盘可达。',
       p2Title: '纯本地高性能引擎',
       p2Desc:
-        '原始轨迹零上传，支持最高 1088 MB 离线图文 KMZ 直览；3D 地形按需加载、退出释放显存，日常预览轻盈无感。',
+        '支持最高 1088 MB 离线图文 KMZ 直览；3D 地形按需加载、退出释放显存，日常预览轻盈无感。',
       p3Title: '预览即轻量工作台',
       p3Desc:
         '不止于看图：内置 ClimbPro、剪辑拼接、DEM 补高程、吸附测距与 8 张 9:16 年度回顾海报，常用整理一屏闭环。',
@@ -83,7 +85,7 @@
       linkGitcode: 'GitCode 国内镜像 ↗',
       linkUsage: '完整使用手册 ↗',
       manifesto: '「最好的轨迹工具，是让你不用打开的那个。」',
-      footLeft: '一瞥山 · QuickLook.Plugin.TrailViewer · GPL-3.0 开源协议 · 零轨迹上传',
+      footLeft: '一瞥山 · QuickLook.Plugin.TrailViewer · GPL-3.0 开源协议',
       footReleases: '发布页',
       footGitcode: 'GitCode 镜像',
       footDocs: '使用文档',
@@ -102,11 +104,10 @@
       heroEyebrow: 'Windows QuickLook Plugin · Local · <span class="nowrap">GPL-3.0</span>',
       heroTitle: 'Press Space, see the mountains',
       heroSub:
-        'Skip heavyweight GIS suites and cloud uploads. Press Space in Windows File Explorer to inspect, replay, and losslessly edit 6 outdoor trail formats.',
+        'Skip complex desktop mapping software. Press Space in Windows File Explorer to inspect, replay, and losslessly edit 6 outdoor trail formats.',
       ctaDownload: 'Download Latest',
       ctaWebApp: 'Try Online',
       ctaInstall: 'Install in 1 min',
-      metaZeroUpload: 'Zero track uploads',
       metaOpenSource: 'GPL-3.0 Open Source',
       spaceOpen: 'Preview',
       spaceClose: 'Close',
@@ -118,11 +119,14 @@
       file2Meta: '19.7 km · FIT · Sports watch',
       stageHintClosed: 'Select a sample & press <kbd>Space</kbd>, or drop local GPX / KML / KMZ / FIT / TCX / GeoJSON files here',
       stageHintOpen: 'Live embedded TrailViewer — zoom, inspect climbs, or press <kbd>Space</kbd> to close',
-      scenesHeading: 'Four scenes, one calm stage',
-      tab0: '01 Climbs & Replay',
-      tab1: '02 Waypoints & Photos',
-      tab2: '03 Lossless Edit',
-      tab3: '04 Annual Recap',
+      scenesHeading: 'Seven scenes, one calm stage',
+      tab0: '01 Climbs',
+      tab1: '02 3D Replay',
+      tab2: '03 Waypoints',
+      tab3: '04 Splits & HR',
+      tab4: '05 Compare',
+      tab5: '06 Editor',
+      tab6: '07 Recap',
       zoomLabel: 'View full resolution ↗',
       highlightsHeading: 'Quiet design, complete workflow',
       p1Title: 'Stay in File Explorer',
@@ -130,7 +134,7 @@
         'Press Space without leaving File Explorer, step through adjacent tracks with arrow keys, and switch language or metric/imperial units in place.',
       p2Title: 'Fast Local Engine',
       p2Desc:
-        'Zero track uploads, offline browsing for KMZ photo archives up to 1088 MB, and on-demand 3D relief that releases GPU memory on exit.',
+        'Offline browsing for KMZ photo archives up to 1088 MB, and on-demand 3D relief that releases GPU memory on exit.',
       p3Title: 'Preview Becomes Workbench',
       p3Desc:
         'Beyond viewing: ClimbPro climbs, lossless trim & DEM elevation fill, snap measurement, and 8 portrait Annual Recap posters in one window.',
@@ -171,7 +175,7 @@
       linkGitcode: 'GitCode Mirror ↗',
       linkUsage: 'User Guide ↗',
       manifesto: '“The best trail viewer is the one you never have to open.”',
-      footLeft: 'TrailViewer · QuickLook.Plugin.TrailViewer · GPL-3.0 · Zero raw track uploads',
+      footLeft: 'TrailViewer · QuickLook.Plugin.TrailViewer · GPL-3.0 Open Source',
       footReleases: 'Releases',
       footGitcode: 'GitCode Mirror',
       footDocs: 'Docs',
@@ -206,21 +210,39 @@
   const SCENES = [
     {
       img: 'assets/case-climbpro.webp',
+      fullImg: 'assets/case-climbpro-full.webp',
       zh: {
-        title: '主坡段一眼看穿，2D/3D 流畅回放',
+        title: '主坡段一眼看穿，剖面细节全掌握',
         badge: 'ClimbPro · 瑞士纸境 · 多日分段 D1/D2',
-        desc: '自动识别主爬坡段并按坡度着彩，支持区间刷选、离线日照带、2D/3D 动态跟拍（H/J/K 穿梭与 6 款图标）及每公里心率分段，出发前摸透每一处难点。',
+        desc: '自动识别主爬坡段并按坡度着彩，支持区间刷选、离线日照带与多日行程自动拆段，出发前摸透每一处难点。',
         alt: 'ClimbPro 主爬坡段与瑞士纸境多日海拔剖面实机截图',
       },
       en: {
-        title: 'Read every climb with smooth 2D/3D playback',
+        title: 'Read every climb on a crisp elevation profile',
         badge: 'ClimbPro · Swiss Paper · Multi-day D1/D2',
-        desc: 'Automatic slope-colored ClimbPro segments, range brushing, offline solar bands, 2D/3D playback (H/J/K shuttle & 6 markers), and per-km heart-rate splits.',
+        desc: 'Automatic slope-colored ClimbPro segments, range brushing, offline solar bands, and multi-day camp splits before you hit the trail.',
         alt: 'ClimbPro major climbs and Swiss Paper theme screenshot',
       },
     },
     {
+      img: 'assets/case-3d.webp',
+      fullImg: 'assets/case-3d-full.webp',
+      zh: {
+        title: '真实 3D 立体地形，沿线丝滑动态回放',
+        badge: '原生 3D 地形 · 6 款活态图标 · 弹性镜头跟随',
+        desc: '一键开启全球真实高程山体与叠加层贴合，支持 H/J/K 穿梭调速、弹性镜头跟随与 6 款 3D 图标，退出即释放显存。',
+        alt: '3D 立体地形与动态回放跟拍实机截图',
+      },
+      en: {
+        title: 'True 3D terrain with smooth dynamic playback',
+        badge: 'Native 3D Relief · 6 Markers · Elastic Follow',
+        desc: 'Drape any map layer onto real global elevation with H/J/K shuttle playback, elastic camera follow, and 6 animated 3D markers.',
+        alt: '3D terrain and dynamic hiker playback screenshot',
+      },
+    },
+    {
       img: 'assets/case-waypoints.webp',
+      fullImg: 'assets/case-waypoints-full.webp',
       zh: {
         title: '航点相册与语义筛选，补给下撤不漏看',
         badge: '液态玻璃 · 4:3 照片卡 · 800% 灯箱',
@@ -235,22 +257,56 @@
       },
     },
     {
+      img: 'assets/case-splits.webp',
+      fullImg: 'assets/case-splits-full.webp',
+      zh: {
+        title: '每公里分段与心率，配速节奏一目了然',
+        badge: '排序比例条 · 逐点心率 · 地图剖面联动',
+        desc: '展开即看各公里耗时、爬升、心率、运动速度与垂直速度，点击任一列一键排序并高亮联动地图与海拔剖面。',
+        alt: '每公里分段表、爬升排序与地图剖面联动实机截图',
+      },
+      en: {
+        title: 'Per-kilometer splits & heart rate in sync',
+        badge: 'Sortable Bars · Heart Rate · Linked Highlight',
+        desc: 'Inspect per-km duration, gain, heart rate, moving speed, and vertical rate with sortable inline bars linked to the map and profile.',
+        alt: 'Per-kilometer splits table sorted by climb with map highlight',
+      },
+    },
+    {
+      img: 'assets/case-compare.webp',
+      fullImg: 'assets/case-compare-full.webp',
+      zh: {
+        title: '多条轨迹同屏叠加，2D/3D 直观对比差异',
+        badge: '6 格式混叠 · 里程爬升差 · 2D/3D 同步',
+        desc: '叠入多条参考轨迹进行只读对比，2D 与 3D 视图同步渲染多色路线，顶部悬浮对比条实时计算里程与爬升差值。',
+        alt: '3D 视图多轨迹叠加对比与里程爬升差实机截图',
+      },
+      en: {
+        title: 'Overlay reference tracks in 2D and 3D',
+        badge: 'Multi-Format Overlay · Delta Bar · 2D/3D Sync',
+        desc: 'Compare multiple reference routes side by side across 2D and 3D views with a floating distance and elevation delta bar.',
+        alt: 'Multi-track 3D overlay comparison screenshot',
+      },
+    },
+    {
       img: 'assets/case-editor.webp',
+      fullImg: 'assets/case-editor-full.webp',
       zh: {
         title: '原地无损编辑，剪辑补海拔一步到位',
         badge: '裁剪拆分 · DEM 补海拔 · 自动 .bak 备份',
-        desc: '支持剖面裁剪、点击拆分、外部轨迹拼接、漂移清洗与 AWS Terrarium DEM 一键补高程，兼容 40 套图源（含 GCJ-02 纠偏）并自动留存 .bak 备份。',
-        alt: '无损轨迹编辑器裁剪与拆分实机截图',
+        desc: '支持剖面双柄裁剪、点击拆分、外部轨迹拼接、漂移清洗与 DEM 一键补高程，兼容 40 套图源并自动留存 .bak 备份。',
+        alt: '无损轨迹编辑器剖面裁剪与导出实机截图',
       },
       en: {
         title: 'Non-destructive editing without leaving preview',
         badge: 'Trim & Split · DEM Fill · .bak Safety',
-        desc: 'Trim on the profile, split or splice tracks, clean GPS drift, fill elevation via AWS Terrarium DEM, and export to 6 formats with automatic .bak backups.',
+        desc: 'Trim on the profile, split or splice tracks, clean GPS drift, fill elevation via DEM, and export to 6 formats with automatic .bak backups.',
         alt: 'Non-destructive trail editor screenshot',
       },
     },
     {
       img: 'assets/case-recap.webp',
+      fullImg: 'assets/case-recap-full.webp',
       zh: {
         title: '年度轨迹回顾，一年山野一屏成图',
         badge: '8 张 9:16 路牌海报 · 4 套主题 · 隐私模式',
@@ -260,7 +316,7 @@
       en: {
         title: 'Full-screen Annual Recap in 8 portrait posters',
         badge: '8 Portrait Posters · 4 Themes · Privacy Mode',
-        desc: 'Overlay multiple tracks to auto-clean vehicle tails and generate 8 1080×1920 trail posters with Glass/Night/Glacier/Navy themes, Privacy Mode, and PNG export.',
+        desc: 'Overlay multiple tracks to auto-clean vehicle tails and generate 8 1080×1920 trail posters with 4 themes, Privacy Mode, and PNG export.',
         alt: 'Full-screen Annual Recap 8 posters screenshot',
       },
     },
@@ -674,7 +730,7 @@
     });
   });
 
-  // ---------- 4-Scene Interactive Showcase Switcher ----------
+  // ---------- 7-Scene Interactive Showcase Switcher ----------
   const sceneTabsWrap = document.getElementById('sceneTabs');
   const sceneTabs = Array.from(document.querySelectorAll('.scene-tab'));
   const sceneFrame = document.getElementById('sceneLightboxLink');
@@ -686,10 +742,19 @@
   const sceneCounter = document.getElementById('sceneCounter');
   const scenePrev = document.getElementById('scenePrev');
   const sceneNext = document.getElementById('sceneNext');
+  const prefetchedImages = new Set();
   let swapTimer = null;
   let swapRaf = 0;
   let swapImgFallbackTimer = null;
   let sceneSwapSeq = 0;
+
+  function prefetchImage(url) {
+    if (!url || prefetchedImages.has(url)) return;
+    prefetchedImages.add(url);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+  }
 
   function clearSceneAnimClasses() {
     sceneFrame.classList.remove('is-swapping-next', 'is-swapping-prev', 'is-entering-next', 'is-entering-prev');
@@ -702,8 +767,8 @@
     sceneTitle.textContent = copy.title;
     sceneBadge.textContent = copy.badge;
     sceneDesc.textContent = copy.desc;
-    sceneCounter.textContent = `0${currentScene + 1} / 0${SCENES.length}`;
-    sceneFrame.setAttribute('href', item.img);
+    sceneCounter.textContent = `${String(currentScene + 1).padStart(2, '0')} / ${String(SCENES.length).padStart(2, '0')}`;
+    sceneFrame.setAttribute('href', item.fullImg || item.img);
     sceneImg.src = item.img;
     sceneImg.alt = copy.alt;
   }
@@ -794,6 +859,13 @@
   }
 
   sceneTabs.forEach((tab) => {
+    const warmTabImage = () => {
+      const idx = Number(tab.dataset.scene);
+      if (SCENES[idx]) prefetchImage(SCENES[idx].img);
+    };
+    tab.addEventListener('pointerenter', warmTabImage, { passive: true });
+    tab.addEventListener('focus', warmTabImage);
+
     tab.addEventListener('click', () => {
       const idx = Number(tab.dataset.scene);
       if (idx === currentScene) return;
@@ -819,6 +891,26 @@
     });
   });
 
+  const warmPrevScene = () => {
+    const prev = SCENES[(currentScene - 1 + SCENES.length) % SCENES.length];
+    if (prev) prefetchImage(prev.img);
+  };
+  const warmNextScene = () => {
+    const next = SCENES[(currentScene + 1) % SCENES.length];
+    if (next) prefetchImage(next.img);
+  };
+  const warmCurrentFull = () => {
+    const item = SCENES[currentScene];
+    if (item && item.fullImg) prefetchImage(item.fullImg);
+  };
+
+  scenePrev.addEventListener('pointerenter', warmPrevScene, { passive: true });
+  scenePrev.addEventListener('focus', warmPrevScene);
+  sceneNext.addEventListener('pointerenter', warmNextScene, { passive: true });
+  sceneNext.addEventListener('focus', warmNextScene);
+  sceneFrame.addEventListener('pointerenter', warmCurrentFull, { passive: true });
+  sceneFrame.addEventListener('focus', warmCurrentFull);
+
   scenePrev.addEventListener('click', () => {
     currentScene = (currentScene - 1 + SCENES.length) % SCENES.length;
     renderScene(true, -1);
@@ -828,14 +920,6 @@
     currentScene = (currentScene + 1) % SCENES.length;
     renderScene(true, 1);
   });
-
-  // Preload showcase images softly after first paint for instantaneous transitions
-  window.setTimeout(() => {
-    SCENES.slice(1).forEach((scene) => {
-      const preload = new Image();
-      preload.src = scene.img;
-    });
-  }, 420);
 
   // ---------- Lightbox (Smooth Enter, Exit & Scene Stepping) ----------
   const lightbox = document.getElementById('lightbox');
@@ -872,9 +956,10 @@
     const seq = ++lightboxSwapSeq;
     window.clearTimeout(lightboxSwapTimer);
 
+    const fullSrc = item.fullImg || item.img;
     if (prefersReducedMotion()) {
       lightboxImg.classList.remove('is-swapping');
-      lightboxImg.src = item.img;
+      lightboxImg.src = fullSrc;
       lightboxImg.alt = copy.alt;
       return;
     }
@@ -882,7 +967,7 @@
     lightboxImg.classList.add('is-swapping');
     lightboxSwapTimer = window.setTimeout(() => {
       if (seq !== lightboxSwapSeq || lightbox.hidden) return;
-      lightboxImg.src = item.img;
+      lightboxImg.src = fullSrc;
       lightboxImg.alt = copy.alt;
       const done = () => {
         if (seq !== lightboxSwapSeq) return;

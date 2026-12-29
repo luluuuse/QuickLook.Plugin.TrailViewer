@@ -1095,6 +1095,14 @@ html[data-theme="dark"] .btn-primary:hover {
   gap: 20px;
 }
 
+.section-head--stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 22px;
+  margin-bottom: 24px;
+}
+
 .section-kicker {
   font-family: var(--mono);
   font-size: 11.5px;
@@ -1133,18 +1141,18 @@ html.reveal-ready [data-reveal].is-visible:not(.is-settled) {
   transform: translate3d(0, 0, 0);
 }
 
-/* ---------- 4-Scene Showcase Switcher ---------- */
+/* ---------- 7-Scene Showcase Switcher ---------- */
 .scene-tabs {
   position: relative;
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   align-items: center;
   gap: 4px;
+  width: 100%;
   padding: 4px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface);
-  max-width: 100%;
-  overflow-x: auto;
   scrollbar-width: none;
   user-select: none;
 }
@@ -1160,14 +1168,15 @@ html.reveal-ready [data-reveal].is-visible:not(.is-settled) {
 .scene-tab {
   position: relative;
   z-index: 1;
-  height: 34px;
-  padding: 0 14px;
+  height: 36px;
+  padding: 0 10px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
+  text-align: center;
   white-space: nowrap;
   flex: none;
   transition: background-color 160ms ease, color 200ms ease;
@@ -1218,7 +1227,8 @@ html.reveal-ready [data-reveal].is-visible:not(.is-settled) {
 
 .showcase-frame img {
   width: 100%;
-  aspect-ratio: 16 / 10;
+  height: auto;
+  aspect-ratio: 20 / 13;
   object-fit: cover;
   object-position: center;
   transition: opacity 220ms ease, transform 360ms var(--ease-out);
@@ -1472,19 +1482,40 @@ html.reveal-ready .metrics-strip:not(.is-visible) .metric-cell {
 }
 
 .metric-cell strong {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
   font-family: var(--mono);
-  font-size: 28px;
+  font-size: 30px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   line-height: 1.15;
+  color: var(--ink);
 }
 
-.metric-cell span {
+.metric-cell .metric-num {
+  display: inline;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.metric-cell .metric-unit {
+  display: inline;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--muted);
+}
+
+.metric-cell > span {
   display: block;
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 13px;
+  line-height: 1.45;
   color: var(--muted);
 }
 
@@ -1780,8 +1811,8 @@ html[data-theme="dark"] .cmd-bar.is-copied-flash {
 
 .lightbox-dialog {
   position: relative;
-  max-width: min(1240px, 94vw);
-  max-height: 90vh;
+  max-width: min(1440px, 95vw);
+  max-height: 92vh;
   opacity: 0;
   transform: translate3d(0, 10px, 0) scale(0.955);
   transition: opacity 240ms var(--ease-out), transform 280ms var(--ease-out);
@@ -1861,6 +1892,16 @@ html[data-theme="dark"] .cmd-bar.is-copied-flash {
     flex-direction: column;
     gap: 16px;
   }
+
+  .scene-tabs {
+    display: flex;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .scene-tab {
+    padding: 0 14px;
+  }
 }
 
 @media (max-width: 740px) {
@@ -1894,14 +1935,14 @@ html[data-theme="dark"] .cmd-bar.is-copied-flash {
   }
 
   .scene-tabs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
     width: 100%;
-    overflow: visible;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .scene-tab {
-    padding: 0 10px;
+    padding: 0 12px;
     text-align: center;
   }
 
