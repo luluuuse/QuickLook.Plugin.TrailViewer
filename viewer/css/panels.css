@@ -841,12 +841,15 @@ body.info-compact #splits:not(.expanded) .split-chevron {
   height: 12px;
 }
 
-body.info-compact:not(.is-editing) #map .leaflet-top.leaflet-left .leaflet-control {
+body.info-compact:not(.is-editing) #map .leaflet-top.leaflet-left .leaflet-control,
+body.layout-docked:not(.is-editing) #map .leaflet-top.leaflet-left .leaflet-control {
   margin-top: 0;
 }
 
 body.info-compact:not(.is-editing) #map .leaflet-top.leaflet-left .locate-switch,
 body.info-compact:not(.is-editing) #map .leaflet-top.leaflet-left .compass-switch,
+body.layout-docked:not(.is-editing) #map .leaflet-top.leaflet-left .locate-switch,
+body.layout-docked:not(.is-editing) #map .leaflet-top.leaflet-left .compass-switch,
 body.is-editing #map .leaflet-top.leaflet-left .locate-switch {
   margin-top: 6px;
 }
@@ -1640,10 +1643,6 @@ html[lang="zh-CN"] .splits-table th {
     max-height: clamp(96px, 16vh, 132px);
   }
 
-  body.stepped #map .leaflet-top.leaflet-left .leaflet-control {
-    margin-left: 10px;
-  }
-
   .leaflet-container .leaflet-control-attribution {
     max-width: 64%;
     white-space: normal;
@@ -1662,7 +1661,12 @@ body.layout-docked #info[data-details="full"] {
 
 /* Very narrow windows keep the two compact switches recognisable without repeating their labels. Their tooltip
    and aria-label carry the meaning, while the layer choice stays legible as short text. */
-@media (max-width: 420px) {
+@media (max-width: 480px) {
+  :root {
+    --toolbar-height: 28px;
+    --toolbar-gap: 5px;
+  }
+
   .layer-menu-toggle .layer-menu-label {
     position: absolute;
     width: 1px;
@@ -1674,12 +1678,27 @@ body.layout-docked #info[data-details="full"] {
 
   .layer-menu-toggle::before {
     content: attr(data-short);
-    font-size: 13px;
+    font-size: 12px;
+  }
+
+  .map3d-switch .map3d-toggle {
+    padding: 0 5px;
+    font-size: 10.5px;
+  }
+
+  .recap-promo-btn {
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  .recap-promo-star {
+    margin-right: 3px;
+    font-size: 11px;
   }
 
   .pins-switch button,
   .waypoint-overview-switch button {
-    width: 32px;
+    width: var(--toolbar-height);
     padding: 0;
     justify-content: center;
   }
@@ -2542,6 +2561,7 @@ body:not(.with-profile) .map3d-hud-left {
 .recap-promo-switch {
   position: relative;
   display: inline-flex;
+  box-sizing: border-box;
   align-items: center;
   height: var(--toolbar-height);
   border: 1px solid var(--toolbar-border);

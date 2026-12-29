@@ -583,6 +583,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
   function placeControls(snapshot) {
     const card = snapshot.info;
     const splits = snapshot.splits;
+    const trackSelector = snapshot.trackSelector;
     const zoom = snapshot.zoom;
     if (!zoom) return false;
     let layoutChanged = false;
@@ -599,22 +600,8 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     // Below that the controls belong in the measured docked band rather than stacking one per row.
     const minWrapped = Math.max(168, row.widest + 12);
     const wrappedRoom = Math.max(0, innerWidth - zoomRight - 22);
-    const wrapped = !inline && wrappedRoom >= minWrapped && innerWidth > 419;
+    const wrapped = !inline && wrappedRoom >= minWrapped && innerWidth > 480;
     const next = inline ? 'inline' : wrapped ? 'wrapped' : 'docked';
-    const splitWouldMeetZoom = !infoCompact && splits && zoom
-      && splits.right > zoomLeft - 6;
-    const splitTop = Math.max(
-      (card?.bottom || 0) + (infoCompact ? 6 : 8),
-      snapshot.splitElement?.classList.contains('expanded') && splitWouldMeetZoom
-        ? (zoom?.bottom || 0) + 8
-        : 0,
-      10,
-    );
-    if (setVariable('--splits-top', cssPixels(splitTop || 10))) layoutChanged = true;
-    const splitsHeight = splits ? splits.height : 0;
-    const trackSelectorTop = splitsHeight > 0
-      ? splitTop + splitsHeight + (infoCompact ? 6 : 8)
-      : splitTop;
 
     const layoutClass = `layout-${next}`;
     if (next !== layoutState || !document.body.classList.contains(layoutClass)) {
@@ -625,8 +612,48 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
       layoutChanged = true;
     }
 
-    if (infoCompact) {
-      const trackSelectorHeight = snapshot.trackSelector ? snapshot.trackSelector.height : 0;
+    const dockedBand = layoutState === 'docked'
+      && (infoCompact || Boolean(splits) || Boolean(trackSelector));
+    const dockedToolsTop = (card?.bottom || 8) + 6;
+    const dockedToolsBottom = snapshot.tools
+      ? (snapshot.tools.top >= dockedToolsTop - 2
+        ? snapshot.tools.bottom
+        : dockedToolsTop + snapshot.tools.height)
+      : dockedToolsTop;
+
+    const splitWouldMeetZoom = !infoCompact && !dockedBand && splits && zoom
+      && splits.right > zoomLeft - 6;
+    const splitTop = dockedBand
+      ? Math.max((snapshot.tools ? dockedToolsBottom : (card?.bottom || 8)) + 6, 10)
+      : Math.max(
+        (card?.bottom || 0) + (infoCompact ? 6 : 8),
+        snapshot.splitElement?.classList.contains('expanded') && splitWouldMeetZoom
+          ? (zoom?.bottom || 0) + 8
+          : 0,
+        10,
+      );
+    if (setVariable('--splits-top', cssPixels(splitTop || 10))) layoutChanged = true;
+    const splitsHeight = splits ? splits.height : 0;
+    const trackSelectorTop = splitsHeight > 0
+      ? splitTop + splitsHeight + (infoCompact || dockedBand ? 6 : 8)
+      : splitTop;
+
+    if (dockedBand) {
+      const trackSelectorHeight = trackSelector ? trackSelector.height : 0;
+      const bandBase = snapshot.tools ? dockedToolsBottom : (card?.bottom || 8);
+      const leftStackBottom = trackSelectorHeight > 0
+        ? trackSelectorTop + trackSelectorHeight
+        : (splitsHeight > 0 ? splitTop + splitsHeight : bandBase);
+      if (setVariable('--zoom-left', '10px')) layoutChanged = true;
+      if (setVariable('--zoom-top', cssPixels(leftStackBottom + 6))) layoutChanged = true;
+      if (setVariable('--tools-left', 'auto')) layoutChanged = true;
+      if (setVariable('--tools-right', '0px')) layoutChanged = true;
+      if (setVariable('--tools-top', cssPixels(dockedToolsTop))) layoutChanged = true;
+      if (setVariable('--tools-max-width', cssPixels(Math.max(120, innerWidth - 10)))) {
+        layoutChanged = true;
+      }
+    } else if (infoCompact) {
+      const trackSelectorHeight = trackSelector ? trackSelector.height : 0;
       const leftStackBottom = trackSelectorHeight > 0
         ? trackSelectorTop + trackSelectorHeight
         : (splitsHeight > 0 ? splitTop + splitsHeight : (card?.bottom || 8));
@@ -635,26 +662,24 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
       if (setVariable('--zoom-top', cssPixels(underSplitsTop))) layoutChanged = true;
       if (setVariable('--tools-left', 'auto')) layoutChanged = true;
       if (setVariable('--tools-right', '0px')) layoutChanged = true;
-      if (setVariable('--tools-top', layoutState === 'docked' ? cssPixels((card?.bottom || 8) + 6) : '0px')) {
-        layoutChanged = true;
-      }
+      if (setVariable('--tools-top', '0px')) layoutChanged = true;
       if (setVariable('--tools-max-width', cssPixels(layoutState === 'wrapped'
         ? Math.max(minWrapped, wrappedRoom)
         : Math.max(120, innerWidth - 20)))) {
         layoutChanged = true;
       }
     } else if (layoutState === 'docked') {
-      const cardBottom = card?.bottom || 8;
-      const toolsRoom = Math.max(0, innerWidth - zoomWidth - 32);
+      const cardBottom = (card?.bottom || 8) + 8;
+      const toolsRoom = Math.max(0, innerWidth - zoomWidth - 28);
       const toolsBelowZoom = toolsRoom < minWrapped;
-      if (setVariable('--zoom-left', '0px')) layoutChanged = true;
+      if (setVariable('--zoom-left', '10px')) layoutChanged = true;
       if (setVariable('--zoom-top', cssPixels(cardBottom))) layoutChanged = true;
       if (setVariable('--tools-left', 'auto')) layoutChanged = true;
       if (setVariable('--tools-right', '0px')) layoutChanged = true;
       if (setVariable('--tools-top', cssPixels(cardBottom + (toolsBelowZoom ? (zoom?.height || 0) + 6 : 0)))) {
         layoutChanged = true;
       }
-      if (setVariable('--tools-max-width', cssPixels(toolsBelowZoom ? innerWidth - 20 : toolsRoom))) {
+      if (setVariable('--tools-max-width', cssPixels(toolsBelowZoom ? Math.max(120, innerWidth - 10) : toolsRoom))) {
         layoutChanged = true;
       }
     } else {
@@ -801,28 +826,42 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     const splits = snapshot.splits;
     const trackSelector = snapshot.trackSelector;
     const zoom = snapshot.zoom;
-    const infoCompact = document.body.classList.contains('info-compact')
-      && !document.body.classList.contains('is-editing');
+    const isEditing = document.body.classList.contains('is-editing');
+    const infoCompact = document.body.classList.contains('info-compact') && !isEditing;
+    const dockedBand = layoutState === 'docked' && !isEditing
+      && (infoCompact || Boolean(splits) || Boolean(trackSelector));
+    const toolsBottom = snapshot.tools?.bottom || 0;
     const zoomLeft = infoCompact ? 10 : (card ? card.right + 8 : 10);
-    const splitWouldMeetZoom = !infoCompact && splits && zoom && splits.right > zoomLeft - 6;
-    const splitTop = Math.max(
-      (card?.bottom || 0) + (infoCompact ? 6 : 8),
-      snapshot.splitElement?.classList.contains('expanded') && splitWouldMeetZoom
-        ? (zoom?.bottom || 0) + 8
-        : 0,
-      10,
-    );
+    const splitWouldMeetZoom = !infoCompact && !dockedBand && splits && zoom && splits.right > zoomLeft - 6;
+    const bandBase = toolsBottom > 0 ? toolsBottom : (card?.bottom || 8);
+    const splitTop = dockedBand
+      ? Math.max(bandBase + 6, 10)
+      : Math.max(
+        (card?.bottom || 0) + (infoCompact ? 6 : 8),
+        snapshot.splitElement?.classList.contains('expanded') && splitWouldMeetZoom
+          ? (zoom?.bottom || 0) + 8
+          : 0,
+        10,
+      );
     setVariable('--splits-top', cssPixels(splitTop));
     const trackSelectorTop = splits
-      ? splitTop + splits.height + (infoCompact ? 6 : 8)
+      ? splitTop + splits.height + (infoCompact || dockedBand ? 6 : 8)
       : splitTop;
-    if (infoCompact && zoom) {
+    if ((infoCompact || dockedBand) && zoom) {
       const leftStackBottom = trackSelector
         ? trackSelectorTop + trackSelector.height
-        : (splits ? splitTop + splits.height : (card?.bottom || 8));
+        : (splits ? splitTop + splits.height : (dockedBand ? bandBase : (card?.bottom || 8)));
       setVariable('--zoom-top', cssPixels(leftStackBottom + 6));
     }
-    const toolsBottom = snapshot.tools?.bottom || 0;
+    const pinsBar = document.querySelector('#map .leaflet-top.leaflet-right > .pins-switch');
+    const overviewBar = document.querySelector('#map .leaflet-top.leaflet-right > .waypoint-overview-switch');
+    if (pinsBar && overviewBar) {
+      const pr = pinsBar.getBoundingClientRect();
+      const or = overviewBar.getBoundingClientRect();
+      const sameRow = pr.height > 0 && or.height > 0 && Math.abs(pr.top - or.top) <= 2;
+      pinsBar.classList.toggle('joined-left', sameRow);
+      overviewBar.classList.toggle('joined-right', sameRow);
+    }
     setVariable('--floating-panel-top', cssPixels(Math.max(54, toolsBottom + 4)));
     if (!splits || sameNumber(splits.top, splitTop)) return snapshot;
     return {

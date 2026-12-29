@@ -28,9 +28,14 @@ const measure = (page) => page.evaluate(() => {
   };
   add('info', '#info');
   add('splits', '#splits');
+  add('trackSelector', '#track-selector');
+  add('recap', '.recap-promo-switch');
+  add('trackColor', '.track-color-switch');
   add('tools', '.toolbox-switch');
   add('zoom', '.leaflet-control-zoom');
+  add('locate', '.locate-switch');
   add('layers', '.layer-switch');
+  add('map3d', '.map3d-switch');
   add('pins', '.pins-switch');
   add('overview', '.waypoint-overview-switch');
   add('profile', '#profile');
@@ -223,6 +228,76 @@ async function main() {
   check('the credit clears the scale bar',
     overlap(tm.parts.scale, tm.parts.credit) === 0,
     `${JSON.stringify(tm.parts.scale)} vs ${JSON.stringify(tm.parts.credit)}`);
+
+  // 5. Mobile phone & embedded iframe with splits + waypoints + full toolbar: toolbar docks below the summary pill,
+  //    while splits and zoom stack below the toolbar aligned to the same 10 px left margin.
+  for (const [w, h, label, srcPath] of [
+    [360, 740, '360x740 mobile (splits + waypoints)', '../site/demo/tracks/wugongshan-d1.gpx'],
+    [328, 460, '328x460 embedded iframe (splits + waypoints)', '../site/demo/tracks/wugongshan-d1.gpx'],
+  ]) {
+    const mobile = await browser.newPage({ viewport: { width: w, height: h }, locale: 'zh-CN' });
+    await mobile.addInitScript(() => localStorage.setItem('trailviewer.infoDetails', 'full'));
+    mobile.on('pageerror', (e) => pageErrors.push(e.message));
+    await mobile.goto(`${base}/viewer/index.html?src=${encodeURIComponent(srcPath)}`);
+    await mobile.waitForFunction(() => document.body.classList.contains('loaded'));
+    await waitForLayout(mobile);
+    const mm = await measure(mobile);
+    const mp = mm.parts;
+    const toolTops = [mp.recap, mp.trackColor, mp.tools, mp.layers, mp.map3d, mp.pins, mp.overview]
+      .filter(Boolean)
+      .map((box) => box.t);
+    const toolsBottom = Math.max(...[mp.recap, mp.trackColor, mp.tools, mp.layers, mp.map3d, mp.pins, mp.overview]
+      .filter(Boolean)
+      .map((box) => box.b));
+    check(`${label} has no control overlaps`, clashes(mp).length === 0, clashes(mp).join(' ') || 'clean');
+    check(`${label} keeps all top-right tools on one row`,
+      Math.max(...toolTops) - Math.min(...toolTops) <= 1, toolTops.join('/'));
+    check(`${label} aligns info, splits, and zoom at left=10`,
+      mp.info.l === 10 && mp.splits.l === 10 && mp.zoom.l === 10,
+      `info=${mp.info.l} splits=${mp.splits.l} zoom=${mp.zoom.l}`);
+    check(`${label} layers info -> toolbar -> splits -> zoom without collisions`,
+      mp.info.b < Math.min(...toolTops) && toolsBottom < mp.splits.t && mp.splits.b < mp.zoom.t,
+      `info.b=${mp.info.b} tools=${Math.min(...toolTops)}..${toolsBottom} splits=${mp.splits.t}..${mp.splits.b} zoom.t=${mp.zoom.t}`);
+    check(`${label} keeps pins and waypoint list joined on one row`,
+      Boolean(mp.pins && mp.overview) && Math.abs(mp.pins.t - mp.overview.t) <= 1
+        && Math.abs(mp.pins.r - mp.overview.l) <= 1,
+      `${JSON.stringify(mp.pins)} vs ${JSON.stringify(mp.overview)}`);
+
+    // Expanding the summary card on mobile must also avoid overlapping splits, toolbar, and zoom.
+    if (w === 360) {
+      await mobile.locator('.info-narrow-pill').click();
+      await waitForLayout(mobile);
+      const em = await measure(mobile);
+      check('360x740 expanded summary still has no control overlaps',
+        clashes(em.parts).length === 0, clashes(em.parts).join(' ') || 'clean');
+    }
+    await mobile.close();
+  }
+
+  // 6. Landing site mobile header: brand never collides with header actions in zh or en at 360 px.
+  for (const lang of ['zh', 'en']) {
+    const sitePage = await browser.newPage({ viewport: { width: 360, height: 740 } });
+    await sitePage.addInitScript((targetLang) => localStorage.setItem('tv_site_lang', targetLang), lang);
+    sitePage.on('pageerror', (e) => pageErrors.push(e.message));
+    await sitePage.goto(`${base}/site/index.html`);
+    await waitForLayout(sitePage);
+    const header = await sitePage.evaluate(() => {
+      const brand = document.querySelector('.brand');
+      const actions = document.querySelector('.header-actions');
+      const brandRect = brand.getBoundingClientRect();
+      const actionsRect = actions.getBoundingClientRect();
+      return {
+        brandRight: Math.round(brandRect.right),
+        actionsLeft: Math.round(actionsRect.left),
+        brandOverflow: brand.scrollWidth > brand.clientWidth + 1,
+        pageOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+      };
+    });
+    check(`landing site 360 px header (${lang}) has no brand/actions overlap`,
+      header.brandRight <= header.actionsLeft && !header.brandOverflow && !header.pageOverflow,
+      JSON.stringify(header));
+    await sitePage.close();
+  }
 
   if (shot) await page.screenshot({ path: shot });
   check('the page raised no errors', pageErrors.length === 0, pageErrors.join(' | '));

@@ -980,6 +980,10 @@
   z-index: var(--z-toast);
 }
 
+body.layout-docked:not(.is-editing) #map .leaflet-top.leaflet-right {
+  padding-top: 0;
+}
+
 #map .leaflet-top.leaflet-right > .leaflet-control {
   margin: 0 0 0 var(--toolbar-gap);
 }
@@ -991,7 +995,7 @@
 }
 
 #map .leaflet-top.leaflet-right > .leaflet-control:first-child,
-#map .leaflet-top.leaflet-right > .leaflet-control.waypoint-overview-switch {
+#map .leaflet-top.leaflet-right > .leaflet-control.waypoint-overview-switch.joined-right {
   margin-left: 0;
 }
 
@@ -1014,9 +1018,21 @@
   clip-path: inset(-10px 0 -10px -6px);
 }
 
-#map .leaflet-top.leaflet-right > .leaflet-control.waypoint-overview-switch {
+#map .leaflet-top.leaflet-right > .leaflet-control.waypoint-overview-switch.joined-right {
   border-radius: 0 var(--toolbar-radius) var(--toolbar-radius) 0 !important;
   clip-path: inset(-10px -10px -10px 0);
+}
+
+@media (max-width: 480px) {
+  .layer-menu-toggle {
+    padding: 0 7px;
+    gap: 3px;
+  }
+
+  .pins-switch button,
+  .waypoint-overview-switch button {
+    padding: 0;
+  }
 }
 
 .pins-switch > button.active,
