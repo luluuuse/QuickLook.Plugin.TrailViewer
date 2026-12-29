@@ -20,7 +20,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261230b">
+  <link rel="stylesheet" href="styles.css?v=20261230c">
 </head>
 <body id="top">
   <!-- Sticky Minimal Frosted Navigation -->
@@ -179,10 +179,19 @@
 
         <div class="showcase-card" data-reveal style="--reveal-delay: 80ms">
           <div class="showcase-media">
-            <a class="showcase-frame" id="sceneLightboxLink" href="assets/case-climbpro-full.webp" aria-label="View full resolution screenshot">
-              <img id="sceneImg" src="assets/case-climbpro.webp" width="1920" height="1248" decoding="async" fetchpriority="high" alt="ClimbPro 主爬坡段与瑞士纸境多日海拔剖面实机截图">
+            <a class="showcase-frame" id="sceneLightboxLink" href="assets/case-climbpro-light-full.webp" aria-label="View full resolution screenshot">
+              <img id="sceneImg" width="1920" height="1248" decoding="async" fetchpriority="high" alt="ClimbPro 主爬坡段与多日海拔剖面实机截图">
               <span class="zoom-pill" data-i18n="zoomLabel">点击查看原图 ↗</span>
             </a>
+            <script>
+              (function () {
+                var dark = document.documentElement.dataset.theme === 'dark';
+                var img = document.getElementById('sceneImg');
+                var link = document.getElementById('sceneLightboxLink');
+                if (img) img.src = dark ? 'assets/case-climbpro-dark.webp' : 'assets/case-climbpro-light.webp';
+                if (link) link.href = dark ? 'assets/case-climbpro-dark-full.webp' : 'assets/case-climbpro-light-full.webp';
+              })();
+            </script>
           </div>
 
           <div class="showcase-info">
@@ -392,6 +401,6 @@
   </div>
 
   <script src="topo-data.js?v=20261229d"></script>
-  <script src="app.js?v=20261230d"></script>
+  <script src="app.js?v=20261230e"></script>
 </body>
 </html>

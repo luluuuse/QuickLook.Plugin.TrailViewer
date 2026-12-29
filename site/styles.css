@@ -1267,6 +1267,11 @@ html.reveal-ready [data-reveal].is-visible:not(.is-settled) {
   transition: none !important;
 }
 
+.showcase-frame.is-theme-swapping img,
+.showcase-frame.is-theme-swapping:hover img {
+  opacity: 0.35;
+}
+
 .zoom-pill {
   position: absolute;
   right: 14px;

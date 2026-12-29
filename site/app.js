@@ -209,113 +209,113 @@
 
   const SCENES = [
     {
-      img: 'assets/case-climbpro.webp',
-      fullImg: 'assets/case-climbpro-full.webp',
+      light: { img: 'assets/case-climbpro-light.webp', fullImg: 'assets/case-climbpro-light-full.webp' },
+      dark: { img: 'assets/case-climbpro-dark.webp', fullImg: 'assets/case-climbpro-dark-full.webp' },
       zh: {
         title: '自动标出主爬坡段，看清整条海拔剖面',
-        badge: 'ClimbPro · 瑞士纸境 · 多日分段 D1/D2',
+        badge: { light: 'ClimbPro · 瑞士纸境 · 多日分段 D1/D2', dark: 'ClimbPro · 冷岩墨 · 多日分段 D1/D2' },
         desc: '自动识别主爬坡段并按坡度上色，支持区间刷选、离线日照带和多日行程自动拆段，出发前就能看清难点位置。',
-        alt: 'ClimbPro 主爬坡段与瑞士纸境多日海拔剖面实机截图',
+        alt: 'ClimbPro 主爬坡段与多日海拔剖面实机截图',
       },
       en: {
         title: 'Read every climb on a crisp elevation profile',
-        badge: 'ClimbPro · Swiss Paper · Multi-day D1/D2',
+        badge: { light: 'ClimbPro · Swiss Paper · Multi-day D1/D2', dark: 'ClimbPro · Cool Slate · Multi-day D1/D2' },
         desc: 'Automatic slope-colored ClimbPro segments, range brushing, offline solar bands, and multi-day camp splits before you hit the trail.',
-        alt: 'ClimbPro major climbs and Swiss Paper theme screenshot',
+        alt: 'ClimbPro major climbs and elevation profile screenshot',
       },
     },
     {
-      img: 'assets/case-3d.webp',
-      fullImg: 'assets/case-3d-full.webp',
+      light: { img: 'assets/case-3d-light.webp', fullImg: 'assets/case-3d-light-full.webp' },
+      dark: { img: 'assets/case-3d-dark.webp', fullImg: 'assets/case-3d-dark-full.webp' },
       zh: {
         title: '3D 地形贴合，沿线动态回放',
-        badge: '3D 地形 · 6 款动态图标 · 镜头跟随',
+        badge: { light: '3D 地形 · 液态玻璃亮色 · 6 款动态图标', dark: '3D 卫星 · 液态玻璃暗色 · 6 款动态图标' },
         desc: '一键切换到全球 3D 地形并贴合当前图层，支持 H/J/K 调速回放、镜头跟随和 6 款 3D 图标，退出后自动释放显存。',
-        alt: '3D 立体地形与动态回放跟拍实机截图',
+        alt: '3D 地形与动态回放跟拍实机截图',
       },
       en: {
         title: 'True 3D terrain with smooth dynamic playback',
-        badge: 'Native 3D Relief · 6 Markers · Elastic Follow',
+        badge: { light: '3D Relief · Liquid Glass Light · 6 Markers', dark: '3D Satellite · Liquid Glass Dark · 6 Markers' },
         desc: 'Drape any map layer onto real global elevation with H/J/K shuttle playback, elastic camera follow, and 6 animated 3D markers.',
         alt: '3D terrain and dynamic hiker playback screenshot',
       },
     },
     {
-      img: 'assets/case-waypoints.webp',
-      fullImg: 'assets/case-waypoints-full.webp',
+      light: { img: 'assets/case-waypoints-light.webp', fullImg: 'assets/case-waypoints-light-full.webp' },
+      dark: { img: 'assets/case-waypoints-dark.webp', fullImg: 'assets/case-waypoints-dark-full.webp' },
       zh: {
         title: '航点相册与语义筛选，补给下撤不漏看',
-        badge: '液态玻璃 · 4:3 照片卡 · 800% 灯箱',
+        badge: { light: '极昼冰白 · 4:3 照片卡 · 800% 灯箱', dark: '液态玻璃 · 4:3 照片卡 · 800% 灯箱' },
         desc: '按路线顺序查看航点图钉和 4:3 竖幅照片卡片，点开可放大至 800%；本地自动归类水源、营地、补给、危险和下撤点。',
-        alt: '航点照片卡片、补给语义筛选与液态玻璃主题实机截图',
+        alt: '航点照片卡片与补给语义筛选实机截图',
       },
       en: {
         title: 'Waypoint photo cards & supply semantics',
-        badge: 'Liquid Glass · 4:3 Cards · 800% Lightbox',
+        badge: { light: 'Nordic Ice · 4:3 Cards · 800% Lightbox', dark: 'Liquid Glass · 4:3 Cards · 800% Lightbox' },
         desc: 'Browse route-ordered pins and portrait 4:3 photo cards with an 800% lightbox, and filter water, camp, supply, hazard, and bailout tags locally.',
-        alt: 'Waypoint photo cards and Liquid Glass theme screenshot',
+        alt: 'Waypoint photo cards and supply filter screenshot',
       },
     },
     {
-      img: 'assets/case-splits.webp',
-      fullImg: 'assets/case-splits-full.webp',
+      light: { img: 'assets/case-splits-light.webp', fullImg: 'assets/case-splits-light-full.webp' },
+      dark: { img: 'assets/case-splits-dark.webp', fullImg: 'assets/case-splits-dark-full.webp' },
       zh: {
         title: '每公里分段与心率，配速变化一眼看清',
-        badge: '排序比例条 · 逐点心率 · 地图剖面联动',
+        badge: { light: '瑞士纸境 · 排序比例条 · 逐点心率', dark: '林海松绿 · 排序比例条 · 逐点心率' },
         desc: '展开查看每公里耗时、爬升、心率、运动速度和垂直速度，点击表头即可排序，选中行会在地图和海拔剖面上同步高亮。',
         alt: '每公里分段表、爬升排序与地图剖面联动实机截图',
       },
       en: {
         title: 'Per-kilometer splits & heart rate in sync',
-        badge: 'Sortable Bars · Heart Rate · Linked Highlight',
+        badge: { light: 'Swiss Paper · Sortable Bars · Heart Rate', dark: 'Forest Pine · Sortable Bars · Heart Rate' },
         desc: 'Inspect per-km duration, gain, heart rate, moving speed, and vertical rate with sortable inline bars linked to the map and profile.',
         alt: 'Per-kilometer splits table sorted by climb with map highlight',
       },
     },
     {
-      img: 'assets/case-compare.webp?v=20261230c',
-      fullImg: 'assets/case-compare-full.webp?v=20261230c',
+      light: { img: 'assets/case-compare-light.webp', fullImg: 'assets/case-compare-light-full.webp' },
+      dark: { img: 'assets/case-compare-dark.webp', fullImg: 'assets/case-compare-dark-full.webp' },
       zh: {
         title: '多条轨迹同屏叠加，2D / 3D 同步对比',
-        badge: '6 格式混叠 · 里程爬升差 · 2D/3D 同步',
+        badge: { light: '极昼冰白 · 3D 地形混叠 · 里程爬升差', dark: '液态玻璃 · 3D 卫星混叠 · 里程爬升差' },
         desc: '可叠入多条参考轨迹做只读对比，2D 和 3D 视图同步以不同颜色显示，顶部对比条直接给出里程与爬升差值。',
         alt: '3D 视图多轨迹叠加对比与里程爬升差实机截图',
       },
       en: {
         title: 'Overlay reference tracks in 2D and 3D',
-        badge: 'Multi-Format Overlay · Delta Bar · 2D/3D Sync',
+        badge: { light: 'Nordic Ice · 3D Overlay · Delta Bar', dark: 'Liquid Glass · 3D Overlay · Delta Bar' },
         desc: 'Compare multiple reference routes side by side across 2D and 3D views with a floating distance and elevation delta bar.',
         alt: 'Multi-track 3D overlay comparison screenshot',
       },
     },
     {
-      img: 'assets/case-editor.webp',
-      fullImg: 'assets/case-editor-full.webp',
+      light: { img: 'assets/case-editor-light.webp', fullImg: 'assets/case-editor-light-full.webp' },
+      dark: { img: 'assets/case-editor-dark.webp', fullImg: 'assets/case-editor-dark-full.webp' },
       zh: {
         title: '原地无损编辑，裁剪与补海拔直接完成',
-        badge: '裁剪拆分 · DEM 补海拔 · 自动 .bak 备份',
+        badge: { light: '瑞士纸境 · 裁剪拆分 · 自动 .bak 备份', dark: '荒漠琥珀 · 裁剪拆分 · 自动 .bak 备份' },
         desc: '支持在剖面上拖柄裁剪、点击拆分、拼接外部轨迹、清理漂移点以及用 DEM 补全高程，兼容 40 套图源，覆写前自动保留 .bak 备份。',
         alt: '无损轨迹编辑器剖面裁剪与导出实机截图',
       },
       en: {
         title: 'Non-destructive editing without leaving preview',
-        badge: 'Trim & Split · DEM Fill · .bak Safety',
+        badge: { light: 'Swiss Paper · Trim & Split · .bak Safety', dark: 'Desert Amber · Trim & Split · .bak Safety' },
         desc: 'Trim on the profile, split or splice tracks, clean GPS drift, fill elevation via DEM, and export to 6 formats with automatic .bak backups.',
         alt: 'Non-destructive trail editor screenshot',
       },
     },
     {
-      img: 'assets/case-recap.webp?v=20261230b',
-      fullImg: 'assets/case-recap-full.webp?v=20261230b',
+      light: { img: 'assets/case-recap-light.webp', fullImg: 'assets/case-recap-light-full.webp' },
+      dark: { img: 'assets/case-recap-dark.webp', fullImg: 'assets/case-recap-dark-full.webp' },
       zh: {
         title: '年度轨迹回顾，一年山野一屏成图',
-        badge: '8 张 9:16 路牌海报 · 4 套主题 · 隐私模式',
+        badge: { light: '极昼冰白 · 8 张 9:16 海报 · 瑞士纸白', dark: '冷岩墨 · 8 张 9:16 海报 · 夜幕深蓝' },
         desc: '叠入多条轨迹即可全屏生成 8 张 1080×1920 登山路牌海报，包含足迹地图、52 周热力图、巅峰一役和徒步画像，支持隐藏隐私位置并导出 PNG。',
         alt: '全屏年度轨迹回顾 8 张路牌海报实机截图',
       },
       en: {
         title: 'Full-screen Annual Recap in 8 portrait posters',
-        badge: '8 Portrait Posters · 4 Themes · Privacy Mode',
+        badge: { light: 'Nordic Ice · 8 Posters · Swiss Light', dark: 'Cool Slate · 8 Posters · Midnight' },
         desc: 'Overlay multiple tracks to auto-clean vehicle tails and generate 8 1080×1920 trail posters with 4 themes, Privacy Mode, and PNG export.',
         alt: 'Full-screen Annual Recap 8 posters screenshot',
       },
@@ -341,7 +341,9 @@
   }
 
   function applyTheme(theme, persist) {
+    const prev = document.documentElement.dataset.theme;
     const resolved = theme === 'dark' ? 'dark' : 'light';
+    const changed = Boolean(prev && prev !== resolved);
     document.documentElement.dataset.theme = resolved;
     const dict = STRINGS[currentLang];
     const label = resolved === 'dark' ? dict.themeTitleToLight : dict.themeTitleToDark;
@@ -353,6 +355,9 @@
       } catch (_) {}
     }
     syncViewerIframe();
+    if (typeof syncSceneForTheme === 'function') {
+      syncSceneForTheme(changed);
+    }
   }
 
   themeToggle.addEventListener('click', () => {
@@ -746,7 +751,25 @@
   let swapTimer = null;
   let swapRaf = 0;
   let swapImgFallbackTimer = null;
+  let themeSwapTimer = null;
   let sceneSwapSeq = 0;
+  let sceneInitialized = false;
+
+  function getSiteTheme() {
+    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  }
+
+  function sceneMedia(item) {
+    if (!item) return { img: '', fullImg: '' };
+    return item[getSiteTheme()] || item.light || item;
+  }
+
+  function sceneBadgeText(copy) {
+    if (!copy) return '';
+    if (typeof copy.badge === 'string') return copy.badge;
+    const mode = getSiteTheme();
+    return (copy.badge && (copy.badge[mode] || copy.badge.light)) || '';
+  }
 
   function prefetchImage(url) {
     if (!url || prefetchedImages.has(url)) return;
@@ -757,23 +780,71 @@
   }
 
   function clearSceneAnimClasses() {
-    sceneFrame.classList.remove('is-swapping-next', 'is-swapping-prev', 'is-entering-next', 'is-entering-prev');
+    sceneFrame.classList.remove(
+      'is-swapping-next',
+      'is-swapping-prev',
+      'is-entering-next',
+      'is-entering-prev',
+      'is-theme-swapping',
+    );
     if (showcaseCopy) {
       showcaseCopy.classList.remove('is-swapping-next', 'is-swapping-prev', 'is-entering-next', 'is-entering-prev');
     }
   }
 
   function applySceneContent(item, copy) {
+    const media = sceneMedia(item);
     sceneTitle.textContent = copy.title;
-    sceneBadge.textContent = copy.badge;
+    sceneBadge.textContent = sceneBadgeText(copy);
     sceneDesc.textContent = copy.desc;
     sceneCounter.textContent = `${String(currentScene + 1).padStart(2, '0')} / ${String(SCENES.length).padStart(2, '0')}`;
-    sceneFrame.setAttribute('href', item.fullImg || item.img);
-    sceneImg.src = item.img;
+    sceneFrame.setAttribute('href', media.fullImg || media.img);
+    if (sceneImg.getAttribute('src') !== media.img) {
+      sceneImg.src = media.img;
+    }
     sceneImg.alt = copy.alt;
   }
 
+  function syncSceneForTheme(animate) {
+    if (!sceneInitialized) return;
+    const item = SCENES[currentScene];
+    if (!item) return;
+    const copy = item[currentLang];
+    const media = sceneMedia(item);
+    const fullSrc = media.fullImg || media.img;
+
+    window.clearTimeout(themeSwapTimer);
+    if (!animate || prefersReducedMotion()) {
+      sceneFrame.classList.remove('is-theme-swapping');
+      applySceneContent(item, copy);
+    } else {
+      const seq = ++sceneSwapSeq;
+      sceneFrame.classList.add('is-theme-swapping');
+      themeSwapTimer = window.setTimeout(() => {
+        if (seq !== sceneSwapSeq) return;
+        applySceneContent(item, copy);
+        const done = () => {
+          if (seq !== sceneSwapSeq) return;
+          sceneFrame.classList.remove('is-theme-swapping');
+        };
+        if (sceneImg.complete && sceneImg.naturalWidth > 0) {
+          window.requestAnimationFrame(done);
+        } else {
+          sceneImg.addEventListener('load', done, { once: true });
+          sceneImg.addEventListener('error', done, { once: true });
+          themeSwapTimer = window.setTimeout(done, 800);
+        }
+      }, 95);
+    }
+
+    if (lightbox && !lightbox.hidden && lightbox.classList.contains('is-open')) {
+      lightboxImg.src = fullSrc;
+      lightboxImg.alt = copy.alt;
+    }
+  }
+
   function renderScene(animate, direction) {
+    sceneInitialized = true;
     const item = SCENES[currentScene];
     const copy = item[currentLang];
     const dir = direction === -1 ? -1 : 1;
@@ -861,7 +932,7 @@
   sceneTabs.forEach((tab) => {
     const warmTabImage = () => {
       const idx = Number(tab.dataset.scene);
-      if (SCENES[idx]) prefetchImage(SCENES[idx].img);
+      if (SCENES[idx]) prefetchImage(sceneMedia(SCENES[idx]).img);
     };
     tab.addEventListener('pointerenter', warmTabImage, { passive: true });
     tab.addEventListener('focus', warmTabImage);
@@ -893,15 +964,16 @@
 
   const warmPrevScene = () => {
     const prev = SCENES[(currentScene - 1 + SCENES.length) % SCENES.length];
-    if (prev) prefetchImage(prev.img);
+    if (prev) prefetchImage(sceneMedia(prev).img);
   };
   const warmNextScene = () => {
     const next = SCENES[(currentScene + 1) % SCENES.length];
-    if (next) prefetchImage(next.img);
+    if (next) prefetchImage(sceneMedia(next).img);
   };
   const warmCurrentFull = () => {
     const item = SCENES[currentScene];
-    if (item && item.fullImg) prefetchImage(item.fullImg);
+    const media = sceneMedia(item);
+    if (media.fullImg) prefetchImage(media.fullImg);
   };
 
   scenePrev.addEventListener('pointerenter', warmPrevScene, { passive: true });
@@ -956,7 +1028,8 @@
     const seq = ++lightboxSwapSeq;
     window.clearTimeout(lightboxSwapTimer);
 
-    const fullSrc = item.fullImg || item.img;
+    const media = sceneMedia(item);
+    const fullSrc = media.fullImg || media.img;
     if (prefersReducedMotion()) {
       lightboxImg.classList.remove('is-swapping');
       lightboxImg.src = fullSrc;
