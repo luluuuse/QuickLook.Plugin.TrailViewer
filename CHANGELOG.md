@@ -11,11 +11,17 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
-（暂无）
+#### 修复
+
+- **中国沿海离岛归属识别**：修复香港离岛（如桥咀洲、南丫岛、长洲等）及沿海热门海岛在年度回顾地图点亮与路标互助中被误判为海外的问题。
+- **核心路线名提取与指纹去重**：补充剥离「全程」及中文山名后的常见字母代号，并去除轨迹指纹脱敏裁剪后偶发的相邻重复点位。
 
 ### English
 
-(None yet)
+#### Fixed
+
+- **Chinese Coastal Island Recognition:** Fixed Hong Kong outer islands (such as Sharp Island, Lamma, and Cheung Chau) and other Chinese coastal islands being misclassified as international in Annual Recap maps and Trail Share.
+- **Core Route Name Cleanup & Fingerprint Deduplication:** Added stripping for trailing `全程` and common letter route codes after Chinese mountain names, and removed occasional consecutive duplicate coordinates after privacy trimming.
 
 ## 1.76.0 — 2026-12-29
 

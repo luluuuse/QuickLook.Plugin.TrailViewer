@@ -64,6 +64,30 @@ test('anonymizeRouteFingerprint trims start/end ~250m for privacy and rejects sh
   const tinyPts = makeTrackPoints(20, { dLat: 0.0001, dLon: 0.0001 });
   const tinyFp = extractRouteFingerprint(tinyPts, { distKm: 0.3, ascentM: 20, maxEleM: 100 });
   assert.equal(anonymizeRouteFingerprint(tinyFp), null);
+
+  // Deduplicates consecutive identical 4-decimal vertices after head/tail privacy trimming
+  const dupPts = [
+    22.3550, 114.2960,
+    22.3572, 114.2959,
+    22.35721, 114.29591,
+    22.3590, 114.2954,
+    22.3610, 114.2945,
+    22.3630, 114.2934,
+    22.3652, 114.2916,
+    22.3665, 114.2889,
+    22.3640, 114.2868,
+    22.3625, 114.2847,
+    22.3650, 114.2878,
+    22.3685, 114.2890,
+  ];
+  const anonDedup = anonymizeRouteFingerprint({ pts: dupPts, distKm: 4.0, asc: 180, maxEle: 98, loop: false });
+  assert.ok(anonDedup);
+  for (let i = 2; i < anonDedup.pts.length; i += 2) {
+    assert.ok(
+      anonDedup.pts[i] !== anonDedup.pts[i - 2] || anonDedup.pts[i + 1] !== anonDedup.pts[i - 1],
+      'anonymizeRouteFingerprint must not emit consecutive duplicate rounded vertices',
+    );
+  }
 });
 
 test('normalizeRouteFingerprint handles invalid coordinates, malformed inputs, and date-line tracks safely', () => {

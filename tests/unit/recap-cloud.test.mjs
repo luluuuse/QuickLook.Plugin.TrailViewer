@@ -14,13 +14,16 @@ globalThis.window = {
 };
 
 import { extractRouteFingerprint } from '../../viewer/recap-fingerprint.js';
+import { findChinaProvince } from '../../viewer/recap-china-map.js';
 import { sanitizeCloudRouteName } from '../../viewer/track-name-policy.js';
 import { extractCoreMountainName } from '../../viewer/recap-regions.js';
 import {
   _resetCloudCacheForTests,
   contributeRouteNameIfOptedIn,
+  ensureChinaProvinceFinder,
   isCloudShareEnabled,
   lookupCloudRouteFingerprint,
+  provinceCodeForTrack,
   setCloudShareEnabled,
   syncCloudShardsForTracks,
 } from '../../viewer/recap-cloud.js';
@@ -173,6 +176,49 @@ test('cross-repo name sanitization and core mountain extraction alignment corpus
   assert.equal(extractCoreMountainName('神农架风景线'), '神农架');
   assert.equal(extractCoreMountainName('麦理浩径徒步道'), '麦理浩径');
   assert.equal(extractCoreMountainName('三清山风景区小环线'), '三清山风景区');
+  assert.equal(extractCoreMountainName('半月湾桥咀洲全程'), '半月湾桥咀洲');
+  assert.equal(extractCoreMountainName('船底顶DA'), '船底顶');
+  assert.equal(extractCoreMountainName('EBC+Gokyo小环线'), 'EBC+Gokyo');
+});
+
+test('findChinaProvince and provinceCodeForTrack resolve coastal/offshore islands while keeping foreign border hikes intl', async () => {
+  await ensureChinaProvinceFinder();
+  const islandCases = [
+    [114.293, 22.362, 'cn_810000'], // HK Sharp Island (桥咀洲)
+    [114.115, 22.212, 'cn_810000'], // HK Lamma Island (南丫岛)
+    [114.028, 22.208, 'cn_810000'], // HK Cheung Chau (长洲)
+    [114.436, 22.544, 'cn_810000'], // HK Tung Ping Chau (东平洲)
+    [114.262, 22.165, 'cn_810000'], // HK Po Toi (蒲台岛)
+    [114.032, 22.099, 'cn_440000'], // GD Wailingding (外伶仃岛)
+    [113.713, 22.019, 'cn_440000'], // GD Dong'ao (东澳岛)
+    [109.115, 21.045, 'cn_450000'], // GX Weizhou (涠洲岛)
+    [122.388, 30.008, 'cn_330000'], // ZJ Putuoshan (普陀山)
+    [122.690, 30.195, 'cn_330000'], // ZJ Dongji (东极岛)
+    [118.067, 24.445, 'cn_350000'], // FJ Gulangyu (鼓浪屿)
+    [120.168, 35.762, 'cn_370000'], // SD Lingshan (灵山岛)
+    [122.365, 39.180, 'cn_210000'], // LN Guanglu (广鹿岛)
+    [119.575, 23.570, 'cn_710000'], // TW Penghu (澎湖)
+    [121.488, 22.662, 'cn_710000'], // TW Green Island (绿岛)
+  ];
+  for (const [lon, lat, expected] of islandCases) {
+    const prov = findChinaProvince(lon, lat);
+    assert.equal(prov ? `cn_${prov.id}` : 'intl', expected, `island (${lon}, ${lat})`);
+    assert.equal(provinceCodeForTrack({ centroid: { lat, lon } }), expected);
+  }
+
+  const foreignCases = [
+    [86.7609, 27.8594], // Nepal EBC (19km from Tibet)
+    [122.990, 24.460],  // Japan Yonaguni
+    [121.970, 20.450],  // Philippines Batanes
+    [107.180, 20.910],  // Vietnam Ha Long Bay
+    [124.400, 40.090],  // North Korea Sinuiju
+    [126.530, 33.360],  // South Korea Jeju
+    [6.866, 45.924],    // France/Italy/Switzerland TMB
+  ];
+  for (const [lon, lat] of foreignCases) {
+    assert.equal(findChinaProvince(lon, lat), null, `foreign (${lon}, ${lat})`);
+    assert.equal(provinceCodeForTrack({ centroid: { lat, lon } }), 'intl');
+  }
 });
 
 test('syncCloudShardsForTracks does not retry 429 and contributeRouteNameIfOptedIn deduplicates 400 in session', async () => {

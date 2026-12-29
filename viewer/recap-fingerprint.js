@@ -41,6 +41,27 @@ function roundCoord4(val) {
   return Number(val.toFixed(4));
 }
 
+/**
+ * Remove consecutive vertices that collapse to the exact same 4-decimal coordinate.
+ * @param {Array<{ lat: number, lon: number }>} list
+ * @returns {Array<{ lat: number, lon: number }>}
+ */
+function dedupeRoundedVertices(list) {
+  /** @type {Array<{ lat: number, lon: number }>} */
+  const out = [];
+  let prevLat = NaN;
+  let prevLon = NaN;
+  for (const pt of list) {
+    const rLat = roundCoord4(pt.lat);
+    const rLon = roundCoord4(pt.lon);
+    if (rLat === prevLat && rLon === prevLon) continue;
+    out.push({ lat: rLat, lon: rLon });
+    prevLat = rLat;
+    prevLon = rLon;
+  }
+  return out;
+}
+
 function wrapLon180(lon) {
   let x = lon;
   while (x > 180) x -= 360;
@@ -256,6 +277,7 @@ export function extractRouteFingerprint(points, meta = {}) {
     simplified = capped;
   }
 
+  simplified = dedupeRoundedVertices(simplified);
   simplified = ensureMinVertices(simplified, FINGERPRINT_MIN_POINTS, cosLat);
   if (simplified.length < FINGERPRINT_MIN_POINTS) return null;
 
@@ -352,7 +374,8 @@ export function anonymizeRouteFingerprint(fp) {
 
   const trimmed = trimPolylineEnds(vertices, CLOUD_PRIVACY_TRIM_M, cosLat);
   if (!trimmed) return null;
-  const padded = ensureMinVertices(trimmed, FINGERPRINT_MIN_POINTS, cosLat);
+  const deduped = dedupeRoundedVertices(trimmed);
+  const padded = ensureMinVertices(deduped, FINGERPRINT_MIN_POINTS, cosLat);
   if (padded.length < FINGERPRINT_MIN_POINTS) return null;
 
   /** @type {number[]} */
