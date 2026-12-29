@@ -4,7 +4,7 @@
 // Dictionaries are split by language (en/zh) and feature domain (core/editor/recap) so first paint only
 // loads the active language's core table. Secondary domains load on demand before their UI mounts.
 
-import { readStored, writeStored } from './storage.js?v=f794fad3';
+import { readStored, writeStored } from './storage.js?v=aa8ce130';
 
 const STORAGE_KEY = 'lang';
 const LANGS = ['en', 'zh'];
@@ -23,13 +23,13 @@ let langSwitchToken = 0;
 
 function loadDictChunk(domain, code) {
   if (domain === 'core') {
-    return code === 'zh' ? import('./i18n-core-zh.js?v=f794fad3') : import('./i18n-core-en.js?v=f794fad3');
+    return code === 'zh' ? import('./i18n-core-zh.js?v=aa8ce130') : import('./i18n-core-en.js?v=aa8ce130');
   }
   if (domain === 'editor') {
-    return code === 'zh' ? import('./i18n-editor-zh.js?v=f794fad3') : import('./i18n-editor-en.js?v=f794fad3');
+    return code === 'zh' ? import('./i18n-editor-zh.js?v=aa8ce130') : import('./i18n-editor-en.js?v=aa8ce130');
   }
   if (domain === 'recap') {
-    return code === 'zh' ? import('./i18n-recap-zh.js?v=f794fad3') : import('./i18n-recap-en.js?v=f794fad3');
+    return code === 'zh' ? import('./i18n-recap-zh.js?v=aa8ce130') : import('./i18n-recap-en.js?v=aa8ce130');
   }
   return Promise.resolve({ default: {} });
 }

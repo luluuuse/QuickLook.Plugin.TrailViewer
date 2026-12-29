@@ -3,7 +3,7 @@
 // independent elevation peak skyline, pro hardest-day telemetry, volumetric solar sky,
 // and stacked Mountain DNA ridge waves.
 
-import { FEET_PER_METER, METERS_PER_MILE, isImperial } from './format.js?v=f794fad3';
+import { FEET_PER_METER, METERS_PER_MILE, isImperial } from './format.js?v=aa8ce130';
 
 const distUnit = () => (isImperial() ? 'mi' : 'km');
 const eleUnit = () => (isImperial() ? 'ft' : 'm');

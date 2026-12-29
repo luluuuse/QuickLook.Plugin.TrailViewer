@@ -5,8 +5,8 @@ import {
   sliceCurveByDistance,
   smooth,
   splitProfileSegments,
-} from './profile.js?v=f794fad3';
-import { MOVEMENT_RULES, isSparseMovingInterval, isValidHeartRate } from './track-analysis.js?v=f794fad3';
+} from './profile.js?v=aa8ce130';
+import { MOVEMENT_RULES, isSparseMovingInterval, isValidHeartRate } from './track-analysis.js?v=aa8ce130';
 
 const DEFAULT_MIN_LENGTH = 300;
 const DEFAULT_MIN_ASCENT = 30;

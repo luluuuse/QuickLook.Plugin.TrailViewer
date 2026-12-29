@@ -2,21 +2,21 @@
 // Handles dynamic loading of editor store/overlay/shell/ops, edit entry/exit lifecycle,
 // and overwrite-save synchronization back to the preview state.
 
-import { ensureI18nDomain } from './i18n.js?v=f794fad3';
-import { ensureStylesheet } from './lazy-css.js?v=f794fad3';
-import { createRouteModel } from './route-model.js?v=f794fad3';
-import { summarize } from './track-summary.js?v=f794fad3';
-import { gradeAwareHikeSeconds } from './track-analysis.js?v=f794fad3';
-import { splitCount } from './split-analysis.js?v=f794fad3';
-import { coordinateTargets } from './coordinates.js?v=f794fad3';
-import { createTrackColorControl, savedTrackColor } from './track-color-control.js?v=f794fad3';
+import { ensureI18nDomain } from './i18n.js?v=aa8ce130';
+import { ensureStylesheet } from './lazy-css.js?v=aa8ce130';
+import { createRouteModel } from './route-model.js?v=aa8ce130';
+import { summarize } from './track-summary.js?v=aa8ce130';
+import { gradeAwareHikeSeconds } from './track-analysis.js?v=aa8ce130';
+import { splitCount } from './split-analysis.js?v=aa8ce130';
+import { coordinateTargets } from './coordinates.js?v=aa8ce130';
+import { createTrackColorControl, savedTrackColor } from './track-color-control.js?v=aa8ce130';
 import {
   abortEnterEditor,
   beginEnterEditor,
   commitEnterEditor,
   exitEditor,
   isEditorBusy,
-} from './view-mode.js?v=f794fad3';
+} from './view-mode.js?v=aa8ce130';
 
 /**
  * @param {{
@@ -159,11 +159,11 @@ export function createEditorSession(deps) {
             shellMod,
             opsMod,
           ] = await Promise.all([
-            import('./track-editor-store.js?v=f794fad3'),
-            import('./editor-overlay.js?v=f794fad3'),
-            import('./editor-shell.js?v=f794fad3'),
-            import('./track-ops.js?v=f794fad3'),
-            ensureStylesheet('css/editor.css?v=f794fad3', { id: 'editor-stylesheet' }),
+            import('./track-editor-store.js?v=aa8ce130'),
+            import('./editor-overlay.js?v=aa8ce130'),
+            import('./editor-shell.js?v=aa8ce130'),
+            import('./track-ops.js?v=aa8ce130'),
+            ensureStylesheet('css/editor.css?v=aa8ce130', { id: 'editor-stylesheet' }),
             ensureI18nDomain('editor'),
           ]);
           const ctx = getContext();

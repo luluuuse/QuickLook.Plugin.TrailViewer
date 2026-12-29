@@ -1,13 +1,13 @@
 // Parses GPX 1.0 and 1.1 with DOMParser and computes the summary shown in the info box.
 // Elements are matched by local name, so files with or without the GPX namespace both work.
 
-import { t } from './i18n.js?v=f794fad3';
-import { cleanWaypointDescription } from './waypoint-description.js?v=f794fad3';
-export { summarize } from './track-summary.js?v=f794fad3';
+import { t } from './i18n.js?v=aa8ce130';
+import { cleanWaypointDescription } from './waypoint-description.js?v=aa8ce130';
+export { summarize } from './track-summary.js?v=aa8ce130';
 
-/** @typedef {import('./types.js?v=f794fad3').TrackPoint} TrackPoint */
-/** @typedef {import('./types.js?v=f794fad3').ParsedTrack} ParsedTrack */
-/** @typedef {import('./types.js?v=f794fad3').TrackSummary} TrackSummary */
+/** @typedef {import('./types.js?v=aa8ce130').TrackPoint} TrackPoint */
+/** @typedef {import('./types.js?v=aa8ce130').ParsedTrack} ParsedTrack */
+/** @typedef {import('./types.js?v=aa8ce130').TrackSummary} TrackSummary */
 
 export class GpxError extends Error {
   constructor(message) {
@@ -151,7 +151,7 @@ function readPoints(parent, name) {
   return points;
 }
 
-export { distanceMeters } from './geo.js?v=f794fad3';
+export { distanceMeters } from './geo.js?v=aa8ce130';
 
 /** Parses XML text once, for either format. Throws GpxError when the text is not well-formed XML. */
 export function parseXml(text) {

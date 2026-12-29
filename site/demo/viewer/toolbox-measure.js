@@ -1,4 +1,4 @@
-import { iconElement } from './icons.js?v=f794fad3';
+import { iconElement } from './icons.js?v=aa8ce130';
 
 /** Distance-measurement subview and its section summary. */
 export function createMeasureTool({ el, t, formatDistance, measurement, map, onBack, showToast }) {

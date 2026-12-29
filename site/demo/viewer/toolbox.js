@@ -1,6 +1,6 @@
-import { iconElement, iconMarkup, setIcon } from './icons.js?v=f794fad3';
-import { LANG_NAMES } from './i18n.js?v=f794fad3';
-import { ensureStylesheet } from './lazy-css.js?v=f794fad3';
+import { iconElement, iconMarkup, setIcon } from './icons.js?v=aa8ce130';
+import { LANG_NAMES } from './i18n.js?v=aa8ce130';
+import { ensureStylesheet } from './lazy-css.js?v=aa8ce130';
 
 /**
  * One map-corner entry for task tools. Every tool page shares this panel, header and back navigation.
@@ -150,7 +150,7 @@ export function createToolbox({
   function ensureCoordinates() {
     if (realCoordinates) return Promise.resolve(realCoordinates);
     if (!coordinatesPromise) {
-      coordinatesPromise = import('./toolbox-coordinates.js?v=f794fad3').then(({ createCoordinateTool }) => {
+      coordinatesPromise = import('./toolbox-coordinates.js?v=aa8ce130').then(({ createCoordinateTool }) => {
         if (coordinatesDestroyed) return null;
         realCoordinates = createCoordinateTool({
           L,
@@ -225,7 +225,7 @@ export function createToolbox({
   function ensureAttachments() {
     if (realAttachments) return Promise.resolve(realAttachments);
     if (!attachmentsPromise) {
-      attachmentsPromise = import('./toolbox-attachments.js?v=f794fad3').then(({ createAttachmentTool }) => {
+      attachmentsPromise = import('./toolbox-attachments.js?v=aa8ce130').then(({ createAttachmentTool }) => {
         if (attachmentsDestroyed) return null;
         realAttachments = createAttachmentTool({
           el,
@@ -268,7 +268,7 @@ export function createToolbox({
   function ensureMeasureTool() {
     if (realMeasureTool) return Promise.resolve(realMeasureTool);
     if (!measureToolPromise) {
-      measureToolPromise = import('./toolbox-measure.js?v=f794fad3').then(({ createMeasureTool }) => {
+      measureToolPromise = import('./toolbox-measure.js?v=aa8ce130').then(({ createMeasureTool }) => {
         if (measureToolDestroyed) return null;
         realMeasureTool = createMeasureTool({
           el,
@@ -356,7 +356,7 @@ export function createToolbox({
   function ensureUpdateTool() {
     if (realUpdateTool) return Promise.resolve(realUpdateTool);
     if (!updateToolPromise) {
-      updateToolPromise = import('./toolbox-update.js?v=f794fad3').then(({ createUpdateTool }) => {
+      updateToolPromise = import('./toolbox-update.js?v=aa8ce130').then(({ createUpdateTool }) => {
         if (updateToolDestroyed) return null;
         realUpdateTool = createUpdateTool({
           el,
@@ -459,7 +459,7 @@ export function createToolbox({
   function ensureMain() {
     if (realMain) return Promise.resolve(realMain);
     if (!mainPromise) {
-      mainPromise = import('./toolbox-main.js?v=f794fad3').then(({ createToolboxMain }) => {
+      mainPromise = import('./toolbox-main.js?v=aa8ce130').then(({ createToolboxMain }) => {
         if (mainDestroyed) return null;
         realMain = createToolboxMain({
           el,
@@ -747,11 +747,11 @@ export function createToolbox({
     render();
     if (stylesheetReady || typeof document === 'undefined' || document.getElementById('toolbox-stylesheet')) {
       stylesheetReady = true;
-      void ensureStylesheet('css/toolbox.css?v=f794fad3', { id: 'toolbox-stylesheet' });
+      void ensureStylesheet('css/toolbox.css?v=aa8ce130', { id: 'toolbox-stylesheet' });
       revealPanel(focus);
       return;
     }
-    void ensureStylesheet('css/toolbox.css?v=f794fad3', { id: 'toolbox-stylesheet' }).then(
+    void ensureStylesheet('css/toolbox.css?v=aa8ce130', { id: 'toolbox-stylesheet' }).then(
       () => {
         stylesheetReady = true;
         revealPanel(focus);

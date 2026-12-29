@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>一瞥山 · 在线轨迹工作台 — TrailViewer</title>
+  <meta name="description" content="一瞥山在线轨迹工作台：100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
+  <link rel="icon" href="../assets/trailviewer-icon.svg" type="image/svg+xml">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('tv_site_theme');
+        var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var lang = localStorage.getItem('tv_site_lang');
+        if (lang === 'en' || lang === 'zh') {
+          document.documentElement.lang = lang;
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f6f7f9;
+      --surface-hover: #eef1f5;
+      --elevated: #ffffff;
+      --ink: #111318;
+      --muted: #5a6270;
+      --subtle: #8891a0;
+      --border: rgba(17, 19, 24, 0.10);
+      --border-strong: rgba(17, 19, 24, 0.18);
+      --accent: #dc3b2e;
+      --accent-soft: rgba(220, 59, 46, 0.08);
+      --green: #1f8b4c;
+      --green-soft: rgba(31, 139, 76, 0.09);
+      --btn-bg: #111318;
+      --btn-fg: #ffffff;
+      --btn-hover: #262a33;
+      --shadow-card: 0 24px 64px -24px rgba(17, 19, 24, 0.12), 0 4px 16px -6px rgba(17, 19, 24, 0.05);
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
+      --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0a0c10;
+      --surface: #11141b;
+      --surface-hover: #181c26;
+      --elevated: #101319;
+      --ink: #f2f4f8;
+      --muted: #949dae;
+      --subtle: #697284;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --accent: #ef5546;
+      --accent-soft: rgba(239, 85, 70, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.12);
+      --btn-bg: #f2f4f8;
+      --btn-fg: #0a0c10;
+      --btn-hover: #dce1ea;
+      --shadow-card: 0 32px 80px -24px rgba(0, 0, 0, 0.72), 0 4px 18px -6px rgba(0, 0, 0, 0.45);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; cursor: pointer; user-select: none; }
+
+    /* Empty-state landing */
+    .landing {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 24px 28px;
+    }
+
+    .landing[hidden] { display: none; }
+
+    .topbar {
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.015em;
+    }
+
+    .brand-badge {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .top-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn, .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 34px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      color: var(--muted);
+      transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+    }
+
+    .icon-btn { width: 34px; padding: 0; }
+    .icon-btn svg { width: 16px; height: 16px; }
+    .pill-btn { padding: 0 12px; font-size: 12.5px; font-weight: 500; }
+    .icon-btn:hover, .pill-btn:hover {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    html[data-theme="light"] .ico-sun,
+    html[data-theme="dark"] .ico-moon { display: none; }
+
+    .center-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      max-width: 640px;
+      width: 100%;
+      margin: 28px auto;
+      text-align: center;
+    }
+
+    .dropzone {
+      width: 100%;
+      padding: 44px 32px 36px;
+      border-radius: 22px;
+      border: 1.5px dashed var(--border-strong);
+      background: var(--elevated);
+      box-shadow: var(--shadow-card);
+      transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+    }
+
+    .dropzone.is-dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      transform: scale(1.01);
+    }
+
+    .drop-icon {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 18px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink);
+    }
+
+    .drop-title {
+      margin: 0 0 8px;
+      font-size: clamp(20px, 3vw, 24px);
+      font-weight: 600;
+      letter-spacing: -0.025em;
+    }
+
+    .drop-sub {
+      margin: 0 auto 24px;
+      max-width: 440px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .fmt-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin: 0 0 24px;
+    }
+
+    .fmt-chip {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .pick-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 44px;
+      padding: 0 26px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: var(--btn-bg);
+      color: var(--btn-fg);
+      font-size: 14px;
+      font-weight: 500;
+      transition: background-color 160ms ease, transform 160ms ease;
+    }
+
+    .pick-btn:hover { background: var(--btn-hover); transform: translateY(-1px); }
+    .pick-btn:active { transform: translateY(0) scale(0.98); }
+
+    .privacy-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 20px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .demo-block {
+      margin-top: 28px;
+      width: 100%;
+    }
+
+    .demo-label {
+      margin: 0 0 12px;
+      font-size: 12.5px;
+      color: var(--subtle);
+    }
+
+    .demo-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .demo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .demo-pill:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .demo-ext {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .error-banner {
+      margin-top: 14px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 13px;
+    }
+
+    .error-banner[hidden] { display: none; }
+
+    .foot-note {
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--subtle);
+    }
+
+    .foot-note a {
+      color: var(--muted);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .foot-note a:hover { color: var(--ink); }
+
+    /* Full-screen viewer workspace */
+    .workspace {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+    }
+
+    .workspace[hidden] { display: none; }
+
+    .workspace iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    @media (max-width: 560px) {
+      .landing { padding: 16px; }
+      .dropzone { padding: 32px 20px 28px; }
+      .brand-badge { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="landing" id="landing">
+    <header class="topbar">
+      <a class="brand" href="../" id="homeLink">
+        <img src="../assets/trailviewer-icon.svg" width="24" height="24" alt="一瞥山 TrailViewer">
+        <span data-i18n="brandName">一瞥山</span>
+        <span class="brand-badge" data-i18n="workbenchBadge">在线工作台</span>
+      </a>
+      <div class="top-actions">
+        <a class="pill-btn" href="../" data-i18n="backHome">← 官网</a>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch color theme">
+          <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+        <button class="pill-btn" id="langToggle" type="button" aria-label="Switch language">EN</button>
+      </div>
+    </header>
+
+    <main class="center-stage">
+      <div class="dropzone" id="dropzone">
+        <div class="drop-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7a2 2 0 0 1 2-2h4.6l2 2H19a2 2 0 0 1 2 2v1"/>
+            <path d="M3 10h18l-1.8 7.6a2 2 0 0 1-1.95 1.4H6.75a2 2 0 0 1-1.95-1.4Z"/>
+          </svg>
+        </div>
+        <h1 class="drop-title" data-i18n="dropTitle">拖入或选择本地轨迹文件</h1>
+        <p class="drop-sub" data-i18n="dropSub">支持 3D 地形、ClimbPro 坡度分析、航点相册与无损编辑；一次拖入多条自动叠加对比。</p>
+        <div class="fmt-chips" aria-label="Supported formats">
+          <span class="fmt-chip">GPX</span>
+          <span class="fmt-chip">KML</span>
+          <span class="fmt-chip">KMZ</span>
+          <span class="fmt-chip">FIT</span>
+          <span class="fmt-chip">TCX</span>
+          <span class="fmt-chip">GeoJSON</span>
+        </div>
+        <input id="fileInput" type="file" multiple hidden accept=".gpx,.kml,.kmz,.fit,.tcx,.geojson,application/gpx+xml,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/geo+json">
+        <button class="pick-btn" id="pickBtn" type="button" data-i18n="pickBtn">选择轨迹文件</button>
+        <div>
+          <span class="privacy-pill">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+            <span data-i18n="privacyNote">100% 浏览器本地解析 · 轨迹零上传</span>
+          </span>
+        </div>
+        <div class="error-banner" id="errorBanner" role="alert" hidden></div>
+      </div>
+
+      <section class="demo-block" aria-label="Demo tracks">
+        <p class="demo-label" data-i18n="demoLabel">没有现成文件？试看示例轨迹</p>
+        <div class="demo-pills">
+          <button type="button" class="demo-pill" data-demo="wugongshan-d1.gpx">
+            <span class="demo-ext">GPX</span>
+            <span data-i18n="demo0">武功山沈明线 D1</span>
+          </button>
+          <button type="button" class="demo-pill" data-demo="wutai-loop.kml">
+            <span class="demo-ext">KML</span>
+            <span data-i18n="demo1">五台山大朝台</span>
+          </button>
+          <button type="button" class="demo-pill" data-demo="shuangfeng-loop.fit">
+            <span class="demo-ext">FIT</span>
+            <span data-i18n="demo2">双峰环线</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot-note">
+      <span data-i18n="desktopPrefix">经常整理本地轨迹？</span>
+      <a href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener" data-i18n="desktopLink">下载 Windows 桌面插件（资源管理器按空格即看）↗</a>
+    </footer>
+  </div>
+
+  <div class="workspace" id="workspace" hidden></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const BRIDGE_CHANNEL = 'trailviewer-bridge';
+      const BRIDGE_VERSION = 1;
+      const VIEWER_VER = '1.76.0';
+      const ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
+
+      const STRINGS = {
+        zh: {
+          pageTitle: '一瞥山 · 在线轨迹工作台 — TrailViewer',
+          brandName: '一瞥山',
+          workbenchBadge: '在线工作台',
+          backHome: '← 官网',
+          dropTitle: '拖入或选择本地轨迹文件',
+          dropSub: '支持 3D 地形、ClimbPro 坡度分析、航点相册与无损编辑；一次拖入多条自动叠加对比。',
+          pickBtn: '选择轨迹文件',
+          privacyNote: '100% 浏览器本地解析 · 轨迹零上传',
+          demoLabel: '没有现成文件？试看示例轨迹',
+          demo0: '武功山沈明线 D1',
+          demo1: '五台山大朝台',
+          demo2: '双峰环线',
+          desktopPrefix: '经常整理本地轨迹？',
+          desktopLink: '下载 Windows 桌面插件（资源管理器按空格即看）↗',
+          unsupported: '请选择 GPX、KML、KMZ、FIT、TCX 或 GeoJSON 轨迹文件。',
+        },
+        en: {
+          pageTitle: 'TrailViewer — Online Trail Workbench',
+          brandName: 'TrailViewer',
+          workbenchBadge: 'Web App',
+          backHome: '← Home',
+          dropTitle: 'Drop or pick local trail files',
+          dropSub: '3D terrain, ClimbPro climbs, waypoint photos & lossless editing. Drop multiple files to compare.',
+          pickBtn: 'Choose Trail Files',
+          privacyNote: '100% local in your browser · Zero uploads',
+          demoLabel: 'No file handy? Try a sample track',
+          demo0: 'Wugongshan D1',
+          demo1: 'Wutai Loop',
+          demo2: 'Shuangfeng Loop',
+          desktopPrefix: 'Browse local tracks often?',
+          desktopLink: 'Get the Windows QuickLook plugin (press Space in Explorer) ↗',
+          unsupported: 'Please pick a GPX, KML, KMZ, FIT, TCX, or GeoJSON trail file.',
+        },
+      };
+
+      const landing = document.getElementById('landing');
+      const workspace = document.getElementById('workspace');
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('fileInput');
+      const pickBtn = document.getElementById('pickBtn');
+      const errorBanner = document.getElementById('errorBanner');
+      const themeToggle = document.getElementById('themeToggle');
+      const langToggle = document.getElementById('langToggle');
+
+      let currentLang = document.documentElement.lang === 'en' ? 'en' : 'zh';
+      let activeFrame = null;
+      let pendingPayload = null;
+      let reqCounter = 0;
+
+      function applyLang(lang) {
+        currentLang = lang === 'en' ? 'en' : 'zh';
+        document.documentElement.lang = currentLang;
+        const dict = STRINGS[currentLang];
+        if (!activeFrame) document.title = dict.pageTitle;
+        langToggle.textContent = currentLang === 'zh' ? 'EN' : '中';
+        document.querySelectorAll('[data-i18n]').forEach((node) => {
+          const key = node.getAttribute('data-i18n');
+          if (key && dict[key]) node.textContent = dict[key];
+        });
+      }
+
+      themeToggle.addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem('tv_site_theme', next); } catch (_) {}
+      });
+
+      langToggle.addEventListener('click', () => {
+        const next = currentLang === 'zh' ? 'en' : 'zh';
+        try { localStorage.setItem('tv_site_lang', next); } catch (_) {}
+        applyLang(next);
+      });
+
+      function viewerThemeParam() {
+        return document.documentElement.dataset.theme === 'dark' ? 'slate' : 'swiss';
+      }
+
+      function extOf(name) {
+        const dot = String(name || '').lastIndexOf('.');
+        return dot > 0 ? String(name).slice(dot + 1).toLowerCase() : '';
+      }
+
+      function showLandingError(msg) {
+        errorBanner.textContent = msg;
+        errorBanner.hidden = false;
+      }
+
+      function mountIframe(src) {
+        workspace.replaceChildren();
+        const iframe = document.createElement('iframe');
+        iframe.title = 'TrailViewer Workspace';
+        iframe.setAttribute('allow', 'fullscreen; clipboard-write');
+        iframe.src = src;
+        workspace.appendChild(iframe);
+        activeFrame = iframe;
+        landing.hidden = true;
+        workspace.hidden = false;
+        return iframe;
+      }
+
+      function openLocalItems(items) {
+        const valid = items.filter((item) => item && item.bytes && item.bytes.byteLength > 0);
+        if (valid.length === 0) {
+          showLandingError(STRINGS[currentLang].unsupported);
+          return;
+        }
+        errorBanner.hidden = true;
+        const primary = valid[0];
+        const ext = extOf(primary.name);
+        const format = ALLOWED_EXTS.has(ext) ? ext : 'gpx';
+        reqCounter += 1;
+        pendingPayload = {
+          requestId: `local-${reqCounter}`,
+          fileName: primary.name || `track.${format}`,
+          format,
+          bytes: primary.bytes,
+          extraFiles: valid.slice(1).map((item) => ({
+            name: item.name,
+            bytes: item.bytes,
+          })),
+        };
+        document.title = `${pendingPayload.fileName} — ${STRINGS[currentLang].brandName}`;
+        const src = `../demo/viewer/index.html?mode=local&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0&ver=${VIEWER_VER}&r=${reqCounter}`;
+        mountIframe(src);
+      }
+
+      async function openFileList(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+        const items = [];
+        for (const f of files) {
+          items.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+        }
+        openLocalItems(items);
+      }
+
+      function openDemo(file) {
+        errorBanner.hidden = true;
+        pendingPayload = null;
+        document.title = `${file} — ${STRINGS[currentLang].brandName}`;
+        const src = `../demo/viewer/index.html?src=../tracks/${encodeURIComponent(file)}&name=${encodeURIComponent(file)}&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0&ver=${VIEWER_VER}`;
+        mountIframe(src);
+      }
+
+      window.addEventListener('message', (event) => {
+        if (event.origin !== window.location.origin) return;
+        if (!activeFrame || event.source !== activeFrame.contentWindow) return;
+        const data = event.data;
+        if (!data || data.channel !== BRIDGE_CHANNEL || data.version !== BRIDGE_VERSION) return;
+
+        if (data.type === 'trailviewer:ready' && pendingPayload) {
+          const payload = pendingPayload;
+          activeFrame.contentWindow.postMessage({
+            channel: BRIDGE_CHANNEL,
+            version: BRIDGE_VERSION,
+            type: 'trailviewer:load',
+            requestId: payload.requestId,
+            fileName: payload.fileName,
+            format: payload.format,
+            bytes: payload.bytes,
+            extraFiles: payload.extraFiles,
+          }, window.location.origin);
+          return;
+        }
+
+        if (data.type === 'trailviewer:open-local' && Array.isArray(data.files) && data.files.length > 0) {
+          const items = [];
+          for (const item of data.files) {
+            if (!item) continue;
+            const bytes = item.bytes instanceof Uint8Array
+              ? item.bytes
+              : (item.bytes instanceof ArrayBuffer ? new Uint8Array(item.bytes) : null);
+            if (!bytes || bytes.byteLength === 0) continue;
+            items.push({ name: String(item.name || 'track.gpx'), bytes });
+          }
+          if (items.length > 0) openLocalItems(items);
+        }
+      });
+
+      pickBtn.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', () => {
+        void openFileList(fileInput.files);
+        fileInput.value = '';
+      });
+
+      document.querySelectorAll('.demo-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const file = btn.getAttribute('data-demo');
+          if (file) openDemo(file);
+        });
+      });
+
+      let dragDepth = 0;
+      const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+      window.addEventListener('dragenter', (e) => {
+        if (!landing.hidden && hasFiles(e)) {
+          e.preventDefault();
+          dragDepth += 1;
+          dropzone.classList.add('is-dragover');
+        }
+      });
+      window.addEventListener('dragover', (e) => {
+        if (!landing.hidden && hasFiles(e)) {
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        }
+      });
+      window.addEventListener('dragleave', (e) => {
+        if (!landing.hidden && hasFiles(e)) {
+          dragDepth = Math.max(0, dragDepth - 1);
+          if (dragDepth === 0) dropzone.classList.remove('is-dragover');
+        }
+      });
+      window.addEventListener('drop', (e) => {
+        if (!landing.hidden && hasFiles(e)) {
+          e.preventDefault();
+          dragDepth = 0;
+          dropzone.classList.remove('is-dragover');
+          void openFileList(e.dataTransfer?.files);
+        }
+      });
+
+      applyLang(currentLang);
+    })();
+  </script>
+</body>
+</html>

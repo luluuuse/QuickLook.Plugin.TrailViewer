@@ -8,7 +8,7 @@ import {
   is3DBusy,
   is3DSessionActive,
   is3DSessionPending,
-} from './view-mode.js?v=f794fad3';
+} from './view-mode.js?v=aa8ce130';
 
 function stripHtml(raw) {
   if (!raw || typeof raw !== 'string') return '';
@@ -74,7 +74,7 @@ export function create3DViewController(deps) {
     getTrackColorControl,
     getComparisonRefEntries,
     getActiveHighlightSegments,
-    loadMap3DModule = () => import('./map-3d.js?v=f794fad3'),
+    loadMap3DModule = () => import('./map-3d.js?v=aa8ce130'),
   } = deps;
 
   let map3dModulePromise = null;

@@ -4,21 +4,22 @@
 export const BRIDGE_CHANNEL = 'trailviewer-bridge';
 export const BRIDGE_VERSION = 1;
 export const MAX_PAYLOAD_BYTES = 32 * 1024 * 1024;
+export const MAX_LOCAL_PAYLOAD_BYTES = 128 * 1024 * 1024;
 export const EMBED_ALLOWED_ORIGINS = new Set([
   'https://www.2bulu.com',
   'https://2bulu.com',
 ]);
 
-const ALLOWED_FORMATS = new Set(['kml', 'gpx', 'geojson', 'tcx', 'fit']);
+const ALLOWED_FORMATS = new Set(['kml', 'kmz', 'gpx', 'geojson', 'tcx', 'fit']);
 
 /**
- * Returns the active web bridge mode ('ext' or 'embed') or null when not in bridge mode.
+ * Returns the active web bridge mode ('ext', 'embed', or 'local') or null when not in bridge mode.
  * @param {URLSearchParams | null | undefined} params
- * @returns {'ext' | 'embed' | null}
+ * @returns {'ext' | 'embed' | 'local' | null}
  */
 export function getWebBridgeMode(params) {
   const mode = String(params?.get('mode') || '').trim().toLowerCase();
-  if (mode === 'ext' || mode === 'embed') return mode;
+  if (mode === 'ext' || mode === 'embed' || mode === 'local') return mode;
   return null;
 }
 
@@ -48,14 +49,14 @@ export function sanitizeBridgeFileName(raw, format = 'kml') {
     .replace(/\s+\.(kml|gpx|geojson|tcx|fit)$/i, '.$1')
     .trim();
   const base = cleaned || 'track';
-  if (/\.(?:kml|gpx|geojson|tcx|fit)$/i.test(base)) return base;
+  if (/\.(?:kml|kmz|gpx|geojson|tcx|fit)$/i.test(base)) return base;
   return `${base}.${safeFormat}`;
 }
 
 /**
  * Validates origin, source window, channel, and protocol version for an incoming bridge MessageEvent.
  * @param {any} event
- * @param {'ext' | 'embed'} mode
+ * @param {'ext' | 'embed' | 'local'} mode
  * @param {string} currentOrigin
  * @param {any} selfWindow
  * @param {any} parentWindow
@@ -68,6 +69,16 @@ export function isAllowedBridgeEvent(event, mode, currentOrigin, selfWindow, par
   if (mode === 'ext') {
     return Boolean(currentOrigin && event.origin === currentOrigin && event.source === selfWindow);
   }
+  if (mode === 'local') {
+    return Boolean(
+      currentOrigin
+      && currentOrigin !== 'null'
+      && parentWindow
+      && parentWindow !== selfWindow
+      && event.source === parentWindow
+      && event.origin === currentOrigin,
+    );
+  }
   if (mode === 'embed') {
     return Boolean(
       parentWindow
@@ -77,6 +88,30 @@ export function isAllowedBridgeEvent(event, mode, currentOrigin, selfWindow, par
     );
   }
   return false;
+}
+
+/**
+ * Notifies a same-origin parent shell (e.g., `/app/` or landing hero) to open newly dropped/picked local files.
+ * @param {Array<{ name?: string, fileName?: string, bytes: Uint8Array }>} files
+ * @param {any} [win]
+ * @returns {boolean}
+ */
+export function notifyParentOpenLocalFiles(files, win = window) {
+  const currentOrigin = String(win?.location?.origin || '');
+  const parentWindow = win?.parent || null;
+  if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win) return false;
+  if (!Array.isArray(files) || files.length === 0) return false;
+  try {
+    parentWindow.postMessage({
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:open-local',
+      files,
+    }, currentOrigin);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -113,7 +148,7 @@ export function normalizeBridgeCloudShare(rawCloudShare, rawSource = null) {
 /**
  * Announces readiness to the extension bridge and waits for a single validated `trailviewer:load` payload.
  * @param {{
- *   mode: 'ext' | 'embed',
+ *   mode: 'ext' | 'embed' | 'local',
  *   timeoutMs?: number,
  *   win?: any,
  * }} opts
@@ -123,6 +158,7 @@ export function normalizeBridgeCloudShare(rawCloudShare, rawSource = null) {
  *   format: string,
  *   requestId: string,
  *   source: any,
+ *   extraFiles: Array<{ name: string, bytes: Uint8Array }>,
  *   cloudShare: {
  *     optedIn: boolean | null,
  *     isPrivate: boolean,
@@ -151,6 +187,8 @@ export function waitForWebBridgeTrack({ mode, timeoutMs = 10000, win = window })
     try {
       if (mode === 'ext' && currentOrigin && currentOrigin !== 'null') {
         win.postMessage(readyMessage, currentOrigin);
+      } else if (mode === 'local' && currentOrigin && currentOrigin !== 'null' && parentWindow && parentWindow !== win) {
+        parentWindow.postMessage(readyMessage, currentOrigin);
       } else if (mode === 'embed' && parentWindow && parentWindow !== win) {
         parentWindow.postMessage(readyMessage, targetOrigin || '*');
       }
@@ -196,10 +234,21 @@ export function waitForWebBridgeTrack({ mode, timeoutMs = 10000, win = window })
       if (data.type !== 'trailviewer:load') return;
 
       const replyTarget = mode === 'ext' ? win : parentWindow;
-      const replyOrigin = mode === 'ext' ? currentOrigin : event.origin;
+      const replyOrigin = mode === 'ext' || mode === 'local' ? currentOrigin : event.origin;
       const requestId = typeof data.requestId === 'string' ? data.requestId : '';
+      const maxBytes = mode === 'local' ? MAX_LOCAL_PAYLOAD_BYTES : MAX_PAYLOAD_BYTES;
 
-      if (typeof data.content !== 'string' || data.content.trim().length === 0) {
+      /** @type {Uint8Array | null} */
+      let bytes = null;
+      if (mode === 'local' && data.bytes instanceof Uint8Array) {
+        bytes = data.bytes;
+      } else if (mode === 'local' && data.bytes instanceof ArrayBuffer) {
+        bytes = new Uint8Array(data.bytes);
+      } else if (typeof data.content === 'string' && data.content.trim().length > 0) {
+        bytes = new TextEncoder().encode(data.content);
+      }
+
+      if (!bytes || bytes.byteLength === 0) {
         reply(replyTarget, replyOrigin, {
           type: 'trailviewer:error',
           requestId,
@@ -208,8 +257,7 @@ export function waitForWebBridgeTrack({ mode, timeoutMs = 10000, win = window })
         return;
       }
 
-      const bytes = new TextEncoder().encode(data.content);
-      if (bytes.byteLength === 0 || bytes.byteLength > MAX_PAYLOAD_BYTES) {
+      if (bytes.byteLength > maxBytes) {
         reply(replyTarget, replyOrigin, {
           type: 'trailviewer:error',
           requestId,
@@ -224,6 +272,21 @@ export function waitForWebBridgeTrack({ mode, timeoutMs = 10000, win = window })
       const fileName = sanitizeBridgeFileName(data.fileName, format);
       const source = data.source && typeof data.source === 'object' ? data.source : null;
       const cloudShare = normalizeBridgeCloudShare(data.cloudShare, source);
+      /** @type {Array<{ name: string, bytes: Uint8Array }>} */
+      const extraFiles = [];
+      if (mode === 'local' && Array.isArray(data.extraFiles)) {
+        for (const item of data.extraFiles) {
+          if (!item || typeof item !== 'object') continue;
+          const itemBytes = item.bytes instanceof Uint8Array
+            ? item.bytes
+            : (item.bytes instanceof ArrayBuffer ? new Uint8Array(item.bytes) : null);
+          if (!itemBytes || itemBytes.byteLength === 0 || itemBytes.byteLength > MAX_LOCAL_PAYLOAD_BYTES) continue;
+          extraFiles.push({
+            name: sanitizeBridgeFileName(item.fileName || item.name, 'gpx'),
+            bytes: itemBytes,
+          });
+        }
+      }
 
       settled = true;
       cleanup();
@@ -233,6 +296,7 @@ export function waitForWebBridgeTrack({ mode, timeoutMs = 10000, win = window })
         format,
         requestId,
         source,
+        extraFiles,
         cloudShare,
         ack: (stats = {}) => {
           reply(replyTarget, replyOrigin, {

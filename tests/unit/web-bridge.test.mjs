@@ -7,6 +7,7 @@ import {
   getWebBridgeMode,
   isAllowedBridgeEvent,
   normalizeBridgeCloudShare,
+  notifyParentOpenLocalFiles,
   sanitizeBridgeFileName,
   waitForWebBridgeTrack,
 } from '../../viewer/web-bridge.js';
@@ -38,9 +39,10 @@ function createMockWindow(origin, parent = null) {
   return win;
 }
 
-test('getWebBridgeMode only recognizes ext and embed modes', () => {
+test('getWebBridgeMode only recognizes ext, embed, and local modes', () => {
   assert.equal(getWebBridgeMode(new URLSearchParams('mode=ext')), 'ext');
   assert.equal(getWebBridgeMode(new URLSearchParams('mode=EMBED')), 'embed');
+  assert.equal(getWebBridgeMode(new URLSearchParams('mode=local')), 'local');
   assert.equal(getWebBridgeMode(new URLSearchParams('mode=other')), null);
   assert.equal(getWebBridgeMode(new URLSearchParams('')), null);
 });
@@ -366,4 +368,60 @@ test('waitForWebBridgeTrack relays cloudShare metadata, status notifications, an
 
   unsub();
   assert.equal(iframeWin.listenerCount(), 0);
+});
+
+test('waitForWebBridgeTrack handles local mode binary bytes, extraFiles, and notifyParentOpenLocalFiles', async () => {
+  const parent = createMockWindow('https://1.wtod.fun');
+  const iframeWin = createMockWindow('https://1.wtod.fun', parent);
+
+  const pending = waitForWebBridgeTrack({ mode: 'local', timeoutMs: 2000, win: iframeWin });
+  assert.equal(parent.posted.length, 1);
+  assert.equal(parent.posted[0].data.type, 'trailviewer:ready');
+  assert.equal(parent.posted[0].data.mode, 'local');
+
+  // Cross-origin parent is rejected in local mode.
+  iframeWin.emitMessage({
+    origin: 'https://www.2bulu.com',
+    source: parent,
+    data: {
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:load',
+      fileName: 'evil.gpx',
+      bytes: new Uint8Array([1, 2, 3]),
+    },
+  });
+  assert.equal(iframeWin.listenerCount(), 1);
+
+  const primaryBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2]);
+  const extraBytes = new TextEncoder().encode('<gpx/>');
+  iframeWin.emitMessage({
+    origin: 'https://1.wtod.fun',
+    source: parent,
+    data: {
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:load',
+      requestId: 'loc-1',
+      fileName: 'album.kmz',
+      format: 'kmz',
+      bytes: primaryBytes,
+      extraFiles: [
+        { name: 'compare.gpx', bytes: extraBytes },
+      ],
+    },
+  });
+
+  const payload = await pending;
+  assert.equal(payload.fileName, 'album.kmz');
+  assert.deepEqual(Array.from(payload.bytes), [0x50, 0x4b, 0x03, 0x04, 1, 2]);
+  assert.equal(payload.extraFiles.length, 1);
+  assert.equal(payload.extraFiles[0].name, 'compare.gpx');
+  assert.equal(new TextDecoder().decode(payload.extraFiles[0].bytes), '<gpx/>');
+
+  assert.equal(notifyParentOpenLocalFiles([{ name: 'next.gpx', bytes: extraBytes }], iframeWin), true);
+  assert.equal(parent.posted.length, 2);
+  assert.equal(parent.posted[1].data.type, 'trailviewer:open-local');
+  assert.equal(parent.posted[1].data.files.length, 1);
+  assert.equal(parent.posted[1].targetOrigin, 'https://1.wtod.fun');
 });

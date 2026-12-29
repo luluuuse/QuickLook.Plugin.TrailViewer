@@ -1,5 +1,5 @@
-import { readStored } from './storage.js?v=f794fad3';
-import { customEntryLabelKey, loadCustomLayers } from './custom-layers.js?v=f794fad3';
+import { readStored } from './storage.js?v=aa8ce130';
+import { customEntryLabelKey, loadCustomLayers } from './custom-layers.js?v=aa8ce130';
 export const LAYERS = {
   road: {
     label: 'layer.road',

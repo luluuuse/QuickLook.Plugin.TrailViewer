@@ -1,7 +1,7 @@
 // Compact, shape-preserving route geometry fingerprint & bidirectional point-to-segment matcher
 // for Annual Trail Recap (high-precision ~10m local matching + 250m head/tail privacy trimming for cloud).
 
-import { distanceMeters } from './geo.js?v=f794fad3';
+import { distanceMeters } from './geo.js?v=aa8ce130';
 
 export const FINGERPRINT_MIN_POINTS = 8;
 export const FINGERPRINT_MAX_POINTS = 150;
@@ -39,6 +39,27 @@ const ENDPOINT_FORK_SPLIT_M = 1200; // bidirectional endpoint divergence thresho
 
 function roundCoord4(val) {
   return Number(val.toFixed(4));
+}
+
+/**
+ * Remove consecutive vertices that collapse to the exact same 4-decimal coordinate.
+ * @param {Array<{ lat: number, lon: number }>} list
+ * @returns {Array<{ lat: number, lon: number }>}
+ */
+function dedupeRoundedVertices(list) {
+  /** @type {Array<{ lat: number, lon: number }>} */
+  const out = [];
+  let prevLat = NaN;
+  let prevLon = NaN;
+  for (const pt of list) {
+    const rLat = roundCoord4(pt.lat);
+    const rLon = roundCoord4(pt.lon);
+    if (rLat === prevLat && rLon === prevLon) continue;
+    out.push({ lat: rLat, lon: rLon });
+    prevLat = rLat;
+    prevLon = rLon;
+  }
+  return out;
 }
 
 function wrapLon180(lon) {
@@ -256,6 +277,7 @@ export function extractRouteFingerprint(points, meta = {}) {
     simplified = capped;
   }
 
+  simplified = dedupeRoundedVertices(simplified);
   simplified = ensureMinVertices(simplified, FINGERPRINT_MIN_POINTS, cosLat);
   if (simplified.length < FINGERPRINT_MIN_POINTS) return null;
 
@@ -352,7 +374,8 @@ export function anonymizeRouteFingerprint(fp) {
 
   const trimmed = trimPolylineEnds(vertices, CLOUD_PRIVACY_TRIM_M, cosLat);
   if (!trimmed) return null;
-  const padded = ensureMinVertices(trimmed, FINGERPRINT_MIN_POINTS, cosLat);
+  const deduped = dedupeRoundedVertices(trimmed);
+  const padded = ensureMinVertices(deduped, FINGERPRINT_MIN_POINTS, cosLat);
   if (padded.length < FINGERPRINT_MIN_POINTS) return null;
 
   /** @type {number[]} */

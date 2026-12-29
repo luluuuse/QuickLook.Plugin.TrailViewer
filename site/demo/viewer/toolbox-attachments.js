@@ -1,4 +1,4 @@
-import { iconElement } from './icons.js?v=f794fad3';
+import { iconElement } from './icons.js?v=aa8ce130';
 
 /** Attachment-export subview and its progress state. */
 export function createAttachmentTool({

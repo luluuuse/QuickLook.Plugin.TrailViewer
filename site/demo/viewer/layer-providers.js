@@ -1,4 +1,4 @@
-import { createCustomLayer, enhanceTileLayer } from './custom-layers.js?v=f794fad3';
+import { createCustomLayer, enhanceTileLayer } from './custom-layers.js?v=aa8ce130';
 
 export const DEFAULT_TILE_LAYER_OPTIONS = Object.freeze({
   keepBuffer: 2,

@@ -1,7 +1,7 @@
-import { formatDistance, formatElevation } from './format.js?v=f794fad3';
-import { t, units } from './i18n.js?v=f794fad3';
-import { classifyWaypoint, INSIGHT_KEYS } from './waypoint-insights.js?v=f794fad3';
-import { iconElement, setIcon } from './icons.js?v=f794fad3';
+import { formatDistance, formatElevation } from './format.js?v=aa8ce130';
+import { t, units } from './i18n.js?v=aa8ce130';
+import { classifyWaypoint, INSIGHT_KEYS } from './waypoint-insights.js?v=aa8ce130';
+import { iconElement, setIcon } from './icons.js?v=aa8ce130';
 
 /**
  * Scrollable waypoint overview. It is deliberately a list rather than a search box: hikers scan the route in

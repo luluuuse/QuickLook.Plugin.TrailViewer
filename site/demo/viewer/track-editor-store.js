@@ -1,6 +1,6 @@
-import { elevationGain } from './profile.js?v=f794fad3';
-import { clonePoint } from './track-ops-core.js?v=f794fad3';
-import { cloneParsedTrack, trackTotalDistance } from './track-ops.js?v=f794fad3';
+import { elevationGain } from './profile.js?v=aa8ce130';
+import { clonePoint } from './track-ops-core.js?v=aa8ce130';
+import { cloneParsedTrack, trackTotalDistance } from './track-ops.js?v=aa8ce130';
 
 export const MAX_EDITOR_HISTORY = 50;
 const LARGE_TRACK_POINTS = 20000;

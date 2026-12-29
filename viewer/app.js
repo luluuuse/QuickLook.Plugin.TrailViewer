@@ -94,7 +94,7 @@ import { estimateTimezoneHours } from './geo.js';
 import { coordinateTargets } from './coordinates.js';
 import { createHostBridge } from './host-bridge.js';
 import { createTestApi } from './test-api.js';
-import { getWebBridgeMode, waitForWebBridgeTrack } from './web-bridge.js';
+import { getWebBridgeMode, notifyParentOpenLocalFiles, waitForWebBridgeTrack } from './web-bridge.js';
 
 const L = window.L;
 const params = new URLSearchParams(location.search);
@@ -886,6 +886,7 @@ const compareSession = {
   isRecapStudioOpen: () => Boolean(realCompareSession?.isRecapStudioOpen()),
   handleRecapEscape: () => Boolean(realCompareSession?.handleRecapEscape()),
   refreshRecapStudio: (opts) => { realCompareSession?.refreshRecapStudio(opts); },
+  addComparisonItems: (items) => ensureCompareSession().then((session) => session.addComparisonItems(items)),
 };
 const {
   comparisonRefEntries,
@@ -1118,10 +1119,35 @@ function looksLikeFitBytes(bytes) {
   );
 }
 
+function looksLikeZipBytes(bytes) {
+  return Boolean(
+    bytes && bytes.length >= 4
+    && bytes[0] === 0x50 && bytes[1] === 0x4b
+    && ((bytes[2] === 0x03 && bytes[3] === 0x04)
+      || (bytes[2] === 0x05 && bytes[3] === 0x06)
+      || (bytes[2] === 0x07 && bytes[3] === 0x08)),
+  );
+}
+
 async function parseTrackBytes(bytes) {
   if (looksLikeFitBytes(bytes)) {
     const { parseFit } = await import('./fit.js');
     return parseFit(bytes);
+  }
+  if (looksLikeZipBytes(bytes)) {
+    const { extractKmz, resolveKmzWaypointImages } = await import('./kmz-browser.js');
+    const { kmlText, embeddedImages } = await extractKmz(bytes);
+    const doc = new DOMParser().parseFromString(kmlText, 'application/xml');
+    const parserError = doc.getElementsByTagName('parsererror')[0];
+    if (parserError) {
+      const err = new Error(t('error.notXml', { detail: parserError.textContent?.trim().slice(0, 120) || '' }));
+      err.name = 'KmlError';
+      throw err;
+    }
+    const { parseKmlDocument } = await import('./kml.js');
+    const parsed = parseKmlDocument(doc);
+    resolveKmzWaypointImages(parsed, embeddedImages);
+    return parsed;
   }
   const text = new TextDecoder().decode(bytes);
   const trimmed = text.replace(/^\uFEFF/, '').trimStart();
@@ -1179,6 +1205,7 @@ async function main() {
   applyPageLanguage();
   let bytes;
   let bridgeSession = null;
+  let activeBridgeMode = null;
   /** @type {(() => void) | null} */
   let unsubscribeBridgeCloudShare = null;
   if (!src) {
@@ -1187,9 +1214,13 @@ async function main() {
       showError(t('error.noFile'));
       return;
     }
+    activeBridgeMode = bridgeMode;
     showBridgeWaiting();
     try {
-      bridgeSession = await waitForWebBridgeTrack({ mode: bridgeMode, timeoutMs: 10000 });
+      bridgeSession = await waitForWebBridgeTrack({
+        mode: bridgeMode,
+        timeoutMs: bridgeMode === 'local' ? 15000 : 10000,
+      });
       activeBridgeSession = bridgeSession;
       if (bridgeSession.cloudShare.optedIn !== null) {
         writeCloudShareOptIn(bridgeSession.cloudShare.optedIn, { notifyBridge: false });
@@ -1797,6 +1828,104 @@ async function main() {
   });
   // A file that draws no dots and has no waypoints gets no switch: there is nothing for it to show or hide.
   waypointController.createControl(map);
+  /** @type {(() => void) | null} */
+  let relabelLocalOpen = null;
+  /** @type {(() => void) | null} */
+  let relabelDropOverlay = null;
+  if (!hasQuickLookHost && activeBridgeMode === 'local') {
+    const LocalOpenControl = L.Control.extend({
+      options: { position: 'topleft' },
+      onAdd() {
+        const container = L.DomUtil.create('div', 'leaflet-bar web-local-open-control');
+        const btn = L.DomUtil.create('a', 'web-local-open-btn', container);
+        btn.href = '#';
+        btn.setAttribute('role', 'button');
+        btn.setAttribute('draggable', 'false');
+        btn.appendChild(iconElement('folder-open', { size: 15 }));
+        const syncLabel = () => {
+          const label = t('webLocal.openFile');
+          btn.title = label;
+          btn.setAttribute('aria-label', label);
+        };
+        syncLabel();
+        relabelLocalOpen = syncLabel;
+        L.DomEvent.disableClickPropagation(container);
+        L.DomEvent.disableScrollPropagation(container);
+        btn.addEventListener('click', (event) => {
+          event.preventDefault();
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.multiple = true;
+          input.accept = '.gpx,.kml,.kmz,.fit,.tcx,.geojson,application/gpx+xml,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/geo+json';
+          input.addEventListener('change', async () => {
+            const files = Array.from(input.files || []);
+            if (files.length === 0) return;
+            const loaded = [];
+            for (const f of files) {
+              loaded.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+            }
+            notifyParentOpenLocalFiles(loaded);
+          }, { once: true });
+          input.click();
+        });
+        return container;
+      },
+    });
+    new LocalOpenControl().addTo(map);
+  }
+  if (!hasQuickLookHost) {
+    const dropOverlay = el('div', '', '');
+    dropOverlay.id = 'web-drop-overlay';
+    dropOverlay.hidden = true;
+    const dropCard = el('div', 'web-drop-card', '');
+    const dropTitle = el('div', 'web-drop-title', t('webLocal.dropHint'));
+    const dropSub = el('div', 'web-drop-sub', t('webLocal.dropSub'));
+    dropCard.append(dropTitle, dropSub);
+    dropOverlay.appendChild(dropCard);
+    document.body.appendChild(dropOverlay);
+    relabelDropOverlay = () => {
+      dropTitle.textContent = t('webLocal.dropHint');
+      dropSub.textContent = t('webLocal.dropSub');
+    };
+    let dragDepth = 0;
+    const hasFileDrag = (event) => Array.from(event.dataTransfer?.types || []).includes('Files');
+    window.addEventListener('dragenter', (event) => {
+      if (!hasFileDrag(event)) return;
+      event.preventDefault();
+      dragDepth += 1;
+      dropOverlay.hidden = false;
+    });
+    window.addEventListener('dragover', (event) => {
+      if (!hasFileDrag(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    });
+    window.addEventListener('dragleave', (event) => {
+      if (!hasFileDrag(event)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) dropOverlay.hidden = true;
+    });
+    window.addEventListener('drop', async (event) => {
+      if (!hasFileDrag(event)) return;
+      event.preventDefault();
+      dragDepth = 0;
+      dropOverlay.hidden = true;
+      const files = Array.from(event.dataTransfer?.files || []);
+      if (files.length === 0) return;
+      const loaded = [];
+      for (const f of files) {
+        loaded.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+      }
+      if (activeBridgeMode === 'local') {
+        notifyParentOpenLocalFiles(loaded);
+      } else {
+        await compareSession.addComparisonItems(loaded);
+      }
+    });
+  }
+  if (bridgeSession?.extraFiles?.length) {
+    void compareSession.addComparisonItems(bridgeSession.extraFiles);
+  }
   mapViewController.observeControls();
   mapViewController.fit();
   tracks.refreshDistanceMarks();
@@ -1909,6 +2038,8 @@ async function main() {
     overlayExport?.relabel();
     compareSession.relabelSeasonalRecap();
     compareSession.refreshRecapStudio({ zh: isChinese() });
+    relabelLocalOpen?.();
+    relabelDropOverlay?.();
     // The switch labels grew or shrank with the language, so whether the corner still holds them is a new
     // question -- and the card may not have changed width at all, leaving the observer silent.
     requestAnimationFrame(() => mapViewController.refreshControls());

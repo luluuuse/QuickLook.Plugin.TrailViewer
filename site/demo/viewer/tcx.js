@@ -1,7 +1,7 @@
-import { distanceMeters } from './geo.js?v=f794fad3';
-import { parseXml } from './gpx.js?v=f794fad3';
-import { t } from './i18n.js?v=f794fad3';
-import { isValidHeartRate } from './track-analysis.js?v=f794fad3';
+import { distanceMeters } from './geo.js?v=aa8ce130';
+import { parseXml } from './gpx.js?v=aa8ce130';
+import { t } from './i18n.js?v=aa8ce130';
+import { isValidHeartRate } from './track-analysis.js?v=aa8ce130';
 
 export class TcxError extends Error {
   constructor(message) {
@@ -75,7 +75,7 @@ function parseTrackElement(trackEl) {
     const hrNode = firstChild(tp, 'HeartRateBpm');
     const hrRaw = hrNode ? parseFinite(childText(hrNode, 'Value')) : null;
     const heartRate = hrRaw !== null && isValidHeartRate(hrRaw) ? Math.round(hrRaw) : null;
-    /** @type {import('./types.js?v=f794fad3').TrackPoint} */
+    /** @type {import('./types.js?v=aa8ce130').TrackPoint} */
     const pt = {
       lat: pos.lat,
       lon: pos.lon,
@@ -91,7 +91,7 @@ function parseTrackElement(trackEl) {
 /**
  * Parses an already-parsed Garmin TCX XML Document into a standard ParsedTrack.
  * Supports both `<Activities>/<Activity>` and `<Courses>/<Course>` (including `<CoursePoint>`).
- * @returns {import('./types.js?v=f794fad3').ParsedTrack}
+ * @returns {import('./types.js?v=aa8ce130').ParsedTrack}
  */
 export function parseTcxDocument(doc) {
   const root = doc?.documentElement;
@@ -168,7 +168,7 @@ export function parseTcxDocument(doc) {
       const description = childText(cp, 'Notes') || null;
       const time = parseDate(childText(cp, 'Time'));
       const ele = parseFinite(childText(cp, 'AltitudeMeters'));
-      /** @type {import('./types.js?v=f794fad3').TrackPoint} */
+      /** @type {import('./types.js?v=aa8ce130').TrackPoint} */
       const wpt = {
         lat: pos.lat,
         lon: pos.lon,
@@ -198,7 +198,7 @@ export function parseTcxDocument(doc) {
   };
 }
 
-/** @returns {import('./types.js?v=f794fad3').ParsedTrack} */
+/** @returns {import('./types.js?v=aa8ce130').ParsedTrack} */
 export function parseTcx(xmlText) {
   return parseTcxDocument(parseXml(xmlText));
 }

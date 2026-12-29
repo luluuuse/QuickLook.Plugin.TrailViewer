@@ -1,8 +1,8 @@
 // Lazy proxies for on-demand secondary tools (overlay export & distance measurement).
 // Keeps first-screen bundle light while preserving synchronous façade APIs for app.js and toolbox.
 
-import { readStored } from './storage.js?v=f794fad3';
-import { savePlaybackMarkerStyle } from './playback-marker-meta.js?v=f794fad3';
+import { readStored } from './storage.js?v=aa8ce130';
+import { savePlaybackMarkerStyle } from './playback-marker-meta.js?v=aa8ce130';
 
 /**
  * @param {{
@@ -71,7 +71,7 @@ export function createLazyOverlayExport(deps) {
   const ensureOverlayExport = () => {
     if (overlayInstance) return Promise.resolve(overlayInstance);
     if (!overlayPromise) {
-      overlayPromise = import('./overlay-export.js?v=f794fad3').then(({ createOverlayExport }) => {
+      overlayPromise = import('./overlay-export.js?v=aa8ce130').then(({ createOverlayExport }) => {
         overlayInstance = createOverlayExport({
           el,
           t,
@@ -168,7 +168,7 @@ export function createLazyMeasurement(deps) {
   const ensureMeasurement = () => {
     if (realMeasurement) return Promise.resolve(realMeasurement);
     if (!measurementPromise) {
-      measurementPromise = import('./measure.js?v=f794fad3').then(({ createMeasurement }) => {
+      measurementPromise = import('./measure.js?v=aa8ce130').then(({ createMeasurement }) => {
         realMeasurement = createMeasurement({
           L,
           map,
@@ -324,7 +324,7 @@ export function createLazyPlaybackBinding(deps) {
   const ensurePlayback = () => {
     if (realPlayback) return Promise.resolve(realPlayback);
     if (!playbackPromise) {
-      playbackPromise = import('./playback-controller.js?v=f794fad3').then(({ createPlaybackController }) => {
+      playbackPromise = import('./playback-controller.js?v=aa8ce130').then(({ createPlaybackController }) => {
         if (playbackDestroyed) return null;
         realPlayback = createPlaybackController({
           samples: prof.samples,

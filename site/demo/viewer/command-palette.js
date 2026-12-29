@@ -1,5 +1,5 @@
-import { createFocusTrap } from './focus.js?v=f794fad3';
-import { COMPACT_ICON_SIZE, MEDIUM_ICON_SIZE, iconElement } from './icons.js?v=f794fad3';
+import { createFocusTrap } from './focus.js?v=aa8ce130';
+import { COMPACT_ICON_SIZE, MEDIUM_ICON_SIZE, iconElement } from './icons.js?v=aa8ce130';
 
 /**
  * Simple case-insensitive substring + ordered subsequence scorer for command palette filtering.

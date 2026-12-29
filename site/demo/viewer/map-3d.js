@@ -1,14 +1,14 @@
-import { distanceMeters } from './geo.js?v=f794fad3';
-import { ensureStylesheet } from './lazy-css.js?v=f794fad3';
-import { formatScaleDenominator, roundScaleDenominator } from './swiss-scale.js?v=f794fad3';
-import { isImperial, FEET_PER_METER, METERS_PER_MILE } from './format.js?v=f794fad3';
-import { computeColorSegments, normalizeTrackColorMode } from './track-color.js?v=f794fad3';
+import { distanceMeters } from './geo.js?v=aa8ce130';
+import { ensureStylesheet } from './lazy-css.js?v=aa8ce130';
+import { formatScaleDenominator, roundScaleDenominator } from './swiss-scale.js?v=aa8ce130';
+import { isImperial, FEET_PER_METER, METERS_PER_MILE } from './format.js?v=aa8ce130';
+import { computeColorSegments, normalizeTrackColorMode } from './track-color.js?v=aa8ce130';
 import {
   lodColorPoints,
   mergeAdjacentColorSegments,
   resolveTrackEndpoints,
   trackColorForIndex,
-} from './track-layer.js?v=f794fad3';
+} from './track-layer.js?v=aa8ce130';
 import {
   PLAYBACK_SPRITE_FRAME_COUNT,
   getPlaybackMarkerMeta,
@@ -16,7 +16,7 @@ import {
   mapPlaybackAnimSpeed,
   normalizePlaybackMarkerStyle,
   playbackMarkerSvgMarkup,
-} from './playback-marker.js?v=f794fad3';
+} from './playback-marker.js?v=aa8ce130';
 
 export const TERRARIUM_DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 export const EXAGGERATION_LEVELS = Object.freeze([1.0, 1.3, 1.8]);
@@ -404,16 +404,16 @@ export function isWebGL2Supported() {
 export function loadMapLibre() {
   const win = /** @type {any} */ (typeof window !== 'undefined' ? window : null);
   if (win?.maplibregl) {
-    void ensureStylesheet('vendor/maplibre/maplibre-gl.css?v=f794fad3', { dataAttr: 'maplibreCss' });
+    void ensureStylesheet('vendor/maplibre/maplibre-gl.css?v=aa8ce130', { dataAttr: 'maplibreCss' });
     return Promise.resolve(win.maplibregl);
   }
   if (!maplibreLoadPromise) {
     maplibreLoadPromise = new Promise((resolve, reject) => {
-      void ensureStylesheet('vendor/maplibre/maplibre-gl.css?v=f794fad3', { dataAttr: 'maplibreCss' });
+      void ensureStylesheet('vendor/maplibre/maplibre-gl.css?v=aa8ce130', { dataAttr: 'maplibreCss' });
       const existing = document.querySelector('script[data-maplibre-js]');
       if (existing) existing.remove();
       const script = document.createElement('script');
-      script.src = 'vendor/maplibre/maplibre-gl.js?v=f794fad3';
+      script.src = 'vendor/maplibre/maplibre-gl.js?v=aa8ce130';
       script.async = true;
       script.dataset.maplibreJs = '1';
       script.onload = () => {

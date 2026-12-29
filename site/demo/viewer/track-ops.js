@@ -11,7 +11,7 @@ export {
   updateTrackMetadata,
   normalizedTracks,
   trackTotalDistance,
-} from './track-ops-core.js?v=f794fad3';
-export * from './track-ops-geometry.js?v=f794fad3';
-export * from './track-ops-waypoints.js?v=f794fad3';
-export * from './track-ops-time.js?v=f794fad3';
+} from './track-ops-core.js?v=aa8ce130';
+export * from './track-ops-geometry.js?v=aa8ce130';
+export * from './track-ops-waypoints.js?v=aa8ce130';
+export * from './track-ops-time.js?v=aa8ce130';

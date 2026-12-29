@@ -9,23 +9,26 @@
       navScenes: '实景',
       navFormatsLink: '格式',
       navInstall: '安装',
+      navWebApp: '在线使用',
       navDownload: '下载',
       heroEyebrow: 'Windows QuickLook 插件 · 本地离线 · <span class="nowrap">GPL-3.0</span>',
       heroTitle: '按一下<wbr>空格，<wbr>山野<wbr>即现',
       heroSub:
         '无需打开笨重的桌面地图软件，也不必上传私人轨迹。在资源管理器中轻按 Space，即可浏览、回放与无损编辑 6 种主流户外轨迹。',
       ctaDownload: '下载最新版本',
+      ctaWebApp: '在线使用（免安装）',
       ctaInstall: '一分钟安装',
       metaZeroUpload: '零轨迹上传',
       metaOpenSource: 'GPL-3.0 开源',
       spaceOpen: '展开预览',
       spaceClose: '收起预览',
       openNewTab: '新窗口打开 ↗',
+      openWebApp: '全屏工作台 ↗',
       viewerLoading: '正在载入实机预览…',
       file0Meta: '7.7 km · GPX',
       file1Meta: '65.6 km · KML · 171 航点',
       file2Meta: '19.7 km · FIT · 运动手表',
-      stageHintClosed: '点选任意轨迹，再点击右上角或轻按键盘 <kbd>Space</kbd> 体验实机预览',
+      stageHintClosed: '点选任意轨迹按 <kbd>Space</kbd> 预览，或直接拖入本地 GPX / KML / KMZ / FIT / TCX / GeoJSON 文件',
       stageHintOpen: '实机嵌入式 TrailViewer，支持缩放、坡度剖面与图源切换；按 <kbd>Space</kbd> 或右上角收起',
       scenesHeading: '四个场景，一屏切换',
       tab0: '01 坡度与回放',
@@ -94,23 +97,26 @@
       navScenes: 'Showcase',
       navFormatsLink: 'Formats',
       navInstall: 'Install',
+      navWebApp: 'Web App',
       navDownload: 'Download',
       heroEyebrow: 'Windows QuickLook Plugin · Local · <span class="nowrap">GPL-3.0</span>',
       heroTitle: 'Press Space, see the mountains',
       heroSub:
         'Skip heavyweight GIS suites and cloud uploads. Press Space in Windows File Explorer to inspect, replay, and losslessly edit 6 outdoor trail formats.',
       ctaDownload: 'Download Latest',
+      ctaWebApp: 'Try Online',
       ctaInstall: 'Install in 1 min',
       metaZeroUpload: 'Zero track uploads',
       metaOpenSource: 'GPL-3.0 Open Source',
       spaceOpen: 'Preview',
       spaceClose: 'Close',
       openNewTab: 'Open in new tab ↗',
+      openWebApp: 'Full-screen App ↗',
       viewerLoading: 'Loading live preview…',
       file0Meta: '7.7 km · GPX',
       file1Meta: '65.6 km · KML · 171 waypoints',
       file2Meta: '19.7 km · FIT · Sports watch',
-      stageHintClosed: 'Select a file, then click above or press <kbd>Space</kbd> for a live preview',
+      stageHintClosed: 'Select a sample & press <kbd>Space</kbd>, or drop local GPX / KML / KMZ / FIT / TCX / GeoJSON files here',
       stageHintOpen: 'Live embedded TrailViewer — zoom, inspect climbs, or press <kbd>Space</kbd> to close',
       scenesHeading: 'Four scenes, one calm stage',
       tab0: '01 Climbs & Replay',
@@ -428,9 +434,23 @@
     }
   }
 
+  const BRIDGE_CHANNEL = 'trailviewer-bridge';
+  const BRIDGE_VERSION = 1;
+  const LOCAL_ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
+  let localStagePayload = null;
+  let localStageSeq = 0;
+
   function buildViewerUrl(trackIndex) {
-    const track = DEMO_TRACKS[trackIndex] || DEMO_TRACKS[0];
     const viewerTheme = document.documentElement.dataset.theme === 'dark' ? 'slate' : 'swiss';
+    if (localStagePayload) {
+      return (
+        `demo/viewer/index.html?mode=local` +
+        `&lang=${currentLang}` +
+        `&theme=${viewerTheme}` +
+        `&suggestRegion=0&ver=${VIEWER_VER}&r=${localStagePayload.seq}`
+      );
+    }
+    const track = DEMO_TRACKS[trackIndex] || DEMO_TRACKS[0];
     return (
       `demo/viewer/index.html?src=../tracks/${encodeURIComponent(track.file)}` +
       `&name=${encodeURIComponent(track.file)}` +
@@ -446,7 +466,7 @@
     iframe.className = 'viewer-iframe';
     iframe.id = 'viewerIframe';
     iframe.setAttribute('title', 'TrailViewer Live Preview');
-    iframe.setAttribute('allow', 'fullscreen');
+    iframe.setAttribute('allow', 'fullscreen; clipboard-write');
     iframe.addEventListener('load', () => {
       viewerLoading.classList.add('is-hidden');
       iframe.classList.add('is-ready');
@@ -459,7 +479,9 @@
   function syncViewerIframe() {
     if (!stageExtLink) return;
     const nextUrl = buildViewerUrl(selectedFile);
-    stageExtLink.setAttribute('href', nextUrl);
+    const dict = STRINGS[currentLang];
+    stageExtLink.setAttribute('href', localStagePayload ? 'app/' : nextUrl);
+    stageExtLink.textContent = localStagePayload ? dict.openWebApp : dict.openNewTab;
     if (!stageOpen) return;
     const iframe = ensureViewerIframe();
     if (loadedViewerUrl === nextUrl) return;
@@ -468,6 +490,59 @@
     viewerLoading.classList.remove('is-hidden');
     iframe.src = nextUrl;
   }
+
+  function openDroppedItemsInStage(items) {
+    const valid = items.filter((item) => item && item.bytes && item.bytes.byteLength > 0);
+    if (valid.length === 0) return;
+    const primary = valid[0];
+    const dot = String(primary.name || '').lastIndexOf('.');
+    const ext = dot > 0 ? String(primary.name).slice(dot + 1).toLowerCase() : '';
+    const format = LOCAL_ALLOWED_EXTS.has(ext) ? ext : 'gpx';
+    localStageSeq += 1;
+    localStagePayload = {
+      seq: localStageSeq,
+      requestId: `hero-local-${localStageSeq}`,
+      fileName: primary.name || `track.${format}`,
+      format,
+      bytes: primary.bytes,
+      extraFiles: valid.slice(1).map((item) => ({ name: item.name, bytes: item.bytes })),
+    };
+    stageOpen = true;
+    pulseSpaceTrigger(true);
+    renderStage();
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin) return;
+    if (!viewerIframe || event.source !== viewerIframe.contentWindow) return;
+    const data = event.data;
+    if (!data || data.channel !== BRIDGE_CHANNEL || data.version !== BRIDGE_VERSION) return;
+    if (data.type === 'trailviewer:ready' && localStagePayload) {
+      viewerIframe.contentWindow.postMessage({
+        channel: BRIDGE_CHANNEL,
+        version: BRIDGE_VERSION,
+        type: 'trailviewer:load',
+        requestId: localStagePayload.requestId,
+        fileName: localStagePayload.fileName,
+        format: localStagePayload.format,
+        bytes: localStagePayload.bytes,
+        extraFiles: localStagePayload.extraFiles,
+      }, window.location.origin);
+      return;
+    }
+    if (data.type === 'trailviewer:open-local' && Array.isArray(data.files) && data.files.length > 0) {
+      const items = [];
+      for (const item of data.files) {
+        if (!item) continue;
+        const bytes = item.bytes instanceof Uint8Array
+          ? item.bytes
+          : (item.bytes instanceof ArrayBuffer ? new Uint8Array(item.bytes) : null);
+        if (!bytes || bytes.byteLength === 0) continue;
+        items.push({ name: String(item.name || 'track.gpx'), bytes });
+      }
+      if (items.length > 0) openDroppedItemsInStage(items);
+    }
+  });
 
   function renderStage(options) {
     const opts = options || {};
@@ -480,9 +555,16 @@
     spaceStage.dataset.open = String(stageOpen);
     spaceTrigger.setAttribute('aria-pressed', String(stageOpen));
     spaceTriggerLabel.textContent = stageOpen ? dict.spaceClose : dict.spaceOpen;
-    stagePath.textContent = stageOpen
-      ? (currentLang === 'en' ? track.enHeader : track.zhHeader)
-      : 'D:\\Trails\\2026-Archive\\';
+    if (stageOpen && localStagePayload) {
+      const extraCount = localStagePayload.extraFiles.length;
+      stagePath.textContent = extraCount > 0
+        ? `${localStagePayload.fileName} (+${extraCount})`
+        : localStagePayload.fileName;
+    } else {
+      stagePath.textContent = stageOpen
+        ? (currentLang === 'en' ? track.enHeader : track.zhHeader)
+        : 'D:\\Trails\\2026-Archive\\';
+    }
 
     stageExpandedTools.hidden = !stageOpen;
     explorerView.hidden = stageOpen;
@@ -495,12 +577,12 @@
     });
 
     stagePills.forEach((pill, idx) => {
-      const active = idx === selectedFile;
+      const active = !localStagePayload && idx === selectedFile;
       pill.classList.toggle('is-active', active);
       pill.setAttribute('aria-pressed', String(active));
     });
 
-    if (stageOpen) {
+    if (stageOpen && !localStagePayload) {
       updateSegThumb(stagePillsWrap, stagePills[selectedFile], justOpened || Boolean(opts.instantThumb));
     }
 
@@ -513,6 +595,38 @@
     }
   }
 
+  let stageDragDepth = 0;
+  const isFileDrag = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+  spaceStage.addEventListener('dragenter', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    stageDragDepth += 1;
+    spaceStage.classList.add('is-dragover');
+  });
+  spaceStage.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  });
+  spaceStage.addEventListener('dragleave', (e) => {
+    if (!isFileDrag(e)) return;
+    stageDragDepth = Math.max(0, stageDragDepth - 1);
+    if (stageDragDepth === 0) spaceStage.classList.remove('is-dragover');
+  });
+  spaceStage.addEventListener('drop', async (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    stageDragDepth = 0;
+    spaceStage.classList.remove('is-dragover');
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (files.length === 0) return;
+    const items = [];
+    for (const f of files) {
+      items.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+    }
+    openDroppedItemsInStage(items);
+  });
+
   spaceTrigger.addEventListener('click', () => {
     stageOpen = !stageOpen;
     pulseSpaceTrigger(stageOpen);
@@ -521,6 +635,7 @@
 
   explorerRows.forEach((row) => {
     row.addEventListener('click', () => {
+      localStagePayload = null;
       const idx = Number(row.dataset.file);
       if (idx === selectedFile) {
         stageOpen = true;
@@ -552,7 +667,8 @@
   stagePills.forEach((pill) => {
     pill.addEventListener('click', () => {
       const idx = Number(pill.dataset.file);
-      if (idx === selectedFile && stageOpen) return;
+      if (!localStagePayload && idx === selectedFile && stageOpen) return;
+      localStagePayload = null;
       selectedFile = idx;
       renderStage();
     });

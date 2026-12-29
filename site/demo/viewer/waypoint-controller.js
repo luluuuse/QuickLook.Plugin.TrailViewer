@@ -1,12 +1,12 @@
-import { distanceMeters } from './geo.js?v=f794fad3';
-import { createPointIndex } from './spatial.js?v=f794fad3';
-import { createWaypointOverview } from './waypoint-overview.js?v=f794fad3';
-import { classifyWaypoint } from './waypoint-insights.js?v=f794fad3';
-import { sampleScreenPoints } from './waypoint-sampling.js?v=f794fad3';
-import { readStored, writeStored } from './storage.js?v=f794fad3';
-import { iconElement, setIcon, symbolMarkup } from './icons.js?v=f794fad3';
-import { lineDistanceAt } from './route-model.js?v=f794fad3';
-import { createSnapReticleMarker } from './snap-indicator.js?v=f794fad3';
+import { distanceMeters } from './geo.js?v=aa8ce130';
+import { createPointIndex } from './spatial.js?v=aa8ce130';
+import { createWaypointOverview } from './waypoint-overview.js?v=aa8ce130';
+import { classifyWaypoint } from './waypoint-insights.js?v=aa8ce130';
+import { sampleScreenPoints } from './waypoint-sampling.js?v=aa8ce130';
+import { readStored, writeStored } from './storage.js?v=aa8ce130';
+import { iconElement, setIcon, symbolMarkup } from './icons.js?v=aa8ce130';
+import { lineDistanceAt } from './route-model.js?v=aa8ce130';
+import { createSnapReticleMarker } from './snap-indicator.js?v=aa8ce130';
 
 const PINS_KEY = 'pins';
 const OVERVIEW_MERGE_METERS = 25;

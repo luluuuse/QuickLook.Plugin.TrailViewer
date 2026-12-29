@@ -755,7 +755,7 @@ export function createCompareSession(deps) {
       const input = document.createElement('input');
       input.type = 'file';
       input.multiple = true;
-      input.accept = '.gpx,.kml,.fit,.tcx,.geojson';
+      input.accept = '.gpx,.kml,.kmz,.fit,.tcx,.geojson';
       input.addEventListener('change', async () => {
         const files = Array.from(input.files || []);
         if (files.length === 0) return;
@@ -872,6 +872,7 @@ export function createCompareSession(deps) {
     syncComparisonLayer,
     clearComparisonTrack,
     removeComparisonTrack,
+    addComparisonItems,
     pickComparisonTrack,
     openAnnualRecap,
     triggerAnnualRecapFlow,

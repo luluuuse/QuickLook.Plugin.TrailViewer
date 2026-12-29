@@ -1,10 +1,10 @@
-import { KNOWN_ACTIVITY_TYPES, matchActivityType } from './activity-presets.js?v=f794fad3';
-import { summariseRange } from './climb-analysis.js?v=f794fad3';
-import { createEditorDrawers } from './editor-drawers.js?v=f794fad3';
-import { FEET_PER_METER, isImperial } from './format.js?v=f794fad3';
-import { findGarminWaypointWarnings } from './gpx-serializer.js?v=f794fad3';
-import { iconElement } from './icons.js?v=f794fad3';
-import { EXPORT_FORMATS, hasTrackTimestamps, serializeTrack } from './track-serializers.js?v=f794fad3';
+import { KNOWN_ACTIVITY_TYPES, matchActivityType } from './activity-presets.js?v=aa8ce130';
+import { summariseRange } from './climb-analysis.js?v=aa8ce130';
+import { createEditorDrawers } from './editor-drawers.js?v=aa8ce130';
+import { FEET_PER_METER, isImperial } from './format.js?v=aa8ce130';
+import { findGarminWaypointWarnings } from './gpx-serializer.js?v=aa8ce130';
+import { iconElement } from './icons.js?v=aa8ce130';
+import { EXPORT_FORMATS, hasTrackTimestamps, serializeTrack } from './track-serializers.js?v=aa8ce130';
 import {
   ACTIVITY_TYPE_PRESETS,
   cloneParsedTrack,
@@ -17,7 +17,7 @@ import {
   splitTrackAt,
   trackTotalDistance,
   updateTrackMetadata,
-} from './track-ops.js?v=f794fad3';
+} from './track-ops.js?v=aa8ce130';
 
 const RAIL_TOOLS = [
   { id: 'crop', icon: 'editor-crop', labelKey: 'editor.rail.crop', group: 'geometry', defaultSubMode: 'crop' },

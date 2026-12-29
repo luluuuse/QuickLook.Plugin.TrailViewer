@@ -1,8 +1,8 @@
 // Multi-track comparison overlay, floating banner, streaming import, and Annual Trail Recap entry coordinator.
-import { createRouteModel } from './route-model.js?v=f794fad3';
-import { iconElement, iconMarkup } from './icons.js?v=f794fad3';
-import { summarize } from './track-summary.js?v=f794fad3';
-import { readStored, writeStored } from './storage.js?v=f794fad3';
+import { createRouteModel } from './route-model.js?v=aa8ce130';
+import { iconElement, iconMarkup } from './icons.js?v=aa8ce130';
+import { summarize } from './track-summary.js?v=aa8ce130';
+import { readStored, writeStored } from './storage.js?v=aa8ce130';
 
 const COMPARISON_PALETTE = Object.freeze([
   '#f59e0b', '#14b8a6', '#ec4899', '#a855f7', '#eab308', '#38bdf8',
@@ -586,7 +586,7 @@ export function createCompareSession(deps) {
     recapOpening = true;
     try {
       const [mod] = await Promise.all([
-        import('./recap-studio.js?v=f794fad3'),
+        import('./recap-studio.js?v=aa8ce130'),
         ensureI18nDomain('recap'),
       ]);
       recapModuleRef = mod;
@@ -755,7 +755,7 @@ export function createCompareSession(deps) {
       const input = document.createElement('input');
       input.type = 'file';
       input.multiple = true;
-      input.accept = '.gpx,.kml,.fit,.tcx,.geojson';
+      input.accept = '.gpx,.kml,.kmz,.fit,.tcx,.geojson';
       input.addEventListener('change', async () => {
         const files = Array.from(input.files || []);
         if (files.length === 0) return;
@@ -872,6 +872,7 @@ export function createCompareSession(deps) {
     syncComparisonLayer,
     clearComparisonTrack,
     removeComparisonTrack,
+    addComparisonItems,
     pickComparisonTrack,
     openAnnualRecap,
     triggerAnnualRecapFlow,

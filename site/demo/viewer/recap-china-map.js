@@ -161,8 +161,38 @@ function pointInRing(lon, lat, ring) {
   return inside;
 }
 
+/** @type {Map<number, ChinaProvince>} */
+const CHINA_PROVINCE_BY_ID = new Map(CHINA_PROVINCES.map((p) => [p.id, p]));
+
 /**
- * Find which Chinese provincial division contains a (lon, lat) point.
+ * Maritime / offshore-island fallback bounding boxes [provinceId, minLon, minLat, maxLon, maxLat]
+ * checked ONLY when exact land-polygon lookup misses. Ordered from most specific (HK/Macau/Shanghai)
+ * to broader coastal waters, strictly stopping short of foreign territories (Nepal, Vietnam,
+ * Japan/Yonaguni, Philippines/Batanes, Korea).
+ * @type {Array<[number, number, number, number, number]>}
+ */
+const COASTAL_ISLAND_FALLBACKS = [
+  [810000, 113.835, 22.145, 114.455, 22.565], // 香港海域及离岛（桥咀洲/南丫岛/长洲/塔门/东平洲/蒲台岛/东龙洲等）
+  [820000, 113.525, 22.105, 113.605, 22.220], // 澳门海域及离岛
+  [440000, 113.450, 21.750, 114.600, 22.450], // 广东珠江口及万山群岛（外伶仃/桂山/东澳/庙湾/担杆等）
+  [440000, 110.300, 20.850, 113.450, 22.050], // 粤西海岛（上下川/海陵/放鸡/东海等）
+  [440000, 114.600, 22.350, 117.350, 23.650], // 粤东海岛（大亚湾/南澳等）
+  [450000, 108.600, 20.800, 109.700, 21.750], // 广西北部湾海岛（涠洲岛/斜阳岛，远离中越海域）
+  [460000, 108.550, 18.050, 111.150, 20.200], // 海南近海岛屿（蜈支洲/西岛/分界洲等）
+  [710000, 119.250, 21.850, 122.150, 25.450], // 台湾近海及澎湖/绿岛/兰屿/小琉球（西止122.15避开与那国岛）
+  [710000, 119.850, 25.900, 120.550, 26.450], // 马祖列岛
+  [350000, 117.200, 23.450, 120.750, 27.300], // 福建沿海岛屿（鼓浪屿/东山/湄洲/平潭/嵛山等）
+  [310000, 121.100, 30.650, 122.150, 31.900], // 上海长江口岛屿（崇明/长兴/横沙等）
+  [330000, 120.400, 27.100, 123.000, 31.050], // 浙江海岛（舟山/普陀山/桃花/东极/枸杞/嵊泗/大陈/南麂等）
+  [320000, 119.150, 31.850, 122.100, 35.150], // 江苏沿海岛屿（连岛等）
+  [370000, 119.150, 35.050, 122.850, 38.450], // 山东沿海岛屿（灵山/长岛/养马/刘公/鸡鸣等）
+  [210000, 119.800, 38.650, 123.600, 40.950], // 辽宁长山群岛/觉华岛（东止123.60避开鸭绿江口外侧）
+];
+
+/**
+ * Find which Chinese provincial division contains a (lon, lat) point,
+ * falling back to audited coastal/offshore-island maritime zones when simplified
+ * mainland polygons omit small islands (e.g. Hong Kong outer islands, Zhoushan).
  * @param {number} lon
  * @param {number} lat
  */
@@ -184,5 +214,11 @@ export function findChinaProvince(lon, lat) {
       }
     }
   }
-  return best;
+  if (best) return best;
+  for (const [id, minLon, minLat, maxLon, maxLat] of COASTAL_ISLAND_FALLBACKS) {
+    if (lon >= minLon && lon <= maxLon && lat >= minLat && lat <= maxLat) {
+      return CHINA_PROVINCE_BY_ID.get(id) || null;
+    }
+  }
+  return null;
 }

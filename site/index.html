@@ -20,7 +20,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261229d">
+  <link rel="stylesheet" href="styles.css?v=20261229e">
 </head>
 <body id="top">
   <!-- Sticky Minimal Frosted Navigation -->
@@ -53,6 +53,8 @@
 
         <button class="pill-btn" id="langToggle" type="button" aria-label="Switch language">EN</button>
 
+        <a class="pill-btn nav-webapp" href="app/" data-i18n="navWebApp">在线使用</a>
+
         <a class="nav-cta" href="https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest" target="_blank" rel="noopener" data-i18n="navDownload">下载</a>
       </div>
     </div>
@@ -81,6 +83,7 @@
             <span data-i18n="ctaDownload">下载最新版本</span>
             <span class="btn-meta">v1.76.0</span>
           </a>
+          <a class="btn btn-secondary" href="app/" data-i18n="ctaWebApp">在线使用（免安装）</a>
           <a class="btn btn-secondary" href="#install" data-i18n="ctaInstall">一分钟安装</a>
         </div>
 
@@ -133,7 +136,7 @@
                 </button>
               </div>
               <p class="stage-hint" data-i18n-html="stageHintClosed">
-                点选任意轨迹，再点击右上角或轻按键盘 <kbd>Space</kbd> 体验实机预览
+                点选任意轨迹按 <kbd>Space</kbd> 预览，或直接拖入本地 GPX / KML / KMZ / FIT / TCX / GeoJSON 文件
               </p>
             </div>
 
@@ -387,6 +390,6 @@
   </div>
 
   <script src="topo-data.js?v=20261229d"></script>
-  <script src="app.js?v=20261229d"></script>
+  <script src="app.js?v=20261229e"></script>
 </body>
 </html>

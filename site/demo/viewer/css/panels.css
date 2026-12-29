@@ -2920,3 +2920,50 @@ body.info-compact .info-intent-bar {
 .toolbox-panel[hidden] {
   display: none;
 }
+
+.web-local-open-control a.web-local-open-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+#web-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--panel-solid, #11161c) 76%, transparent);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+#web-drop-overlay[hidden] {
+  display: none;
+}
+
+.web-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 36px;
+  border-radius: 16px;
+  border: 2px dashed var(--accent, #2e7d52);
+  background: var(--panel-solid, #161b22);
+  color: var(--text-bright, #f4f7f9);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.28);
+  text-align: center;
+}
+
+.web-drop-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.web-drop-sub {
+  font-size: 12px;
+  color: var(--muted, #8b949e);
+}

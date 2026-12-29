@@ -1,5 +1,5 @@
-import { coordinateTargets } from './coordinates.js?v=f794fad3';
-import { trackSummaryText } from './summary-view.js?v=f794fad3';
+import { coordinateTargets } from './coordinates.js?v=aa8ce130';
+import { trackSummaryText } from './summary-view.js?v=aa8ce130';
 
 /** Assembles the diagnostic API used by the harness and browser tests. */
 export function createTestApi({

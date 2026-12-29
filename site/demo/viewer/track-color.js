@@ -1,5 +1,5 @@
-import { distanceMeters } from './geo.js?v=f794fad3';
-import { MOVEMENT_RULES, isSparseMovingInterval } from './track-analysis.js?v=f794fad3';
+import { distanceMeters } from './geo.js?v=aa8ce130';
+import { MOVEMENT_RULES, isSparseMovingInterval } from './track-analysis.js?v=aa8ce130';
 
 export const TRACK_COLOR_MODES = Object.freeze(['single', 'elevation', 'speed', 'heartRate']);
 export const NEUTRAL_COLOR = '#7f8c8d';

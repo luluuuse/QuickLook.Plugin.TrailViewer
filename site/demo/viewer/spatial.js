@@ -3,7 +3,7 @@
 // with many placemarks. The metric is deliberately the same raw degree-squared distance the old linear scan
 // used, so this changes speed without changing which sample wins.
 
-/** @typedef {import('./types.js?v=f794fad3').TrackPoint} TrackPoint */
+/** @typedef {import('./types.js?v=aa8ce130').TrackPoint} TrackPoint */
 
 function swap(arr, i, j) {
   const tmp = arr[i];

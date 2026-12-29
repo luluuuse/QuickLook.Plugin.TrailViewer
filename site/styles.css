@@ -644,6 +644,16 @@ html[data-theme="dark"] .btn-primary:hover {
   animation: stagePulse 520ms var(--ease-out);
 }
 
+.space-stage.is-dragover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-stage-open), 0 0 0 3px var(--accent-soft);
+}
+
+.nav-webapp {
+  color: var(--ink);
+  font-weight: 500;
+}
+
 .stage-chrome {
   min-height: 46px;
   padding: 7px 14px 7px 16px;

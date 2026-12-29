@@ -167,6 +167,8 @@ const UI_ICONS = Object.freeze({
     + '<circle cx="11" cy="9.8" r="2"/><path d="M18 4v4M16 6h4"/>',
   'editor-save': '<path d="M5 4h11l3 3v13H5Z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/>',
   'editor-time': '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  'folder-open': '<path d="M3 7a2 2 0 0 1 2-2h4.6l2 2H19a2 2 0 0 1 2 2v1"/>'
+    + '<path d="M3 10h18l-1.8 7.6a2 2 0 0 1-1.95 1.4H6.75a2 2 0 0 1-1.95-1.4Z"/>',
 });
 
 /** Route-weather point marks keep semantic colour via theme-calibrated tokens while using distinct silhouettes. */
