@@ -2,12 +2,12 @@
 // Handles LineString, gx:Track, MultiGeometry, nested Folder/Document, Point and Polygon.
 // KML writes coordinates as "lon,lat,alt" - the opposite order of GPX - which is the easiest thing to get wrong here.
 
-import { parseXml } from './gpx.js?v=84f55edf';
-import { t } from './i18n.js?v=84f55edf';
-import { cleanWaypointDescription } from './waypoint-description.js?v=84f55edf';
+import { parseXml } from './gpx.js?v=f794fad3';
+import { t } from './i18n.js?v=f794fad3';
+import { cleanWaypointDescription } from './waypoint-description.js?v=f794fad3';
 
-/** @typedef {import('./types.js?v=84f55edf').TrackPoint} TrackPoint */
-/** @typedef {import('./types.js?v=84f55edf').ParsedTrack} ParsedTrack */
+/** @typedef {import('./types.js?v=f794fad3').TrackPoint} TrackPoint */
+/** @typedef {import('./types.js?v=f794fad3').ParsedTrack} ParsedTrack */
 
 export class KmlError extends Error {
   constructor(message) {

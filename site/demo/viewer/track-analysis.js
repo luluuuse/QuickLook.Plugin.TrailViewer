@@ -1,4 +1,4 @@
-import { bearingDegrees, distanceMeters } from './geo.js?v=84f55edf';
+import { bearingDegrees, distanceMeters } from './geo.js?v=f794fad3';
 
 // Hiking pace can fall below 2 km/h in snow, scree and navigation-heavy ground. These thresholds only decide
 // whether a recorder is stationary; they are deliberately lower than normal walking speed.

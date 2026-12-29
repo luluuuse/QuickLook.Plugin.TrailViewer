@@ -2,20 +2,20 @@
 // custom route names, personal peak library learning, learned route fingerprints, and AI batch export/import helpers.
 // Lazy-loaded on demand (zero first-screen cost for normal single-track previews).
 
-import { formatDistance, formatElevation } from './format.js?v=84f55edf';
-import { distanceMeters } from './geo.js?v=84f55edf';
-import { cleanTrackTitle, extractCoreMountainName, isBannedAdminPlaceName, isCommercialPoiName } from './recap-regions.js?v=84f55edf';
+import { formatDistance, formatElevation } from './format.js?v=f794fad3';
+import { distanceMeters } from './geo.js?v=f794fad3';
+import { cleanTrackTitle, extractCoreMountainName, isBannedAdminPlaceName, isCommercialPoiName } from './recap-regions.js?v=f794fad3';
 
 function isBlockedPlaceOrPoiName(name) {
   return isBannedAdminPlaceName(name) || isCommercialPoiName(name);
 }
-import { matchRouteFingerprints, normalizeRouteFingerprint } from './recap-fingerprint.js?v=84f55edf';
+import { matchRouteFingerprints, normalizeRouteFingerprint } from './recap-fingerprint.js?v=f794fad3';
 import {
   contributeRouteNameIfOptedIn,
   hydrateCloudSentCache,
   lookupCloudRouteFingerprint,
   setCloudSentPersistHook,
-} from './recap-cloud.js?v=84f55edf';
+} from './recap-cloud.js?v=f794fad3';
 
 const CUSTOM_NAMES_KEY = 'trailviewer.recap.customNames.v1';
 const PERSONAL_PEAKS_KEY = 'trailviewer.recap.personalPeaks.v1';

@@ -1,5 +1,5 @@
-import { formatCoord } from './format.js?v=84f55edf';
-import { highestPoint } from './weather.js?v=84f55edf';
+import { formatCoord } from './format.js?v=f794fad3';
+import { highestPoint } from './weather.js?v=f794fad3';
 
 function valid(point) {
   if (!point || point.lat === null || point.lat === '' || typeof point.lat === 'boolean'

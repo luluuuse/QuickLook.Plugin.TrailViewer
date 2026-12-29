@@ -1,12 +1,12 @@
-import { FEET_PER_METER, isImperial } from './format.js?v=84f55edf';
-import { distanceMeters } from './geo.js?v=84f55edf';
-import { symbolMarkup } from './icons.js?v=84f55edf';
-import { SNAP_PIXELS, chooseSnap } from './measure.js?v=84f55edf';
-import { createSnapReticleMarker } from './snap-indicator.js?v=84f55edf';
-import { createPointIndex } from './spatial.js?v=84f55edf';
-import { sliceRouteByDistance } from './track-analysis.js?v=84f55edf';
-import { createAdaptiveCanvas } from './track-layer.js?v=84f55edf';
-import { SPLIT_COLORS, detectAnomalyPoints, normalizedTracks, trackTotalDistance } from './track-ops.js?v=84f55edf';
+import { FEET_PER_METER, isImperial } from './format.js?v=f794fad3';
+import { distanceMeters } from './geo.js?v=f794fad3';
+import { symbolMarkup } from './icons.js?v=f794fad3';
+import { SNAP_PIXELS, chooseSnap } from './measure.js?v=f794fad3';
+import { createSnapReticleMarker } from './snap-indicator.js?v=f794fad3';
+import { createPointIndex } from './spatial.js?v=f794fad3';
+import { sliceRouteByDistance } from './track-analysis.js?v=f794fad3';
+import { createAdaptiveCanvas } from './track-layer.js?v=f794fad3';
+import { SPLIT_COLORS, detectAnomalyPoints, normalizedTracks, trackTotalDistance } from './track-ops.js?v=f794fad3';
 
 function readEditorToken(name, fallback) {
   if (typeof document === 'undefined' || !document.documentElement) return fallback;

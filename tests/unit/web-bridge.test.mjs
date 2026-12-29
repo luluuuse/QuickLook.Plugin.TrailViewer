@@ -6,6 +6,7 @@ import {
   BRIDGE_VERSION,
   getWebBridgeMode,
   isAllowedBridgeEvent,
+  normalizeBridgeCloudShare,
   sanitizeBridgeFileName,
   waitForWebBridgeTrack,
 } from '../../viewer/web-bridge.js';
@@ -230,4 +231,139 @@ test('waitForWebBridgeTrack handles embed mode with parent allowlist and timeout
     (err) => err?.code === 'timeout',
   );
   assert.equal(timeoutWin.listenerCount(), 0);
+});
+
+test('normalizeBridgeCloudShare enforces conservative private-track hard block', () => {
+  assert.deepEqual(normalizeBridgeCloudShare(null, null), {
+    optedIn: null,
+    isPrivate: false,
+    eligible: null,
+    reason: '',
+    alreadyContributed: false,
+  });
+
+  assert.deepEqual(
+    normalizeBridgeCloudShare(
+      { optedIn: true, isPrivate: false, eligible: true, reason: '', alreadyContributed: true },
+      { site: '2bulu', isPrivate: false },
+    ),
+    {
+      optedIn: true,
+      isPrivate: false,
+      eligible: true,
+      reason: '',
+      alreadyContributed: true,
+    },
+  );
+
+  // If either cloudShare.isPrivate or source.isPrivate is true, eligible & alreadyContributed are forced false.
+  assert.deepEqual(
+    normalizeBridgeCloudShare(
+      { optedIn: true, isPrivate: false, eligible: true, alreadyContributed: true },
+      { site: '2bulu', isPrivate: true },
+    ),
+    {
+      optedIn: true,
+      isPrivate: true,
+      eligible: false,
+      reason: 'private_track',
+      alreadyContributed: false,
+    },
+  );
+
+  assert.deepEqual(
+    normalizeBridgeCloudShare(
+      { optedIn: true, isPrivate: true, eligible: true, reason: 'dom_private_badge' },
+      null,
+    ),
+    {
+      optedIn: true,
+      isPrivate: true,
+      eligible: false,
+      reason: 'dom_private_badge',
+      alreadyContributed: false,
+    },
+  );
+});
+
+test('waitForWebBridgeTrack relays cloudShare metadata, status notifications, and validated live sync', async () => {
+  const parent = createMockWindow('https://www.2bulu.com');
+  const iframeWin = createMockWindow('https://1.wtod.fun', parent);
+
+  const pending = waitForWebBridgeTrack({ mode: 'embed', timeoutMs: 2000, win: iframeWin });
+  iframeWin.emitMessage({
+    origin: 'https://www.2bulu.com',
+    source: parent,
+    data: {
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:load',
+      requestId: 'emb-cs-1',
+      fileName: '梅里内转雨崩5天全线.kml',
+      format: 'kml',
+      content: '<kml><Document/></kml>',
+      source: { site: '2bulu', trackId: 'enc-public', isPrivate: false },
+      cloudShare: { optedIn: true, isPrivate: false, eligible: true, alreadyContributed: false },
+    },
+  });
+
+  const session = await pending;
+  assert.deepEqual(session.cloudShare, {
+    optedIn: true,
+    isPrivate: false,
+    eligible: true,
+    reason: '',
+    alreadyContributed: false,
+  });
+
+  session.notifyCloudStatus({ status: 'contributed', routeName: '梅里内转雨崩5天全线', reason: '' });
+  session.notifyCloudShareChanged(false);
+
+  assert.deepEqual(parent.posted[1], {
+    data: {
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:cloud-status',
+      status: 'contributed',
+      routeName: '梅里内转雨崩5天全线',
+      reason: '',
+    },
+    targetOrigin: 'https://www.2bulu.com',
+  });
+  assert.deepEqual(parent.posted[2], {
+    data: {
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:cloud-share-changed',
+      optedIn: false,
+    },
+    targetOrigin: 'https://www.2bulu.com',
+  });
+
+  const syncedValues = [];
+  const unsub = session.onCloudShareSync((v) => syncedValues.push(v));
+  assert.equal(iframeWin.listenerCount(), 1);
+
+  // Untrusted origin ignored
+  iframeWin.emitMessage({
+    origin: 'https://evil.example',
+    source: parent,
+    data: { channel: BRIDGE_CHANNEL, version: BRIDGE_VERSION, type: 'trailviewer:cloud-share', optedIn: true },
+  });
+  // Non-boolean optedIn ignored
+  iframeWin.emitMessage({
+    origin: 'https://www.2bulu.com',
+    source: parent,
+    data: { channel: BRIDGE_CHANNEL, version: BRIDGE_VERSION, type: 'trailviewer:cloud-share', optedIn: 'yes' },
+  });
+  // Valid live toggle accepted
+  iframeWin.emitMessage({
+    origin: 'https://www.2bulu.com',
+    source: parent,
+    data: { channel: BRIDGE_CHANNEL, version: BRIDGE_VERSION, type: 'trailviewer:cloud-share', optedIn: true },
+  });
+  assert.deepEqual(syncedValues, [true]);
+
+  unsub();
+  assert.equal(iframeWin.listenerCount(), 0);
 });

@@ -1,8 +1,8 @@
-import { createExportPanel } from './export-panel.js?v=84f55edf';
-import { clock, formatDistance, formatElevation, getTrackTimezoneHours, splitUnit } from './format.js?v=84f55edf';
-import { isChinese } from './i18n.js?v=84f55edf';
-import { readStored, writeStored } from './storage.js?v=84f55edf';
-import { openExternal } from './weather.js?v=84f55edf';
+import { createExportPanel } from './export-panel.js?v=f794fad3';
+import { clock, formatDistance, formatElevation, getTrackTimezoneHours, splitUnit } from './format.js?v=f794fad3';
+import { isChinese } from './i18n.js?v=f794fad3';
+import { readStored, writeStored } from './storage.js?v=f794fad3';
+import { openExternal } from './weather.js?v=f794fad3';
 
 const SIZE_KEY = 'exportSize';
 const INK_KEY = 'exportInk';
@@ -198,7 +198,7 @@ export function createOverlayExport({
   async function build(options) {
     const lines = segments();
     if (lines.length === 0) return null;
-    const { drawOverlay } = await import('./export.js?v=84f55edf');
+    const { drawOverlay } = await import('./export.js?v=f794fad3');
     return drawOverlay({
       segments: lines,
       rows: exportRows(),
@@ -219,7 +219,7 @@ export function createOverlayExport({
   async function buildSvg(options) {
     const segs = segments();
     if (segs.length === 0) return null;
-    const { buildOverlaySvg } = await import('./export.js?v=84f55edf');
+    const { buildOverlaySvg } = await import('./export.js?v=f794fad3');
     return buildOverlaySvg({
       segments: segs,
       rows: exportRows(),

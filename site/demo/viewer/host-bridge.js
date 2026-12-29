@@ -1,4 +1,4 @@
-import { recordDiagnostic } from './diagnostics.js?v=84f55edf';
+import { recordDiagnostic } from './diagnostics.js?v=f794fad3';
 
 /** WebView2 message and clipboard bridge. Keeps host calls serialized and independent of viewer state. */
 export function createHostBridge() {

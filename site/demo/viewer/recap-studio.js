@@ -2,11 +2,11 @@
 // Handles preview carousel, year/skin/cover-label/privacy controls,
 // visual "看图识线" naming workbench with AI batch copy/paste, and PNG export.
 
-import { formatDistance, formatElevation, formatSpeed, getUnitSystem } from './format.js?v=84f55edf';
-import { ensureStylesheet } from './lazy-css.js?v=84f55edf';
-import { iconElement, iconMarkup } from './icons.js?v=84f55edf';
-import { buildRecapDataset, ensureRecapGeoMaps, extractRecapTrack } from './recap-analysis.js?v=84f55edf';
-import { buildStandardTrackFileName, needsStandardRename } from './recap-regions.js?v=84f55edf';
+import { formatDistance, formatElevation, formatSpeed, getUnitSystem } from './format.js?v=f794fad3';
+import { ensureStylesheet } from './lazy-css.js?v=f794fad3';
+import { iconElement, iconMarkup } from './icons.js?v=f794fad3';
+import { buildRecapDataset, ensureRecapGeoMaps, extractRecapTrack } from './recap-analysis.js?v=f794fad3';
+import { buildStandardTrackFileName, needsStandardRename } from './recap-regions.js?v=f794fad3';
 import {
   applySavedTrackNames,
   flushPeakStore,
@@ -14,15 +14,15 @@ import {
   loadHostPeakStore,
   parseAndApplyAiBatchImport,
   saveCustomName,
-} from './recap-geocode.js?v=84f55edf';
+} from './recap-geocode.js?v=f794fad3';
 import {
   hasPromptedCloudShare,
   isCloudShareEnabled,
   markCloudSharePrompted,
   setCloudShareEnabled,
   syncCloudShardsForTracks,
-} from './recap-cloud.js?v=84f55edf';
-import { buildRecapCards, clearRecapRenderCaches, ensureHardestTrackDem, renderRecapCardCanvas } from './recap-render.js?v=84f55edf';
+} from './recap-cloud.js?v=f794fad3';
+import { buildRecapCards, clearRecapRenderCaches, ensureHardestTrackDem, renderRecapCardCanvas } from './recap-render.js?v=f794fad3';
 
 const RECAP_CSS_ID = 'recap-stylesheet';
 
@@ -326,7 +326,7 @@ export async function openRecapStudio({
   }
 
   try {
-    await Promise.all([ensureStylesheet('css/recap.css?v=84f55edf', { id: RECAP_CSS_ID }), loadHostPeakStore()]);
+    await Promise.all([ensureStylesheet('css/recap.css?v=f794fad3', { id: RECAP_CSS_ID }), loadHostPeakStore()]);
   } catch (err) {
     cleanupLoading();
     releaseSuspendedMap();

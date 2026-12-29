@@ -1,9 +1,9 @@
 // Leaflet controls. Layer definitions and tile construction live in dedicated modules.
 
-import { readStored, writeStored } from './storage.js?v=84f55edf';
-import { iconElement, setIcon } from './icons.js?v=84f55edf';
-import { loadCustomLayers } from './custom-layers.js?v=84f55edf';
-import { syncGlassTint } from './theme.js?v=84f55edf';
+import { readStored, writeStored } from './storage.js?v=f794fad3';
+import { iconElement, setIcon } from './icons.js?v=f794fad3';
+import { loadCustomLayers } from './custom-layers.js?v=f794fad3';
+import { syncGlassTint } from './theme.js?v=f794fad3';
 import {
   CATEGORY_ICONS,
   LAYERS,
@@ -15,7 +15,7 @@ import {
   defaultProvider,
   normalizeLayer,
   resolveProvider,
-} from './layer-registry.js?v=84f55edf';
+} from './layer-registry.js?v=f794fad3';
 import {
   DEFAULT_PROBE_TIMEOUT_MS,
   PROBE_CONCURRENCY,
@@ -29,11 +29,11 @@ import {
   saveNodePreferences,
   saveOverlayOpacity,
   saveOverlayPreferences,
-} from './layer-nodes.js?v=84f55edf';
-import { DEFAULT_TILE_LAYER_OPTIONS, createProviderLayer } from './layer-providers.js?v=84f55edf';
-import { createLayerSettingsView } from './layer-settings-view.js?v=84f55edf';
-import { ensureStylesheet } from './lazy-css.js?v=84f55edf';
-import { createCustomSourceManager } from './layer-custom-manager.js?v=84f55edf';
+} from './layer-nodes.js?v=f794fad3';
+import { DEFAULT_TILE_LAYER_OPTIONS, createProviderLayer } from './layer-providers.js?v=f794fad3';
+import { createLayerSettingsView } from './layer-settings-view.js?v=f794fad3';
+import { ensureStylesheet } from './lazy-css.js?v=f794fad3';
+import { createCustomSourceManager } from './layer-custom-manager.js?v=f794fad3';
 import {
   relabelLayerSwitcher,
   renderLayerMenu,
@@ -41,9 +41,9 @@ import {
   updateChoiceButtons,
   updateMenuButton as renderMenuButton,
   updateNoMapButton as renderNoMapButton,
-} from './layer-menu-render.js?v=84f55edf';
+} from './layer-menu-render.js?v=f794fad3';
 
-export { LAYERS, loadCustomProviders, normalizeLayer } from './layer-registry.js?v=84f55edf';
+export { LAYERS, loadCustomProviders, normalizeLayer } from './layer-registry.js?v=f794fad3';
 
 export const DEFAULT_LAYER = 'satellite.esri';
 
@@ -792,7 +792,7 @@ export function createLayerSwitcher({
   function openMenu({ focus = true } = {}) {
     if (!menu) return;
     onOpen?.();
-    ensureStylesheet('css/layer-settings.css?v=84f55edf');
+    ensureStylesheet('css/layer-settings.css?v=f794fad3');
     menu.hidden = false;
     menuToggle?.setAttribute('aria-expanded', 'true');
     if (currentCategory === 'custom' && Object.keys(LAYERS.custom.providers).length === 0) {

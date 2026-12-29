@@ -1,13 +1,13 @@
 // A separate, collapsed-by-default split panel below the route summary. Only the entry is in the DOM until
 // the user asks for the per-kilometre data; the full SplitData model is prepared for the detailed phase.
-import { iconElement } from './icons.js?v=84f55edf';
+import { iconElement } from './icons.js?v=f794fad3';
 import {
   distanceStepMeters,
   formatElevation,
   formatVerticalSpeed,
   isImperial,
   METERS_PER_MILE,
-} from './format.js?v=84f55edf';
+} from './format.js?v=f794fad3';
 
 const BASIC_COLUMNS = Object.freeze(['index', 'time', 'ascent', 'movingSpeed']);
 
@@ -657,8 +657,8 @@ export function createSplitsView({
 
   return {
     /**
-     * @param {import('./types.js?v=84f55edf').TrackSummary | null} nextSummary
-     * @param {import('./types.js?v=84f55edf').SplitRenderOptions} [opts]
+     * @param {import('./types.js?v=f794fad3').TrackSummary | null} nextSummary
+     * @param {import('./types.js?v=f794fad3').SplitRenderOptions} [opts]
      */
     render(nextSummary, opts = {}) {
       const { reset = false, invalidate = false, count = 0, available = false } = opts;

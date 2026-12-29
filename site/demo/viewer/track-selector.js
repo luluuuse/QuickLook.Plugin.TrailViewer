@@ -1,6 +1,6 @@
-import { distanceMeters } from './geo.js?v=84f55edf';
-import { iconElement } from './icons.js?v=84f55edf';
-import { trackColorForIndex } from './track-layer.js?v=84f55edf';
+import { distanceMeters } from './geo.js?v=f794fad3';
+import { iconElement } from './icons.js?v=f794fad3';
+import { trackColorForIndex } from './track-layer.js?v=f794fad3';
 
 export const WAYPOINT_MATCH_METERS = 350;
 export const WAYPOINT_SHARED_METERS = 20;

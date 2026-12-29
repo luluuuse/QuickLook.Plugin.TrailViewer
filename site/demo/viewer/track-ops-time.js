@@ -1,6 +1,6 @@
-import { distanceMeters } from './geo.js?v=84f55edf';
-import { smooth } from './profile.js?v=84f55edf';
-import { clearSummaryMetadata, cloneParsedTrack, ensureTracksMutable } from './track-ops-core.js?v=84f55edf';
+import { distanceMeters } from './geo.js?v=f794fad3';
+import { smooth } from './profile.js?v=f794fad3';
+import { clearSummaryMetadata, cloneParsedTrack, ensureTracksMutable } from './track-ops-core.js?v=f794fad3';
 
 export function shiftTrackTimestamps(parsed, offsetSeconds) {
   const next = cloneParsedTrack(parsed);
@@ -30,7 +30,7 @@ export function shiftTrackTimestamps(parsed, offsetSeconds) {
  * Generates monotonic virtual timestamps across all segments from startTimeMs at speedMps.
  * When gradeAdjusted is true and adjacent points have elevation, applies Naismith/Langmuir
  * climb and steep-descent adjustments while gracefully falling back to flat speed when elevation is missing.
- * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
+ * @param {import('./types.js?v=f794fad3').ParsedTrack} parsed
  * @param {number} startTimeMs
  * @param {number} speedMps
  * @param {{ gradeAdjusted?: boolean }} [options]
@@ -133,7 +133,7 @@ function medianValue(values) {
  * Smooths GPS elevation spikes and micro-jitter while preserving segment endpoints and all non-elevation fields.
  * Step 1: local median filter removes isolated spikes and zero-dropouts.
  * Step 2: symmetric triangular weighted moving average smooths jitter.
- * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
+ * @param {import('./types.js?v=f794fad3').ParsedTrack} parsed
  * @param {{ windowSize?: number, spikeThresholdMeters?: number }} [options]
  */
 export function smoothTrackElevation(parsed, { windowSize = 5, spikeThresholdMeters = 30 } = {}) {

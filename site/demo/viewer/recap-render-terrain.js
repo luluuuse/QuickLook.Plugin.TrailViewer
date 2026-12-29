@@ -1,6 +1,6 @@
 // Recap poster renderers: Hardest DEM Terrain and Solar 24H Astrolabe.
-import { sampleElevationGrid } from './dem-elevation.js?v=84f55edf';
-import { FEET_PER_METER, METERS_PER_MILE, formatSpeed, isImperial } from './format.js?v=84f55edf';
+import { sampleElevationGrid } from './dem-elevation.js?v=f794fad3';
+import { FEET_PER_METER, METERS_PER_MILE, formatSpeed, isImperial } from './format.js?v=f794fad3';
 import {
   distUnit,
   eleUnit,
@@ -34,7 +34,7 @@ import {
   MAX_HARDEST_DEM_CACHE,
   hardestDemCache,
   hardestDemInflight,
-} from './recap-render-core.js?v=84f55edf';
+} from './recap-render-core.js?v=f794fad3';
 
 function resolveHardestStamp(tr, zh) {
   const asc = tr.ascent || 0;

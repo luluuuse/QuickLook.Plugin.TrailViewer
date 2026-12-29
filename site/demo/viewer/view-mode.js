@@ -1,6 +1,6 @@
 // Explicit discriminated-union state machine for mutually exclusive viewer modes
 // (2D preview, 3D terrain loading/active, and track editor loading/active).
-import { recordDiagnostic } from './diagnostics.js?v=84f55edf';
+import { recordDiagnostic } from './diagnostics.js?v=f794fad3';
 
 /**
  * @typedef {{ mode: '2d', session: number }

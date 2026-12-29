@@ -1,5 +1,5 @@
-import { iconElement, iconMarkup, weatherMarkMarkup } from './icons.js?v=84f55edf';
-import { formatSunClock, formatSunTzLabel } from './sun-times.js?v=84f55edf';
+import { iconElement, iconMarkup, weatherMarkMarkup } from './icons.js?v=f794fad3';
+import { formatSunClock, formatSunTzLabel } from './sun-times.js?v=f794fad3';
 
 /** Main toolbox menu: quick actions, theme switcher, keyboard hints and route weather card. */
 export function createToolboxMain({

@@ -1,4 +1,4 @@
-import { iconElement } from './icons.js?v=84f55edf';
+import { iconElement } from './icons.js?v=f794fad3';
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '';

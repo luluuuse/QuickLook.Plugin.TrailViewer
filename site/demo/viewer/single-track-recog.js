@@ -7,7 +7,33 @@
 import {
   TRACK_FILE_EXT_RE,
   isUnnamedTrackFile,
-} from './track-name-policy.js?v=84f55edf';
+} from './track-name-policy.js?v=f794fad3';
+
+const QUALITY_REJECT_REASONS = new Set([
+  'invalid_track',
+  'road_network',
+  'non_hiking',
+  'short_test',
+  'too_short',
+  'too_long',
+  'distance_out_of_range',
+  'no_timestamp',
+  'duration_too_short',
+  'implausible_speed',
+  'excessive_vehicle_trim',
+  'no_fingerprint',
+  'invalid_fingerprint',
+]);
+
+/**
+ * @typedef {{
+ *   isPrivate?: boolean,
+ *   eligible?: boolean | null,
+ *   reason?: string,
+ *   alreadyContributed?: boolean,
+ *   onStatus?: (info: { status: string, routeName?: string, reason?: string }) => void,
+ * }} CloudSharePolicy
+ */
 
 /**
  * @param {{
@@ -41,17 +67,17 @@ export function createSingleTrackRecog({
 }) {
   /** @type {any} */
   let primaryRecapTrack = null;
-  /** @type {{ gpx: any, summary: any, elevations: any, liveState: any } | null} */
+  /** @type {{ gpx: any, summary: any, elevations: any, liveState: any, cloudSharePolicy?: CloudSharePolicy | null } | null} */
   let lastScheduleCtx = null;
   /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
 
   const importRecapModules = loadModules || (async () => {
     const [analysisMod, geocodeMod, cloudMod, regionsMod] = await Promise.all([
-      import('./recap-analysis.js?v=84f55edf'),
-      import('./recap-geocode.js?v=84f55edf'),
-      import('./recap-cloud.js?v=84f55edf'),
-      import('./recap-regions.js?v=84f55edf'),
+      import('./recap-analysis.js?v=f794fad3'),
+      import('./recap-geocode.js?v=f794fad3'),
+      import('./recap-cloud.js?v=f794fad3'),
+      import('./recap-regions.js?v=f794fad3'),
     ]);
     return { analysisMod, geocodeMod, cloudMod, regionsMod };
   });
@@ -109,7 +135,7 @@ export function createSingleTrackRecog({
         if (primaryRecapTrack && cleanRouteName.length >= 2) {
           geocodeMod.saveCustomName(primaryRecapTrack.fingerprint, cleanRouteName, primaryRecapTrack);
           geocodeMod.flushPeakStore?.();
-          if (!readCloudShareOptIn() && !cloudMod.hasPromptedCloudShare()) {
+          if (!lastScheduleCtx?.cloudSharePolicy?.isPrivate && !readCloudShareOptIn() && !cloudMod.hasPromptedCloudShare()) {
             renderInfo.showShareInvite({
               onEnable: () => {
                 cloudMod.markCloudSharePrompted();
@@ -140,18 +166,47 @@ export function createSingleTrackRecog({
   }
 
   /**
-   * @param {{ gpx: any, summary: any, elevations: any, liveState: any }} ctx
+   * @param {{ gpx: any, summary: any, elevations: any, liveState: any, cloudSharePolicy?: CloudSharePolicy | null }} ctx
    * @param {{ immediate?: boolean }} [opts]
    */
   function schedule(ctx, opts = {}) {
     cancel();
-    const { gpx, summary, elevations, liveState } = ctx;
+    const { gpx, summary, elevations, liveState, cloudSharePolicy } = ctx;
+    const policy = cloudSharePolicy && typeof cloudSharePolicy === 'object' ? cloudSharePolicy : null;
+    const isPrivate = Boolean(policy?.isPrivate);
+    const allowContribute = !isPrivate && policy?.eligible !== false;
+    const emitStatus = (info) => {
+      try {
+        policy?.onStatus?.(info);
+      } catch {
+        // Ignore bridge status reporter failures
+      }
+    };
+    const filteredStatusFor = (reason) => ({
+      status: QUALITY_REJECT_REASONS.has(reason || '') ? 'filtered_quality' : 'filtered_name',
+      reason: reason || 'filtered_by_extension',
+    });
+
     lastScheduleCtx = ctx;
     const expectedLiveState = liveState;
     const initialFileName = getLiveState()?.fileName || getFileName();
     const cloudOptIn = readCloudShareOptIn();
+    const unnamedInitial = isUnnamedTrackFile(initialFileName);
+
     // Keep normal single-track previews zero-cost when cloud sharing is off and the filename is already meaningful.
-    if (!cloudOptIn && !isUnnamedTrackFile(initialFileName)) return;
+    if (!cloudOptIn) {
+      emitStatus(isPrivate
+        ? { status: 'blocked_private', reason: policy?.reason || 'private_track' }
+        : { status: 'opt_out' });
+      if (!unnamedInitial) return;
+    } else if (isPrivate) {
+      // Hard-block private tracks from any cloud network activity.
+      emitStatus({ status: 'blocked_private', reason: policy?.reason || 'private_track' });
+      if (!unnamedInitial || !hostBridge.hasHost) return;
+    } else if (!allowContribute) {
+      emitStatus(filteredStatusFor(policy?.reason || 'filtered_by_extension'));
+      if (!unnamedInitial) return;
+    }
 
     const run = async () => {
       try {
@@ -171,13 +226,55 @@ export function createSingleTrackRecog({
           ascent: elevations?.ascent ?? null,
           isPrimary: true,
         }, 0);
-        if (!tr || isStaleTrack()) return;
+        if (!tr) {
+          if (!isStaleTrack() && readCloudShareOptIn() && !isPrivate && allowContribute) {
+            emitStatus({ status: 'filtered_quality', reason: 'invalid_track' });
+          }
+          return;
+        }
+        if (isStaleTrack()) return;
         primaryRecapTrack = tr;
 
         // If user opted in to anonymous sharing and the disk filename itself already has a clean route name, contribute once
         const cleanDiskNameAtExtract = regionsMod.sanitizeCloudRouteName(liveFileAtExtract);
-        if (readCloudShareOptIn() && cleanDiskNameAtExtract) {
-          void cloudMod.contributeRouteNameIfOptedIn(cleanDiskNameAtExtract, tr);
+        if (readCloudShareOptIn()) {
+          if (isPrivate) {
+            emitStatus({ status: 'blocked_private', reason: policy?.reason || 'private_track' });
+          } else if (!allowContribute) {
+            emitStatus(filteredStatusFor(policy?.reason || 'filtered_by_extension'));
+          } else if (!cleanDiskNameAtExtract) {
+            emitStatus({ status: 'filtered_name', reason: 'invalid_name' });
+          } else if (policy?.alreadyContributed) {
+            emitStatus({ status: 'already_sent', routeName: cleanDiskNameAtExtract });
+          } else {
+            void Promise.resolve(
+              cloudMod.contributeRouteNameIfOptedIn(cleanDiskNameAtExtract, tr, { forceOptIn: true }),
+            ).then((res) => {
+              if (isStaleTrack() || !res) return;
+              if (res.sent) {
+                emitStatus({ status: 'contributed', routeName: cleanDiskNameAtExtract });
+              } else if (res.reason === 'already_sent') {
+                emitStatus({ status: 'already_sent', routeName: cleanDiskNameAtExtract });
+              } else if (res.reason === 'invalid_name') {
+                emitStatus({ status: 'filtered_name', reason: 'invalid_name' });
+              } else if (res.reason && QUALITY_REJECT_REASONS.has(res.reason)) {
+                emitStatus({ status: 'filtered_quality', reason: res.reason });
+              } else if (res.reason === 'opt_out') {
+                emitStatus({ status: 'opt_out' });
+              } else if (res.reason === 'network_error') {
+                emitStatus({ status: 'network_error', reason: 'network_error' });
+              } else if (typeof res.status === 'number' && (res.status === 429 || res.status >= 500)) {
+                emitStatus({ status: 'network_error', reason: `http_${res.status}` });
+              } else {
+                const skipReason = res.reason
+                  ? String(res.reason)
+                  : (typeof res.status === 'number' ? `http_${res.status}` : '');
+                emitStatus({ status: 'skipped', reason: skipReason });
+              }
+            }).catch(() => {
+              if (!isStaleTrack()) emitStatus({ status: 'network_error', reason: 'network_error' });
+            });
+          }
         }
 
         const applyAndShow = (allowGuide = false) => {
@@ -234,9 +331,9 @@ export function createSingleTrackRecog({
 
         const shownLocally = applyAndShow(false);
         const liveFileForMatch = getLiveState()?.fileName || getFileName();
-        const needsCloudLookup = !regionsMod.sanitizeCloudRouteName(liveFileForMatch);
+        const needsCloudLookup = !isPrivate && !regionsMod.sanitizeCloudRouteName(liveFileForMatch);
         const syncRes = (needsCloudLookup && readCloudShareOptIn())
-          ? await cloudMod.syncCloudShardsForTracks([tr])
+          ? await cloudMod.syncCloudShardsForTracks([tr], { forceOptIn: true })
           : { updatedProvinces: 0, totalRoutes: 0 };
         if (isStaleTrack()) return;
         if (syncRes.updatedProvinces > 0) {
@@ -246,6 +343,9 @@ export function createSingleTrackRecog({
         }
       } catch {
         // Silent background degradation
+        if (readCloudShareOptIn() && !isPrivate && allowContribute) {
+          emitStatus({ status: 'network_error', reason: 'module_error' });
+        }
       }
     };
 
@@ -267,6 +367,11 @@ export function createSingleTrackRecog({
   function onCloudShareToggled(enabled) {
     if (!enabled) {
       cancel();
+      try {
+        lastScheduleCtx?.cloudSharePolicy?.onStatus?.({ status: 'opt_out' });
+      } catch {
+        // Ignore bridge status reporter failures
+      }
       return;
     }
     if (lastScheduleCtx && lastScheduleCtx.liveState === getLiveState()) {

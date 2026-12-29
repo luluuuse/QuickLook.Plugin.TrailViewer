@@ -1,11 +1,11 @@
 // Track summary totals for the info box. Kept separate from gpx.js so GPX/KML/FIT parsers
 // can all be dynamically imported on demand without pulling the GPX parser into the entry chunk.
-import { createRouteModel } from './route-model.js?v=84f55edf';
-import { findTrackGaps, movementSummary } from './track-analysis.js?v=84f55edf';
+import { createRouteModel } from './route-model.js?v=f794fad3';
+import { findTrackGaps, movementSummary } from './track-analysis.js?v=f794fad3';
 
 /**
- * @typedef {import('./types.js?v=84f55edf').ParsedTrack} ParsedTrack
- * @typedef {import('./types.js?v=84f55edf').TrackSummary} TrackSummary
+ * @typedef {import('./types.js?v=f794fad3').ParsedTrack} ParsedTrack
+ * @typedef {import('./types.js?v=f794fad3').TrackSummary} TrackSummary
  */
 
 /** Totals for the info box. Distance is the track length, or the route length when there are no tracks. */

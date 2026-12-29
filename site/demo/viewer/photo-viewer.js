@@ -1,7 +1,7 @@
-import { createFocusTrap } from './focus.js?v=84f55edf';
-import { FEET_PER_METER, isImperial } from './format.js?v=84f55edf';
-import { iconElement, setIcon } from './icons.js?v=84f55edf';
-import { openExternal } from './weather.js?v=84f55edf';
+import { createFocusTrap } from './focus.js?v=f794fad3';
+import { FEET_PER_METER, isImperial } from './format.js?v=f794fad3';
+import { iconElement, setIcon } from './icons.js?v=f794fad3';
+import { openExternal } from './weather.js?v=f794fad3';
 
 const ZOOM_LEVELS = [
   0.05, 0.067, 0.1, 0.125, 0.167, 0.2, 0.25, 0.333, 0.4, 0.5, 0.667, 0.75,

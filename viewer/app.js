@@ -490,7 +490,13 @@ let currentEditedGpx = null;
 /** @type {ReturnType<typeof createSingleTrackRecog> | null} */
 let singleTrackRecog = null;
 
+/** @type {boolean | null} */
+let memoryCloudShareOptIn = null;
+/** @type {Awaited<ReturnType<typeof waitForWebBridgeTrack>> | null} */
+let activeBridgeSession = null;
+
 function readCloudShareOptIn() {
+  if (memoryCloudShareOptIn !== null) return memoryCloudShareOptIn;
   try {
     const stored = window.localStorage?.getItem('trailviewer.recap.cloudShare.v1');
     if (stored === '1') return true;
@@ -501,14 +507,23 @@ function readCloudShareOptIn() {
   return params.get('recapShare') === '1';
 }
 
-function writeCloudShareOptIn(enabled) {
+/**
+ * @param {boolean} enabled
+ * @param {{ notifyBridge?: boolean }} [opts]
+ */
+function writeCloudShareOptIn(enabled, opts = {}) {
+  const next = Boolean(enabled);
+  memoryCloudShareOptIn = next;
   try {
-    window.localStorage?.setItem('trailviewer.recap.cloudShare.v1', enabled ? '1' : '0');
+    window.localStorage?.setItem('trailviewer.recap.cloudShare.v1', next ? '1' : '0');
   } catch {
-    // Ignore storage errors
+    // Ignore storage errors (e.g., third-party iframe storage partitioning)
   }
   syncPreferences();
   toolboxController?.render?.();
+  if (opts.notifyBridge !== false && !hasQuickLookHost) {
+    activeBridgeSession?.notifyCloudShareChanged(next);
+  }
 }
 
 window.addEventListener('trailviewer-cloud-pref-changed', () => {
@@ -1164,6 +1179,8 @@ async function main() {
   applyPageLanguage();
   let bytes;
   let bridgeSession = null;
+  /** @type {(() => void) | null} */
+  let unsubscribeBridgeCloudShare = null;
   if (!src) {
     const bridgeMode = !hasQuickLookHost ? getWebBridgeMode(params) : null;
     if (!bridgeMode) {
@@ -1173,6 +1190,16 @@ async function main() {
     showBridgeWaiting();
     try {
       bridgeSession = await waitForWebBridgeTrack({ mode: bridgeMode, timeoutMs: 10000 });
+      activeBridgeSession = bridgeSession;
+      if (bridgeSession.cloudShare.optedIn !== null) {
+        writeCloudShareOptIn(bridgeSession.cloudShare.optedIn, { notifyBridge: false });
+      }
+      // Subscribe immediately before async track parsing / lazy imports so rapid consent clicks are never missed.
+      unsubscribeBridgeCloudShare = bridgeSession.onCloudShareSync((optedIn) => {
+        if (readCloudShareOptIn() === optedIn) return;
+        writeCloudShareOptIn(optedIn, { notifyBridge: false });
+        singleTrackRecog?.onCloudShareToggled(optedIn);
+      });
       bytes = bridgeSession.bytes;
       fileName = bridgeSession.fileName;
       renderInfo.setFileName(fileName);
@@ -1239,6 +1266,9 @@ async function main() {
     const fitDetails = e?.name === 'FitError' && e.code === 'noGps' ? e.details : null;
     const message = formatTrackParseError(e);
     bridgeSession?.fail(message);
+    unsubscribeBridgeCloudShare?.();
+    unsubscribeBridgeCloudShare = null;
+    activeBridgeSession = null;
     showError(message, fitDetails);
     return;
   }
@@ -1281,8 +1311,19 @@ async function main() {
     }
     return splitData;
   };
+  const bridgeCloudSharePolicy = !hasQuickLookHost && bridgeSession
+    ? {
+      isPrivate: bridgeSession.cloudShare.isPrivate,
+      eligible: bridgeSession.cloudShare.eligible,
+      reason: bridgeSession.cloudShare.reason,
+      alreadyContributed: bridgeSession.cloudShare.alreadyContributed,
+      onStatus: (info) => {
+        bridgeSession?.notifyCloudStatus(info);
+      },
+    }
+    : null;
   renderInfo(gpx, summary, elevations, hikeEstimate);
-  singleTrackRecog?.schedule({ gpx, summary, elevations, liveState });
+  singleTrackRecog?.schedule({ gpx, summary, elevations, liveState, cloudSharePolicy: bridgeCloudSharePolicy });
   splitController.render(summary, { reset: true, ...splitPreview });
   // Drawn before the map: the fit below needs to know whether the panel is there, and the panel's own height
   // is fixed in CSS, so the map never has to be told its size changed.
@@ -2133,6 +2174,8 @@ async function main() {
   let startupUpdateCheckTimer = 0;
   window.addEventListener('pagehide', () => {
     singleTrackRecog?.cancel();
+    unsubscribeBridgeCloudShare?.();
+    activeBridgeSession = null;
     if (startupUpdateCheckTimer) {
       clearTimeout(startupUpdateCheckTimer);
       startupUpdateCheckTimer = 0;

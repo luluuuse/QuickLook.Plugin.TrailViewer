@@ -8,7 +8,7 @@ import {
   normalizePlaybackMarkerStyle,
   savePlaybackMarkerStyle,
   updatePlaybackMarkerBearing,
-} from './playback-marker-meta.js?v=84f55edf';
+} from './playback-marker-meta.js?v=f794fad3';
 
 export {
   PLAYBACK_MARKER_STYLES,

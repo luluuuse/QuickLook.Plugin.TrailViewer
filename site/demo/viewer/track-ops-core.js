@@ -1,5 +1,5 @@
-import { distanceMeters } from './geo.js?v=84f55edf';
-import { isValidHeartRate } from './track-analysis.js?v=84f55edf';
+import { distanceMeters } from './geo.js?v=f794fad3';
+import { isValidHeartRate } from './track-analysis.js?v=f794fad3';
 
 /** High-contrast 12-color cartographic palette for multi-segment tracks (avoids washed-out neons and topo forest greens). */
 export const SPLIT_COLORS = Object.freeze([
@@ -135,7 +135,7 @@ export function clonePoint(pt) {
 }
 
 
-/** @param {import('./types.js?v=84f55edf').ParsedTrack} parsed @returns {import('./types.js?v=84f55edf').ParsedTrack} */
+/** @param {import('./types.js?v=f794fad3').ParsedTrack} parsed @returns {import('./types.js?v=f794fad3').ParsedTrack} */
 export function cloneParsedTrack(parsed) {
   const cloned = {
     version: parsed?.version ?? null,
@@ -167,13 +167,13 @@ export function cloneParsedTrack(parsed) {
   return cloned;
 }
 
-export { ACTIVITY_TYPE_PRESETS, matchActivityPreset } from './activity-presets.js?v=84f55edf';
+export { ACTIVITY_TYPE_PRESETS, matchActivityPreset } from './activity-presets.js?v=f794fad3';
 
 /**
  * Updates document-level track metadata (name, description, activityType) immutably.
- * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
+ * @param {import('./types.js?v=f794fad3').ParsedTrack} parsed
  * @param {{ name?: string | null, description?: string | null, activityType?: string | null }} patch
- * @returns {import('./types.js?v=84f55edf').ParsedTrack}
+ * @returns {import('./types.js?v=f794fad3').ParsedTrack}
  */
 export function updateTrackMetadata(parsed, patch = {}) {
   const next = cloneParsedTrack(parsed);
@@ -331,7 +331,7 @@ export function ensureTracksMutable(next) {
 
 /**
  * Moves a single vertex in the flattened segment list.
- * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
+ * @param {import('./types.js?v=f794fad3').ParsedTrack} parsed
  * @param {number} flatSegIndex
  * @param {number} ptIndex
  * @param {number} lat

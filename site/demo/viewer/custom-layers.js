@@ -1,6 +1,6 @@
 // User-defined raster sources. The plugin ships no third-party endpoint: the URL template, its availability and
 // its licence are the user's own responsibility. Everything here is local validation and local rendering.
-import { wgs84ToGcj02 } from './geo.js?v=84f55edf';
+import { wgs84ToGcj02 } from './geo.js?v=f794fad3';
 
 const STORAGE_KEY = 'customLayers';
 const MAX_ENTRIES = 20;

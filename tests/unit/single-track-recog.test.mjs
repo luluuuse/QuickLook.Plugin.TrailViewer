@@ -23,6 +23,7 @@ function createHarness({
   cloudMatch = null,
   sanitizeResult = '',
   needsRename = true,
+  contributeResult = { sent: true, status: 200 },
 } = {}) {
   let optIn = cloudOptIn;
   let prompted = hasPrompted;
@@ -80,6 +81,7 @@ function createHarness({
       markCloudSharePrompted: () => { prompted = true; },
       contributeRouteNameIfOptedIn: async (name, tr, opts) => {
         calls.contribute.push({ name, tr, opts });
+        return contributeResult;
       },
       syncCloudShardsForTracks: async () => {
         calls.syncCloud += 1;
@@ -363,4 +365,223 @@ test('resolveSummaryHeading prefers meaningful internal name, falls back to disk
   assert.equal(resolveSummaryHeading('Synthetic hike', 'track-time-ele.gpx'), 'Synthetic hike');
   assert.equal(resolveSummaryHeading('嵩山少太连穿', '2026.kml'), '嵩山少太连穿');
   assert.equal(resolveSummaryHeading('111', '2026.kml'), '2026');
+});
+
+test('Private track policy hard-blocks contribution and cloud lookup even when cloud share is ON or toggled ON', async () => {
+  const statuses = [];
+  const h = createHarness({
+    fileName: '梅里内转雨崩5天全线.kml',
+    cloudOptIn: true,
+    hasHost: false,
+    sanitizeResult: '梅里内转雨崩5天全线',
+  });
+  h.recog.schedule({
+    gpx: h.liveState.gpx,
+    summary: h.liveState.summary,
+    elevations: null,
+    liveState: h.liveState,
+    cloudSharePolicy: {
+      isPrivate: true,
+      eligible: false,
+      reason: 'dom_private_badge',
+      onStatus: (info) => statuses.push(info),
+    },
+  });
+  await flushAsync();
+
+  assert.equal(h.calls.loadModules, 0);
+  assert.equal(h.calls.contribute.length, 0);
+  assert.equal(h.calls.syncCloud, 0);
+  assert.deepEqual(statuses, [{ status: 'blocked_private', reason: 'dom_private_badge' }]);
+
+  // Toggling OFF -> ON must still hard-block the private track.
+  h.setOptIn(false);
+  h.recog.onCloudShareToggled(false);
+  h.setOptIn(true);
+  h.recog.onCloudShareToggled(true);
+  await flushAsync();
+
+  assert.equal(h.calls.loadModules, 0);
+  assert.equal(h.calls.contribute.length, 0);
+  assert.equal(h.calls.syncCloud, 0);
+  assert.deepEqual(statuses.at(-1), { status: 'blocked_private', reason: 'dom_private_badge' });
+});
+
+test('Private unnamed track in web viewer never queries cloud shards', async () => {
+  const statuses = [];
+  const h = createHarness({
+    fileName: '2026-05-01_1420.kml',
+    cloudOptIn: true,
+    hasHost: false,
+    cloudMatch: { name: '三峡龙脊', score: 95, votes: 8 },
+  });
+  h.recog.schedule({
+    gpx: h.liveState.gpx,
+    summary: h.liveState.summary,
+    elevations: null,
+    liveState: h.liveState,
+    cloudSharePolicy: {
+      isPrivate: true,
+      eligible: false,
+      reason: 'private_track',
+      onStatus: (info) => statuses.push(info),
+    },
+  });
+  await flushAsync();
+
+  assert.equal(h.calls.loadModules, 0);
+  assert.equal(h.calls.contribute.length, 0);
+  assert.equal(h.calls.syncCloud, 0);
+  assert.deepEqual(statuses, [{ status: 'blocked_private', reason: 'private_track' }]);
+});
+
+test('Extension casual-title filter prevents contribution and emits filtered_name', async () => {
+  const statuses = [];
+  const h = createHarness({
+    fileName: '2025-10-01 随便溜达.kml',
+    cloudOptIn: true,
+    hasHost: false,
+    sanitizeResult: '随便溜达',
+  });
+  h.recog.schedule({
+    gpx: h.liveState.gpx,
+    summary: h.liveState.summary,
+    elevations: null,
+    liveState: h.liveState,
+    cloudSharePolicy: {
+      isPrivate: false,
+      eligible: false,
+      reason: 'casual_title',
+      onStatus: (info) => statuses.push(info),
+    },
+  });
+  await flushAsync();
+
+  assert.equal(h.calls.contribute.length, 0);
+  assert.deepEqual(statuses, [{ status: 'filtered_name', reason: 'casual_title' }]);
+});
+
+test('Public quality track with cloud share ON contributes with forceOptIn and reports contributed / dedup / quality states', async () => {
+  // 1. Fresh contribution succeeds
+  const s1 = [];
+  const h1 = createHarness({
+    fileName: '梅里内转雨崩5天全线.kml',
+    cloudOptIn: true,
+    hasHost: false,
+    sanitizeResult: '梅里内转雨崩5天全线',
+    contributeResult: { sent: true, status: 200 },
+  });
+  h1.recog.schedule({
+    gpx: h1.liveState.gpx,
+    summary: h1.liveState.summary,
+    elevations: null,
+    liveState: h1.liveState,
+    cloudSharePolicy: {
+      isPrivate: false,
+      eligible: true,
+      alreadyContributed: false,
+      onStatus: (info) => s1.push(info),
+    },
+  });
+  await flushAsync();
+
+  assert.equal(h1.calls.contribute.length, 1);
+  assert.equal(h1.calls.contribute[0].name, '梅里内转雨崩5天全线');
+  assert.deepEqual(h1.calls.contribute[0].opts, { forceOptIn: true });
+  assert.deepEqual(s1, [{ status: 'contributed', routeName: '梅里内转雨崩5天全线' }]);
+
+  // 2. Locally deduped via extension storage skips duplicate HTTP upload
+  const s2 = [];
+  const h2 = createHarness({
+    fileName: '梅里内转雨崩5天全线.kml',
+    cloudOptIn: true,
+    hasHost: false,
+    sanitizeResult: '梅里内转雨崩5天全线',
+  });
+  h2.recog.schedule({
+    gpx: h2.liveState.gpx,
+    summary: h2.liveState.summary,
+    elevations: null,
+    liveState: h2.liveState,
+    cloudSharePolicy: {
+      isPrivate: false,
+      eligible: true,
+      alreadyContributed: true,
+      onStatus: (info) => s2.push(info),
+    },
+  });
+  await flushAsync();
+
+  assert.equal(h2.calls.contribute.length, 0);
+  assert.deepEqual(s2, [{ status: 'already_sent', routeName: '梅里内转雨崩5天全线' }]);
+
+  // 3. Quality rejection from recap-cloud reports filtered_quality
+  const s3 = [];
+  const h3 = createHarness({
+    fileName: '短途测试山.kml',
+    cloudOptIn: true,
+    hasHost: false,
+    sanitizeResult: '短途测试山',
+    contributeResult: { sent: false, reason: 'too_short' },
+  });
+  h3.recog.schedule({
+    gpx: h3.liveState.gpx,
+    summary: h3.liveState.summary,
+    elevations: null,
+    liveState: h3.liveState,
+    cloudSharePolicy: {
+      isPrivate: false,
+      eligible: true,
+      onStatus: (info) => s3.push(info),
+    },
+  });
+  await flushAsync();
+
+  assert.equal(h3.calls.contribute.length, 1);
+  assert.deepEqual(s3, [{ status: 'filtered_quality', reason: 'too_short' }]);
+
+  // 4. HTTP 429 / 400 map to distinct network_error / skipped reasons instead of empty reason
+  const s4 = [];
+  const h4 = createHarness({
+    fileName: '梅里内转雨崩5天全线.kml',
+    cloudOptIn: true,
+    hasHost: false,
+    sanitizeResult: '梅里内转雨崩5天全线',
+    contributeResult: { sent: false, status: 429 },
+  });
+  h4.recog.schedule({
+    gpx: h4.liveState.gpx,
+    summary: h4.liveState.summary,
+    elevations: null,
+    liveState: h4.liveState,
+    cloudSharePolicy: {
+      isPrivate: false,
+      eligible: true,
+      onStatus: (info) => s4.push(info),
+    },
+  });
+  await flushAsync();
+  assert.deepEqual(s4, [{ status: 'network_error', reason: 'http_429' }]);
+
+  const s5 = [];
+  const h5 = createHarness({
+    fileName: '梅里内转雨崩5天全线.kml',
+    cloudOptIn: true,
+    hasHost: false,
+    sanitizeResult: '梅里内转雨崩5天全线',
+    contributeResult: { sent: false, status: 400 },
+  });
+  h5.recog.schedule({
+    gpx: h5.liveState.gpx,
+    summary: h5.liveState.summary,
+    elevations: null,
+    liveState: h5.liveState,
+    cloudSharePolicy: {
+      isPrivate: false,
+      eligible: true,
+      onStatus: (info) => s5.push(info),
+    },
+  });
+  await flushAsync();
+  assert.deepEqual(s5, [{ status: 'skipped', reason: 'http_400' }]);
 });

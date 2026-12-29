@@ -1,8 +1,8 @@
-import { readStored, writeStored } from './storage.js?v=84f55edf';
+import { readStored, writeStored } from './storage.js?v=f794fad3';
 import {
   TRACK_COLOR_MODES,
   normalizeTrackColorMode,
-} from './track-color.js?v=84f55edf';
+} from './track-color.js?v=f794fad3';
 
 const STORAGE_KEY = 'trackColor';
 

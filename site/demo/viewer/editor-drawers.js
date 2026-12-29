@@ -1,9 +1,9 @@
-import { formatDuration, formatElevation, formatSpeed, isImperial, METERS_PER_MILE } from './format.js?v=84f55edf';
-import { countElevationCoverage, fillTrackElevationFromDem } from './dem-elevation.js?v=84f55edf';
-import { iconElement } from './icons.js?v=84f55edf';
-import { hasTrackTimestamps } from './track-serializers.js?v=84f55edf';
-import { parseGpx } from './gpx.js?v=84f55edf';
-import { parseKml } from './kml.js?v=84f55edf';
+import { formatDuration, formatElevation, formatSpeed, isImperial, METERS_PER_MILE } from './format.js?v=f794fad3';
+import { countElevationCoverage, fillTrackElevationFromDem } from './dem-elevation.js?v=f794fad3';
+import { iconElement } from './icons.js?v=f794fad3';
+import { hasTrackTimestamps } from './track-serializers.js?v=f794fad3';
+import { parseGpx } from './gpx.js?v=f794fad3';
+import { parseKml } from './kml.js?v=f794fad3';
 import {
   addWaypoint,
   appendExternalTrack,
@@ -29,7 +29,7 @@ import {
   sortWaypointsByRoute,
   trackTotalDistance,
   updateWaypoint,
-} from './track-ops.js?v=84f55edf';
+} from './track-ops.js?v=f794fad3';
 
 const WAYPOINT_SYMS = ['pin', 'water', 'supply', 'camp', 'summit', 'danger', 'junction'];
 

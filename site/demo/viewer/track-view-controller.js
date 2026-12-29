@@ -1,13 +1,13 @@
-import { createRouteModel } from './route-model.js?v=84f55edf';
-import { summarize } from './track-summary.js?v=84f55edf';
-import { splitCount } from './split-analysis.js?v=84f55edf';
-import { distanceStepMeters } from './format.js?v=84f55edf';
-import { gradeAwareHikeSeconds } from './track-analysis.js?v=84f55edf';
+import { createRouteModel } from './route-model.js?v=f794fad3';
+import { summarize } from './track-summary.js?v=f794fad3';
+import { splitCount } from './split-analysis.js?v=f794fad3';
+import { distanceStepMeters } from './format.js?v=f794fad3';
+import { gradeAwareHikeSeconds } from './track-analysis.js?v=f794fad3';
 import {
   buildTrackViewGpx,
   createTrackSelector,
   extractTrackChoices,
-} from './track-selector.js?v=84f55edf';
+} from './track-selector.js?v=f794fad3';
 
 /**
  * Orchestrates multi-track selection, per-track view caching, and full viewer synchronization

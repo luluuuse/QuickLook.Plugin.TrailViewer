@@ -1,5 +1,5 @@
-import { REGIONAL_PRESETS } from './regional-presets-data.js?v=84f55edf';
-import { readStored, writeStored } from './storage.js?v=84f55edf';
+import { REGIONAL_PRESETS } from './regional-presets-data.js?v=f794fad3';
+import { readStored, writeStored } from './storage.js?v=f794fad3';
 
 const DISMISSED_KEY = 'dismissedRegionalPresets';
 

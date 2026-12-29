@@ -1,5 +1,5 @@
-import { t } from './i18n.js?v=84f55edf';
-import { isValidHeartRate } from './track-analysis.js?v=84f55edf';
+import { t } from './i18n.js?v=f794fad3';
+import { isValidHeartRate } from './track-analysis.js?v=f794fad3';
 
 export class GeoJsonError extends Error {
   constructor(message) {
@@ -38,7 +38,7 @@ function parseCoord(coord, extra = {}) {
     : (extra.ele !== null && extra.ele !== undefined ? parseFiniteCoord(extra.ele) : NaN);
   const ele = Number.isFinite(rawEle) ? rawEle : undefined;
   const time = extra.time ? parseDate(extra.time) : null;
-  /** @type {import('./types.js?v=84f55edf').TrackPoint} */
+  /** @type {import('./types.js?v=f794fad3').TrackPoint} */
   const pt = { lat, lon };
   if (time !== null) pt.time = time;
   if (ele !== undefined) pt.ele = ele;
@@ -160,7 +160,7 @@ function collectGeometry(geometry, props, out) {
 /**
  * Parses an RFC 7946 GeoJSON string (FeatureCollection, Feature, or raw Geometry)
  * into a standard ParsedTrack.
- * @returns {import('./types.js?v=84f55edf').ParsedTrack}
+ * @returns {import('./types.js?v=f794fad3').ParsedTrack}
  */
 export function parseGeoJson(rawText) {
   let root;
@@ -179,13 +179,13 @@ export function parseGeoJson(rawText) {
     description: root.description ? String(root.description) : null,
     activityType: root.activityType ? String(root.activityType) : null,
     network: false,
-    /** @type {import('./types.js?v=84f55edf').Track[]} */
+    /** @type {import('./types.js?v=f794fad3').Track[]} */
     tracks: [],
-    /** @type {import('./types.js?v=84f55edf').Route[]} */
+    /** @type {import('./types.js?v=f794fad3').Route[]} */
     routes: [],
-    /** @type {import('./types.js?v=84f55edf').TrackPoint[]} */
+    /** @type {import('./types.js?v=f794fad3').TrackPoint[]} */
     waypoints: [],
-    /** @type {import('./types.js?v=84f55edf').Area[]} */
+    /** @type {import('./types.js?v=f794fad3').Area[]} */
     areas: [],
   };
 

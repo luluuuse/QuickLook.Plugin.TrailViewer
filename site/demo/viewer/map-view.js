@@ -5,7 +5,7 @@ import {
   revealOffset,
   safeMapRect,
   unionRects,
-} from './map-focus.js?v=84f55edf';
+} from './map-focus.js?v=f794fad3';
 
 const GAP = 12;
 const LAYOUT_CLASSES = ['layout-inline', 'layout-wrapped', 'layout-docked'];

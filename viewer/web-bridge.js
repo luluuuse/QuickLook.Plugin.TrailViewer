@@ -80,6 +80,37 @@ export function isAllowedBridgeEvent(event, mode, currentOrigin, selfWindow, par
 }
 
 /**
+ * Normalizes optional cloud-share metadata attached to a `trailviewer:load` bridge message.
+ * Privacy rule: if either `cloudShare.isPrivate` or `source.isPrivate` is truthy, the track
+ * is strictly marked private (`eligible: false`) regardless of any other flag.
+ * @param {any} rawCloudShare
+ * @param {any} [rawSource]
+ * @returns {{
+ *   optedIn: boolean | null,
+ *   isPrivate: boolean,
+ *   eligible: boolean | null,
+ *   reason: string,
+ *   alreadyContributed: boolean,
+ * }}
+ */
+export function normalizeBridgeCloudShare(rawCloudShare, rawSource = null) {
+  const cs = rawCloudShare && typeof rawCloudShare === 'object' ? rawCloudShare : null;
+  const src = rawSource && typeof rawSource === 'object' ? rawSource : null;
+  const isPrivate = Boolean(cs?.isPrivate || src?.isPrivate);
+  const optedIn = typeof cs?.optedIn === 'boolean' ? cs.optedIn : null;
+  const rawEligible = typeof cs?.eligible === 'boolean'
+    ? cs.eligible
+    : (typeof src?.shareEligible === 'boolean' ? src.shareEligible : null);
+  const eligible = isPrivate ? false : rawEligible;
+  const rawReason = typeof cs?.reason === 'string' && cs.reason.trim()
+    ? cs.reason.trim()
+    : (typeof src?.shareReason === 'string' && src.shareReason.trim() ? src.shareReason.trim() : '');
+  const reason = isPrivate ? (rawReason || 'private_track') : rawReason;
+  const alreadyContributed = !isPrivate && Boolean(cs?.alreadyContributed);
+  return { optedIn, isPrivate, eligible, reason, alreadyContributed };
+}
+
+/**
  * Announces readiness to the extension bridge and waits for a single validated `trailviewer:load` payload.
  * @param {{
  *   mode: 'ext' | 'embed',
@@ -92,8 +123,18 @@ export function isAllowedBridgeEvent(event, mode, currentOrigin, selfWindow, par
  *   format: string,
  *   requestId: string,
  *   source: any,
+ *   cloudShare: {
+ *     optedIn: boolean | null,
+ *     isPrivate: boolean,
+ *     eligible: boolean | null,
+ *     reason: string,
+ *     alreadyContributed: boolean,
+ *   },
  *   ack: (stats?: { points?: number, waypoints?: number }) => void,
  *   fail: (message: string) => void,
+ *   notifyCloudShareChanged: (optedIn: boolean) => void,
+ *   notifyCloudStatus: (info: { status: string, routeName?: string, reason?: string }) => void,
+ *   onCloudShareSync: (handler: (optedIn: boolean) => void) => () => void,
  * }>}
  */
 export function waitForWebBridgeTrack({ mode, timeoutMs = 10000, win = window }) {
@@ -181,6 +222,8 @@ export function waitForWebBridgeTrack({ mode, timeoutMs = 10000, win = window })
         ? String(data.format).toLowerCase()
         : 'kml';
       const fileName = sanitizeBridgeFileName(data.fileName, format);
+      const source = data.source && typeof data.source === 'object' ? data.source : null;
+      const cloudShare = normalizeBridgeCloudShare(data.cloudShare, source);
 
       settled = true;
       cleanup();
@@ -189,7 +232,8 @@ export function waitForWebBridgeTrack({ mode, timeoutMs = 10000, win = window })
         fileName,
         format,
         requestId,
-        source: data.source && typeof data.source === 'object' ? data.source : null,
+        source,
+        cloudShare,
         ack: (stats = {}) => {
           reply(replyTarget, replyOrigin, {
             type: 'trailviewer:ack',
@@ -207,6 +251,36 @@ export function waitForWebBridgeTrack({ mode, timeoutMs = 10000, win = window })
             requestId,
             message: String(message || 'Track parse failed'),
           });
+        },
+        notifyCloudShareChanged: (optedIn) => {
+          reply(replyTarget, replyOrigin, {
+            type: 'trailviewer:cloud-share-changed',
+            optedIn: Boolean(optedIn),
+          });
+        },
+        notifyCloudStatus: (info) => {
+          if (!info || typeof info !== 'object') return;
+          reply(replyTarget, replyOrigin, {
+            type: 'trailviewer:cloud-status',
+            status: String(info.status || ''),
+            routeName: typeof info.routeName === 'string' ? info.routeName : '',
+            reason: typeof info.reason === 'string' ? info.reason : '',
+          });
+        },
+        onCloudShareSync: (handler) => {
+          if (typeof handler !== 'function') return () => {};
+          /** @param {any} syncEvent */
+          const onSyncMessage = (syncEvent) => {
+            if (!isAllowedBridgeEvent(syncEvent, mode, currentOrigin, win, parentWindow)) return;
+            const syncData = syncEvent.data;
+            if (syncData.type !== 'trailviewer:cloud-share') return;
+            if (typeof syncData.optedIn !== 'boolean') return;
+            handler(syncData.optedIn);
+          };
+          win.addEventListener('message', onSyncMessage);
+          return () => {
+            win.removeEventListener('message', onSyncMessage);
+          };
         },
       });
     }

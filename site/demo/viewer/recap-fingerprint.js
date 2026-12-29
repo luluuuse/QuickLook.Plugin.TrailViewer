@@ -1,7 +1,7 @@
 // Compact, shape-preserving route geometry fingerprint & bidirectional point-to-segment matcher
 // for Annual Trail Recap (high-precision ~10m local matching + 250m head/tail privacy trimming for cloud).
 
-import { distanceMeters } from './geo.js?v=84f55edf';
+import { distanceMeters } from './geo.js?v=f794fad3';
 
 export const FINGERPRINT_MIN_POINTS = 8;
 export const FINGERPRINT_MAX_POINTS = 150;

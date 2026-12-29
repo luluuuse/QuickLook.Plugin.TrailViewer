@@ -1,8 +1,8 @@
 // High-craft 9:16 (1080x1920) Canvas 2D poster renderer dispatcher for Annual Trail Recap.
-import { FULL_H, FULL_W, RECAP_FULL_H, RECAP_FULL_W, SKINS, clearRecapRenderCaches, drawHeaderFooter } from './recap-render-core.js?v=84f55edf';
-import { drawCoverCard, drawDistanceCard, drawElevationCard, drawRhythmCard } from './recap-render-atlas.js?v=84f55edf';
-import { drawHardestCard, drawSolarCard, ensureHardestTrackDem } from './recap-render-terrain.js?v=84f55edf';
-import { drawHeartCard, drawPersonaCard } from './recap-render-bio.js?v=84f55edf';
+import { FULL_H, FULL_W, RECAP_FULL_H, RECAP_FULL_W, SKINS, clearRecapRenderCaches, drawHeaderFooter } from './recap-render-core.js?v=f794fad3';
+import { drawCoverCard, drawDistanceCard, drawElevationCard, drawRhythmCard } from './recap-render-atlas.js?v=f794fad3';
+import { drawHardestCard, drawSolarCard, ensureHardestTrackDem } from './recap-render-terrain.js?v=f794fad3';
+import { drawHeartCard, drawPersonaCard } from './recap-render-bio.js?v=f794fad3';
 
 export { RECAP_FULL_W, RECAP_FULL_H, clearRecapRenderCaches, ensureHardestTrackDem };
 

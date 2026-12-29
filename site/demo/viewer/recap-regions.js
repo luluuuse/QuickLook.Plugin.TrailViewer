@@ -1,8 +1,8 @@
 // Pure-offline geographic region, mountain peak, smart naming, and compact map outlines
 // for Annual Trail Recap (zero network requests, lazy-loaded with recap studio).
 
-import { formatElevation, isImperial } from './format.js?v=84f55edf';
-import { getOfflinePeaks, getOfflineRegions } from './recap-peaks.js?v=84f55edf';
+import { formatElevation, isImperial } from './format.js?v=f794fad3';
+import { getOfflinePeaks, getOfflineRegions } from './recap-peaks.js?v=f794fad3';
 import {
   cleanTrackTitle,
   isBannedAdminPlaceName,
@@ -10,7 +10,7 @@ import {
   isGenericTrackTitle,
   isHashOrRandomId,
   sanitizeCloudRouteName,
-} from './track-name-policy.js?v=84f55edf';
+} from './track-name-policy.js?v=f794fad3';
 
 export {
   cleanTrackTitle,
@@ -20,8 +20,8 @@ export {
   sanitizeCloudRouteName,
 };
 
-/** @typedef {import('./recap-peaks.js?v=84f55edf').GazetteerEntry} RegionEntry */
-/** @typedef {import('./recap-peaks.js?v=84f55edf').GazetteerEntry} PeakEntry */
+/** @typedef {import('./recap-peaks.js?v=f794fad3').GazetteerEntry} RegionEntry */
+/** @typedef {import('./recap-peaks.js?v=f794fad3').GazetteerEntry} PeakEntry */
 
 function haversineKm(lat1, lon1, lat2, lon2) {
   const toRad = Math.PI / 180;
