@@ -51,6 +51,18 @@ export const MAX_PITCH = 70;
 export const DEFAULT_BEARING = 0;
 export const ROTATE_BEARING_SENSITIVITY = 0.22;
 export const ROTATE_PITCH_SENSITIVITY = 0.18;
+
+/**
+ * Determines whether a pointerdown event should start 3D camera rotation/pitch.
+ * Supports right-drag, middle-drag (gesture-safe in browsers), and Ctrl/Meta/Shift + left-drag.
+ * @param {{ button?: number, ctrlKey?: boolean, metaKey?: boolean, shiftKey?: boolean } | null | undefined} event
+ * @returns {boolean}
+ */
+export function is3DRotateTrigger(event) {
+  if (!event) return false;
+  if (event.button === 2 || event.button === 1) return true;
+  return event.button === 0 && Boolean(event.ctrlKey || event.metaKey || event.shiftKey);
+}
 const ROTATE_INERTIA_DECAY = 6.5;
 const ROTATE_INERTIA_MIN_START_DEG_PER_SEC = 12;
 const ROTATE_INERTIA_STOP_DEG_PER_SEC = 4;
@@ -1242,9 +1254,10 @@ export function createMap3D() {
       },
       dragRotate: false,
       pitchWithRotate: false,
+      boxZoom: false,
     });
 
-    // Calibrated right-drag (and Ctrl/Meta+left-drag) rotation & pitch for steady 3D control.
+    // Calibrated right-drag, middle-drag (browser-gesture safe), and Ctrl/Meta/Shift+left-drag rotation & pitch.
     const canvas = map.getCanvas();
     interactionAbort = new AbortController();
     const { signal } = interactionAbort;
@@ -1255,6 +1268,13 @@ export function createMap3D() {
 
     canvas.addEventListener('contextmenu', (event) => {
       event.preventDefault();
+    }, { signal });
+    canvas.addEventListener('mousedown', (event) => {
+      // Suppress Windows/Chromium middle-click four-way autoscroll while dragging 3D camera.
+      if (event.button === 1) event.preventDefault();
+    }, { signal });
+    canvas.addEventListener('auxclick', (event) => {
+      if (event.button === 1) event.preventDefault();
     }, { signal });
 
     let rotateMoved = false;
@@ -1356,14 +1376,12 @@ export function createMap3D() {
 
     canvas.addEventListener('pointerdown', (event) => {
       cancelRotateInertia();
-      if (followEnabled && (event.button === 0 || event.button === 2)) {
+      if (followEnabled && (event.button === 0 || event.button === 1 || event.button === 2)) {
         // Pause follow jumpTo() immediately on pointerdown so MapLibre's dragPan handler is never cancelled by map.stop()
         followPointerDown = true;
         cancelFollowIdleRaf();
       }
-      const isRight = event.button === 2;
-      const isModLeft = event.button === 0 && (event.ctrlKey || event.metaKey);
-      if (!isRight && !isModLeft) return;
+      if (!is3DRotateTrigger(event)) return;
       event.preventDefault();
       event.stopPropagation();
       rotating = true;

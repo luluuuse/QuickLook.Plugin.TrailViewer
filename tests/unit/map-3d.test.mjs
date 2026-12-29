@@ -15,6 +15,7 @@ import {
   computeScaleMetrics,
   expandSubdomains,
   formatCompassHeading,
+  is3DRotateTrigger,
   leafletZoomToMapLibre,
   mapLibreZoomToLeaflet,
   normalizeExaggeration,
@@ -329,4 +330,21 @@ test('3D range highlight dims actual track layers and updateTracks refreshes hig
   assert.ok(map3dJs.includes("map.setPaintProperty('tv-range-highlight-line', 'line-color'"));
   assert.ok(map3dJs.includes("map.setPaintProperty('tv-highlight-circle', 'circle-color'"));
   assert.ok(map3dJs.includes("map.setPaintProperty('tv-highlight-circle', 'circle-stroke-color'"));
+});
+
+test('is3DRotateTrigger supports middle-drag, right-drag, and Ctrl/Meta/Shift+left-drag while ignoring plain left-drag', () => {
+  assert.equal(is3DRotateTrigger(null), false);
+  assert.equal(is3DRotateTrigger({ button: 0 }), false);
+  assert.equal(is3DRotateTrigger({ button: 0, altKey: true }), false);
+  assert.equal(is3DRotateTrigger({ button: 1 }), true);
+  assert.equal(is3DRotateTrigger({ button: 2 }), true);
+  assert.equal(is3DRotateTrigger({ button: 0, ctrlKey: true }), true);
+  assert.equal(is3DRotateTrigger({ button: 0, metaKey: true }), true);
+  assert.equal(is3DRotateTrigger({ button: 0, shiftKey: true }), true);
+
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  const map3dJs = fs.readFileSync(path.join(root, 'viewer', 'map-3d.js'), 'utf8');
+  assert.ok(map3dJs.includes('boxZoom: false'));
+  assert.ok(map3dJs.includes("canvas.addEventListener('mousedown'"));
+  assert.ok(map3dJs.includes("canvas.addEventListener('auxclick'"));
 });
