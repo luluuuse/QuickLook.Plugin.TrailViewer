@@ -286,7 +286,23 @@ export function createOverlayExport({
         format,
         side: snapshot.side,
       });
-      postChunked(bytes, name, 'exportdone');
+      if (window.chrome?.webview) {
+        postChunked(bytes, name, 'exportdone');
+      } else {
+        const mime = format === 'svg' ? 'image/svg+xml;charset=utf-8' : 'image/png';
+        const blob = new Blob([bytes], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name;
+        link.rel = 'noopener';
+        link.style.display = 'none';
+        document.body?.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        showToast(t('export.done', { name }), 3500);
+      }
     } catch (error) {
       showToast(t('export.failed', { detail: error.message }), 4000);
     } finally {

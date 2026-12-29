@@ -285,86 +285,147 @@ async function run() {
     await page.click('.editor-exit-guard .editor-btn-danger');
     await page.waitForSelector('body:not(.is-editing)');
 
-    // 8. Overwrite-save + exit refreshes preview state (summary, splits, controls) instead of rolling back
+    // 7c. Standalone browser mode (no QuickLook host) hides host-only KMZ & overwrite options
     await page.click('.toolbox-switch button');
     await page.click('[data-tool="edit"]');
     await page.waitForSelector('body.is-editing #editor-topbar:not([hidden])');
-    const distBeforeOverwrite = await page.evaluate(() => document.querySelector('#info')?.textContent || '');
-    const cropHandle = await page.locator('.editor-crop-overlay .editor-crop-handle').first().boundingBox();
-    await page.mouse.move(cropHandle.x + cropHandle.width / 2, cropHandle.y + cropHandle.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(cropHandle.x + 120, cropHandle.y + cropHandle.height / 2);
-    await page.mouse.up();
-    await page.click('#editor-drawer .editor-btn-success'); // Apply crop (preserves timestamps)
     await page.click('.editor-save-opts-btn');
-    const fmtCheck = await page.evaluate(() => {
+    const browserSaveOpts = await page.evaluate(() => {
       const sel = document.querySelector('.editor-save-format-select');
       const opts = sel ? [...sel.querySelectorAll('option')].map((o) => o.value) : [];
-      return { value: sel?.value, opts };
+      const rows = [...document.querySelectorAll('.editor-save-popover .editor-check-row')];
+      const overwriteRow = rows[1];
+      const kmzRemoteRow = document.querySelector('[data-save-option="kmz-remote"]');
+      return {
+        opts,
+        overwriteHidden: overwriteRow?.hidden === true,
+        kmzRemoteHidden: kmzRemoteRow?.hidden === true,
+      };
     });
-    check('save popover exposes 6 export formats defaulting to gpx',
-      fmtCheck.value === 'gpx' && fmtCheck.opts.join(',') === 'gpx,kml,kmz,geojson,tcx,csv',
-      JSON.stringify(fmtCheck));
-    for (const fmt of ['kml', 'kmz', 'geojson', 'tcx', 'csv']) {
-      await page.selectOption('.editor-save-format-select', fmt);
-      const disabledForFmt = await page.locator('.editor-save-popover input[type="checkbox"]').nth(1).isDisabled();
-      check(`export format ${fmt} disables overwrite original checkbox`, disabledForFmt);
-      if (fmt === 'kmz') {
-        const kmzRemoteState = await page.evaluate(() => {
-          const row = document.querySelector('[data-save-option="kmz-remote"]');
-          const input = row?.querySelector('input[type="checkbox"]');
-          return { visible: Boolean(row && !row.hidden), checked: Boolean(input?.checked) };
-        });
-        check('selecting kmz reveals remote photo packing option unchecked by default',
-          kmzRemoteState.visible && !kmzRemoteState.checked, JSON.stringify(kmzRemoteState));
-      }
-    }
-    await page.selectOption('.editor-save-format-select', 'gpx');
-    const kmzRemoteHiddenOnGpx = await page.evaluate(() =>
-      document.querySelector('[data-save-option="kmz-remote"]')?.hidden === true);
-    check('switching back to gpx hides kmz remote photo option', kmzRemoteHiddenOnGpx);
-    const enabledForGpx = await page.locator('.editor-save-popover input[type="checkbox"]').nth(1).isEnabled();
-    check('switching back to gpx re-enables overwrite original checkbox', enabledForGpx);
-    await page.locator('.editor-save-popover input[type="checkbox"]').nth(1).check();
-    await page.click('#editor-topbar .editor-btn-primary');
-    await page.waitForSelector('#editor-topbar:not(.is-dirty)');
+    check('browser mode hides kmz format, overwrite original and remote photo packing options',
+      browserSaveOpts.opts.join(',') === 'gpx,kml,geojson,tcx,csv'
+      && browserSaveOpts.overwriteHidden
+      && browserSaveOpts.kmzRemoteHidden,
+      JSON.stringify(browserSaveOpts));
     await page.keyboard.press('Escape');
     await page.waitForSelector('body:not(.is-editing)');
-    const distAfterOverwrite = await page.evaluate(() => document.querySelector('#info')?.textContent || '');
-    check('overwrite-save updates preview summary on exit', distAfterOverwrite !== distBeforeOverwrite);
-    const controlCountsAfterOverwrite = await page.evaluate(() => ({
-      pins: document.querySelectorAll('.pins-switch').length,
-      overview: document.querySelectorAll('.waypoint-overview-switch').length,
-    }));
-    check('overwrite-save exit does not duplicate waypoint/list controls',
-      controlCountsAfterOverwrite.pins <= 1 && controlCountsAfterOverwrite.overview <= 1,
-      JSON.stringify(controlCountsAfterOverwrite));
-    await page.click('.split-toggle');
-    await page.waitForFunction(() => document.querySelectorAll('#splits tbody tr').length > 0);
-    const splitCountAfter = await page.evaluate(() => document.querySelectorAll('#splits tbody tr').length);
-    check('overwrite-save refreshes splits table with updated distance', splitCountAfter > 0 && splitCountAfter < 16);
-    await page.click('.split-toggle');
 
-    // 9. KML source defaults to KML export, allows same-format overwrite with note, and blocks cross-format overwrite
+    // 8. Overwrite-save + exit (QuickLook host mode) refreshes preview state instead of rolling back
+    const hostContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const hostPage = await hostContext.newPage();
+    await hostPage.addInitScript(() => {
+      const listeners = [];
+      let pendingName = 'track.gpx';
+      window.chrome = window.chrome || {};
+      window.chrome.webview = {
+        addEventListener(type, fn) {
+          if (type === 'message') listeners.push(fn);
+        },
+        postMessage(message) {
+          if (typeof message !== 'string') return;
+          if (message.startsWith('trackbegin\t')) {
+            const parts = message.split('\t');
+            pendingName = decodeURIComponent(parts[4] || 'track.gpx');
+          } else if (message.startsWith('trackdone\t')) {
+            const id = message.split('\t')[1];
+            const reply = `trackSaveResult\t${id}\t0\t${encodeURIComponent(pendingName)}\t`;
+            setTimeout(() => listeners.forEach((fn) => fn({ data: reply })), 0);
+          }
+        },
+      };
+    });
+    try {
+      await openViewer(hostPage, base, 'track-time-ele.gpx');
+      await waitForLayout(hostPage);
+      await hostPage.click('.toolbox-switch button');
+      await hostPage.click('[data-tool="edit"]');
+      await hostPage.waitForSelector('body.is-editing #editor-topbar:not([hidden])');
+      const distBeforeOverwrite = await hostPage.evaluate(() => document.querySelector('#info')?.textContent || '');
+      const cropHandle = await hostPage.locator('.editor-crop-overlay .editor-crop-handle').first().boundingBox();
+      await hostPage.mouse.move(cropHandle.x + cropHandle.width / 2, cropHandle.y + cropHandle.height / 2);
+      await hostPage.mouse.down();
+      await hostPage.mouse.move(cropHandle.x + 120, cropHandle.y + cropHandle.height / 2);
+      await hostPage.mouse.up();
+      await hostPage.click('#editor-drawer .editor-btn-success'); // Apply crop (preserves timestamps)
+      await hostPage.click('.editor-save-opts-btn');
+      const fmtCheck = await hostPage.evaluate(() => {
+        const sel = document.querySelector('.editor-save-format-select');
+        const opts = sel ? [...sel.querySelectorAll('option')].map((o) => o.value) : [];
+        return { value: sel?.value, opts };
+      });
+      check('save popover exposes 6 export formats defaulting to gpx',
+        fmtCheck.value === 'gpx' && fmtCheck.opts.join(',') === 'gpx,kml,kmz,geojson,tcx,csv',
+        JSON.stringify(fmtCheck));
+      for (const fmt of ['kml', 'kmz', 'geojson', 'tcx', 'csv']) {
+        await hostPage.selectOption('.editor-save-format-select', fmt);
+        const disabledForFmt = await hostPage.locator('.editor-save-popover input[type="checkbox"]').nth(1).isDisabled();
+        check(`export format ${fmt} disables overwrite original checkbox`, disabledForFmt);
+        if (fmt === 'kmz') {
+          const kmzRemoteState = await hostPage.evaluate(() => {
+            const row = document.querySelector('[data-save-option="kmz-remote"]');
+            const input = row?.querySelector('input[type="checkbox"]');
+            return { visible: Boolean(row && !row.hidden), checked: Boolean(input?.checked) };
+          });
+          check('selecting kmz reveals remote photo packing option unchecked by default',
+            kmzRemoteState.visible && !kmzRemoteState.checked, JSON.stringify(kmzRemoteState));
+        }
+      }
+      await hostPage.selectOption('.editor-save-format-select', 'gpx');
+      const kmzRemoteHiddenOnGpx = await hostPage.evaluate(() =>
+        document.querySelector('[data-save-option="kmz-remote"]')?.hidden === true);
+      check('switching back to gpx hides kmz remote photo option', kmzRemoteHiddenOnGpx);
+      const enabledForGpx = await hostPage.locator('.editor-save-popover input[type="checkbox"]').nth(1).isEnabled();
+      check('switching back to gpx re-enables overwrite original checkbox', enabledForGpx);
+      await hostPage.locator('.editor-save-popover input[type="checkbox"]').nth(1).check();
+      await hostPage.click('#editor-topbar .editor-btn-primary');
+      await hostPage.waitForSelector('#editor-topbar:not(.is-dirty)');
+      await hostPage.keyboard.press('Escape');
+      await hostPage.waitForSelector('body:not(.is-editing)');
+      const distAfterOverwrite = await hostPage.evaluate(() => document.querySelector('#info')?.textContent || '');
+      check('overwrite-save updates preview summary on exit', distAfterOverwrite !== distBeforeOverwrite);
+      const controlCountsAfterOverwrite = await hostPage.evaluate(() => ({
+        pins: document.querySelectorAll('.pins-switch').length,
+        overview: document.querySelectorAll('.waypoint-overview-switch').length,
+      }));
+      check('overwrite-save exit does not duplicate waypoint/list controls',
+        controlCountsAfterOverwrite.pins <= 1 && controlCountsAfterOverwrite.overview <= 1,
+        JSON.stringify(controlCountsAfterOverwrite));
+      await hostPage.click('.split-toggle');
+      await hostPage.waitForFunction(() => document.querySelectorAll('#splits tbody tr').length > 0);
+      const splitCountAfter = await hostPage.evaluate(() => document.querySelectorAll('#splits tbody tr').length);
+      check('overwrite-save refreshes splits table with updated distance', splitCountAfter > 0 && splitCountAfter < 16);
+      await hostPage.click('.split-toggle');
+
+      // 9. KML source defaults to KML export, allows same-format overwrite with note, and blocks cross-format overwrite
+      await openViewer(hostPage, base, 'kml-photos.kml');
+      await waitForLayout(hostPage);
+      await hostPage.click('.toolbox-switch button');
+      await hostPage.click('[data-tool="edit"]');
+      await hostPage.waitForSelector('body.is-editing #editor-topbar:not([hidden])');
+      await hostPage.click('.editor-save-opts-btn');
+      const kmlDefaultFmt = await hostPage.locator('.editor-save-format-select').inputValue();
+      check('KML source defaults export format to kml', kmlDefaultFmt === 'kml');
+      const kmlOverwriteEnabled = await hostPage.locator('.editor-save-popover input[type="checkbox"]').nth(1).isEnabled();
+      check('KML source enables overwrite original checkbox for kml export', kmlOverwriteEnabled);
+      await hostPage.locator('.editor-save-popover input[type="checkbox"]').nth(1).check();
+      const kmlNoteVisible = await hostPage.evaluate(() => {
+        const note = document.querySelector('[data-save-option="overwrite-kml-note"]');
+        return Boolean(note && !note.hidden);
+      });
+      check('checking overwrite on KML shows rebuild notice', kmlNoteVisible);
+      await hostPage.selectOption('.editor-save-format-select', 'gpx');
+      const crossFormatDisabled = await hostPage.locator('.editor-save-popover input[type="checkbox"]').nth(1).isDisabled();
+      check('switching KML source to gpx export disables overwrite original checkbox', crossFormatDisabled);
+    } finally {
+      await hostContext.close();
+    }
+
+    // Reopen kml-photos.kml on browser page for subsequent layout & editing checks
     await openViewer(page, base, 'kml-photos.kml');
     await waitForLayout(page);
     await page.click('.toolbox-switch button');
     await page.click('[data-tool="edit"]');
     await page.waitForSelector('body.is-editing #editor-topbar:not([hidden])');
-    await page.click('.editor-save-opts-btn');
-    const kmlDefaultFmt = await page.locator('.editor-save-format-select').inputValue();
-    check('KML source defaults export format to kml', kmlDefaultFmt === 'kml');
-    const kmlOverwriteEnabled = await page.locator('.editor-save-popover input[type="checkbox"]').nth(1).isEnabled();
-    check('KML source enables overwrite original checkbox for kml export', kmlOverwriteEnabled);
-    await page.locator('.editor-save-popover input[type="checkbox"]').nth(1).check();
-    const kmlNoteVisible = await page.evaluate(() => {
-      const note = document.querySelector('[data-save-option="overwrite-kml-note"]');
-      return Boolean(note && !note.hidden);
-    });
-    check('checking overwrite on KML shows rebuild notice', kmlNoteVisible);
-    await page.selectOption('.editor-save-format-select', 'gpx');
-    const crossFormatDisabled = await page.locator('.editor-save-popover input[type="checkbox"]').nth(1).isDisabled();
-    check('switching KML source to gpx export disables overwrite original checkbox', crossFormatDisabled);
 
     // 10. Narrow window edit topbar avoids overlapping top-right tools and zoom controls
     for (const width of [780, 420]) {

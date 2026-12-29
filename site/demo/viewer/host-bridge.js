@@ -239,6 +239,41 @@ export function createHostBridge() {
   }
 
   /**
+   * Triggers a standalone browser file download when no desktop host is attached.
+   * @param {string} outName
+   * @param {string} text
+   * @param {string} format
+   * @returns {boolean}
+   */
+  function triggerBrowserDownload(outName, text, format) {
+    if (typeof document === 'undefined'
+      || typeof Blob === 'undefined'
+      || typeof URL === 'undefined'
+      || typeof URL.createObjectURL !== 'function') {
+      return false;
+    }
+    const mimeByFormat = {
+      gpx: 'application/gpx+xml;charset=utf-8',
+      kml: 'application/vnd.google-earth.kml+xml;charset=utf-8',
+      geojson: 'application/geo+json;charset=utf-8',
+      tcx: 'application/vnd.garmin.tcx+xml;charset=utf-8',
+      csv: 'text/csv;charset=utf-8',
+    };
+    const blob = new Blob([text], { type: mimeByFormat[format] || 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = outName || 'track.gpx';
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body?.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+  }
+
+  /**
    * Sends a serialized track payload in chunks to the host for saving.
    * @param {{ id: string, fileName: string, xml?: string, content?: string, format?: string, overwrite?: boolean, packRemoteImages?: boolean, onProgress?: ((info: { completed: number, total: number, failed: number }) => void) | null }} opts
    */
@@ -252,11 +287,17 @@ export function createHostBridge() {
     packRemoteImages = false,
     onProgress = null,
   }) {
-    if (!hasHost) {
-      return Promise.resolve({ ok: true, cancelled: false, path: fileName, detail: 'browser-preview' });
-    }
     const safeFormat = String(format || 'gpx').toLowerCase();
     const text = content ?? xml ?? '';
+    if (!hasHost) {
+      const downloaded = triggerBrowserDownload(fileName, text, safeFormat);
+      return Promise.resolve({
+        ok: true,
+        cancelled: false,
+        path: fileName,
+        detail: downloaded ? 'browser-download' : 'browser-preview',
+      });
+    }
     const effectiveOverwrite = (safeFormat === 'gpx' || safeFormat === 'kml' || safeFormat === 'kmz')
       && Boolean(overwrite);
     const effectivePackRemote = safeFormat === 'kmz' && Boolean(packRemoteImages);

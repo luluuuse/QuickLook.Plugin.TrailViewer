@@ -40,6 +40,7 @@ const RAIL_TOOLS = [
  *   getProfileState: () => any,
  *   getSourceFormat?: (() => string) | null,
  *   isGpxSource?: () => boolean,
+ *   supportsHostSave?: boolean,
  *   onSaveTrack: (opts: { id: string, fileName: string, xml: string, content?: string, format?: string, overwrite: boolean, packRemoteImages?: boolean, onProgress?: (info: { completed: number, total: number, failed: number }) => void }) => Promise<any>,
  *   onListSiblingTracks?: (() => Promise<Array<{ name: string, size: number }>>) | null,
  *   onImportExternalTrack?: ((opts: { mode?: string, name?: string }) => Promise<any>) | null,
@@ -65,6 +66,7 @@ export function createEditorShell({
   getProfileState,
   getSourceFormat = null,
   isGpxSource = () => true,
+  supportsHostSave = true,
   onSaveTrack,
   onListSiblingTracks = null,
   onImportExternalTrack = null,
@@ -911,10 +913,15 @@ export function createEditorShell({
     if (!savePopover) return;
     savePopover.textContent = '';
 
+    const availableFormats = supportsHostSave
+      ? EXPORT_FORMATS
+      : EXPORT_FORMATS.filter((item) => item.id !== 'kmz');
+    if (!supportsHostSave && exportFormat === 'kmz') exportFormat = 'kml';
+
     const fmtRow = el('label', 'editor-save-format-row');
     const fmtLabel = el('span', 'editor-save-format-label', t('editor.save.format'));
     const fmtSelect = el('select', 'editor-save-format-select');
-    for (const item of EXPORT_FORMATS) {
+    for (const item of availableFormats) {
       const opt = el('option', '', item.label);
       opt.value = item.id;
       if (item.id === exportFormat) opt.selected = true;
@@ -952,15 +959,17 @@ export function createEditorShell({
     kmzRemoteRow.append(kmzRemoteCheck, el('span', '', t('editor.save.kmzPackRemote')));
 
     const syncSavePopoverState = () => {
+      if (!supportsHostSave && exportFormat === 'kmz') exportFormat = 'kml';
       const isGpxFmt = exportFormat === 'gpx';
-      const isKmzFmt = exportFormat === 'kmz';
+      const isKmzFmt = supportsHostSave && exportFormat === 'kmz';
       const srcFmt = resolveSourceFormat();
-      const isOverwritableSource = srcFmt === 'gpx' || srcFmt === 'kml' || srcFmt === 'kmz';
+      const isOverwritableSource = supportsHostSave && (srcFmt === 'gpx' || srcFmt === 'kml' || srcFmt === 'kmz');
       wfCheck.disabled = !isGpxFmt;
       wfRow.classList.toggle('is-disabled', !isGpxFmt);
 
-      const allowOverwrite = isOverwritableSource && exportFormat === srcFmt;
+      const allowOverwrite = supportsHostSave && isOverwritableSource && exportFormat === srcFmt;
       if (!allowOverwrite) overwriteOriginal = false;
+      owRow.hidden = !supportsHostSave;
       owCheck.checked = allowOverwrite && overwriteOriginal;
       owCheck.disabled = !allowOverwrite;
       owRow.classList.toggle('is-disabled', !allowOverwrite);
@@ -975,6 +984,7 @@ export function createEditorShell({
       tcxNote.hidden = !showTcxNote;
 
       kmzRemoteRow.hidden = !isKmzFmt;
+      if (!isKmzFmt) packRemoteImages = false;
       kmzRemoteCheck.checked = packRemoteImages;
       syncSaveButtonLabel();
     };
@@ -1059,7 +1069,10 @@ export function createEditorShell({
       const srcFmt = resolveSourceFormat();
       const savingVersion = store.getVersion();
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        const fmtMeta = EXPORT_FORMATS.find((item) => item.id === exportFormat) || EXPORT_FORMATS[0];
+        const availableFormats = supportsHostSave
+          ? EXPORT_FORMATS
+          : EXPORT_FORMATS.filter((item) => item.id !== 'kmz');
+        const fmtMeta = availableFormats.find((item) => item.id === exportFormat) || availableFormats[0];
         const fmt = fmtMeta.id;
         if (fmt === 'gpx' && watchFriendly) {
           const warn = findGarminWaypointWarnings(current.waypoints);
@@ -1073,7 +1086,9 @@ export function createEditorShell({
         saveSequence += 1;
         const id = `save-${saveSequence}`;
         const fileName = `${baseName}-edited${fmtMeta.ext}`;
-        const allowOverwrite = (srcFmt === 'gpx' || srcFmt === 'kml' || srcFmt === 'kmz') && fmt === srcFmt;
+        const allowOverwrite = supportsHostSave
+          && (srcFmt === 'gpx' || srcFmt === 'kml' || srcFmt === 'kmz')
+          && fmt === srcFmt;
         const didOverwrite = attempt === 0 && allowOverwrite && overwriteOriginal;
         const result = await onSaveTrack({
           id,
@@ -1082,7 +1097,7 @@ export function createEditorShell({
           content,
           format: fmt,
           overwrite: didOverwrite,
-          packRemoteImages: fmt === 'kmz' && packRemoteImages,
+          packRemoteImages: supportsHostSave && fmt === 'kmz' && packRemoteImages,
           onProgress: (info) => {
             if (mySession !== sessionId || !store.isActive()) return;
             lastProgress = info;
@@ -1629,7 +1644,8 @@ export function createEditorShell({
     sessionId += 1;
     isSaving = false;
     if (saveBtn) saveBtn.disabled = false;
-    exportFormat = resolveSourceFormat() || 'gpx';
+    const initialFmt = resolveSourceFormat() || 'gpx';
+    exportFormat = !supportsHostSave && initialFmt === 'kmz' ? 'kml' : initialFmt;
     overwriteOriginal = false;
     syncSaveButtonLabel();
     packRemoteImages = false;

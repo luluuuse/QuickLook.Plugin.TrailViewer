@@ -415,3 +415,57 @@ test('trackImportChunk dynamically expands when total grows past chunk 0 estimat
   assert.equal(res.name, 'demo.kmz');
   assert.equal(res.text, '<gpx></gpx>');
 });
+
+test('saveTrackGpx triggers browser download when running without QuickLook host', async () => {
+  const prevWindow = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevCreateObjectUrl = URL.createObjectURL;
+  const prevRevokeObjectUrl = URL.revokeObjectURL;
+  const clicks = [];
+  const createdUrls = [];
+
+  globalThis.window = {};
+  globalThis.document = {
+    body: { append() {} },
+    createElement(tag) {
+      assert.equal(tag, 'a');
+      return {
+        href: '',
+        download: '',
+        rel: '',
+        style: {},
+        click() { clicks.push({ href: this.href, download: this.download }); },
+        remove() {},
+      };
+    },
+  };
+  URL.createObjectURL = (blob) => {
+    createdUrls.push(blob);
+    return 'blob:test-track-url';
+  };
+  URL.revokeObjectURL = () => {};
+
+  try {
+    const browserBridge = createHostBridge();
+    assert.equal(browserBridge.hasHost, false);
+    const res = await browserBridge.saveTrackGpx({
+      id: 'save-1',
+      fileName: 'loop-edited.kml',
+      content: '<kml/>',
+      format: 'kml',
+    });
+    assert.deepEqual(res, {
+      ok: true,
+      cancelled: false,
+      path: 'loop-edited.kml',
+      detail: 'browser-download',
+    });
+    assert.deepEqual(clicks, [{ href: 'blob:test-track-url', download: 'loop-edited.kml' }]);
+    assert.equal(createdUrls.length, 1);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDoc;
+    URL.createObjectURL = prevCreateObjectUrl;
+    URL.revokeObjectURL = prevRevokeObjectUrl;
+  }
+});

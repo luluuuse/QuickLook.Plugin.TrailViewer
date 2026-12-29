@@ -94,11 +94,12 @@ import { estimateTimezoneHours } from './geo.js';
 import { coordinateTargets } from './coordinates.js';
 import { createHostBridge } from './host-bridge.js';
 import { createTestApi } from './test-api.js';
+import { getWebBridgeMode, waitForWebBridgeTrack } from './web-bridge.js';
 
 const L = window.L;
 const params = new URLSearchParams(location.search);
 const src = params.get('src');
-const fileName = params.get('name') || fileNameFromSource(src);
+let fileName = params.get('name') || fileNameFromSource(src);
 const appVersion = params.get('ver') || '';
 const timing = {
   /** @type {number | null} */
@@ -251,6 +252,25 @@ function showError(text, activityDetails = null) {
   box.replaceChildren(...nodes);
   box.hidden = false;
   post(`error:${text}`);
+}
+
+function showBridgeWaiting() {
+  document.body.classList.remove('failed');
+  const box = document.getElementById('message');
+  if (!box) return;
+  box.classList.remove('has-activity-summary');
+  box.replaceChildren(
+    el('h1', null, t('webBridge.waitingTitle')),
+    el('p', 'detail', t('webBridge.waitingDetail')),
+  );
+  box.hidden = false;
+}
+
+function hideMessageBox() {
+  const box = document.getElementById('message');
+  if (!box) return;
+  box.hidden = true;
+  box.replaceChildren();
 }
 
 const pointPopup = (point, title, close) => renderPointPopup(point, title, el, close);
@@ -1142,20 +1162,36 @@ async function main() {
   initTheme(params);
   initUnitSystem(params);
   applyPageLanguage();
-  if (!src) {
-    showError(t('error.noFile'));
-    return;
-  }
   let bytes;
-  try {
-    const response = await fetch(src);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    // FIT is binary. Reading the response as bytes first also lets a FIT file keep working if it was renamed;
-    // GPX and KML are decoded only after the FIT signature check fails.
-    bytes = new Uint8Array(await response.arrayBuffer());
-  } catch (e) {
-    showError(t('error.read', { detail: e.message }));
-    return;
+  let bridgeSession = null;
+  if (!src) {
+    const bridgeMode = !hasQuickLookHost ? getWebBridgeMode(params) : null;
+    if (!bridgeMode) {
+      showError(t('error.noFile'));
+      return;
+    }
+    showBridgeWaiting();
+    try {
+      bridgeSession = await waitForWebBridgeTrack({ mode: bridgeMode, timeoutMs: 10000 });
+      bytes = bridgeSession.bytes;
+      fileName = bridgeSession.fileName;
+      renderInfo.setFileName(fileName);
+      hideMessageBox();
+    } catch {
+      showError(t('webBridge.timeout'));
+      return;
+    }
+  } else {
+    try {
+      const response = await fetch(src);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      // FIT is binary. Reading the response as bytes first also lets a FIT file keep working if it was renamed;
+      // GPX and KML are decoded only after the FIT signature check fails.
+      bytes = new Uint8Array(await response.arrayBuffer());
+    } catch (e) {
+      showError(t('error.read', { detail: e.message }));
+      return;
+    }
   }
   let gpx;
   let routeModel;
@@ -1201,9 +1237,15 @@ async function main() {
     timing.parseMs = performance.now() - started;
   } catch (e) {
     const fitDetails = e?.name === 'FitError' && e.code === 'noGps' ? e.details : null;
-    showError(formatTrackParseError(e), fitDetails);
+    const message = formatTrackParseError(e);
+    bridgeSession?.fail(message);
+    showError(message, fitDetails);
     return;
   }
+  bridgeSession?.ack({
+    points: summary.points,
+    waypoints: summary.waypoints,
+  });
   const initialTargets = coordinateTargets(gpx);
   const initialAnchor = initialTargets.start || initialTargets.center;
   setTrackTimezoneByLongitude(initialAnchor?.lon, /** @type {any} */ (initialAnchor?.lat));
@@ -1475,7 +1517,7 @@ async function main() {
       syncPreferences();
     },
     openExternal,
-    attachmentItems: photoAttachments,
+    attachmentItems: hasQuickLookHost ? photoAttachments : [],
     onExportAttachments: (includeExternal, onProgress) =>
       attachmentExporter.exportAll(photoAttachments, includeExternal, onProgress),
     exportAvailable: overlayExport.available,

@@ -765,6 +765,13 @@ export function createCompareSession(deps) {
             bytes: new Uint8Array(await file.arrayBuffer()),
           })));
           await addComparisonItems(entries);
+          if (mode === 'recap') {
+            if (comparisonTracks.length >= RECAP_MIN_OVERLAY_TRACKS) {
+              await openAnnualRecap();
+            } else {
+              showToast(t('recap.pickMoreHint', { need: RECAP_MIN_OVERLAY_TRACKS - comparisonTracks.length }), 3500);
+            }
+          }
         } catch (err) {
           const detail = err?.name === 'FitError' ? formatTrackParseError(err) : (err?.message || String(err));
           showToast(t('compare.failed', { detail }), 4000);

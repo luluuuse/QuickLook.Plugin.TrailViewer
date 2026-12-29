@@ -260,6 +260,7 @@ export function createEditorSession(deps) {
               return match ? match[1].toLowerCase() : '';
             },
             isGpxSource: () => /\.gpx$/i.test((ctx.fileName || ctx.src || '').split(/[?#]/)[0]),
+            supportsHostSave: hasQuickLookHost,
             onSaveTrack: ({ id, fileName: outName, xml, content, format, overwrite, packRemoteImages, onProgress }) =>
               hostBridge.saveTrackGpx({
                 id,
