@@ -1,7 +1,7 @@
-import { distanceMeters } from './geo.js';
-import { parseXml } from './gpx.js';
-import { t } from './i18n.js';
-import { isValidHeartRate } from './track-analysis.js';
+import { distanceMeters } from './geo.js?v=84f55edf';
+import { parseXml } from './gpx.js?v=84f55edf';
+import { t } from './i18n.js?v=84f55edf';
+import { isValidHeartRate } from './track-analysis.js?v=84f55edf';
 
 export class TcxError extends Error {
   constructor(message) {
@@ -75,7 +75,7 @@ function parseTrackElement(trackEl) {
     const hrNode = firstChild(tp, 'HeartRateBpm');
     const hrRaw = hrNode ? parseFinite(childText(hrNode, 'Value')) : null;
     const heartRate = hrRaw !== null && isValidHeartRate(hrRaw) ? Math.round(hrRaw) : null;
-    /** @type {import('./types.js').TrackPoint} */
+    /** @type {import('./types.js?v=84f55edf').TrackPoint} */
     const pt = {
       lat: pos.lat,
       lon: pos.lon,
@@ -91,7 +91,7 @@ function parseTrackElement(trackEl) {
 /**
  * Parses an already-parsed Garmin TCX XML Document into a standard ParsedTrack.
  * Supports both `<Activities>/<Activity>` and `<Courses>/<Course>` (including `<CoursePoint>`).
- * @returns {import('./types.js').ParsedTrack}
+ * @returns {import('./types.js?v=84f55edf').ParsedTrack}
  */
 export function parseTcxDocument(doc) {
   const root = doc?.documentElement;
@@ -168,7 +168,7 @@ export function parseTcxDocument(doc) {
       const description = childText(cp, 'Notes') || null;
       const time = parseDate(childText(cp, 'Time'));
       const ele = parseFinite(childText(cp, 'AltitudeMeters'));
-      /** @type {import('./types.js').TrackPoint} */
+      /** @type {import('./types.js?v=84f55edf').TrackPoint} */
       const wpt = {
         lat: pos.lat,
         lon: pos.lon,
@@ -198,7 +198,7 @@ export function parseTcxDocument(doc) {
   };
 }
 
-/** @returns {import('./types.js').ParsedTrack} */
+/** @returns {import('./types.js?v=84f55edf').ParsedTrack} */
 export function parseTcx(xmlText) {
   return parseTcxDocument(parseXml(xmlText));
 }

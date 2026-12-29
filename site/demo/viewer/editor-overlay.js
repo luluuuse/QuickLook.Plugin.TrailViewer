@@ -1,12 +1,12 @@
-import { FEET_PER_METER, isImperial } from './format.js';
-import { distanceMeters } from './geo.js';
-import { symbolMarkup } from './icons.js';
-import { SNAP_PIXELS, chooseSnap } from './measure.js';
-import { createSnapReticleMarker } from './snap-indicator.js';
-import { createPointIndex } from './spatial.js';
-import { sliceRouteByDistance } from './track-analysis.js';
-import { createAdaptiveCanvas } from './track-layer.js';
-import { SPLIT_COLORS, detectAnomalyPoints, normalizedTracks, trackTotalDistance } from './track-ops.js';
+import { FEET_PER_METER, isImperial } from './format.js?v=84f55edf';
+import { distanceMeters } from './geo.js?v=84f55edf';
+import { symbolMarkup } from './icons.js?v=84f55edf';
+import { SNAP_PIXELS, chooseSnap } from './measure.js?v=84f55edf';
+import { createSnapReticleMarker } from './snap-indicator.js?v=84f55edf';
+import { createPointIndex } from './spatial.js?v=84f55edf';
+import { sliceRouteByDistance } from './track-analysis.js?v=84f55edf';
+import { createAdaptiveCanvas } from './track-layer.js?v=84f55edf';
+import { SPLIT_COLORS, detectAnomalyPoints, normalizedTracks, trackTotalDistance } from './track-ops.js?v=84f55edf';
 
 function readEditorToken(name, fallback) {
   if (typeof document === 'undefined' || !document.documentElement) return fallback;

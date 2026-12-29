@@ -1,6 +1,6 @@
-import { distanceMeters } from './geo.js';
-import { findTrackGaps } from './track-analysis.js';
-import { clearSummaryMetadata, cloneParsedTrack, clonePoint, ensureTracksMutable, interpolatePoint, minDistanceToSegments, nearestProjectionOnSegments, normalizedTracks, trackTotalDistance } from './track-ops-core.js';
+import { distanceMeters } from './geo.js?v=84f55edf';
+import { findTrackGaps } from './track-analysis.js?v=84f55edf';
+import { clearSummaryMetadata, cloneParsedTrack, clonePoint, ensureTracksMutable, interpolatePoint, minDistanceToSegments, nearestProjectionOnSegments, normalizedTracks, trackTotalDistance } from './track-ops-core.js?v=84f55edf';
 
 function pruneWaypointsByCrop(waypoints, originalSegments, keptSegments, fromMeters, toMeters) {
   if (!Array.isArray(waypoints) || waypoints.length === 0) return waypoints;
@@ -22,7 +22,7 @@ function pruneWaypointsBySegments(waypoints, removedSegments, keptSegments) {
   });
 }
 
-/** @param {import('./types.js').ParsedTrack} parsed */
+/** @param {import('./types.js?v=84f55edf').ParsedTrack} parsed */
 
 export function cropTrack(parsed, fromMeters, toMeters) {
   const next = cloneParsedTrack(parsed);
@@ -97,7 +97,7 @@ function renumberSplitTracks(tracks, fallbackBaseName) {
 
 /**
  * Splits a ParsedTrack at cumulative distance splitMeters into separate tracks.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {number} splitMeters
  */
 export function splitTrackAt(parsed, splitMeters) {
@@ -163,7 +163,7 @@ export function splitTrackAt(parsed, splitMeters) {
 
 /**
  * Removes a track by index when more than one track exists.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {number} trackIndex
  */
 export function deleteTrackSegment(parsed, trackIndex) {
@@ -212,7 +212,7 @@ export const ANOMALY_SENSITIVITY_PRESETS = Object.freeze({
  * Returns anomaly points detected by speed jumps (when timestamps exist) and geometric
  * out-and-back spikes (works even on untimed tracks).
  * For an isolated A -> B -> C spike where A -> C is plausible, only B is flagged.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {{ sensitivity?: 'strict' | 'standard' | 'relaxed' }} [options]
  */
 export function detectAnomalyPoints(parsed, options = {}) {
@@ -337,7 +337,7 @@ export function detectAnomalyPoints(parsed, options = {}) {
 
 /**
  * Removes detected GPS drift/anomaly points unless their key is in excludedKeys.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {Set<string>} [excludedKeys]
  * @param {{ sensitivity?: 'strict' | 'standard' | 'relaxed' }} [options]
  */
@@ -388,7 +388,7 @@ function stripTimestamps(points) {
 
 /**
  * Reverses track direction; clears timestamps to prevent backwards time.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  */
 export function reverseTrack(parsed) {
   const next = cloneParsedTrack(parsed);
@@ -414,7 +414,7 @@ export function reverseTrack(parsed) {
 
 /**
  * Appends a reversed copy of the track to create an out-and-back route.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  */
 export function makeOutAndBack(parsed) {
   const next = cloneParsedTrack(parsed);
@@ -453,7 +453,7 @@ function endpointSegments(sourceTracks) {
 
 /**
  * Returns true if the track has at least 2 points and its start and end points are within thresholdMeters.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {number} [thresholdMeters]
  */
 export function isTrackClosedLoop(parsed, thresholdMeters = 50) {
@@ -469,7 +469,7 @@ export function isTrackClosedLoop(parsed, thresholdMeters = 50) {
 
 /**
  * Closes a loop by connecting the last point back to the first point.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  */
 export function closeLoop(parsed) {
   const next = cloneParsedTrack(parsed);
@@ -496,7 +496,7 @@ export function closeLoop(parsed) {
 /**
  * Merges all tracks/segments into one continuous track segment.
  * Reorders timestamped segments if out-of-order and reports max gap across segment joins.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  */
 export function mergeTrackSegments(parsed) {
   const next = cloneParsedTrack(parsed);
@@ -578,7 +578,7 @@ export function mergeTrackSegments(parsed) {
 
 /**
  * Rotates a closed loop so its start/end sits at the point closest to alongMeters.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {number} alongMeters
  */
 export function rotateLoopStart(parsed, alongMeters) {
@@ -682,7 +682,7 @@ function douglasPeucker(points, toleranceMeters) {
 
 /**
  * Simplifies all segments using iterative Douglas-Peucker within toleranceMeters.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {number} [toleranceMeters]
  */
 export function simplifyTrack(parsed, toleranceMeters = 5) {
@@ -715,7 +715,7 @@ export function moveTrackVertex(parsed, flatSegIndex, ptIndex, lat, lon) {
 
 /**
  * Inserts a vertex after afterIndex in the flattened segment list.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {number} flatSegIndex
  * @param {number} afterIndex
  * @param {number} lat
@@ -746,7 +746,7 @@ export function insertTrackVertex(parsed, flatSegIndex, afterIndex, lat, lon, el
 
 /**
  * Deletes a vertex in the flattened segment list (keeps at least 2 points).
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {number} flatSegIndex
  * @param {number} ptIndex
  */
@@ -760,7 +760,7 @@ export function deleteTrackVertex(parsed, flatSegIndex, ptIndex) {
 
 /**
  * Removes track points inside lat/lon bounds while keeping at least one valid segment (>= 2 points).
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {{ south: number, west: number, north: number, east: number }} bounds
  */
 export function eraseTrackPointsInBounds(parsed, bounds) {
@@ -856,7 +856,7 @@ function clearSegmentTimestamps(seg) {
  *    distance when both anchors have elevation.
  * 2) Exactly one end snapped to the first or last point of a segment -> extend that segment without fabricating ele.
  * 3) Otherwise -> append drawn points as a new segment.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {Array<{ lat: number, lon: number, ele?: number }>} drawnPoints
  * @param {{ startSnap?: { flatSegIndex: number, ptIndex: number, segT?: number } | null, endSnap?: { flatSegIndex: number, ptIndex: number, segT?: number } | null }} [options]
  */
@@ -1019,8 +1019,8 @@ function waypointSignature(wpt) {
  * Appends tracks/segments and deduplicated waypoints from an external parsed GPX/KML into the current track.
  * When mergeIntoSingle is true, matches the closest endpoint pair (auto-reversing the incoming track if needed);
  * if all endpoint pairs are farther than maxMergeGapMeters, keeps segments separate to avoid cross-map straight lines.
- * @param {import('./types.js').ParsedTrack} currentParsed
- * @param {import('./types.js').ParsedTrack} incomingParsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} currentParsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} incomingParsed
  * @param {{ mergeIntoSingle?: boolean, mergeWaypoints?: boolean, maxMergeGapMeters?: number }} [options]
  */
 export function appendExternalTrack(
@@ -1179,6 +1179,6 @@ export function appendExternalTrack(
 /**
  * Reorders waypoints along cumulative track distance, placing far off-track waypoints (> offTrackThresholdMeters)
  * at the end while preserving their relative order.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {{ offTrackThresholdMeters?: number }} [options]
  */

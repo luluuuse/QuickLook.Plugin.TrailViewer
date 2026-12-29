@@ -2,17 +2,17 @@
 // "error:<text>" to the plugin (window.chrome.webview). Works in any browser through a local web server.
 // FIT is recognised by its binary signature. GPX and KML are recognised by their root element, so a
 // mis-named text track still opens.
-import { summarize } from './track-summary.js';
-import { createRouteModel } from './route-model.js';
-import { ensureI18nDomain, getLang, isChinese, onLangChange, setLang, t, units } from './i18n.js';
-import { ensureStylesheet } from './lazy-css.js';
-import { createSingleTrackRecog } from './single-track-recog.js';
-import { createLazyMeasurement, createLazyOverlayExport, createLazyPlaybackBinding } from './lazy-tools.js';
-import { THEMES, formatGlassTint, getGlassTint, getTheme, initTheme, onGlassTintChange, onThemeChange, setGlassTint, setTheme } from './theme.js';
-import { createLiquidGlassController } from './liquid-glass.js';
-import { attachSwissScaleRatio } from './swiss-scale.js';
-import { installSpaceGuard } from './focus.js';
-import { createProfileController } from './profile-controller.js';
+import { summarize } from './track-summary.js?v=84f55edf';
+import { createRouteModel } from './route-model.js?v=84f55edf';
+import { ensureI18nDomain, getLang, isChinese, onLangChange, setLang, t, units } from './i18n.js?v=84f55edf';
+import { ensureStylesheet } from './lazy-css.js?v=84f55edf';
+import { createSingleTrackRecog } from './single-track-recog.js?v=84f55edf';
+import { createLazyMeasurement, createLazyOverlayExport, createLazyPlaybackBinding } from './lazy-tools.js?v=84f55edf';
+import { THEMES, formatGlassTint, getGlassTint, getTheme, initTheme, onGlassTintChange, onThemeChange, setGlassTint, setTheme } from './theme.js?v=84f55edf';
+import { createLiquidGlassController } from './liquid-glass.js?v=84f55edf';
+import { attachSwissScaleRatio } from './swiss-scale.js?v=84f55edf';
+import { installSpaceGuard } from './focus.js?v=84f55edf';
+import { createProfileController } from './profile-controller.js?v=84f55edf';
 import {
   LAYERS,
   attachMapAttribution,
@@ -24,7 +24,7 @@ import {
   createMap3DControl,
   savedLayer,
   savedTileCache,
-} from './map-controls.js';
+} from './map-controls.js?v=84f55edf';
 import {
   distanceStepMeters,
   formatCoord,
@@ -40,35 +40,35 @@ import {
   isImperial,
   setTrackTimezoneByLongitude,
   setUnitSystem,
-} from './format.js';
-import { createWaypointContent, renderPointPopup } from './waypoint-content.js';
+} from './format.js?v=84f55edf';
+import { createWaypointContent, renderPointPopup } from './waypoint-content.js?v=84f55edf';
 import {
   createViewModeState,
   get3DController,
   is3DActive,
-} from './view-mode.js';
-import { create3DViewController } from './view-3d-controller.js';
-import { getDiagnostics, recordDiagnostic } from './diagnostics.js';
-import { createSummaryView, trackSummaryText } from './summary-view.js';
-import { matchActivityType } from './activity-presets.js';
-import { analyseSplits, splitCount } from './split-analysis.js';
-import { createTrackLayer } from './track-layer.js';
-import { createTrackViewController } from './track-view-controller.js';
-import { createTrackColorControl, savedTrackColor } from './track-color-control.js';
-import { createWaypointController } from './waypoint-controller.js';
-import { createKeyboardController } from './keyboard-controller.js';
-import { getSavedPlaybackMarkerStyle } from './playback-marker-meta.js';
-import { MAP_OVERLAYS } from './layer-registry.js';
-import { customEntryDisplayName } from './custom-layers.js';
+} from './view-mode.js?v=84f55edf';
+import { create3DViewController } from './view-3d-controller.js?v=84f55edf';
+import { getDiagnostics, recordDiagnostic } from './diagnostics.js?v=84f55edf';
+import { createSummaryView, trackSummaryText } from './summary-view.js?v=84f55edf';
+import { matchActivityType } from './activity-presets.js?v=84f55edf';
+import { analyseSplits, splitCount } from './split-analysis.js?v=84f55edf';
+import { createTrackLayer } from './track-layer.js?v=84f55edf';
+import { createTrackViewController } from './track-view-controller.js?v=84f55edf';
+import { createTrackColorControl, savedTrackColor } from './track-color-control.js?v=84f55edf';
+import { createWaypointController } from './waypoint-controller.js?v=84f55edf';
+import { createKeyboardController } from './keyboard-controller.js?v=84f55edf';
+import { getSavedPlaybackMarkerStyle } from './playback-marker-meta.js?v=84f55edf';
+import { MAP_OVERLAYS } from './layer-registry.js?v=84f55edf';
+import { customEntryDisplayName } from './custom-layers.js?v=84f55edf';
 import {
   dismissRegionalPreset,
   loadDismissedRegionalPresets,
   matchRegionalPreset,
-} from './regional-presets.js';
-import { createMapView } from './map-view.js';
-import { createUiFeedback } from './ui-feedback.js';
-import { createToolbox } from './toolbox.js';
-import { installOverlayScrollbars } from './overlay-scrollbars.js';
+} from './regional-presets.js?v=84f55edf';
+import { createMapView } from './map-view.js?v=84f55edf';
+import { createUiFeedback } from './ui-feedback.js?v=84f55edf';
+import { createToolbox } from './toolbox.js?v=84f55edf';
+import { installOverlayScrollbars } from './overlay-scrollbars.js?v=84f55edf';
 import {
   TERRAIN_PROVIDERS,
   WEATHER_CATEGORIES,
@@ -85,16 +85,16 @@ import {
   weatherTargetPoint,
   weatherUrl,
   zoomFor,
-} from './weather.js';
-import { iconElement, installLeafletIcons } from './icons.js';
-import { gradeAwareHikeSeconds } from './track-analysis.js';
-import { readStored, writeStored } from './storage.js';
-import { computeSunTimes } from './sun-times.js';
-import { estimateTimezoneHours } from './geo.js';
-import { coordinateTargets } from './coordinates.js';
-import { createHostBridge } from './host-bridge.js';
-import { createTestApi } from './test-api.js';
-import { getWebBridgeMode, waitForWebBridgeTrack } from './web-bridge.js';
+} from './weather.js?v=84f55edf';
+import { iconElement, installLeafletIcons } from './icons.js?v=84f55edf';
+import { gradeAwareHikeSeconds } from './track-analysis.js?v=84f55edf';
+import { readStored, writeStored } from './storage.js?v=84f55edf';
+import { computeSunTimes } from './sun-times.js?v=84f55edf';
+import { estimateTimezoneHours } from './geo.js?v=84f55edf';
+import { coordinateTargets } from './coordinates.js?v=84f55edf';
+import { createHostBridge } from './host-bridge.js?v=84f55edf';
+import { createTestApi } from './test-api.js?v=84f55edf';
+import { getWebBridgeMode, waitForWebBridgeTrack } from './web-bridge.js?v=84f55edf';
 
 const L = window.L;
 const params = new URLSearchParams(location.search);
@@ -282,8 +282,8 @@ function ensurePhotoViewer() {
   if (photoViewerInstance) return Promise.resolve(photoViewerInstance);
   if (!photoViewerPromise) {
     photoViewerPromise = Promise.all([
-      import('./photo-viewer.js'),
-      ensureStylesheet('css/photos.css'),
+      import('./photo-viewer.js?v=84f55edf'),
+      ensureStylesheet('css/photos.css?v=84f55edf'),
     ]).then(([{ createPhotoViewer }]) => {
       photoViewerInstance = createPhotoViewer({
         el,
@@ -366,11 +366,11 @@ const splitPanelEl = /** @type {HTMLElement | null} */ (document.getElementById(
 let realSplitController = null;
 let splitControllerPromise = null;
 let latestSplitSummary = null;
-/** @type {import('./types.js').SplitRenderOptions | null} */
+/** @type {import('./types.js?v=84f55edf').SplitRenderOptions | null} */
 let latestSplitOpts = null;
 /**
- * @param {import('./types.js').TrackSummary | null} nextSummary
- * @param {import('./types.js').SplitRenderOptions} [opts]
+ * @param {import('./types.js?v=84f55edf').TrackSummary | null} nextSummary
+ * @param {import('./types.js?v=84f55edf').SplitRenderOptions} [opts]
  */
 function renderSplitPlaceholder(nextSummary, opts = {}) {
   if (!splitPanelEl) return;
@@ -416,7 +416,7 @@ function renderSplitPlaceholder(nextSummary, opts = {}) {
 function ensureSplitController() {
   if (realSplitController) return Promise.resolve(realSplitController);
   if (!splitControllerPromise) {
-    splitControllerPromise = import('./split-view.js').then(({ createSplitsView }) => {
+    splitControllerPromise = import('./split-view.js?v=84f55edf').then(({ createSplitsView }) => {
       splitPanelEl?.replaceChildren();
       realSplitController = createSplitsView({
         el,
@@ -440,8 +440,8 @@ function ensureSplitController() {
 }
 const splitController = {
   /**
-   * @param {import('./types.js').TrackSummary | null} nextSummary
-   * @param {import('./types.js').SplitRenderOptions} [opts]
+   * @param {import('./types.js?v=84f55edf').TrackSummary | null} nextSummary
+   * @param {import('./types.js?v=84f55edf').SplitRenderOptions} [opts]
    */
   render(nextSummary, opts = {}) {
     latestSplitSummary = nextSummary;
@@ -760,7 +760,7 @@ function getSeasonalRecapWindowFallback() {
 function ensureCompareSession() {
   if (realCompareSession) return Promise.resolve(realCompareSession);
   if (!compareSessionPromise) {
-    compareSessionPromise = import('./compare-session.js').then(({ createCompareSession }) => {
+    compareSessionPromise = import('./compare-session.js?v=84f55edf').then(({ createCompareSession }) => {
       realCompareSession = createCompareSession({
         el,
         t,
@@ -893,7 +893,7 @@ let editorSessionPromise = null;
 function ensureEditorSession() {
   if (realEditorSession) return Promise.resolve(realEditorSession);
   if (!editorSessionPromise) {
-    editorSessionPromise = import('./editor-session.js').then(({ createEditorSession }) => {
+    editorSessionPromise = import('./editor-session.js?v=84f55edf').then(({ createEditorSession }) => {
       realEditorSession = createEditorSession({
         L,
         el,
@@ -1105,29 +1105,29 @@ function looksLikeFitBytes(bytes) {
 
 async function parseTrackBytes(bytes) {
   if (looksLikeFitBytes(bytes)) {
-    const { parseFit } = await import('./fit.js');
+    const { parseFit } = await import('./fit.js?v=84f55edf');
     return parseFit(bytes);
   }
   const text = new TextDecoder().decode(bytes);
   const trimmed = text.replace(/^\uFEFF/, '').trimStart();
   if (trimmed.startsWith('{')) {
-    const { parseGeoJson } = await import('./geojson.js');
+    const { parseGeoJson } = await import('./geojson.js?v=84f55edf');
     return parseGeoJson(text);
   }
   const head = trimmed.slice(0, 1024);
   if (/<gpx[\s>]/i.test(head)) {
-    const { parseGpxDocument, parseXml, tryFastParseGpx } = await import('./gpx.js');
+    const { parseGpxDocument, parseXml, tryFastParseGpx } = await import('./gpx.js?v=84f55edf');
     const fastGpx = tryFastParseGpx(text);
     if (fastGpx) return fastGpx;
     const doc = parseXml(text);
     const rootName = doc.documentElement?.localName;
     if (rootName === 'gpx') return parseGpxDocument(doc);
     if (rootName === 'kml') {
-      const { parseKmlDocument } = await import('./kml.js');
+      const { parseKmlDocument } = await import('./kml.js?v=84f55edf');
       return parseKmlDocument(doc);
     }
     if (rootName === 'TrainingCenterDatabase') {
-      const { parseTcxDocument } = await import('./tcx.js');
+      const { parseTcxDocument } = await import('./tcx.js?v=84f55edf');
       return parseTcxDocument(doc);
     }
   } else {
@@ -1140,15 +1140,15 @@ async function parseTrackBytes(bytes) {
     }
     const rootName = doc.documentElement?.localName;
     if (rootName === 'kml') {
-      const { parseKmlDocument } = await import('./kml.js');
+      const { parseKmlDocument } = await import('./kml.js?v=84f55edf');
       return parseKmlDocument(doc);
     }
     if (rootName === 'gpx') {
-      const { parseGpxDocument } = await import('./gpx.js');
+      const { parseGpxDocument } = await import('./gpx.js?v=84f55edf');
       return parseGpxDocument(doc);
     }
     if (rootName === 'TrainingCenterDatabase') {
-      const { parseTcxDocument } = await import('./tcx.js');
+      const { parseTcxDocument } = await import('./tcx.js?v=84f55edf');
       return parseTcxDocument(doc);
     }
   }
@@ -1203,10 +1203,10 @@ async function main() {
     const hasWaypoints = (gpx.waypoints || []).length > 0;
     const hasWaypointPhotos = hasWaypoints && (gpx.waypoints || []).some((wpt) => photosOf(wpt).length > 0);
     if (hasWaypoints) {
-      ensureStylesheet('css/photos.css');
+      ensureStylesheet('css/photos.css?v=84f55edf');
     }
     if (hasWaypointPhotos) {
-      const { attachmentItems, createAttachmentExporter } = await import('./attachments.js');
+      const { attachmentItems, createAttachmentExporter } = await import('./attachments.js?v=84f55edf');
       buildAttachmentItems = attachmentItems;
       photoAttachments = attachmentItems(gpx, photosOf, src);
       attachmentExporter = createAttachmentExporter({ post, hasHost: hasQuickLookHost });
@@ -1218,7 +1218,7 @@ async function main() {
       const ensureExporter = () => {
         if (lazyExporter) return Promise.resolve(lazyExporter);
         if (!lazyExporterPromise) {
-          lazyExporterPromise = import('./attachments.js').then(({ createAttachmentExporter }) => {
+          lazyExporterPromise = import('./attachments.js?v=84f55edf').then(({ createAttachmentExporter }) => {
             lazyExporter = createAttachmentExporter({ post, hasHost: hasQuickLookHost });
             return lazyExporter;
           }).catch((err) => {
@@ -1918,9 +1918,9 @@ async function main() {
     if (realCommandPalette) return Promise.resolve(realCommandPalette);
     if (!commandPalettePromise) {
       commandPalettePromise = Promise.all([
-        import('./command-palette.js'),
-        import('./palette-commands.js'),
-        ensureStylesheet('css/command-palette.css'),
+        import('./command-palette.js?v=84f55edf'),
+        import('./palette-commands.js?v=84f55edf'),
+        ensureStylesheet('css/command-palette.css?v=84f55edf'),
       ]).then(([{ createCommandPalette }, { buildPaletteCommands }]) => {
         realCommandPalette = createCommandPalette({
           el,

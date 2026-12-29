@@ -1,6 +1,6 @@
-import { distanceMeters, isInChinaMainland } from './geo.js';
-import { summariseRange } from './climb-analysis.js';
-import { classifyWaypoint } from './waypoint-insights.js';
+import { distanceMeters, isInChinaMainland } from './geo.js?v=84f55edf';
+import { summariseRange } from './climb-analysis.js?v=84f55edf';
+import { classifyWaypoint } from './waypoint-insights.js?v=84f55edf';
 
 const MIN_TIMED_JOURNEY_METERS = 2000;
 const MIN_TIMED_SPAN_MS = 14 * 3600 * 1000;

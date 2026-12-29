@@ -1,4 +1,4 @@
-import { symbolMarkup } from './icons.js';
+import { symbolMarkup } from './icons.js?v=84f55edf';
 
 const SNAP_RETICLE_SIZE = 18;
 

@@ -4,23 +4,23 @@ import {
   sliceCurveByDistance,
   SLOPE_FULL,
   slopeColor,
-} from './profile.js';
-import { createPointIndex } from './spatial.js';
-import { iconElement } from './icons.js';
-import { analyseSolarProfile, formatSunClock, formatSunTzLabel } from './sun-times.js';
-import { detectJourneyDays } from './day-analysis.js';
+} from './profile.js?v=84f55edf';
+import { createPointIndex } from './spatial.js?v=84f55edf';
+import { iconElement } from './icons.js?v=84f55edf';
+import { analyseSolarProfile, formatSunClock, formatSunTzLabel } from './sun-times.js?v=84f55edf';
+import { detectJourneyDays } from './day-analysis.js?v=84f55edf';
 import {
   FEET_PER_METER,
   formatElevation,
   formatTimer,
   isImperial,
   METERS_PER_MILE,
-} from './format.js';
+} from './format.js?v=84f55edf';
 import {
   PLAYBACK_MARKER_STYLES,
   getSavedPlaybackMarkerStyle,
   normalizePlaybackMarkerStyle,
-} from './playback-marker-meta.js';
+} from './playback-marker-meta.js?v=84f55edf';
 
 function niceDistanceTicks(totalMeters, imperial) {
   if (!Number.isFinite(totalMeters) || totalMeters <= 0) return [];
@@ -116,7 +116,7 @@ export function createProfileChart({
     return item;
   }
 
-  /** @param {import('./types.js').ParsedTrack} gpx @param {import('./types.js').ProfileData} data */
+  /** @param {import('./types.js?v=84f55edf').ParsedTrack} gpx @param {import('./types.js?v=84f55edf').ProfileData} data */
   return function renderProfile(gpx, data) {
     const rawBox = document.getElementById('profile');
     if (!rawBox) return null;
@@ -500,7 +500,7 @@ export function createProfileChart({
 
     const highest = samples.reduce((best, sample) => (sample.ele > best.ele ? sample : best), samples[0]);
     const lowest = samples.reduce((best, sample) => (sample.ele < best.ele ? sample : best), samples[0]);
-    /** @type {Array<[import('./types.js').ElevationSample, 'high' | 'low']>} */
+    /** @type {Array<[import('./types.js?v=84f55edf').ElevationSample, 'high' | 'low']>} */
     const extrema = [[highest, 'high'], [lowest, 'low']];
     for (const [sample, kind] of extrema) {
       const tag = localized(el('span', `extremum ${kind}`),
@@ -849,7 +849,7 @@ export function createProfileChart({
     function ensureMarkerRenderer() {
       if (renderMarkerHtml) return Promise.resolve(renderMarkerHtml);
       if (!markerModulePromise) {
-        markerModulePromise = import('./playback-marker.js').then((mod) => {
+        markerModulePromise = import('./playback-marker.js?v=84f55edf').then((mod) => {
           renderMarkerHtml = mod.playbackMarkerHtml;
           for (const [id, previewEl] of pbMarkerPreviews.entries()) {
             previewEl.innerHTML = renderMarkerHtml(id, { size: 24, staticPreview: true });

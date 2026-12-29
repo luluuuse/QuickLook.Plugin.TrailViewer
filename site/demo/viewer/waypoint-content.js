@@ -1,6 +1,6 @@
-import { t } from './i18n.js';
-import { FEET_PER_METER, formatters, isImperial } from './format.js';
-import { iconElement } from './icons.js';
+import { t } from './i18n.js?v=84f55edf';
+import { FEET_PER_METER, formatters, isImperial } from './format.js?v=84f55edf';
+import { iconElement } from './icons.js?v=84f55edf';
 
 function resolvePhotoUrl(url, src) {
   if (/^data:image\//i.test(url) || /^https?:\/\//i.test(url)) return url;

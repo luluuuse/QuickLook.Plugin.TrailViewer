@@ -1,12 +1,12 @@
-import { distanceMeters } from './geo.js';
+import { distanceMeters } from './geo.js?v=84f55edf';
 import {
   cloneParsedTrack,
   clonePoint,
   ensureTracksMutable,
   interpolatePoint,
   normalizedTracks,
-} from './track-ops-core.js';
-import { isTrackClosedLoop } from './track-ops-geometry.js';
+} from './track-ops-core.js?v=84f55edf';
+import { isTrackClosedLoop } from './track-ops-geometry.js?v=84f55edf';
 
 const routeSortCache = new WeakMap();
 const LONG_SEG_METERS = 500;
@@ -24,7 +24,7 @@ function cloneForWaypointEdit(parsed) {
 /**
  * Returns waypoints sorted by their projected distance along the track, keeping original indices.
  * Uses a WeakMap cache and segment bounding-box pruning for fast first-open on large tracks.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  */
 export function sortWaypointsByRoute(parsed) {
   if (parsed && routeSortCache.has(parsed)) {
@@ -169,9 +169,9 @@ export function addWaypoint(parsed, waypoint) {
 }
 
 /**
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {number} index
- * @param {Partial<import('./types.js').TrackPoint>} patch
+ * @param {Partial<import('./types.js?v=84f55edf').TrackPoint>} patch
  */
 export function updateWaypoint(parsed, index, patch) {
   const next = cloneForWaypointEdit(parsed);
@@ -185,7 +185,7 @@ export function updateWaypoint(parsed, index, patch) {
 }
 
 /**
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {number} index
  * @param {number} lat
  * @param {number} lon
@@ -195,7 +195,7 @@ export function moveWaypoint(parsed, index, lat, lon) {
 }
 
 /**
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {number} index
  */
 export function deleteWaypoint(parsed, index) {
@@ -234,7 +234,7 @@ function waypointRichnessScore(wpt) {
 
 /**
  * Merges duplicate waypoints within radiusMeters, preferring entries with richer metadata (photos/name/description).
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {{ radiusMeters?: number }} [options]
  */
 export function dedupeWaypoints(parsed, { radiusMeters = 20 } = {}) {
@@ -319,7 +319,7 @@ export function dedupeWaypoints(parsed, { radiusMeters = 20 } = {}) {
 /**
  * Generates milestone waypoints every intervalKm along the track and optionally a summit waypoint at max elevation.
  * Skips any candidate within minDistanceMeters of an existing waypoint.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {{
  *   intervalKm?: number,
  *   stepMeters?: number | null,

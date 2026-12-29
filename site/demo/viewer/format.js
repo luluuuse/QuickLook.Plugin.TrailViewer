@@ -1,6 +1,6 @@
-import { estimateTimezoneHours } from './geo.js';
-import { getLang, t } from './i18n.js';
-import { readStored, writeStored } from './storage.js';
+import { estimateTimezoneHours } from './geo.js?v=84f55edf';
+import { getLang, t } from './i18n.js?v=84f55edf';
+import { readStored, writeStored } from './storage.js?v=84f55edf';
 
 const LOCALES = { en: 'en-US', zh: 'zh-CN' };
 export const FEET_PER_METER = 3.280839895013123;

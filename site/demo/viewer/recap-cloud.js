@@ -3,8 +3,8 @@
 // Full route geometry shards never leave the backend; clients send head/tail 250m-trimmed
 // shape-preserving fingerprints to POST /v1/match (batched up to 50) and cache matched names locally.
 
-import { anonymizeRouteFingerprint } from './recap-fingerprint.js';
-import { extractCoreMountainName, isBannedAdminPlaceName, sanitizeCloudRouteName } from './recap-regions.js';
+import { anonymizeRouteFingerprint } from './recap-fingerprint.js?v=84f55edf';
+import { extractCoreMountainName, isBannedAdminPlaceName, sanitizeCloudRouteName } from './recap-regions.js?v=84f55edf';
 
 /** @type {((lon: number, lat: number) => { id?: number | string } | null) | null} */
 let chinaProvinceFinder = null;
@@ -17,7 +17,7 @@ let chinaProvinceLoader = null;
 export async function ensureChinaProvinceFinder() {
   if (chinaProvinceFinder) return chinaProvinceFinder;
   if (!chinaProvinceLoader) {
-    chinaProvinceLoader = import('./recap-china-map.js').then((mod) => {
+    chinaProvinceLoader = import('./recap-china-map.js?v=84f55edf').then((mod) => {
       chinaProvinceFinder = mod.findChinaProvince;
       return mod.findChinaProvince;
     });

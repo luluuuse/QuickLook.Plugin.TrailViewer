@@ -1,9 +1,9 @@
-import { distanceMeters } from './geo.js';
-import { serializeGpx } from './gpx-serializer.js';
-import { isValidHeartRate } from './track-analysis.js';
+import { distanceMeters } from './geo.js?v=84f55edf';
+import { serializeGpx } from './gpx-serializer.js?v=84f55edf';
+import { isValidHeartRate } from './track-analysis.js?v=84f55edf';
 
-/** @typedef {import('./types.js').ParsedTrack} ParsedTrack */
-/** @typedef {import('./types.js').TrackPoint} TrackPoint */
+/** @typedef {import('./types.js?v=84f55edf').ParsedTrack} ParsedTrack */
+/** @typedef {import('./types.js?v=84f55edf').TrackPoint} TrackPoint */
 
 /** @type {ReadonlyArray<{ id: 'gpx' | 'kml' | 'kmz' | 'geojson' | 'tcx' | 'csv', ext: string, label: string }>} */
 export const EXPORT_FORMATS = Object.freeze([

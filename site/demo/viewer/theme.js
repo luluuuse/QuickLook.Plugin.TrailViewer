@@ -1,4 +1,4 @@
-import { readStored, writeStored } from './storage.js';
+import { readStored, writeStored } from './storage.js?v=84f55edf';
 
 export const THEME_KEY = 'theme';
 export const THEMES = Object.freeze(['classic', 'ios', 'nordic', 'forest', 'slate', 'desert', 'swiss']);

@@ -1,7 +1,7 @@
 // Pure-local NOAA solar position calculator for sunrise, sunset, and civil dusk (-6°).
 // Zero network calls; handles polar day / polar night cleanly without NaN.
 
-import { estimateTimezoneHours } from './geo.js';
+import { estimateTimezoneHours } from './geo.js?v=84f55edf';
 
 const RAD = Math.PI / 180;
 const DEG = 180 / Math.PI;

@@ -1,15 +1,15 @@
-import { t, units } from './i18n.js';
+import { t, units } from './i18n.js?v=84f55edf';
 import {
   formatDistance,
   formatDuration,
   formatElevation,
   formatRange,
   formatSpeed,
-} from './format.js';
-import { setIcon } from './icons.js';
-import { readStored, writeStored } from './storage.js';
-import { matchActivityType } from './activity-presets.js';
-import { resolveSummaryHeading } from './track-name-policy.js';
+} from './format.js?v=84f55edf';
+import { setIcon } from './icons.js?v=84f55edf';
+import { readStored, writeStored } from './storage.js?v=84f55edf';
+import { matchActivityType } from './activity-presets.js?v=84f55edf';
+import { resolveSummaryHeading } from './track-name-policy.js?v=84f55edf';
 
 function formatActivityType(value) {
   if (!value) return '';

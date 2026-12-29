@@ -1,15 +1,15 @@
-import { analyse } from './profile.js';
-import { detectClimbs, summariseRange } from './climb-analysis.js';
-import { FEET_PER_METER, isImperial } from './format.js';
-import { createProfileChart } from './profile-chart.js';
-import { isValidHeartRate } from './track-analysis.js';
-import { createRouteModel } from './route-model.js';
+import { analyse } from './profile.js?v=84f55edf';
+import { detectClimbs, summariseRange } from './climb-analysis.js?v=84f55edf';
+import { FEET_PER_METER, isImperial } from './format.js?v=84f55edf';
+import { createProfileChart } from './profile-chart.js?v=84f55edf';
+import { isValidHeartRate } from './track-analysis.js?v=84f55edf';
+import { createRouteModel } from './route-model.js?v=84f55edf';
 import {
   getSavedPlaybackMarkerStyle,
   mapPlaybackAnimSpeed,
   normalizePlaybackMarkerStyle,
   updatePlaybackMarkerBearing,
-} from './playback-marker-meta.js';
+} from './playback-marker-meta.js?v=84f55edf';
 
 function trackPoints(model) {
   const points = [];
@@ -655,7 +655,7 @@ function attachScrub({
   function ensureMarkerRenderer() {
     if (renderMarkerHtml) return Promise.resolve(renderMarkerHtml);
     if (!markerModulePromise) {
-      markerModulePromise = import('./playback-marker.js').then((mod) => {
+      markerModulePromise = import('./playback-marker.js?v=84f55edf').then((mod) => {
         renderMarkerHtml = mod.playbackMarkerHtml;
         if (playbackArrow && playbackArrowOnMap) {
           playbackArrow.setIcon(buildPlaybackDivIcon(playbackMarkerStyle));

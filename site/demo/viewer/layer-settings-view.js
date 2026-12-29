@@ -1,6 +1,6 @@
-import { customEntryDisplayName } from './custom-layers.js';
-import { iconElement, iconMarkup, setIcon } from './icons.js';
-import { MAP_OVERLAYS, PROVIDER_NODES, SINGLE_NODE_SOURCES } from './layer-registry.js';
+import { customEntryDisplayName } from './custom-layers.js?v=84f55edf';
+import { iconElement, iconMarkup, setIcon } from './icons.js?v=84f55edf';
+import { MAP_OVERLAYS, PROVIDER_NODES, SINGLE_NODE_SOURCES } from './layer-registry.js?v=84f55edf';
 
 const MULTI_NODE_PROVIDERS = [
   { key: 'road.osm', labelKey: 'layer.osm' },
@@ -510,7 +510,7 @@ export function createLayerSettingsView({
   function ensureCustomForm() {
     if (realCustomForm) return Promise.resolve(realCustomForm);
     if (!customFormPromise) {
-      customFormPromise = import('./layer-custom-form.js').then(({ createCustomSourceForm }) => {
+      customFormPromise = import('./layer-custom-form.js?v=84f55edf').then(({ createCustomSourceForm }) => {
         realCustomForm = createCustomSourceForm({
           el,
           t,

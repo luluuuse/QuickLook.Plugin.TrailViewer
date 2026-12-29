@@ -9,7 +9,7 @@
 // - PeakFinder: 360° mountain horizon & sun/moon path (?lat=lat&lng=lon[&ele=m]).
 // - ShadeMap: global DEM terrain shadow & sunlight map (/@lat,lon,13z).
 
-import { readStored, writeStored } from './storage.js';
+import { readStored, writeStored } from './storage.js?v=84f55edf';
 
 const WINDY_BASE = 'https://www.windy.com/';
 const VENTUSKY_BASE = 'https://www.ventusky.com/';

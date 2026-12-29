@@ -1,7 +1,7 @@
 // Recap poster renderers: Cover, Distance/Footprint Map, Elevation Skyline, and Rhythm.
-import { CHINA_MAP_BOUNDS, CHINA_NINE_DASH, CHINA_PROVINCES, findChinaProvince } from './recap-china-map.js';
-import { WORLD_COUNTRIES, WORLD_MAP_BOUNDS, findWorldCountry } from './recap-world-map.js';
-import { FEET_PER_METER, METERS_PER_MILE, isImperial } from './format.js';
+import { CHINA_MAP_BOUNDS, CHINA_NINE_DASH, CHINA_PROVINCES, findChinaProvince } from './recap-china-map.js?v=84f55edf';
+import { WORLD_COUNTRIES, WORLD_MAP_BOUNDS, findWorldCountry } from './recap-world-map.js?v=84f55edf';
+import { FEET_PER_METER, METERS_PER_MILE, isImperial } from './format.js?v=84f55edf';
 import {
   distUnit,
   eleUnit,
@@ -27,7 +27,7 @@ import {
   fillTrackedText,
   fillAutoSpacedText,
   drawNormalizedPolyline,
-} from './recap-render-core.js';
+} from './recap-render-core.js?v=84f55edf';
 
 function fmtSpecimenDate(tr, idx) {
   if (tr?.dayKey && /^\d{4}-\d{2}-\d{2}$/.test(tr.dayKey)) {

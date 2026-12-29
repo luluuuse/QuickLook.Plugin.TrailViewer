@@ -1,17 +1,17 @@
 // Pure data-mining engine for the Annual Trail Recap (Phase 1 offline MVP).
 // Zero DOM access; deterministic and unit-testable.
 
-import { FEET_PER_METER, METERS_PER_MILE, formatDistance, formatElevation, formatSpeed, isImperial } from './format.js';
-import { distanceMeters, estimateTimezoneHours } from './geo.js';
-import { computeSunTimes } from './sun-times.js';
+import { FEET_PER_METER, METERS_PER_MILE, formatDistance, formatElevation, formatSpeed, isImperial } from './format.js?v=84f55edf';
+import { distanceMeters, estimateTimezoneHours } from './geo.js?v=84f55edf';
+import { computeSunTimes } from './sun-times.js?v=84f55edf';
 import {
   extractCoreMountainName,
   extractDescPeakHint,
   lookupOfflinePeakMultiPoint,
   lookupOfflineRegion,
   resolveSmartTrackMeta,
-} from './recap-regions.js';
-import { extractRouteFingerprint, matchRouteFingerprints } from './recap-fingerprint.js';
+} from './recap-regions.js?v=84f55edf';
+import { extractRouteFingerprint, matchRouteFingerprints } from './recap-fingerprint.js?v=84f55edf';
 
 /** @type {((lon: number, lat: number) => { id: number | string, zh?: string, en?: string } | null) | null} */
 let chinaProvinceFinder = null;
@@ -27,8 +27,8 @@ export async function ensureRecapGeoMaps() {
   if (chinaProvinceFinder && worldCountryFinder) return;
   if (!geoMapsLoader) {
     geoMapsLoader = Promise.all([
-      import('./recap-china-map.js'),
-      import('./recap-world-map.js'),
+      import('./recap-china-map.js?v=84f55edf'),
+      import('./recap-world-map.js?v=84f55edf'),
     ]).then(([cnMod, worldMod]) => {
       chinaProvinceFinder = cnMod.findChinaProvince;
       worldCountryFinder = worldMod.findWorldCountry;

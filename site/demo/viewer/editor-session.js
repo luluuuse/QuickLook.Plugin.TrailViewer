@@ -2,21 +2,21 @@
 // Handles dynamic loading of editor store/overlay/shell/ops, edit entry/exit lifecycle,
 // and overwrite-save synchronization back to the preview state.
 
-import { ensureI18nDomain } from './i18n.js';
-import { ensureStylesheet } from './lazy-css.js';
-import { createRouteModel } from './route-model.js';
-import { summarize } from './track-summary.js';
-import { gradeAwareHikeSeconds } from './track-analysis.js';
-import { splitCount } from './split-analysis.js';
-import { coordinateTargets } from './coordinates.js';
-import { createTrackColorControl, savedTrackColor } from './track-color-control.js';
+import { ensureI18nDomain } from './i18n.js?v=84f55edf';
+import { ensureStylesheet } from './lazy-css.js?v=84f55edf';
+import { createRouteModel } from './route-model.js?v=84f55edf';
+import { summarize } from './track-summary.js?v=84f55edf';
+import { gradeAwareHikeSeconds } from './track-analysis.js?v=84f55edf';
+import { splitCount } from './split-analysis.js?v=84f55edf';
+import { coordinateTargets } from './coordinates.js?v=84f55edf';
+import { createTrackColorControl, savedTrackColor } from './track-color-control.js?v=84f55edf';
 import {
   abortEnterEditor,
   beginEnterEditor,
   commitEnterEditor,
   exitEditor,
   isEditorBusy,
-} from './view-mode.js';
+} from './view-mode.js?v=84f55edf';
 
 /**
  * @param {{
@@ -159,11 +159,11 @@ export function createEditorSession(deps) {
             shellMod,
             opsMod,
           ] = await Promise.all([
-            import('./track-editor-store.js'),
-            import('./editor-overlay.js'),
-            import('./editor-shell.js'),
-            import('./track-ops.js'),
-            ensureStylesheet('css/editor.css', { id: 'editor-stylesheet' }),
+            import('./track-editor-store.js?v=84f55edf'),
+            import('./editor-overlay.js?v=84f55edf'),
+            import('./editor-shell.js?v=84f55edf'),
+            import('./track-ops.js?v=84f55edf'),
+            ensureStylesheet('css/editor.css?v=84f55edf', { id: 'editor-stylesheet' }),
             ensureI18nDomain('editor'),
           ]);
           const ctx = getContext();

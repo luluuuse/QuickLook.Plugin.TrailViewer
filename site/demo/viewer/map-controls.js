@@ -1,9 +1,9 @@
 // Leaflet controls. Layer definitions and tile construction live in dedicated modules.
 
-import { readStored, writeStored } from './storage.js';
-import { iconElement, setIcon } from './icons.js';
-import { loadCustomLayers } from './custom-layers.js';
-import { syncGlassTint } from './theme.js';
+import { readStored, writeStored } from './storage.js?v=84f55edf';
+import { iconElement, setIcon } from './icons.js?v=84f55edf';
+import { loadCustomLayers } from './custom-layers.js?v=84f55edf';
+import { syncGlassTint } from './theme.js?v=84f55edf';
 import {
   CATEGORY_ICONS,
   LAYERS,
@@ -15,7 +15,7 @@ import {
   defaultProvider,
   normalizeLayer,
   resolveProvider,
-} from './layer-registry.js';
+} from './layer-registry.js?v=84f55edf';
 import {
   DEFAULT_PROBE_TIMEOUT_MS,
   PROBE_CONCURRENCY,
@@ -29,11 +29,11 @@ import {
   saveNodePreferences,
   saveOverlayOpacity,
   saveOverlayPreferences,
-} from './layer-nodes.js';
-import { DEFAULT_TILE_LAYER_OPTIONS, createProviderLayer } from './layer-providers.js';
-import { createLayerSettingsView } from './layer-settings-view.js';
-import { ensureStylesheet } from './lazy-css.js';
-import { createCustomSourceManager } from './layer-custom-manager.js';
+} from './layer-nodes.js?v=84f55edf';
+import { DEFAULT_TILE_LAYER_OPTIONS, createProviderLayer } from './layer-providers.js?v=84f55edf';
+import { createLayerSettingsView } from './layer-settings-view.js?v=84f55edf';
+import { ensureStylesheet } from './lazy-css.js?v=84f55edf';
+import { createCustomSourceManager } from './layer-custom-manager.js?v=84f55edf';
 import {
   relabelLayerSwitcher,
   renderLayerMenu,
@@ -41,9 +41,9 @@ import {
   updateChoiceButtons,
   updateMenuButton as renderMenuButton,
   updateNoMapButton as renderNoMapButton,
-} from './layer-menu-render.js';
+} from './layer-menu-render.js?v=84f55edf';
 
-export { LAYERS, loadCustomProviders, normalizeLayer } from './layer-registry.js';
+export { LAYERS, loadCustomProviders, normalizeLayer } from './layer-registry.js?v=84f55edf';
 
 export const DEFAULT_LAYER = 'satellite.esri';
 
@@ -792,7 +792,7 @@ export function createLayerSwitcher({
   function openMenu({ focus = true } = {}) {
     if (!menu) return;
     onOpen?.();
-    ensureStylesheet('css/layer-settings.css');
+    ensureStylesheet('css/layer-settings.css?v=84f55edf');
     menu.hidden = false;
     menuToggle?.setAttribute('aria-expanded', 'true');
     if (currentCategory === 'custom' && Object.keys(LAYERS.custom.providers).length === 0) {

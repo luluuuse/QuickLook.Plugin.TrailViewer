@@ -1,4 +1,4 @@
-import { isValidHeartRate } from './track-analysis.js';
+import { isValidHeartRate } from './track-analysis.js?v=84f55edf';
 
 const GARMIN_NAME_LIMIT = 15;
 
@@ -74,7 +74,7 @@ function cleanSegmentPoints(points, watchFriendly) {
 
 /**
  * Checks whether waypoint names exceed Garmin's 15-character limit or collide after truncation.
- * @param {import('./types.js').TrackPoint[]} waypoints
+ * @param {import('./types.js?v=84f55edf').TrackPoint[]} waypoints
  */
 export function findGarminWaypointWarnings(waypoints) {
   const truncatedCounts = new Map();
@@ -95,7 +95,7 @@ export function findGarminWaypointWarnings(waypoints) {
 
 /**
  * Serializes a ParsedTrack to UTF-8 (without BOM) GPX 1.1 XML.
- * @param {import('./types.js').ParsedTrack} parsed
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} parsed
  * @param {{ creator?: string, watchFriendly?: boolean }} [options]
  */
 export function serializeGpx(parsed, {

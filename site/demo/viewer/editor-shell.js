@@ -1,10 +1,10 @@
-import { KNOWN_ACTIVITY_TYPES, matchActivityType } from './activity-presets.js';
-import { summariseRange } from './climb-analysis.js';
-import { createEditorDrawers } from './editor-drawers.js';
-import { FEET_PER_METER, isImperial } from './format.js';
-import { findGarminWaypointWarnings } from './gpx-serializer.js';
-import { iconElement } from './icons.js';
-import { EXPORT_FORMATS, hasTrackTimestamps, serializeTrack } from './track-serializers.js';
+import { KNOWN_ACTIVITY_TYPES, matchActivityType } from './activity-presets.js?v=84f55edf';
+import { summariseRange } from './climb-analysis.js?v=84f55edf';
+import { createEditorDrawers } from './editor-drawers.js?v=84f55edf';
+import { FEET_PER_METER, isImperial } from './format.js?v=84f55edf';
+import { findGarminWaypointWarnings } from './gpx-serializer.js?v=84f55edf';
+import { iconElement } from './icons.js?v=84f55edf';
+import { EXPORT_FORMATS, hasTrackTimestamps, serializeTrack } from './track-serializers.js?v=84f55edf';
 import {
   ACTIVITY_TYPE_PRESETS,
   cloneParsedTrack,
@@ -17,7 +17,7 @@ import {
   splitTrackAt,
   trackTotalDistance,
   updateTrackMetadata,
-} from './track-ops.js';
+} from './track-ops.js?v=84f55edf';
 
 const RAIL_TOOLS = [
   { id: 'crop', icon: 'editor-crop', labelKey: 'editor.rail.crop', group: 'geometry', defaultSubMode: 'crop' },

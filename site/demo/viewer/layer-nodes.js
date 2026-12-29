@@ -4,8 +4,8 @@ import {
   MAX_OVERLAY_OPACITY,
   MIN_OVERLAY_OPACITY,
   PROVIDER_NODES,
-} from './layer-registry.js';
-import { REGIONAL_PRESETS } from './regional-presets-data.js';
+} from './layer-registry.js?v=84f55edf';
+import { REGIONAL_PRESETS } from './regional-presets-data.js?v=84f55edf';
 
 const DEFAULT_PROBE_TILE = Object.freeze([10, 832, 404]);
 const PRESET_PROBE_BY_ID = new Map(

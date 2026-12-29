@@ -3,7 +3,7 @@
 // as the GPX and KML readers. Workout steps, laps, cadence, power and developer metrics are
 // intentionally left out of this first version.
 
-import { distanceMeters } from './geo.js';
+import { distanceMeters } from './geo.js?v=84f55edf';
 
 const FIT_EPOCH_MS = Date.UTC(1989, 11, 31);
 const FILE_ID_MESSAGE = 0;
@@ -361,16 +361,16 @@ function mapFitSport(sport, subSport, sportName) {
  * Parses an activity or course FIT file. It is strict about framing and CRC, but optional data fields may
  * be absent or invalid without rejecting the whole recording.
  * @param {ArrayBuffer | ArrayBufferView} source
- * @returns {import('./types.js').ParsedTrack}
+ * @returns {import('./types.js?v=84f55edf').ParsedTrack}
  */
 export function parseFit(source) {
   const bytes = asBytes(source);
   const fileRanges = collectChainedFitRanges(bytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const definitions = Array(16);
-  /** @type {import('./types.js').TrackPoint[][]} */
+  /** @type {import('./types.js?v=84f55edf').TrackPoint[][]} */
   const segments = [];
-  /** @type {import('./types.js').TrackPoint[]} */
+  /** @type {import('./types.js?v=84f55edf').TrackPoint[]} */
   let currentSegment = [];
   let pointCount = 0;
   let pausedSinceLastGps = false;
@@ -497,7 +497,7 @@ export function parseFit(source) {
       const lat = semicircles(values[0]);
       const lon = semicircles(values[1]);
       if (lat === null || lon === null || !validPosition(lat, lon)) continue;
-      /** @type {import('./types.js').TrackPoint} */
+      /** @type {import('./types.js?v=84f55edf').TrackPoint} */
       const point = { lat, lon };
       const elevation = Number.isFinite(values[78]) ? values[78] : values[2];
       if (Number.isFinite(elevation)) point.ele = elevation / 5 - 500;
@@ -521,7 +521,7 @@ export function parseFit(source) {
       const lat = semicircles(values[2]);
       const lon = semicircles(values[3]);
       if (lat === null || lon === null || !validPosition(lat, lon)) continue;
-      /** @type {import('./types.js').TrackPoint} */
+      /** @type {import('./types.js?v=84f55edf').TrackPoint} */
       const point = { lat, lon };
       if (typeof values[6] === 'string') point.name = values[6];
       const time = fitDate(values[1]);

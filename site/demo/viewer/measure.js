@@ -1,6 +1,6 @@
-import { distanceMeters } from './geo.js';
-import { createSnapIndicator } from './snap-indicator.js';
-import { createPointIndex } from './spatial.js';
+import { distanceMeters } from './geo.js?v=84f55edf';
+import { createSnapIndicator } from './snap-indicator.js?v=84f55edf';
+import { createPointIndex } from './spatial.js?v=84f55edf';
 
 export const SNAP_PIXELS = 14;
 

@@ -7,7 +7,7 @@
 import {
   TRACK_FILE_EXT_RE,
   isUnnamedTrackFile,
-} from './track-name-policy.js';
+} from './track-name-policy.js?v=84f55edf';
 
 /**
  * @param {{
@@ -48,10 +48,10 @@ export function createSingleTrackRecog({
 
   const importRecapModules = loadModules || (async () => {
     const [analysisMod, geocodeMod, cloudMod, regionsMod] = await Promise.all([
-      import('./recap-analysis.js'),
-      import('./recap-geocode.js'),
-      import('./recap-cloud.js'),
-      import('./recap-regions.js'),
+      import('./recap-analysis.js?v=84f55edf'),
+      import('./recap-geocode.js?v=84f55edf'),
+      import('./recap-cloud.js?v=84f55edf'),
+      import('./recap-regions.js?v=84f55edf'),
     ]);
     return { analysisMod, geocodeMod, cloudMod, regionsMod };
   });

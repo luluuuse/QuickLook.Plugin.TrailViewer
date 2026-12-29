@@ -1,9 +1,9 @@
-import { distanceMeters } from './geo.js';
+import { distanceMeters } from './geo.js?v=84f55edf';
 
 /**
  * Immutable geometry index shared by the summary, map, profile and analysis code. Distance is measured once
  * per recorded point pair; cumulative arrays keep consumers from rebuilding the same route walk.
- * @param {import('./types.js').ParsedTrack} gpx
+ * @param {import('./types.js?v=84f55edf').ParsedTrack} gpx
  */
 export function createRouteModel(gpx) {
   let trackDistanceMeters = 0;

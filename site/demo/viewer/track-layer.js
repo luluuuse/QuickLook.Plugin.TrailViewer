@@ -1,4 +1,4 @@
-import { distanceMeters } from './geo.js';
+import { distanceMeters } from './geo.js?v=84f55edf';
 import {
   adaptiveDistanceIntervals,
   directionSamples,
@@ -6,16 +6,16 @@ import {
   pathDistance,
   routeDirectionSamples,
   sliceRouteByDistance,
-} from './track-analysis.js';
-import { METERS_PER_MILE, formatDistance, isImperial } from './format.js';
-import { iconMarkup, symbolMarkup } from './icons.js';
-import { createRouteModel } from './route-model.js';
+} from './track-analysis.js?v=84f55edf';
+import { METERS_PER_MILE, formatDistance, isImperial } from './format.js?v=84f55edf';
+import { iconMarkup, symbolMarkup } from './icons.js?v=84f55edf';
+import { createRouteModel } from './route-model.js?v=84f55edf';
 import {
   computeColorSegments,
   normalizeTrackColorMode,
   trackColorCapabilities,
   trackColorRange,
-} from './track-color.js';
+} from './track-color.js?v=84f55edf';
 
 const COLORS = ['#df2b1d', '#297bb8', '#d98a1c', '#9c3ce6', '#249e58', '#d9367a', '#0c9ea8', '#e67e22'];
 const THEME_PALETTES = {

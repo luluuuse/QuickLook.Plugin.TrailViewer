@@ -1,8 +1,8 @@
 // Multi-track comparison overlay, floating banner, streaming import, and Annual Trail Recap entry coordinator.
-import { createRouteModel } from './route-model.js';
-import { iconElement, iconMarkup } from './icons.js';
-import { summarize } from './track-summary.js';
-import { readStored, writeStored } from './storage.js';
+import { createRouteModel } from './route-model.js?v=84f55edf';
+import { iconElement, iconMarkup } from './icons.js?v=84f55edf';
+import { summarize } from './track-summary.js?v=84f55edf';
+import { readStored, writeStored } from './storage.js?v=84f55edf';
 
 const COMPARISON_PALETTE = Object.freeze([
   '#f59e0b', '#14b8a6', '#ec4899', '#a855f7', '#eab308', '#38bdf8',
@@ -586,7 +586,7 @@ export function createCompareSession(deps) {
     recapOpening = true;
     try {
       const [mod] = await Promise.all([
-        import('./recap-studio.js'),
+        import('./recap-studio.js?v=84f55edf'),
         ensureI18nDomain('recap'),
       ]);
       recapModuleRef = mod;

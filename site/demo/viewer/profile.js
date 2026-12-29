@@ -19,9 +19,9 @@ const SPIKE_MAX_SPAN_METERS = 150;
 const SPIKE_RETURN_ELE = 30;
 const SPIKE_RETURN_RATIO = 0.7;
 
-/** @typedef {import('./types.js').ElevationSample} ElevationSample */
-/** @typedef {import('./types.js').ProfileData} ProfileData */
-/** @typedef {import('./types.js').GroundCell} GroundCell */
+/** @typedef {import('./types.js?v=84f55edf').ElevationSample} ElevationSample */
+/** @typedef {import('./types.js?v=84f55edf').ProfileData} ProfileData */
+/** @typedef {import('./types.js?v=84f55edf').GroundCell} GroundCell */
 
 /**
  * The gradient the colour scale is full at.
@@ -257,7 +257,7 @@ export function cleanElevationSpikes(samples) {
  * Cleans isolated spikes and splits elevation samples at cross-segment or vertical step-jump discontinuities.
  * @template {{ along: number, ele: number, segmentIndex?: number }} T
  * @param {T[]} samples
- * @returns {{ cleaned: T[], segments: T[][], breaks: import('./types.js').ProfileBreak[], spikeCount: number }}
+ * @returns {{ cleaned: T[], segments: T[][], breaks: import('./types.js?v=84f55edf').ProfileBreak[], spikeCount: number }}
  */
 export function splitProfileSegments(samples) {
   if (!Array.isArray(samples) || samples.length === 0) {
@@ -266,7 +266,7 @@ export function splitProfileSegments(samples) {
   const { cleaned, spikeCount } = cleanElevationSpikesWithStats(samples);
   /** @type {T[][]} */
   const segments = [];
-  /** @type {import('./types.js').ProfileBreak[]} */
+  /** @type {import('./types.js?v=84f55edf').ProfileBreak[]} */
   const breaks = [];
   let current = [cleaned[0]];
   for (let i = 1; i < cleaned.length; i += 1) {

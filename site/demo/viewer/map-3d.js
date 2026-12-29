@@ -1,14 +1,14 @@
-import { distanceMeters } from './geo.js';
-import { ensureStylesheet } from './lazy-css.js';
-import { formatScaleDenominator, roundScaleDenominator } from './swiss-scale.js';
-import { isImperial, FEET_PER_METER, METERS_PER_MILE } from './format.js';
-import { computeColorSegments, normalizeTrackColorMode } from './track-color.js';
+import { distanceMeters } from './geo.js?v=84f55edf';
+import { ensureStylesheet } from './lazy-css.js?v=84f55edf';
+import { formatScaleDenominator, roundScaleDenominator } from './swiss-scale.js?v=84f55edf';
+import { isImperial, FEET_PER_METER, METERS_PER_MILE } from './format.js?v=84f55edf';
+import { computeColorSegments, normalizeTrackColorMode } from './track-color.js?v=84f55edf';
 import {
   lodColorPoints,
   mergeAdjacentColorSegments,
   resolveTrackEndpoints,
   trackColorForIndex,
-} from './track-layer.js';
+} from './track-layer.js?v=84f55edf';
 import {
   PLAYBACK_SPRITE_FRAME_COUNT,
   getPlaybackMarkerMeta,
@@ -16,7 +16,7 @@ import {
   mapPlaybackAnimSpeed,
   normalizePlaybackMarkerStyle,
   playbackMarkerSvgMarkup,
-} from './playback-marker.js';
+} from './playback-marker.js?v=84f55edf';
 
 export const TERRARIUM_DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 export const EXAGGERATION_LEVELS = Object.freeze([1.0, 1.3, 1.8]);
@@ -404,16 +404,16 @@ export function isWebGL2Supported() {
 export function loadMapLibre() {
   const win = /** @type {any} */ (typeof window !== 'undefined' ? window : null);
   if (win?.maplibregl) {
-    void ensureStylesheet('vendor/maplibre/maplibre-gl.css', { dataAttr: 'maplibreCss' });
+    void ensureStylesheet('vendor/maplibre/maplibre-gl.css?v=84f55edf', { dataAttr: 'maplibreCss' });
     return Promise.resolve(win.maplibregl);
   }
   if (!maplibreLoadPromise) {
     maplibreLoadPromise = new Promise((resolve, reject) => {
-      void ensureStylesheet('vendor/maplibre/maplibre-gl.css', { dataAttr: 'maplibreCss' });
+      void ensureStylesheet('vendor/maplibre/maplibre-gl.css?v=84f55edf', { dataAttr: 'maplibreCss' });
       const existing = document.querySelector('script[data-maplibre-js]');
       if (existing) existing.remove();
       const script = document.createElement('script');
-      script.src = 'vendor/maplibre/maplibre-gl.js';
+      script.src = 'vendor/maplibre/maplibre-gl.js?v=84f55edf';
       script.async = true;
       script.dataset.maplibreJs = '1';
       script.onload = () => {

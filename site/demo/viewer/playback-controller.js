@@ -1,4 +1,4 @@
-import { bearingDegrees } from './geo.js';
+import { bearingDegrees } from './geo.js?v=84f55edf';
 
 export const PLAYBACK_SPEEDS = Object.freeze([0.5, 1, 2, 4, 8]);
 const DEFAULT_SPEED_INDEX = 1; // 1x

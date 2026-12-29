@@ -4,12 +4,12 @@ import {
   normalizeCustomCategory,
   presetDefaultCategory,
   validateTemplate,
-} from './custom-layers.js';
-import { readStored, writeStored } from './storage.js';
-import { isChinese } from './i18n.js';
-import { iconElement } from './icons.js';
-import { BUILTIN_PROVIDERS } from './layer-registry.js';
-import { PRESET_REGIONS, REGIONAL_PRESETS } from './regional-presets-data.js';
+} from './custom-layers.js?v=84f55edf';
+import { readStored, writeStored } from './storage.js?v=84f55edf';
+import { isChinese } from './i18n.js?v=84f55edf';
+import { iconElement } from './icons.js?v=84f55edf';
+import { BUILTIN_PROVIDERS } from './layer-registry.js?v=84f55edf';
+import { PRESET_REGIONS, REGIONAL_PRESETS } from './regional-presets-data.js?v=84f55edf';
 export { PRESET_REGIONS, REGIONAL_PRESETS };
 
 const AUTO_CAT_STORAGE_KEY = 'customAutoCategorize';

@@ -1,8 +1,8 @@
-import { formatCoord, formatElevation } from './format.js';
-import { wgs84ToGcj02 } from './geo.js';
-import { sampleElevationAt } from './dem-elevation.js';
-import { iconElement, weatherMarkElement } from './icons.js';
-import { createSnapIndicator, createSnapReticleMarker } from './snap-indicator.js';
+import { formatCoord, formatElevation } from './format.js?v=84f55edf';
+import { wgs84ToGcj02 } from './geo.js?v=84f55edf';
+import { sampleElevationAt } from './dem-elevation.js?v=84f55edf';
+import { iconElement, weatherMarkElement } from './icons.js?v=84f55edf';
+import { createSnapIndicator, createSnapReticleMarker } from './snap-indicator.js?v=84f55edf';
 
 export const COORD_SYSTEMS = Object.freeze(['wgs84', 'gcj02']);
 

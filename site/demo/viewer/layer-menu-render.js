@@ -1,4 +1,4 @@
-import { iconElement } from './icons.js';
+import { iconElement } from './icons.js?v=84f55edf';
 
 /** Updates that depend only on the current layers and menu controls. */
 export function updateMenuButton({

@@ -1,5 +1,5 @@
 // Recap poster renderers: Heart Rate LED Matrix and Persona Mountain DNA.
-import { FEET_PER_METER, isImperial } from './format.js';
+import { FEET_PER_METER, isImperial } from './format.js?v=84f55edf';
 import {
   fmtDist,
   fmtEle,
@@ -18,7 +18,7 @@ import {
   fillTrackedText,
   fillAutoSpacedText,
   wrapBalancedText,
-} from './recap-render-core.js';
+} from './recap-render-core.js?v=84f55edf';
 
 function fmtHeartBeats(beats, zh) {
   if (!Number.isFinite(beats) || beats <= 0) return '--';

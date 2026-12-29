@@ -2,17 +2,17 @@
 // the remaining fields are calculated here so the detailed split view can be added without changing the
 // source model or duplicating the route walk.
 
-import { MOVEMENT_RULES, averageHeartRate, isSparseMovingInterval, isValidHeartRate } from './track-analysis.js';
-import { cleanElevationSpikes, smooth } from './profile.js';
-import { createRouteModel } from './route-model.js';
+import { MOVEMENT_RULES, averageHeartRate, isSparseMovingInterval, isValidHeartRate } from './track-analysis.js?v=84f55edf';
+import { cleanElevationSpikes, smooth } from './profile.js?v=84f55edf';
+import { createRouteModel } from './route-model.js?v=84f55edf';
 
 const EPSILON = 1e-6;
 const STEP_JUMP_MIN_ELE = 50;
 const STEP_JUMP_MIN_GRADE = 1.2;
 
-/** @typedef {import('./types.js').ParsedTrack} ParsedTrack */
-/** @typedef {import('./types.js').TrackSummary} TrackSummary */
-/** @typedef {import('./types.js').SplitData} SplitData */
+/** @typedef {import('./types.js?v=84f55edf').ParsedTrack} ParsedTrack */
+/** @typedef {import('./types.js?v=84f55edf').TrackSummary} TrackSummary */
+/** @typedef {import('./types.js?v=84f55edf').SplitData} SplitData */
 
 function secondsBetween(start, end) {
   if (!(start instanceof Date) || !(end instanceof Date)) return null;

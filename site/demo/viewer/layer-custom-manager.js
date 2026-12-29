@@ -5,15 +5,15 @@ import {
   customEntryDisplayName,
   normalizeEntry,
   saveCustomLayers,
-} from './custom-layers.js';
+} from './custom-layers.js?v=84f55edf';
 import {
   BUILTIN_PROVIDERS,
   applySourceLayout,
   loadSourceLayout,
   saveSourceLayout,
-} from './layer-registry.js';
-import { iconElement, setIcon } from './icons.js';
-import { readStored, writeStored } from './storage.js';
+} from './layer-registry.js?v=84f55edf';
+import { iconElement, setIcon } from './icons.js?v=84f55edf';
+import { readStored, writeStored } from './storage.js?v=84f55edf';
 
 /**
  * Owns custom-source entries, built-in layout/order/visibility, form state, persistence and status rendering.
