@@ -150,7 +150,7 @@ DNS 校验只缓存成功结果，瞬时失败会从缓存移除。下载完成�
 
 ### 网页工作台与纯前端运行（`!hasQuickLookHost`）
 
-桌面插件与官网网页工作台（`site/app/index.html` → `https://1.wtod.fun/app/`）共用同一套 `viewer/` 内核，通过 `scripts/sync-site-demo.cjs` 复用 `scripts/build-viewer.cjs` 打包压缩并加内容哈希同步至 `site/demo/viewer/`：
+桌面插件与官网网页工作台（`site/app/index.html` → `https://wtod.tech/app/`）共用同一套 `viewer/` 内核，通过 `scripts/sync-site-demo.cjs` 复用 `scripts/build-viewer.cjs` 打包压缩并加内容哈希同步至 `site/demo/viewer/`：
 
 - `viewer/kmz-browser.js`：纯浏览器零依赖 ZIP/KMZ 解压器（支持 Store 与 `DecompressionStream('deflate-raw')`），校验路径穿越与解压炸弹上限，将内嵌栅格图片转为 `blob:` URL 还原航点相册。
 - `viewer/web-bridge.js`：仅在 `!hasQuickLookHost` 时启用的安全 `postMessage` 桥接，支持同源父页面二进制传输（`mode=local`，含 `extraFiles` 多文件叠加对比与 `trailviewer:open-local` 换轨）及受限来源协议通信。

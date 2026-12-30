@@ -78,7 +78,7 @@ SHA256，并使用 `gh release create --notes-file` 发布。
 | 分支 | 用途 | 触发目标 |
 | :--- | :--- | :--- |
 | `dev` | 日常开发、本地热装与未发布记录（`Unreleased`） | 本地构建验证 |
-| `web` | 官网首页（`1.wtod.fun`）与网页工作台（`1.wtod.fun/app/`）独立上线 | EdgeOne Pages 自动部署 |
+| `web` | 官网首页（`wtod.tech`）与网页工作台（`wtod.tech/app/`）独立上线 | EdgeOne Pages 自动部署 |
 | `main` | 严格与最新公开桌面正式版（GitHub Release）保持一致 | GitHub Release 工作流 |
 
 **仅更新官网或网页工作台时（不推进 `main`、不发桌面版）**：

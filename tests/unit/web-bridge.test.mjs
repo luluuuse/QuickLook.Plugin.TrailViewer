@@ -62,42 +62,42 @@ test('isAllowedBridgeEvent enforces strict origin and source matrix', () => {
   const baseData = { channel: BRIDGE_CHANNEL, version: BRIDGE_VERSION, type: 'trailviewer:load' };
 
   assert.equal(
-    isAllowedBridgeEvent({ origin: 'https://1.wtod.fun', source: selfWin, data: baseData }, 'ext', 'https://1.wtod.fun', selfWin, selfWin),
+    isAllowedBridgeEvent({ origin: 'https://wtod.tech', source: selfWin, data: baseData }, 'ext', 'https://wtod.tech', selfWin, selfWin),
     true,
   );
   assert.equal(
-    isAllowedBridgeEvent({ origin: 'https://evil.example', source: selfWin, data: baseData }, 'ext', 'https://1.wtod.fun', selfWin, selfWin),
+    isAllowedBridgeEvent({ origin: 'https://evil.example', source: selfWin, data: baseData }, 'ext', 'https://wtod.tech', selfWin, selfWin),
     false,
   );
   assert.equal(
-    isAllowedBridgeEvent({ origin: 'https://1.wtod.fun', source: otherWin, data: baseData }, 'ext', 'https://1.wtod.fun', selfWin, selfWin),
+    isAllowedBridgeEvent({ origin: 'https://wtod.tech', source: otherWin, data: baseData }, 'ext', 'https://wtod.tech', selfWin, selfWin),
     false,
   );
 
   assert.equal(
-    isAllowedBridgeEvent({ origin: 'https://www.2bulu.com', source: parentWin, data: baseData }, 'embed', 'https://1.wtod.fun', selfWin, parentWin),
+    isAllowedBridgeEvent({ origin: 'https://www.2bulu.com', source: parentWin, data: baseData }, 'embed', 'https://wtod.tech', selfWin, parentWin),
     true,
   );
   assert.equal(
-    isAllowedBridgeEvent({ origin: 'https://2bulu.com', source: parentWin, data: baseData }, 'embed', 'https://1.wtod.fun', selfWin, parentWin),
+    isAllowedBridgeEvent({ origin: 'https://2bulu.com', source: parentWin, data: baseData }, 'embed', 'https://wtod.tech', selfWin, parentWin),
     true,
   );
   assert.equal(
-    isAllowedBridgeEvent({ origin: 'https://evil.example', source: parentWin, data: baseData }, 'embed', 'https://1.wtod.fun', selfWin, parentWin),
+    isAllowedBridgeEvent({ origin: 'https://evil.example', source: parentWin, data: baseData }, 'embed', 'https://wtod.tech', selfWin, parentWin),
     false,
   );
   assert.equal(
-    isAllowedBridgeEvent({ origin: 'https://www.2bulu.com', source: selfWin, data: baseData }, 'embed', 'https://1.wtod.fun', selfWin, parentWin),
+    isAllowedBridgeEvent({ origin: 'https://www.2bulu.com', source: selfWin, data: baseData }, 'embed', 'https://wtod.tech', selfWin, parentWin),
     false,
   );
   assert.equal(
-    isAllowedBridgeEvent({ origin: 'https://www.2bulu.com', source: parentWin, data: { ...baseData, version: 2 } }, 'embed', 'https://1.wtod.fun', selfWin, parentWin),
+    isAllowedBridgeEvent({ origin: 'https://www.2bulu.com', source: parentWin, data: { ...baseData, version: 2 } }, 'embed', 'https://wtod.tech', selfWin, parentWin),
     false,
   );
 });
 
 test('waitForWebBridgeTrack handles ext ping/load/ack lifecycle and ignores untrusted messages', async () => {
-  const win = createMockWindow('https://1.wtod.fun');
+  const win = createMockWindow('https://wtod.tech');
   const pending = waitForWebBridgeTrack({ mode: 'ext', timeoutMs: 2000, win });
 
   assert.equal(win.posted.length, 1);
@@ -108,7 +108,7 @@ test('waitForWebBridgeTrack handles ext ping/load/ack lifecycle and ignores untr
       type: 'trailviewer:ready',
       mode: 'ext',
     },
-    targetOrigin: 'https://1.wtod.fun',
+    targetOrigin: 'https://wtod.tech',
   });
 
   // Untrusted origin is silently ignored.
@@ -128,7 +128,7 @@ test('waitForWebBridgeTrack handles ext ping/load/ack lifecycle and ignores untr
 
   // Same-origin ping triggers another ready announcement.
   win.emitMessage({
-    origin: 'https://1.wtod.fun',
+    origin: 'https://wtod.tech',
     source: win,
     data: {
       channel: BRIDGE_CHANNEL,
@@ -140,7 +140,7 @@ test('waitForWebBridgeTrack handles ext ping/load/ack lifecycle and ignores untr
 
   // Empty payload replies with error and stays waiting.
   win.emitMessage({
-    origin: 'https://1.wtod.fun',
+    origin: 'https://wtod.tech',
     source: win,
     data: {
       channel: BRIDGE_CHANNEL,
@@ -157,7 +157,7 @@ test('waitForWebBridgeTrack handles ext ping/load/ack lifecycle and ignores untr
 
   // Valid payload resolves and cleans up listener.
   win.emitMessage({
-    origin: 'https://1.wtod.fun',
+    origin: 'https://wtod.tech',
     source: win,
     data: {
       channel: BRIDGE_CHANNEL,
@@ -187,13 +187,13 @@ test('waitForWebBridgeTrack handles ext ping/load/ack lifecycle and ignores untr
       ok: true,
       stats: { points: 1247, waypoints: 82 },
     },
-    targetOrigin: 'https://1.wtod.fun',
+    targetOrigin: 'https://wtod.tech',
   });
 });
 
 test('waitForWebBridgeTrack handles embed mode with parent allowlist and timeout', async () => {
   const parent = createMockWindow('https://www.2bulu.com');
-  const iframeWin = createMockWindow('https://1.wtod.fun', parent);
+  const iframeWin = createMockWindow('https://wtod.tech', parent);
 
   const pending = waitForWebBridgeTrack({ mode: 'embed', timeoutMs: 2000, win: iframeWin });
   assert.equal(parent.posted.length, 1);
@@ -227,7 +227,7 @@ test('waitForWebBridgeTrack handles embed mode with parent allowlist and timeout
     targetOrigin: 'https://www.2bulu.com',
   });
 
-  const timeoutWin = createMockWindow('https://1.wtod.fun');
+  const timeoutWin = createMockWindow('https://wtod.tech');
   await assert.rejects(
     () => waitForWebBridgeTrack({ mode: 'ext', timeoutMs: 500, win: timeoutWin }),
     (err) => err?.code === 'timeout',
@@ -290,7 +290,7 @@ test('normalizeBridgeCloudShare enforces conservative private-track hard block',
 
 test('waitForWebBridgeTrack relays cloudShare metadata, status notifications, and validated live sync', async () => {
   const parent = createMockWindow('https://www.2bulu.com');
-  const iframeWin = createMockWindow('https://1.wtod.fun', parent);
+  const iframeWin = createMockWindow('https://wtod.tech', parent);
 
   const pending = waitForWebBridgeTrack({ mode: 'embed', timeoutMs: 2000, win: iframeWin });
   iframeWin.emitMessage({
@@ -371,8 +371,8 @@ test('waitForWebBridgeTrack relays cloudShare metadata, status notifications, an
 });
 
 test('waitForWebBridgeTrack handles local mode binary bytes, extraFiles, and notifyParentOpenLocalFiles', async () => {
-  const parent = createMockWindow('https://1.wtod.fun');
-  const iframeWin = createMockWindow('https://1.wtod.fun', parent);
+  const parent = createMockWindow('https://wtod.tech');
+  const iframeWin = createMockWindow('https://wtod.tech', parent);
 
   const pending = waitForWebBridgeTrack({ mode: 'local', timeoutMs: 2000, win: iframeWin });
   assert.equal(parent.posted.length, 1);
@@ -396,7 +396,7 @@ test('waitForWebBridgeTrack handles local mode binary bytes, extraFiles, and not
   const primaryBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2]);
   const extraBytes = new TextEncoder().encode('<gpx/>');
   iframeWin.emitMessage({
-    origin: 'https://1.wtod.fun',
+    origin: 'https://wtod.tech',
     source: parent,
     data: {
       channel: BRIDGE_CHANNEL,
@@ -423,5 +423,5 @@ test('waitForWebBridgeTrack handles local mode binary bytes, extraFiles, and not
   assert.equal(parent.posted.length, 2);
   assert.equal(parent.posted[1].data.type, 'trailviewer:open-local');
   assert.equal(parent.posted[1].data.files.length, 1);
-  assert.equal(parent.posted[1].targetOrigin, 'https://1.wtod.fun');
+  assert.equal(parent.posted[1].targetOrigin, 'https://wtod.tech');
 });

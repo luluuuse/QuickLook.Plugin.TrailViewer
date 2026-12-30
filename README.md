@@ -3,7 +3,7 @@
 
 # 一瞥山 · QuickLook.Plugin.TrailViewer
 
-简体中文 | [English](README.en.md) | [官网](https://1.wtod.fun) | [在线使用](https://1.wtod.fun/app/)
+简体中文 | [English](README.en.md) | [官网](https://wtod.tech) | [在线使用](https://wtod.tech/app/)
 
 </div>
 
@@ -35,7 +35,7 @@
 3. 选中 `.qlplugin` 安装包按 <kbd>Space</kbd>（或双击打开）完成安装，随后直接点击面板中的 **Restart now...** 重启 QuickLook。
 4. 在资源管理器中选中 `.gpx`、`.kml`、`.kmz`、`.fit`、`.tcx` 或 `.geojson` 文件，按 <kbd>Space</kbd> 即可预览。
 
-> **免安装在线体验**：无需安装软件，直接访问 [网页工作台](https://1.wtod.fun/app/) 即可在浏览器中拖放打开 6 种格式的本地轨迹（100% 浏览器本地解析、零轨迹上传，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比）。
+> **免安装在线体验**：无需安装软件，直接访问 [网页工作台](https://wtod.tech/app/) 即可在浏览器中拖放打开 6 种格式的本地轨迹（100% 浏览器本地解析、零轨迹上传，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比）。
 
 ### 常用操作
 
