@@ -14,7 +14,7 @@
   <meta property="og:description" content="100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <meta property="og:url" content="https://wtod.tech/app/">
   <link rel="icon" href="../assets/trailviewer-icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="./manifest.webmanifest?v=7240c253">
+  <link rel="manifest" href="./manifest.json?v=6fca1f40">
   <link rel="apple-touch-icon" sizes="180x180" href="../assets/pwa/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1032,6 +1032,7 @@
   </div>
 
   <div class="workspace" id="workspace" hidden></div>
+  <div id="safeAreaProbe" style="position:fixed;inset:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);pointer-events:none;visibility:hidden;" aria-hidden="true"></div>
 
   <div class="ios-guide-backdrop" id="iosGuideModal" role="dialog" aria-modal="true" hidden>
     <div class="ios-guide-card">
@@ -1071,7 +1072,7 @@
 
       const BRIDGE_CHANNEL = 'trailviewer-bridge';
       const BRIDGE_VERSION = 1;
-      const VIEWER_VER = '5f56aa97';
+      const VIEWER_VER = 'eb31937a';
       const ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
 
       const STRINGS = {
@@ -1381,6 +1382,34 @@
         errorBanner.hidden = false;
       }
 
+      const safeAreaProbe = document.getElementById('safeAreaProbe');
+
+      function readSafeAreaInsets() {
+        if (!safeAreaProbe || typeof getComputedStyle !== 'function') {
+          return { top: 0, right: 0, bottom: 0, left: 0 };
+        }
+        const cs = getComputedStyle(safeAreaProbe);
+        return {
+          top: Math.max(0, Math.round(parseFloat(cs.paddingTop) || 0)),
+          right: Math.max(0, Math.round(parseFloat(cs.paddingRight) || 0)),
+          bottom: Math.max(0, Math.round(parseFloat(cs.paddingBottom) || 0)),
+          left: Math.max(0, Math.round(parseFloat(cs.paddingLeft) || 0)),
+        };
+      }
+
+      function forwardSafeAreaToFrame(targetFrame = activeFrame) {
+        if (!targetFrame || !targetFrame.contentWindow) return;
+        const insets = readSafeAreaInsets();
+        try {
+          targetFrame.contentWindow.postMessage({
+            channel: BRIDGE_CHANNEL,
+            version: BRIDGE_VERSION,
+            type: 'trailviewer:safe-area',
+            ...insets,
+          }, window.location.origin);
+        } catch (_) {}
+      }
+
       function mountIframe(src) {
         if (!hasWorkspaceHistory && workspace.hidden) {
           try {
@@ -1392,6 +1421,9 @@
         const iframe = document.createElement('iframe');
         iframe.title = 'TrailViewer Workspace';
         iframe.setAttribute('allow', 'fullscreen; clipboard-write; geolocation');
+        iframe.addEventListener('load', () => {
+          forwardSafeAreaToFrame(iframe);
+        });
         iframe.src = src;
         workspace.appendChild(iframe);
         activeFrame = iframe;
@@ -1399,6 +1431,10 @@
         workspace.hidden = false;
         return iframe;
       }
+
+      window.addEventListener('resize', () => forwardSafeAreaToFrame());
+      window.addEventListener('orientationchange', () => setTimeout(() => forwardSafeAreaToFrame(), 120));
+      window.visualViewport?.addEventListener('resize', () => forwardSafeAreaToFrame());
 
       let pendingBackTimer = 0;
       let pendingBackReqId = '';
@@ -1581,6 +1617,7 @@
         if (!data || data.channel !== BRIDGE_CHANNEL || data.version !== BRIDGE_VERSION) return;
 
         if (data.type === 'trailviewer:ready' && pendingPayload) {
+          forwardSafeAreaToFrame(activeFrame);
           const payload = pendingPayload;
           activeFrame.contentWindow.postMessage({
             channel: BRIDGE_CHANNEL,

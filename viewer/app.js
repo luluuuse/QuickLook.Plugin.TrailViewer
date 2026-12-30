@@ -98,8 +98,8 @@ import { createTestApi } from './test-api.js';
 import {
   getWebBridgeMode,
   notifyParentOpenLocalFiles,
-  notifyParentThemeSync,
   registerParentBackHandler,
+  registerParentSafeAreaHandler,
   waitForWebBridgeTrack,
 } from './web-bridge.js';
 import { configureTrackFileInput, isMobilePlatform, partitionTrackFiles } from './mobile-compat.js';
@@ -1295,28 +1295,12 @@ async function parseTrackBytes(bytes) {
   throw err;
 }
 
-const SHELL_THEME_CHROME = Object.freeze({
-  swiss: { dark: false, color: '#f7f5ef' },
-  nordic: { dark: false, color: '#f6f8fb' },
-  ios: { dark: false, color: '#f5f7fa' },
-  slate: { dark: true, color: '#0f141c' },
-  classic: { dark: true, color: '#101319' },
-  forest: { dark: true, color: '#0e1512' },
-  desert: { dark: true, color: '#171310' },
-});
-
-function syncAppShellThemeChrome(themeName) {
-  if (hasQuickLookHost) return;
-  const spec = SHELL_THEME_CHROME[themeName] || SHELL_THEME_CHROME.classic;
-  notifyParentThemeSync(spec);
-}
-
 async function main() {
   const started = performance.now();
   if (!hasQuickLookHost && params.get('standalone') === '1') {
     document.documentElement.classList.add('is-pwa-standalone');
   }
-  syncAppShellThemeChrome(initTheme(params));
+  initTheme(params);
   initUnitSystem(params);
   applyPageLanguage();
   let bytes;
@@ -2147,6 +2131,22 @@ async function main() {
     onKeyDown(event);
   });
   installTextInputReporting(textFieldOf);
+  let lastForwardedSafeTop = -1;
+  let lastForwardedSafeBottom = -1;
+  const unregisterParentSafeArea = !hasQuickLookHost
+    ? registerParentSafeAreaHandler((insets) => {
+      const rootStyle = document.documentElement.style;
+      const standaloneFloor = document.documentElement.classList.contains('is-pwa-standalone') ? 12 : 0;
+      const nextTop = insets.top;
+      const nextBottom = Math.max(standaloneFloor, insets.bottom);
+      if (nextTop === lastForwardedSafeTop && nextBottom === lastForwardedSafeBottom) return;
+      lastForwardedSafeTop = nextTop;
+      lastForwardedSafeBottom = nextBottom;
+      rootStyle.setProperty('--safe-top', `max(env(safe-area-inset-top, 0px), ${nextTop}px)`);
+      rootStyle.setProperty('--safe-bottom', `max(env(safe-area-inset-bottom, 0px), ${nextBottom}px)`);
+      mapViewController?.refreshControls({ refitHome: false });
+    })
+    : null;
   const unregisterParentBack = !hasQuickLookHost
     ? registerParentBackHandler(() => {
       const saveSheet = document.getElementById('mobile-save-sheet');
@@ -2231,8 +2231,7 @@ async function main() {
     requestAnimationFrame(() => mapViewController.refreshControls());
   });
   const liquidGlassController = createLiquidGlassController({ getTheme });
-  onThemeChange((nextTheme) => {
-    syncAppShellThemeChrome(nextTheme);
+  onThemeChange(() => {
     syncPreferences();
     liquidGlassController.refresh();
     toolboxController?.refreshTheme?.();
@@ -2517,6 +2516,7 @@ async function main() {
     map3dControl?.destroy?.();
     compassCtrl.destroy();
     mobileGpsCtrl?.destroy();
+    unregisterParentSafeArea?.();
     unregisterParentBack?.();
     mapAttrib2D?.destroy?.();
     toolboxController?.destroy();

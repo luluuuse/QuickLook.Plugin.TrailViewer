@@ -184,7 +184,7 @@
     },
   };
 
-  const VIEWER_VER = '5f56aa97';
+  const VIEWER_VER = 'eb31937a';
 
   const DEMO_TRACKS = [
     {

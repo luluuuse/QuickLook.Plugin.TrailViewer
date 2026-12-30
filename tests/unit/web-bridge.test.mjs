@@ -13,6 +13,7 @@ import {
   notifyParentOpenExternal,
   notifyParentOpenLocalFiles,
   notifyParentThemeSync,
+  registerParentSafeAreaHandler,
   sanitizeBridgeFileName,
   waitForWebBridgeTrack,
 } from '../../viewer/web-bridge.js';
@@ -491,4 +492,29 @@ test('notifyParentThemeSync only posts valid hex theme colors inside ?app=1 work
     dark: true,
     color: '#0f141c',
   });
+});
+
+test('registerParentSafeAreaHandler receives clamped insets only from same-origin parent in ?app=1 frame', () => {
+  const parent = createMockWindow('https://wtod.tech');
+  const appWin = createMockWindow('https://wtod.tech', parent);
+  appWin.location.search = '?app=1&mode=local';
+  const received = [];
+  const off = registerParentSafeAreaHandler((insets) => received.push(insets), appWin);
+
+  appWin.emitMessage({
+    origin: 'https://evil.example',
+    source: parent,
+    data: { channel: BRIDGE_CHANNEL, version: BRIDGE_VERSION, type: 'trailviewer:safe-area', top: 40, bottom: 20 },
+  });
+  assert.equal(received.length, 0);
+
+  appWin.emitMessage({
+    origin: 'https://wtod.tech',
+    source: parent,
+    data: { channel: BRIDGE_CHANNEL, version: BRIDGE_VERSION, type: 'trailviewer:safe-area', top: 36, right: 0, bottom: 24, left: -5 },
+  });
+  assert.deepEqual(received, [{ top: 36, right: 0, bottom: 24, left: 0 }]);
+
+  off();
+  assert.equal(appWin.listenerCount(), 0);
 });

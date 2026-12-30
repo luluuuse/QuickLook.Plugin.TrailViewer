@@ -176,17 +176,17 @@ async function syncSiteDemo({
   viewerStats.stampedFiles = stampedFiles;
 
   // Compute a combined SW version hash from viewer assets + /app/ shell files so edits to
-  // site/app/index.html, local-store.js, or manifest.webmanifest always rotate the SW cache.
+  // site/app/index.html, local-store.js, or manifest.json always rotate the SW cache.
   const swHash = crypto.createHash('sha256');
   swHash.update(assetHash);
   swHash.update('\0');
-  for (const relApp of ['site/app/index.html', 'site/app/local-store.js', 'site/app/manifest.webmanifest']) {
+  for (const relApp of ['site/app/index.html', 'site/app/local-store.js', 'site/app/manifest.json']) {
     const absApp = path.join(root, relApp);
     if (!fs.existsSync(absApp)) continue;
     const rawApp = fs.readFileSync(absApp, 'utf8')
       .replace(/\r\n/g, '\n')
       .replace(/(const VIEWER_VER = ')([^']+)(';)/, '$1__VER__$3')
-      .replace(/(manifest\.webmanifest\?v=)([0-9a-f]+)/, '$1__SWVER__');
+      .replace(/(manifest\.json\?v=)([0-9a-f]+)/, '$1__SWVER__');
     swHash.update(relApp);
     swHash.update('\0');
     swHash.update(rawApp);
@@ -204,8 +204,8 @@ async function syncSiteDemo({
       `$1${assetHash}$3`,
     );
     after = after.replace(
-      /(manifest\.webmanifest(?:\?v=[0-9a-f]+)?)/,
-      `manifest.webmanifest?v=${swVersion}`,
+      /(manifest\.json(?:\?v=[0-9a-f]+)?)/,
+      `manifest.json?v=${swVersion}`,
     );
     if (after !== before) {
       fs.writeFileSync(shellPath, after, 'utf8');
@@ -229,7 +229,7 @@ async function syncSiteDemo({
       './app/',
       './app/index.html',
       './app/local-store.js',
-      './app/manifest.webmanifest',
+      './app/manifest.json',
       './assets/trailviewer-icon.svg',
       './assets/pwa/icon-192.png',
       './assets/pwa/icon-512.png',

@@ -263,6 +263,46 @@ export function notifyParentThemeSync(payload, win = window) {
 }
 
 /**
+ * Listens for safe-area inset measurements forwarded from the same-origin `/app/` top-level shell.
+ * Needed because Chromium/WebKit only populate `env(safe-area-inset-*)` on the primary main frame,
+ * not inside child iframes.
+ * @param {(insets: { top: number, right: number, bottom: number, left: number }) => void} handler
+ * @param {any} [win]
+ * @returns {() => void}
+ */
+export function registerParentSafeAreaHandler(handler, win = window) {
+  const currentOrigin = String(win?.location?.origin || '');
+  const parentWindow = win?.parent || null;
+  if (!isAppShellFrame(win)) return () => {};
+  if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win || typeof handler !== 'function') {
+    return () => {};
+  }
+  const clampInset = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.min(160, Math.round(n)) : 0;
+  };
+  /** @param {any} event */
+  const onMessage = (event) => {
+    if (event.origin !== currentOrigin || event.source !== parentWindow) return;
+    const data = event.data;
+    if (!data || data.channel !== BRIDGE_CHANNEL || data.version !== BRIDGE_VERSION) return;
+    if (data.type !== 'trailviewer:safe-area') return;
+    try {
+      handler({
+        top: clampInset(data.top),
+        right: clampInset(data.right),
+        bottom: clampInset(data.bottom),
+        left: clampInset(data.left),
+      });
+    } catch {
+      // Ignore handler errors.
+    }
+  };
+  win.addEventListener('message', onMessage);
+  return () => win.removeEventListener('message', onMessage);
+}
+
+/**
  * Listens for mobile back-gesture requests from the same-origin parent shell (`/app/`),
  * letting the viewer close active overlays or show the dirty-editor exit guard before closing the workspace.
  * @param {() => boolean} handler Returns true if the back press was consumed inside the viewer.

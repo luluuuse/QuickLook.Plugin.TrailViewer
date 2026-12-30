@@ -49,13 +49,16 @@ test('local-store pure helpers compute sizes, dedup IDs, eviction, and relative 
   assert.equal(formatRelativeTime(now - 26 * 3600_000, now, 'en'), 'Yesterday');
 });
 
-test('PWA manifest declares standalone mode, clean app name, valid icon assets, and all 6 trail file handlers', () => {
-  const manifestPath = path.join(ROOT, 'site', 'app', 'manifest.webmanifest');
+test('PWA manifest declares standalone mode, clean app name, adaptive DayNight chrome, valid icons, and all 6 file handlers', () => {
+  const manifestPath = path.join(ROOT, 'site', 'app', 'manifest.json');
+  assert.equal(fs.existsSync(path.join(ROOT, 'site', 'app', 'manifest.webmanifest')), false, 'Old .webmanifest should be removed');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
   assert.equal(manifest.name, '一瞥山');
   assert.equal(manifest.short_name, '一瞥山');
   assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.theme_color, undefined, 'Omit static theme_color so Android bottom nav adapts to OS DayNight');
+  assert.equal(manifest.background_color, undefined, 'Omit static background_color so splash adapts to OS DayNight');
   assert.equal(manifest.start_url, './?source=pwa');
   assert.equal(manifest.scope, '../');
   assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 3);
@@ -81,9 +84,9 @@ test('Service Worker cache version matches /app/ manifest stamp and every precac
   const appHtml = fs.readFileSync(path.join(ROOT, 'site', 'app', 'index.html'), 'utf8');
   const swText = fs.readFileSync(path.join(ROOT, 'site', 'sw.js'), 'utf8');
 
-  const manifestVer = appHtml.match(/manifest\.webmanifest\?v=([0-9a-f]+)/)?.[1];
+  const manifestVer = appHtml.match(/manifest\.json\?v=([0-9a-f]+)/)?.[1];
   const swVer = swText.match(/const SW_VERSION = '([^']+)';/)?.[1];
-  assert.ok(manifestVer && swVer, 'Expected cache-busted manifest link and SW_VERSION constants');
+  assert.ok(manifestVer && swVer, 'Expected cache-busted manifest.json link and SW_VERSION constants');
   assert.equal(swVer, manifestVer, 'SW_VERSION must stay synced with /app/ manifest cache-bust version');
 
   const urls = Array.from(swText.matchAll(/'(\.\/[^']+)'/g), (m) => m[1]);

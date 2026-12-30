@@ -1,4 +1,5 @@
 import { readStored, writeStored } from './storage.js';
+import { notifyParentThemeSync } from './web-bridge.js';
 
 export const THEME_KEY = 'theme';
 export const THEMES = Object.freeze(['classic', 'ios', 'nordic', 'forest', 'slate', 'desert', 'swiss']);
@@ -70,13 +71,28 @@ export function getGlassTint(tone) {
 }
 
 const LIGHT_THEMES = new Set(['swiss', 'nordic']);
+const SHELL_THEME_CHROME = Object.freeze({
+  swiss: { dark: false, color: '#f7f5ef' },
+  nordic: { dark: false, color: '#f6f8fb' },
+  slate: { dark: true, color: '#0f141c' },
+  classic: { dark: true, color: '#101319' },
+  forest: { dark: true, color: '#0e1512' },
+  desert: { dark: true, color: '#171310' },
+});
 
 function syncViewerColorScheme(theme, mapTone) {
-  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
   const isLight = LIGHT_THEMES.has(theme) || (theme === 'ios' && mapTone === 'light');
-  const scheme = isLight ? 'only light' : 'dark';
-  const meta = document.getElementById('viewerColorScheme');
-  if (meta) meta.setAttribute('content', scheme);
+  if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+    const scheme = isLight ? 'only light' : 'dark';
+    const meta = document.getElementById('viewerColorScheme');
+    if (meta) meta.setAttribute('content', scheme);
+  }
+  if (typeof window !== 'undefined' && !window.chrome?.webview) {
+    const spec = theme === 'ios'
+      ? (isLight ? { dark: false, color: '#f5f7fa' } : { dark: true, color: '#10141c' })
+      : (SHELL_THEME_CHROME[theme] || SHELL_THEME_CHROME.classic);
+    notifyParentThemeSync(spec);
+  }
 }
 
 /** @param {'light' | 'dark' | string | null} [toneOverride] */

@@ -91,7 +91,7 @@ body.is-recap-open .compare-banner {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 14px;
+  padding: calc(9px + var(--safe-top)) 14px 9px;
   border-bottom: 1px solid var(--border-hairline);
 }
 

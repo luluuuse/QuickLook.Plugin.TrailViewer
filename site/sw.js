@@ -3,7 +3,7 @@
 // Offline App-Shell & Viewer Core Service Worker for https://wtod.tech/app/
 // SW_VERSION and PRECACHE lists are stamped automatically by scripts/sync-site-demo.cjs.
 
-const SW_VERSION = '7240c253';
+const SW_VERSION = '6fca1f40';
 const CACHE_PREFIX = 'trailviewer-app-';
 const CACHE_NAME = `${CACHE_PREFIX}${SW_VERSION}`;
 
@@ -12,7 +12,7 @@ const CORE_PRECACHE_URLS = [
   './app/',
   './app/index.html',
   './app/local-store.js',
-  './app/manifest.webmanifest',
+  './app/manifest.json',
   './assets/trailviewer-icon.svg',
   './assets/pwa/icon-192.png',
   './assets/pwa/icon-512.png',
@@ -30,6 +30,7 @@ const CORE_PRECACHE_URLS = [
 const EXTRA_PRECACHE_URLS = [
   './demo/viewer/assets/topo-contours.svg',
   './demo/viewer/chunks/attachments-VXHQDJFE.js',
+  './demo/viewer/chunks/chunk-2HPBJOEL.js',
   './demo/viewer/chunks/chunk-2JOVXWPO.js',
   './demo/viewer/chunks/chunk-2LEHG5FW.js',
   './demo/viewer/chunks/chunk-2PQKTLIC.js',
@@ -46,20 +47,19 @@ const EXTRA_PRECACHE_URLS = [
   './demo/viewer/chunks/chunk-7PV6SQN3.js',
   './demo/viewer/chunks/chunk-BLF4D5GX.js',
   './demo/viewer/chunks/chunk-BWMVTNXK.js',
-  './demo/viewer/chunks/chunk-CGA6TOEI.js',
   './demo/viewer/chunks/chunk-D4FYVVS5.js',
   './demo/viewer/chunks/chunk-DTJJI4YJ.js',
   './demo/viewer/chunks/chunk-EFAHZSNP.js',
   './demo/viewer/chunks/chunk-EIQPS5IX.js',
   './demo/viewer/chunks/chunk-ETXF53KA.js',
   './demo/viewer/chunks/chunk-FC42JOXK.js',
-  './demo/viewer/chunks/chunk-FGG6KNNC.js',
-  './demo/viewer/chunks/chunk-G4M5VQME.js',
   './demo/viewer/chunks/chunk-I2U7TUUE.js',
   './demo/viewer/chunks/chunk-JX5FT3PE.js',
   './demo/viewer/chunks/chunk-KDJUFQIV.js',
   './demo/viewer/chunks/chunk-L3RN5YBY.js',
-  './demo/viewer/chunks/chunk-QBVFDBSF.js',
+  './demo/viewer/chunks/chunk-LRS6X72K.js',
+  './demo/viewer/chunks/chunk-NQFUXJBY.js',
+  './demo/viewer/chunks/chunk-OMPWQSCH.js',
   './demo/viewer/chunks/chunk-QGCX3BYN.js',
   './demo/viewer/chunks/chunk-QHGLG6ZN.js',
   './demo/viewer/chunks/chunk-RGHBKRCS.js',
@@ -70,10 +70,10 @@ const EXTRA_PRECACHE_URLS = [
   './demo/viewer/chunks/chunk-YHLGS7PV.js',
   './demo/viewer/chunks/chunk-ZJEQBKBF.js',
   './demo/viewer/chunks/command-palette-3C5N27LL.js',
-  './demo/viewer/chunks/compare-session-JNUFXX4E.js',
-  './demo/viewer/chunks/editor-overlay-7R4GILUA.js',
-  './demo/viewer/chunks/editor-session-NKPRGHR6.js',
-  './demo/viewer/chunks/editor-shell-C75T7KD2.js',
+  './demo/viewer/chunks/compare-session-VSKCYKZW.js',
+  './demo/viewer/chunks/editor-overlay-JIB5FGD6.js',
+  './demo/viewer/chunks/editor-session-TWPKWBYK.js',
+  './demo/viewer/chunks/editor-shell-MMG5QDWG.js',
   './demo/viewer/chunks/export-BQUXWTXX.js',
   './demo/viewer/chunks/fit-CGNFWPKD.js',
   './demo/viewer/chunks/geojson-3QQHH4CC.js',
@@ -89,10 +89,10 @@ const EXTRA_PRECACHE_URLS = [
   './demo/viewer/chunks/kmz-browser-5K6A65XR.js',
   './demo/viewer/chunks/layer-custom-form-6TBVLGIU.js',
   './demo/viewer/chunks/map-3d-G4EVZ2PP.js',
-  './demo/viewer/chunks/measure-7PVN7TM4.js',
-  './demo/viewer/chunks/overlay-export-7QBXY3X3.js',
+  './demo/viewer/chunks/measure-MIOAXVMU.js',
+  './demo/viewer/chunks/overlay-export-RHUMSIPJ.js',
   './demo/viewer/chunks/palette-commands-7SJP7KGL.js',
-  './demo/viewer/chunks/photo-viewer-NFOUSA4R.js',
+  './demo/viewer/chunks/photo-viewer-KFT2RMAC.js',
   './demo/viewer/chunks/playback-controller-EEONGZXX.js',
   './demo/viewer/chunks/playback-marker-N2UFHULC.js',
   './demo/viewer/chunks/recap-analysis-7SFT4ETW.js',
@@ -100,14 +100,14 @@ const EXTRA_PRECACHE_URLS = [
   './demo/viewer/chunks/recap-cloud-7CM2GFOW.js',
   './demo/viewer/chunks/recap-geocode-L5CBOQSW.js',
   './demo/viewer/chunks/recap-regions-G3SRLMCL.js',
-  './demo/viewer/chunks/recap-studio-FJKPSYTQ.js',
+  './demo/viewer/chunks/recap-studio-ZAMB6DLH.js',
   './demo/viewer/chunks/recap-world-map-2QLHOYTU.js',
   './demo/viewer/chunks/split-view-EW3PSGYJ.js',
   './demo/viewer/chunks/tcx-XMGPFF5Z.js',
   './demo/viewer/chunks/toolbox-attachments-X6IHTVSE.js',
-  './demo/viewer/chunks/toolbox-coordinates-6X4WSJJC.js',
+  './demo/viewer/chunks/toolbox-coordinates-MPUJDPYL.js',
   './demo/viewer/chunks/toolbox-main-SY7NGHYM.js',
-  './demo/viewer/chunks/toolbox-measure-P75INGAI.js',
+  './demo/viewer/chunks/toolbox-measure-UMAACDZI.js',
   './demo/viewer/chunks/toolbox-update-D3RPJY5P.js',
   './demo/viewer/chunks/track-editor-store-6AIT4WBP.js',
   './demo/viewer/chunks/track-ops-PDQ2YGJL.js',
@@ -128,7 +128,7 @@ function isAppShellPath(pathname) {
 }
 
 function isNetworkFirstAsset(pathname) {
-  return pathname === '/app/manifest.webmanifest';
+  return pathname === '/app/manifest.json';
 }
 
 function isCacheableAppAsset(pathname) {
