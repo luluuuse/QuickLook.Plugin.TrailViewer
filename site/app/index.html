@@ -573,7 +573,7 @@
 
       const BRIDGE_CHANNEL = 'trailviewer-bridge';
       const BRIDGE_VERSION = 1;
-      const VIEWER_VER = 'b54cf7fc';
+      const VIEWER_VER = '80370e45';
       const ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
 
       const STRINGS = {
@@ -781,8 +781,12 @@
         document.body.append(backdrop);
       }
 
+      const ALLOWED_NATIVE_SCHEME_RE = /^(?:peakfinder:\/\/|intent:\/\/maps\.google\.com\/|comgooglemaps:\/\/|androidamap:\/\/|iosamap:\/\/)/i;
+
       function openExternalFromShell(url, nativeUrls) {
-        const list = Array.isArray(nativeUrls) ? nativeUrls.filter(Boolean) : [];
+        const list = Array.isArray(nativeUrls)
+          ? nativeUrls.filter((u) => typeof u === 'string' && ALLOWED_NATIVE_SCHEME_RE.test(u))
+          : [];
         if (list.length > 0 && !isInAppBrowser()) {
           const primaryNative = String(list[0]);
           if (/^intent:\/\//i.test(primaryNative)) {

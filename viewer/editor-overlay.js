@@ -2044,16 +2044,15 @@ export function createEditorOverlay({
     map.on('mousemove', onMapMouseMove);
     map.on('click', onMapClick);
     map.on('contextmenu', onMapContextMenu);
-    map.on('zoomend', () => {
-      lastTouchMoveEnd = Date.now();
-      onViewportUpdated();
-    });
-    map.on('moveend', () => {
-      lastTouchMoveEnd = Date.now();
-      onViewportUpdated();
-    });
+    map.on('zoomend', onViewportGestureEnd);
+    map.on('moveend', onViewportGestureEnd);
 
     render();
+  }
+
+  function onViewportGestureEnd() {
+    lastTouchMoveEnd = Date.now();
+    onViewportUpdated();
   }
 
   function unmount() {
@@ -2080,8 +2079,8 @@ export function createEditorOverlay({
     map.off('mousemove', onMapMouseMove);
     map.off('click', onMapClick);
     map.off('contextmenu', onMapContextMenu);
-    map.off('zoomend', onViewportUpdated);
-    map.off('moveend', onViewportUpdated);
+    map.off('zoomend', onViewportGestureEnd);
+    map.off('moveend', onViewportGestureEnd);
     if (lifecycle) {
       lifecycle.abort();
       lifecycle = null;

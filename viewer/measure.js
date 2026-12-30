@@ -359,7 +359,6 @@ export function createMeasurement({
 
   let panState = null;
   let touchTracker = null;
-  let activeTouchCount = 0;
   let lastMapGestureEnd = 0;
 
   function onContainerClick(event) {
@@ -428,11 +427,16 @@ export function createMeasurement({
   const domLifecycle = new AbortController();
   const container = map.getContainer();
   container.addEventListener('click', onContainerClick, { capture: true, signal: domLifecycle.signal });
+  container.addEventListener('touchstart', (event) => {
+    if (!active) return;
+    if (event.touches.length >= 2) {
+      touchTracker = { x: 0, y: 0, moved: true, multi: true };
+    }
+  }, { passive: true, signal: domLifecycle.signal });
   container.addEventListener('pointerdown', (event) => {
     if (!active) return;
     if (event.pointerType === 'touch') {
-      activeTouchCount += 1;
-      if (activeTouchCount > 1) {
+      if (!event.isPrimary) {
         touchTracker = { x: event.clientX, y: event.clientY, moved: true, multi: true };
       } else {
         touchTracker = { x: event.clientX, y: event.clientY, moved: false, multi: false };
@@ -466,14 +470,8 @@ export function createMeasurement({
       panState.frameId = requestAnimationFrame(flushPan);
     }
   }, { signal: domLifecycle.signal });
-  const onPointerEnd = (event) => {
-    if (event.pointerType === 'touch') {
-      activeTouchCount = Math.max(0, activeTouchCount - 1);
-    }
-    clearPan();
-  };
-  window.addEventListener('pointerup', onPointerEnd, { signal: domLifecycle.signal });
-  window.addEventListener('pointercancel', onPointerEnd, { signal: domLifecycle.signal });
+  window.addEventListener('pointerup', clearPan, { signal: domLifecycle.signal });
+  window.addEventListener('pointercancel', clearPan, { signal: domLifecycle.signal });
   window.addEventListener('blur', clearPan, { signal: domLifecycle.signal });
 
   let pendingHoverLatLng = null;
@@ -578,6 +576,7 @@ export function createMeasurement({
     map.off('mousemove', onMouseMove);
     map.off('mouseout', hideHover);
     map.off('movestart zoomstart', hideHover);
+    map.off('moveend zoomend', onGestureEnd);
     hoverLine = null;
     hoverLineColor = '';
     layer.remove();

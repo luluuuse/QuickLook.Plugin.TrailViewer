@@ -785,6 +785,13 @@ export function createPhotoViewer({
     }
     cancelActiveAnimation();
     document.body.classList.remove('showing-photo');
+    clearTimeout(singleTapTimer);
+    singleTapTimer = 0;
+    activeTouches.clear();
+    pinchState = null;
+    swipeState = null;
+    drag = null;
+    if (root) root.style.backgroundColor = '';
     clearTimeout(wheelReset);
     wheelDelta = 0;
     token += 1;
@@ -884,6 +891,13 @@ export function createPhotoViewer({
   }
 
   function destroy() {
+    clearTimeout(singleTapTimer);
+    singleTapTimer = 0;
+    clearTimeout(wheelReset);
+    activeTouches.clear();
+    pinchState = null;
+    swipeState = null;
+    drag = null;
     resizeObserver?.disconnect();
     resizeObserver = null;
     resizeLifecycle?.abort();

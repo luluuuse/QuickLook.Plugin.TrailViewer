@@ -7,6 +7,8 @@ import {
   getWebBridgeMode,
   isAllowedBridgeEvent,
   normalizeBridgeCloudShare,
+  notifyParentImageSheet,
+  notifyParentOpenExternal,
   notifyParentOpenLocalFiles,
   sanitizeBridgeFileName,
   waitForWebBridgeTrack,
@@ -424,4 +426,23 @@ test('waitForWebBridgeTrack handles local mode binary bytes, extraFiles, and not
   assert.equal(parent.posted[1].data.type, 'trailviewer:open-local');
   assert.equal(parent.posted[1].data.files.length, 1);
   assert.equal(parent.posted[1].targetOrigin, 'https://wtod.tech');
+});
+
+test('notifyParentImageSheet and notifyParentOpenExternal only delegate inside ?app=1 workbench shell', () => {
+  const parent = createMockWindow('https://wtod.tech');
+  const demoWin = createMockWindow('https://wtod.tech', parent);
+  demoWin.location.search = '?demo=wugongshan';
+
+  assert.equal(notifyParentImageSheet({ dataUrl: 'data:image/png;base64,AA==' }, demoWin), false);
+  assert.equal(notifyParentOpenExternal({ url: 'https://uri.amap.com/marker' }, demoWin), false);
+  assert.equal(parent.posted.length, 0);
+
+  const appWin = createMockWindow('https://wtod.tech', parent);
+  appWin.location.search = '?app=1&mode=local';
+
+  assert.equal(notifyParentImageSheet({ dataUrl: 'data:image/png;base64,AA==', title: 'poster' }, appWin), true);
+  assert.equal(notifyParentOpenExternal({ url: 'https://uri.amap.com/marker', nativeUrls: ['androidamap://viewMap'] }, appWin), true);
+  assert.equal(parent.posted.length, 2);
+  assert.equal(parent.posted[0].data.type, 'trailviewer:open-image-sheet');
+  assert.equal(parent.posted[1].data.type, 'trailviewer:open-external');
 });

@@ -1792,7 +1792,16 @@ async function main() {
     },
   });
   const mobileGpsCtrl = (!hasQuickLookHost && isMobilePlatform())
-    ? createMobileGpsControl({ L, map, el, t, showToast })
+    ? createMobileGpsControl({
+      L,
+      map,
+      el,
+      t,
+      showToast,
+      onBeforeStart: () => {
+        if (is3DActive(viewMode)) view3d.exit?.();
+      },
+    })
     : null;
   const compassCtrl = createCompassControl({
     L,
@@ -2118,8 +2127,8 @@ async function main() {
     onKeyDown(event);
   });
   installTextInputReporting(textFieldOf);
-  if (!hasQuickLookHost) {
-    registerParentBackHandler(() => {
+  const unregisterParentBack = !hasQuickLookHost
+    ? registerParentBackHandler(() => {
       const saveSheet = document.getElementById('mobile-save-sheet');
       if (saveSheet) {
         saveSheet.remove();
@@ -2156,8 +2165,8 @@ async function main() {
         return true;
       }
       return false;
-    });
-  }
+    })
+    : null;
   // A language switch repaints the page where it stands: same map, same view, same selection. Everything
   // that is generated from that state is rebuilt from the same values, so nothing has to be reparsed.
   onLangChange(() => {
@@ -2487,6 +2496,7 @@ async function main() {
     map3dControl?.destroy?.();
     compassCtrl.destroy();
     mobileGpsCtrl?.destroy();
+    unregisterParentBack?.();
     mapAttrib2D?.destroy?.();
     toolboxController?.destroy();
     commandPalette?.destroy?.();

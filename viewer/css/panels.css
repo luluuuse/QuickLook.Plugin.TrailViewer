@@ -3225,6 +3225,11 @@ body.mobile-hud:not(.is-editing) #map .web-local-open-control svg {
   height: 17px;
 }
 
+/* Keep mobile GPS button strictly inside portrait mobile HUD so landscape/tablet views never misplace it */
+body:not(.mobile-hud) #map .mobile-gps-switch {
+  display: none !important;
+}
+
 body.mobile-hud:not(.is-editing) #map .mobile-gps-switch {
   position: fixed;
   top: auto;

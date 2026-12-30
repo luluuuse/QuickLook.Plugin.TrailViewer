@@ -1429,8 +1429,10 @@ export function attachMapAttribution({ L, map, el, t }) {
 /**
  * Mobile web live GPS location control ("My Location") using `navigator.geolocation.watchPosition`.
  * Renders an accuracy halo + crisp blue dot on the map and centers on the first fix; clicking again stops tracking.
+ *
+ * @param {{ L: any, map: any, el: any, t: any, showToast?: any, onBeforeStart?: (() => void) | null }} options
  */
-export function createMobileGpsControl({ L, map, el, t, showToast }) {
+export function createMobileGpsControl({ L, map, el, t, showToast, onBeforeStart = null }) {
   let watchId = null;
   let active = false;
   let centeredOnce = false;
@@ -1508,6 +1510,7 @@ export function createMobileGpsControl({ L, map, el, t, showToast }) {
       showToast?.(t('mobile.gpsUnsupported'), 3200, 'warn');
       return;
     }
+    onBeforeStart?.();
     active = true;
     centeredOnce = false;
     syncButton();

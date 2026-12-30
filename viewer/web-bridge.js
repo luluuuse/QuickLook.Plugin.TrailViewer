@@ -115,7 +115,22 @@ export function notifyParentOpenLocalFiles(files, win = window) {
 }
 
 /**
- * Delegates rendering a Data URI long-press image save sheet to the same-origin top-level shell
+ * Returns true only when embedded inside the `/app/` web workbench shell (`?app=1`),
+ * which listens for top-level image-sheet and external-app-launch bridge messages.
+ * Embedded landing-page previews (`site/index.html`) do not set `app=1` and must use local fallbacks.
+ * @param {any} [win]
+ * @returns {boolean}
+ */
+function isAppShellFrame(win = window) {
+  try {
+    return new URLSearchParams(String(win?.location?.search || '')).get('app') === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Delegates rendering a Data URI long-press image save sheet to the same-origin `/app/` top-level shell
  * (improves native long-press save/forward reliability inside Android WeChat XWeb).
  * @param {{ dataUrl: string, fileName: string, saveHint: string, fallbackHint?: string, closeLabel: string }} payload
  * @param {any} [win]
@@ -124,6 +139,7 @@ export function notifyParentOpenLocalFiles(files, win = window) {
 export function notifyParentImageSheet(payload, win = window) {
   const currentOrigin = String(win?.location?.origin || '');
   const parentWindow = win?.parent || null;
+  if (!isAppShellFrame(win)) return false;
   if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win) return false;
   if (!payload || !payload.dataUrl) return false;
   try {
@@ -140,7 +156,7 @@ export function notifyParentImageSheet(payload, win = window) {
 }
 
 /**
- * Delegates opening an external URL or mobile native app deep link to the same-origin top-level shell
+ * Delegates opening an external URL or mobile native app deep link to the same-origin `/app/` top-level shell
  * so mobile browsers do not block custom schemes or intents initiated from inside an iframe.
  * @param {{ url: string, nativeUrls?: string[] }} payload
  * @param {any} [win]
@@ -149,6 +165,7 @@ export function notifyParentImageSheet(payload, win = window) {
 export function notifyParentOpenExternal(payload, win = window) {
   const currentOrigin = String(win?.location?.origin || '');
   const parentWindow = win?.parent || null;
+  if (!isAppShellFrame(win)) return false;
   if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win) return false;
   if (!payload || !payload.url) return false;
   try {

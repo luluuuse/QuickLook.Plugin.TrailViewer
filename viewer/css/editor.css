@@ -2823,7 +2823,7 @@ body.mobile-hud.is-editing .editor-topbar .editor-btn-primary {
   padding: 0 8px;
 }
 
-body.mobile-hud.is-editing .editor-topbar > button:nth-of-type(4) {
+body.mobile-hud.is-editing .editor-topbar .editor-reset-btn {
   display: none;
 }
 

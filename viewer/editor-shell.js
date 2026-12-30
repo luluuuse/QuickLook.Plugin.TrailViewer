@@ -1511,7 +1511,7 @@ export function createEditorShell({
     diffEl = el('span', 'editor-diff-pill');
     undoBtn = makeBtn('editor-btn', 'undo', t('editor.undo'), () => store.undo());
     redoBtn = makeBtn('editor-btn', 'redo', t('editor.redo'), () => store.redo());
-    resetBtn = makeBtn('editor-btn', 'reset', t('editor.reset'), () => store.reset());
+    resetBtn = makeBtn('editor-btn editor-reset-btn', 'reset', t('editor.reset'), () => store.reset());
     layersBtn = makeBtn('editor-btn editor-topbar-icon-btn', 'layers', null, () => {
       closeSavePopover();
       closeMetaPopover();
