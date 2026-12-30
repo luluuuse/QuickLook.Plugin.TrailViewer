@@ -12,6 +12,7 @@ import {
   notifyParentImageSheet,
   notifyParentOpenExternal,
   notifyParentOpenLocalFiles,
+  notifyParentThemeSync,
   sanitizeBridgeFileName,
   waitForWebBridgeTrack,
 } from '../../viewer/web-bridge.js';
@@ -470,4 +471,24 @@ test('notifyParentDraftSave and notifyParentDraftClear only post inside ?app=1 w
   assert.equal(parent.posted[0].data.sourceFormat, 'kml');
   assert.equal(parent.posted[0].data.editCount, 3);
   assert.equal(parent.posted[1].data.type, 'trailviewer:draft-clear');
+});
+
+test('notifyParentThemeSync only posts valid hex theme colors inside ?app=1 workbench shell', () => {
+  const parent = createMockWindow('https://wtod.tech');
+  const demoWin = createMockWindow('https://wtod.tech', parent);
+  demoWin.location.search = '?demo=wugongshan';
+  assert.equal(notifyParentThemeSync({ dark: true, color: '#0f141c' }, demoWin), false);
+
+  const appWin = createMockWindow('https://wtod.tech', parent);
+  appWin.location.search = '?app=1&mode=local';
+  assert.equal(notifyParentThemeSync({ dark: true, color: 'red' }, appWin), false);
+  assert.equal(notifyParentThemeSync({ dark: true, color: '#0f141c' }, appWin), true);
+  assert.equal(parent.posted.length, 1);
+  assert.deepEqual(parent.posted[0].data, {
+    channel: BRIDGE_CHANNEL,
+    version: BRIDGE_VERSION,
+    type: 'trailviewer:theme-sync',
+    dark: true,
+    color: '#0f141c',
+  });
 });

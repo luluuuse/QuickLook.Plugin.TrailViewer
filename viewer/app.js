@@ -98,6 +98,7 @@ import { createTestApi } from './test-api.js';
 import {
   getWebBridgeMode,
   notifyParentOpenLocalFiles,
+  notifyParentThemeSync,
   registerParentBackHandler,
   waitForWebBridgeTrack,
 } from './web-bridge.js';
@@ -1294,9 +1295,28 @@ async function parseTrackBytes(bytes) {
   throw err;
 }
 
+const SHELL_THEME_CHROME = Object.freeze({
+  swiss: { dark: false, color: '#f7f5ef' },
+  nordic: { dark: false, color: '#f6f8fb' },
+  ios: { dark: false, color: '#f5f7fa' },
+  slate: { dark: true, color: '#0f141c' },
+  classic: { dark: true, color: '#101319' },
+  forest: { dark: true, color: '#0e1512' },
+  desert: { dark: true, color: '#171310' },
+});
+
+function syncAppShellThemeChrome(themeName) {
+  if (hasQuickLookHost) return;
+  const spec = SHELL_THEME_CHROME[themeName] || SHELL_THEME_CHROME.classic;
+  notifyParentThemeSync(spec);
+}
+
 async function main() {
   const started = performance.now();
-  initTheme(params);
+  if (!hasQuickLookHost && params.get('standalone') === '1') {
+    document.documentElement.classList.add('is-pwa-standalone');
+  }
+  syncAppShellThemeChrome(initTheme(params));
   initUnitSystem(params);
   applyPageLanguage();
   let bytes;
@@ -2211,7 +2231,8 @@ async function main() {
     requestAnimationFrame(() => mapViewController.refreshControls());
   });
   const liquidGlassController = createLiquidGlassController({ getTheme });
-  onThemeChange(() => {
+  onThemeChange((nextTheme) => {
+    syncAppShellThemeChrome(nextTheme);
     syncPreferences();
     liquidGlassController.refresh();
     toolboxController?.refreshTheme?.();

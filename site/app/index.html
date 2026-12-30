@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light dark" id="colorSchemeMeta">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0c10">
   <title>一瞥山 · 在线轨迹工作台 — TrailViewer</title>
   <meta name="description" content="一瞥山在线轨迹工作台：100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <link rel="canonical" href="https://wtod.tech/app/">
@@ -19,15 +21,29 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="一瞥山">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#ffffff" id="themeColorMeta">
   <script>
     (function () {
+      function applyChrome(dark, color) {
+        try {
+          var resolvedColor = color || (dark ? '#0a0c10' : '#ffffff');
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          document.documentElement.style.backgroundColor = resolvedColor;
+          var cs = document.getElementById('colorSchemeMeta');
+          if (cs) cs.setAttribute('content', dark ? 'dark' : 'light');
+          var metas = document.querySelectorAll('meta[name="theme-color"]');
+          for (var i = 0; i < metas.length; i += 1) metas[i].remove();
+          var meta = document.createElement('meta');
+          meta.name = 'theme-color';
+          meta.content = resolvedColor;
+          document.head.appendChild(meta);
+        } catch (_) {}
+      }
+      window.__tvApplySystemChrome = applyChrome;
       try {
         var saved = localStorage.getItem('tv_site_theme');
         var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        var tc = document.getElementById('themeColorMeta');
-        if (tc) tc.setAttribute('content', dark ? '#0a0c10' : '#ffffff');
+        applyChrome(dark, dark ? '#0a0c10' : '#ffffff');
         var lang = localStorage.getItem('tv_site_lang');
         if (lang === 'en' || lang === 'zh') {
           document.documentElement.lang = lang;
@@ -37,6 +53,7 @@
   </script>
   <style>
     :root {
+      color-scheme: light;
       --bg: #ffffff;
       --surface: #f6f7f9;
       --surface-hover: #eef1f5;
@@ -59,6 +76,7 @@
     }
 
     html[data-theme="dark"] {
+      color-scheme: dark;
       --bg: #0a0c10;
       --surface: #11141b;
       --surface-hover: #181c26;
@@ -81,12 +99,13 @@
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
       margin: 0;
-      height: 100%;
+      min-height: 100%;
       background: var(--bg);
       color: var(--ink);
       font-family: var(--sans);
       font-size: 15px;
       line-height: 1.6;
+      overscroll-behavior-y: none;
       -webkit-font-smoothing: antialiased;
     }
 
@@ -810,11 +829,51 @@
 
     @media (max-width: 560px) {
       .landing {
-        padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(20px + env(safe-area-inset-bottom, 0px));
+        padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(24px + max(env(safe-area-inset-bottom, 0px), 16px));
       }
-      .dropzone { padding: 30px 18px 26px; }
+      .center-stage {
+        margin: 14px auto 16px;
+        justify-content: flex-start;
+      }
+      .dropzone { padding: 22px 16px 20px; }
+      .drop-icon {
+        width: 44px;
+        height: 44px;
+        margin-bottom: 12px;
+        border-radius: 12px;
+      }
+      .drop-title { font-size: 19px; margin-bottom: 6px; }
+      .drop-sub {
+        margin-bottom: 16px;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .fmt-chips {
+        flex-wrap: nowrap;
+        gap: 4px;
+        margin-bottom: 18px;
+      }
+      .fmt-chip {
+        font-size: 10.5px;
+        padding: 3px 7px;
+      }
+      .pick-btn { height: 42px; padding: 0 24px; }
+      .privacy-pill {
+        margin-top: 14px;
+        font-size: 12px;
+        padding: 4px 11px;
+      }
+      .recent-block { margin-top: 16px; }
+      .demo-block { margin-top: 18px; }
+      .demo-label { margin-bottom: 9px; font-size: 12px; }
+      .demo-pills { gap: 7px; }
+      .demo-pill { padding: 6px 12px; font-size: 12.5px; }
       .brand-badge { display: none; }
-      .foot-note { font-size: 11.5px; opacity: 0.78; }
+      .foot-note {
+        margin-top: 16px;
+        font-size: 11.5px;
+        opacity: 0.78;
+      }
       .draft-banner { flex-direction: column; align-items: stretch; gap: 10px; }
       .draft-actions { justify-content: flex-end; }
     }
@@ -987,7 +1046,7 @@
 
       const BRIDGE_CHANNEL = 'trailviewer-bridge';
       const BRIDGE_VERSION = 1;
-      const VIEWER_VER = '6ab2c3f2';
+      const VIEWER_VER = 'b104040a';
       const ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
 
       const STRINGS = {
@@ -1070,7 +1129,6 @@
       const pickBtn = document.getElementById('pickBtn');
       const errorBanner = document.getElementById('errorBanner');
       const themeToggle = document.getElementById('themeToggle');
-      const themeColorMeta = document.getElementById('themeColorMeta');
       const langToggle = document.getElementById('langToggle');
       const inappBanner = document.getElementById('inappBanner');
       const inappBannerClose = document.getElementById('inappBannerClose');
@@ -1258,10 +1316,15 @@
         renderRecentList();
       }
 
+      function syncLandingChrome() {
+        const dark = document.documentElement.dataset.theme === 'dark';
+        window.__tvApplySystemChrome?.(dark, dark ? '#0a0c10' : '#ffffff');
+      }
+
       themeToggle.addEventListener('click', () => {
         const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
         document.documentElement.dataset.theme = next;
-        if (themeColorMeta) themeColorMeta.setAttribute('content', next === 'dark' ? '#0a0c10' : '#ffffff');
+        syncLandingChrome();
         try { localStorage.setItem('tv_site_theme', next); } catch (_) {}
       });
 
@@ -1279,6 +1342,7 @@
         workspace.hidden = true;
         landing.hidden = false;
         document.title = STRINGS[currentLang].pageTitle;
+        syncLandingChrome();
         void refreshLocalPersistence();
       }
 
@@ -1465,7 +1529,8 @@
         }
         document.title = `${pendingPayload.fileName} — ${STRINGS[currentLang].brandName}`;
         const draftQuery = isDraftRestore ? '&draft=1' : '';
-        const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${draftQuery}&ver=${VIEWER_VER}&r=${reqCounter}`;
+        const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
+        const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${draftQuery}${pwaQuery}&ver=${VIEWER_VER}&r=${reqCounter}`;
         mountIframe(src);
       }
 
@@ -1483,7 +1548,8 @@
         errorBanner.hidden = true;
         pendingPayload = null;
         document.title = `${file} — ${STRINGS[currentLang].brandName}`;
-        const src = `../demo/viewer/index.html?src=../tracks/${encodeURIComponent(file)}&name=${encodeURIComponent(file)}&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0&ver=${VIEWER_VER}`;
+        const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
+        const src = `../demo/viewer/index.html?src=../tracks/${encodeURIComponent(file)}&name=${encodeURIComponent(file)}&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${pwaQuery}&ver=${VIEWER_VER}`;
         mountIframe(src);
       }
 
@@ -1562,6 +1628,11 @@
             cachedDraft = null;
             renderDraftBanner();
           });
+          return;
+        }
+
+        if (data.type === 'trailviewer:theme-sync' && typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color)) {
+          window.__tvApplySystemChrome?.(Boolean(data.dark), data.color);
         }
       });
 

@@ -236,6 +236,33 @@ export function notifyParentDraftClear(win = window) {
 }
 
 /**
+ * Syncs the active viewer theme tone and system bar color to the same-origin `/app/` workbench shell
+ * so full-screen mobile status bar and gesture navigation bar match the current map theme.
+ * @param {{ dark: boolean, color: string }} payload
+ * @param {any} [win]
+ * @returns {boolean}
+ */
+export function notifyParentThemeSync(payload, win = window) {
+  const currentOrigin = String(win?.location?.origin || '');
+  const parentWindow = win?.parent || null;
+  if (!isAppShellFrame(win)) return false;
+  if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win) return false;
+  if (!payload || typeof payload.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(payload.color)) return false;
+  try {
+    parentWindow.postMessage({
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:theme-sync',
+      dark: Boolean(payload.dark),
+      color: payload.color,
+    }, currentOrigin);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Listens for mobile back-gesture requests from the same-origin parent shell (`/app/`),
  * letting the viewer close active overlays or show the dirty-editor exit guard before closing the workspace.
  * @param {() => boolean} handler Returns true if the back press was consumed inside the viewer.
