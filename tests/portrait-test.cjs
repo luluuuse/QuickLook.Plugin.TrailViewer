@@ -299,6 +299,62 @@ async function main() {
     await sitePage.close();
   }
 
+  // 7. Mobile touch Option A HUD (390x844 iPhone UA): single 40px top bar + right thumb rail (4) + bottom splits chip.
+  const touchCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    hasTouch: true,
+    isMobile: true,
+    locale: 'zh-CN',
+  });
+  const touchPage = await touchCtx.newPage();
+  touchPage.on('pageerror', (e) => pageErrors.push(e.message));
+  await touchPage.goto(`${base}/viewer/index.html?src=${encodeURIComponent('../site/demo/tracks/wugongshan-d1.gpx')}&app=1&theme=swiss&lang=zh`);
+  await touchPage.waitForFunction(() => document.body.classList.contains('loaded'));
+  await waitForLayout(touchPage);
+  const touchM = await measure(touchPage);
+  const touchExtra = await touchPage.evaluate(() => {
+    const rect = (sel) => {
+      const node = document.querySelector(sel);
+      if (!node) return null;
+      const b = node.getBoundingClientRect();
+      return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) };
+    };
+    return {
+      mobileHud: document.body.classList.contains('mobile-hud'),
+      openBtn: rect('.web-local-open-control'),
+      locate: rect('.locate-switch:not(.web-local-open-control)'),
+      profileSplits: rect('.profile-mobile-splits'),
+    };
+  });
+  const tp = touchM.parts;
+  check('mobile touch 390x844 activates Option A mobile-hud with no overlaps',
+    touchExtra.mobileHud && clashes(tp).length === 0, clashes(tp).join(' ') || 'clean');
+  check('mobile touch hides zoom, seasonal recap, and top track-color clutter',
+    !tp.zoom && !tp.recap && !tp.trackColor && !tp.splits,
+    JSON.stringify({ zoom: tp.zoom, recap: tp.recap, trackColor: tp.trackColor, splits: tp.splits }));
+  check('mobile touch aligns single 40 px top bar (open, info, overview, toolbox)',
+    touchExtra.openBtn?.h === 40 && tp.info.b - tp.info.t === 40
+      && tp.overview.b - tp.overview.t === 40 && tp.tools.b - tp.tools.t === 40
+      && touchExtra.openBtn.t === tp.info.t && tp.info.t === tp.overview.t && tp.overview.t === tp.tools.t,
+    JSON.stringify({ openBtn: touchExtra.openBtn, info: tp.info, overview: tp.overview, tools: tp.tools }));
+  check('mobile touch stacks 4 right thumb rail buttons (layers, 3D, pins, locate)',
+    tp.layers.r === 380 && tp.map3d.r === 380 && tp.pins.r === 380 && touchExtra.locate?.r === 380
+      && tp.layers.b < tp.map3d.t && tp.map3d.b < tp.pins.t && tp.pins.b < touchExtra.locate.t
+      && touchExtra.locate.b < tp.profile.t,
+    JSON.stringify({ layers: tp.layers, map3d: tp.map3d, pins: tp.pins, locate: touchExtra.locate, profile: tp.profile }));
+  check('mobile touch integrates splits trigger inside bottom profile bar and opens splits sheet above profile',
+    Boolean(touchExtra.profileSplits && touchExtra.profileSplits.w > 0), JSON.stringify(touchExtra.profileSplits));
+  await touchPage.locator('.profile-mobile-splits').click();
+  await waitForLayout(touchPage);
+  const splitsExpanded = await touchPage.evaluate(() => {
+    const s = document.getElementById('splits')?.getBoundingClientRect();
+    const pr = document.getElementById('profile')?.getBoundingClientRect();
+    return s && pr ? { sBottom: Math.round(s.bottom), pTop: Math.round(pr.top), ok: s.bottom <= pr.top } : null;
+  });
+  check('mobile touch splits sheet expands cleanly above profile', Boolean(splitsExpanded?.ok), JSON.stringify(splitsExpanded));
+  await touchCtx.close();
+
   if (shot) await page.screenshot({ path: shot });
   check('the page raised no errors', pageErrors.length === 0, pageErrors.join(' | '));
   await artifacts.capture(page, failures, pageErrors);

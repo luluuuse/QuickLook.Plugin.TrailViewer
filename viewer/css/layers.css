@@ -1814,3 +1814,118 @@ body.layout-docked:not(.is-editing) #map .leaflet-top.leaflet-right {
   animation: layerViewFadeIn 120ms cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* Mobile Web Workbench HUD (Option A): right thumb rail + top-bar toolbox & waypoint overview */
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right {
+  position: fixed;
+  top: auto;
+  left: auto;
+  right: 10px;
+  bottom: calc(var(--profile-height, 0px) + 100px + var(--safe-bottom));
+  width: auto;
+  max-width: none;
+  padding: 0;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: var(--z-floating-panel);
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .leaflet-control {
+  margin: 0 !important;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .toolbox-switch {
+  position: fixed;
+  top: calc(10px + var(--safe-top));
+  right: 10px;
+  z-index: calc(var(--z-toast) + 5);
+  width: 40px;
+  height: 40px;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .toolbox-switch > button {
+  width: 40px;
+  height: 40px;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .waypoint-overview-switch {
+  position: fixed;
+  top: calc(10px + var(--safe-top));
+  right: 56px;
+  z-index: calc(var(--z-toast) + 5);
+  width: 40px;
+  height: 40px;
+  border-radius: var(--toolbar-radius) !important;
+  clip-path: none !important;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .waypoint-overview-switch button {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  justify-content: center;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .layer-switch,
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .map3d-switch,
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .pins-switch {
+  width: 40px;
+  height: 40px;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .layer-switch > .layer-menu-toggle {
+  width: 40px;
+  height: 40px;
+  padding: 3px 2px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .layer-switch > .layer-menu-toggle svg:not(.layer-menu-chevron) {
+  order: -1;
+  width: 14px;
+  height: 14px;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .layer-switch > .layer-menu-toggle::before {
+  content: attr(data-short);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .layer-switch > .layer-menu-toggle .layer-menu-chevron,
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .layer-switch > .layer-menu-toggle .layer-menu-label {
+  display: none;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .map3d-switch .map3d-toggle {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  font-size: 12px;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .pins-switch {
+  border-radius: var(--toolbar-radius) !important;
+  border-right: 1px solid var(--toolbar-border) !important;
+  clip-path: none !important;
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .pins-switch button {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  justify-content: center;
+}
+
+body.mobile-hud:not(.is-editing) .layer-source-menu,
+body.mobile-hud:not(.is-editing) .waypoint-overview {
+  top: var(--floating-panel-top);
+  right: 10px;
+  width: min(340px, calc(100vw - 20px));
+  z-index: calc(var(--z-toast) + 20);
+}
+

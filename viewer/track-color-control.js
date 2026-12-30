@@ -180,6 +180,7 @@ export function createTrackColorControl({
     mount,
     mode: () => preferredMode,
     activeMode: () => activeMode,
+    availableModes: () => availableModes.slice(),
     setMode: (nextMode) => applyMode(nextMode, true, false),
     cycle: cycleMode,
     relabel: updateButton,

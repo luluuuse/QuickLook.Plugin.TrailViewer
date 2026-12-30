@@ -589,8 +589,21 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     let layoutChanged = false;
     const zoomWidth = zoom?.width || 30;
     const row = controlWidths(snapshot.toolChildren);
-    const infoCompact = document.body.classList.contains('info-compact')
-      && !document.body.classList.contains('is-editing');
+    const isEditing = document.body.classList.contains('is-editing');
+    const mobileHud = document.body.classList.contains('mobile-hud') && !isEditing;
+    const infoCompact = document.body.classList.contains('info-compact') && !isEditing;
+
+    if (mobileHud) {
+      const hasOpenBtn = Boolean(document.querySelector('#map .web-local-open-control'));
+      const hasOverviewBtn = Boolean(document.querySelector('#map .waypoint-overview-switch'));
+      if (setVariable('--mobile-info-left', hasOpenBtn ? '56px' : '10px')) layoutChanged = true;
+      if (setVariable('--mobile-info-right', hasOverviewBtn ? '102px' : '56px')) layoutChanged = true;
+      if (setVariable('--floating-panel-top', 'calc(58px + var(--safe-top))')) layoutChanged = true;
+      const profileHeight = snapshot.profile?.height || 0;
+      const infoCeiling = Math.max(140, Math.min(innerHeight * 0.52, innerHeight - profileHeight - 96));
+      setVariable('--info-max-height', cssPixels(infoCeiling));
+      return layoutChanged;
+    }
     // The zoom/locate column belongs to the summary card normally, and tucks beneath #splits in compact mode.
     const zoomLeft = infoCompact ? 10 : (card ? card.right + 8 : 10);
     const zoomRight = infoCompact ? (card ? card.right + 8 : 10) : (zoomLeft + zoomWidth);
@@ -733,15 +746,19 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
   function measureSafeRect(snapshot) {
     const width = snapshot.width;
     const height = snapshot.height;
+    const mobileHud = document.body.classList.contains('mobile-hud')
+      && !document.body.classList.contains('is-editing');
     // Top-left floating panels (#info, #splits, zoom/locate) sit in the corner and should not
     // push the entire top safe boundary down across the full width of the map.
-    const topBoxes = [
-      snapshot.tools,
-      snapshot.exportPanel,
-      snapshot.toolbox,
-      snapshot.editorTopbar,
-    ].filter(Boolean);
-    let top = topBoxes.reduce((largest, rect) => Math.max(largest, rect.bottom), 0);
+    const topBoxes = mobileHud
+      ? [snapshot.info, snapshot.exportPanel, snapshot.toolbox].filter(Boolean)
+      : [
+        snapshot.tools,
+        snapshot.exportPanel,
+        snapshot.toolbox,
+        snapshot.editorTopbar,
+      ].filter(Boolean);
+    let top = topBoxes.reduce((largest, rect) => Math.max(largest, rect.bottom), mobileHud ? 54 : 0);
 
     const bottomBoxes = [
       snapshot.profile,
@@ -749,7 +766,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
       snapshot.attribution,
     ].filter(Boolean);
     let bottom = bottomBoxes.reduce((smallest, rect) => Math.min(smallest, rect.top), height);
-    let right = 0;
+    let right = mobileHud ? 52 : 0;
 
     const overview = snapshot.overview;
     if (overview) {
@@ -827,6 +844,19 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     const trackSelector = snapshot.trackSelector;
     const zoom = snapshot.zoom;
     const isEditing = document.body.classList.contains('is-editing');
+    const mobileHud = document.body.classList.contains('mobile-hud') && !isEditing;
+    if (mobileHud) {
+      const hasOpenBtn = Boolean(document.querySelector('#map .web-local-open-control'));
+      const hasOverviewBtn = Boolean(document.querySelector('#map .waypoint-overview-switch'));
+      setVariable('--mobile-info-left', hasOpenBtn ? '56px' : '10px');
+      setVariable('--mobile-info-right', hasOverviewBtn ? '102px' : '56px');
+      setVariable('--floating-panel-top', 'calc(58px + var(--safe-top))');
+      const pinsBar = document.querySelector('#map .leaflet-top.leaflet-right > .pins-switch');
+      const overviewBar = document.querySelector('#map .leaflet-top.leaflet-right > .waypoint-overview-switch');
+      pinsBar?.classList.remove('joined-left');
+      overviewBar?.classList.remove('joined-right');
+      return snapshot;
+    }
     const infoCompact = document.body.classList.contains('info-compact') && !isEditing;
     const dockedBand = layoutState === 'docked' && !isEditing
       && (infoCompact || Boolean(splits) || Boolean(trackSelector));

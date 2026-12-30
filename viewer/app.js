@@ -95,13 +95,96 @@ import { coordinateTargets } from './coordinates.js';
 import { createHostBridge } from './host-bridge.js';
 import { createTestApi } from './test-api.js';
 import { getWebBridgeMode, notifyParentOpenLocalFiles, waitForWebBridgeTrack } from './web-bridge.js';
-import { configureTrackFileInput, partitionTrackFiles } from './mobile-compat.js';
+import { configureTrackFileInput, isMobilePlatform, partitionTrackFiles } from './mobile-compat.js';
 
 const L = window.L;
 const params = new URLSearchParams(location.search);
 const src = params.get('src');
 let fileName = params.get('name') || fileNameFromSource(src);
 const appVersion = params.get('ver') || '';
+const forceMobileHud = params.get('mobileHud') === '1';
+
+function computeMobileHudActive() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (window.chrome?.webview) return false;
+  return forceMobileHud || (isMobilePlatform() && window.innerWidth <= 520);
+}
+
+function syncMobileHudClass() {
+  if (typeof document === 'undefined') return false;
+  const active = computeMobileHudActive();
+  const prev = document.body.classList.contains('mobile-hud');
+  if (active !== prev) {
+    document.body.classList.toggle('mobile-hud', active);
+    return true;
+  }
+  return false;
+}
+
+/** Keeps compact mobile triggers for splits & multi-track synced inside the bottom profile bar. */
+function syncMobileProfileTriggers() {
+  if (typeof document === 'undefined') return;
+  const labelRow = document.querySelector('#profile .label');
+  if (!labelRow) return;
+  const playbackToggle = labelRow.querySelector('.profile-playback-toggle');
+  const insertAnchor = playbackToggle || labelRow.querySelector('.split-focus-badge') || null;
+
+  const syncChip = ({ className, sourceId, toggleSel, countSel, iconName }) => {
+    const source = document.getElementById(sourceId);
+    let btn = /** @type {HTMLButtonElement | null} */ (labelRow.querySelector(`.${className}`));
+    if (!source || source.hidden) {
+      btn?.remove();
+      return;
+    }
+    if (!btn) {
+      btn = /** @type {HTMLButtonElement} */ (el('button', `profile-climbs-toggle ${className}`));
+      btn.type = 'button';
+      btn.append(
+        iconElement(iconName, { size: 14, className: 'profile-toggle-icon' }),
+        el('span', 'profile-toggle-badge', ''),
+      );
+      btn.addEventListener('click', () => {
+        const target = /** @type {HTMLButtonElement | null} */ (document.querySelector(`#${sourceId} ${toggleSel}`));
+        target?.click();
+      });
+      if (insertAnchor && insertAnchor.parentElement === labelRow) {
+        labelRow.insertBefore(btn, insertAnchor);
+      } else {
+        labelRow.append(btn);
+      }
+    }
+    const expanded = source.classList.contains('expanded');
+    const filtered = source.classList.contains('filtered');
+    const sourceToggle = source.querySelector(toggleSel);
+    const countText = source.querySelector(countSel)?.textContent?.trim() || '';
+    const badge = btn.querySelector('.profile-toggle-badge');
+    if (badge) badge.textContent = countText;
+    btn.classList.toggle('is-active', expanded || filtered);
+    btn.setAttribute('aria-expanded', String(expanded));
+    const tip = sourceToggle?.getAttribute('title') || sourceToggle?.getAttribute('aria-label') || '';
+    if (tip) {
+      btn.title = tip;
+      btn.setAttribute('aria-label', tip);
+    }
+  };
+
+  syncChip({
+    className: 'profile-mobile-splits',
+    sourceId: 'splits',
+    toggleSel: '.split-toggle',
+    countSel: '.split-toggle-count-compact',
+    iconName: 'route',
+  });
+  syncChip({
+    className: 'profile-mobile-tracks',
+    sourceId: 'track-selector',
+    toggleSel: '.track-selector-toggle',
+    countSel: '.track-selector-count-compact',
+    iconName: 'multi-track',
+  });
+}
+
+syncMobileHudClass();
 const timing = {
   /** @type {number | null} */
   parseMs: null,
@@ -1388,7 +1471,10 @@ async function main() {
   mapViewController = createMapView({
     map,
     isChromeHidden: uiFeedback.isHidden,
-    onControlsPlaced: () => layoutCompareBanner(),
+    onControlsPlaced: () => {
+      layoutCompareBanner();
+      syncMobileProfileTriggers();
+    },
   });
   let swissScaleRatio = attachSwissScaleRatio(map, scaleControl);
   function rebuildScaleControl() {
@@ -1648,6 +1734,9 @@ async function main() {
     compareCount: () => compareSession.getCount(),
     compareLabel: () => compareSession.getFirstTrackName(),
     onCompareTrack: () => { void pickComparisonTrack(); },
+    trackColorMode: () => trackColorControl?.activeMode?.() || 'single',
+    trackColorModes: () => trackColorControl?.availableModes?.() || ['single'],
+    onSetTrackColor: (mode) => { trackColorControl?.setMode?.(mode); },
     currentVersion: appVersion,
     hasHost: hostBridge.hasHost,
     onCheckUpdate: (force) => hostBridge.checkUpdate(force),
@@ -2272,6 +2361,10 @@ async function main() {
   let lastViewportWidth = window.innerWidth;
   let lastViewportHeight = window.innerHeight;
   function onWindowResizeMotionGuard(event) {
+    if (syncMobileHudClass()) {
+      mapViewController?.refreshControls({ refitHome: false });
+      syncMobileProfileTriggers();
+    }
     const nextWidth = window.innerWidth;
     const nextHeight = window.innerHeight;
     if (event?.isTrusted === false && nextWidth === lastViewportWidth && nextHeight === lastViewportHeight) {

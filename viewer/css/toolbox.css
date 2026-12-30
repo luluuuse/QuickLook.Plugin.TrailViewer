@@ -2780,3 +2780,68 @@
 .toolbox-export-settings .pick .option:focus-visible {
   outline-offset: -3px;
 }
+
+/* Mobile-only Track Color segmented selector consolidated inside Toolbox */
+.toolbox-track-color {
+  display: none;
+}
+
+body.mobile-hud .toolbox-track-color:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.toolbox-track-color-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.toolbox-track-color-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.toolbox-track-color-btn {
+  padding: 5px 4px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-control);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.toolbox-track-color-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+.toolbox-track-color-btn[aria-pressed="true"] {
+  border-color: var(--accent-muted);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+:root[data-theme="ios"] .toolbox-track-color-btn[aria-pressed="true"] {
+  border-color: var(--glass-selected-border);
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-fg);
+}
+
+body.mobile-hud:not(.is-editing) .toolbox-panel {
+  top: var(--floating-panel-top);
+  right: 10px;
+  width: min(304px, calc(100vw - 20px));
+  z-index: calc(var(--z-toast) + 20);
+}

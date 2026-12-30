@@ -388,6 +388,7 @@ export default {
   'export.untitled': 'Track',
   'export.suffix': 'track',
   'export.panel': 'Export overlay',
+  'trackColor.label': 'Track color',
   'trackColor.cycleTitle': (v) => `Track color: ${v.mode} (L)`,
   'trackColor.toast': (v) => `Track color: ${v.mode}`,
   'trackColor.mode.single': 'Single',

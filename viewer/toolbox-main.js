@@ -15,6 +15,9 @@ export function createToolboxMain({
   compareAvailable = () => true,
   compareCount = () => 0,
   compareLabel = () => '',
+  trackColorMode = () => 'single',
+  trackColorModes = () => ['single'],
+  onSetTrackColor = /** @type {(mode: string) => void} */ (() => {}),
 }) {
   let weatherMode = weatherModes[0] || 'start';
   let weatherCategory = weatherCategories.includes(initialWeatherCategory)
@@ -48,6 +51,9 @@ export function createToolboxMain({
   let weatherPicker;
   let weatherProviderPicker;
   let quickGrid;
+  let trackColorSection;
+  let trackColorLabel;
+  let trackColorGroup;
   let themePick;
   let versionBar;
   let updateButton;
@@ -110,6 +116,14 @@ export function createToolboxMain({
     quickGrid = el('div', 'toolbox-quick-grid');
     quickGrid.setAttribute('role', 'group');
     quickGrid.setAttribute('aria-label', t('toolbox.quickTools'));
+
+    trackColorSection = el('div', 'toolbox-track-color');
+    trackColorLabel = el('span', 'toolbox-track-color-label', t('trackColor.label'));
+    trackColorGroup = el('div', 'toolbox-track-color-group');
+    trackColorGroup.setAttribute('role', 'group');
+    trackColorGroup.setAttribute('aria-label', t('trackColor.label'));
+    trackColorSection.append(trackColorLabel, trackColorGroup);
+    trackColorSection.hidden = true;
 
     measureButton = el('button', 'toolbox-action toolbox-quick-action');
     measureButton.type = 'button';
@@ -308,8 +322,34 @@ export function createToolboxMain({
     updateButton.addEventListener('click', () => onUpdate?.());
     versionBar.append(themePick, updateButton);
 
-    view.append(quickGrid, weatherCard, versionBar);
+    view.append(trackColorSection, quickGrid, weatherCard, versionBar);
     return view;
+  }
+
+  function renderTrackColorState() {
+    if (!trackColorSection || !trackColorGroup) return;
+    const modes = trackColorModes?.() || [];
+    const current = trackColorMode?.() || 'single';
+    if (modes.length <= 1) {
+      trackColorSection.hidden = true;
+      trackColorGroup.replaceChildren();
+      return;
+    }
+    trackColorSection.hidden = false;
+    trackColorLabel.textContent = t('trackColor.label');
+    trackColorGroup.setAttribute('aria-label', t('trackColor.label'));
+    trackColorGroup.replaceChildren();
+    for (const mode of modes) {
+      const btn = el('button', 'toolbox-track-color-btn', t(`trackColor.mode.${mode}`));
+      btn.type = 'button';
+      btn.dataset.trackColorOption = mode;
+      btn.setAttribute('aria-pressed', String(mode === current));
+      btn.addEventListener('click', () => {
+        onSetTrackColor?.(mode);
+        renderTrackColorState();
+      });
+      trackColorGroup.append(btn);
+    }
   }
 
   function renderThemeState() {
@@ -491,6 +531,7 @@ export function createToolboxMain({
     syncWeatherButton();
     renderSunBar();
     renderThemeState();
+    renderTrackColorState();
     const hasNew = Boolean(updateState?.hasUpdate && updateState?.latestVersion);
     updateButton.classList.toggle('has-update', hasNew);
     updateButton.textContent = hasNew
@@ -540,6 +581,7 @@ export function createToolboxMain({
       themePick.setAttribute('aria-label', t('theme.label'));
       renderThemeState();
     }
+    renderTrackColorState();
   }
 
   return {

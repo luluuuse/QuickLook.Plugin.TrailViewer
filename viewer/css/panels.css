@@ -3057,3 +3057,156 @@ body.info-compact .info-intent-bar {
   -webkit-touch-callout: default;
   user-select: auto;
 }
+
+/* ==========================================================================
+   Mobile Web Workbench HUD (Option A): Single top bar + Right thumb rail (4)
+   Active only on mobile touch narrow viewports outside QuickLook desktop host.
+   ========================================================================== */
+body.mobile-hud:not(.is-editing) .leaflet-control-zoom,
+body.mobile-hud:not(.is-editing) .recap-promo-switch,
+body.mobile-hud:not(.is-editing) .track-color-switch {
+  display: none !important;
+}
+
+body.mobile-hud:not(.is-editing) #info:not(.narrow-expanded) {
+  position: fixed;
+  top: calc(10px + var(--safe-top));
+  left: var(--mobile-info-left, 10px);
+  right: var(--mobile-info-right, 56px);
+  width: auto;
+  max-width: none;
+  height: 40px;
+  padding: 0 11px;
+  display: flex;
+  align-items: center;
+  z-index: calc(var(--z-toast) + 5);
+}
+
+body.mobile-hud:not(.is-editing) #info:not(.narrow-expanded) .info-narrow-pill {
+  display: inline-flex;
+  width: 100%;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+body.mobile-hud:not(.is-editing) #info.narrow-expanded {
+  position: fixed;
+  top: calc(10px + var(--safe-top));
+  left: 10px;
+  right: 10px;
+  width: auto;
+  max-width: calc(100vw - 20px);
+  height: auto;
+  max-height: calc(var(--vh-full) - var(--profile-height, 0px) - 82px - var(--safe-top) - var(--safe-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  z-index: calc(var(--z-toast) + 25);
+}
+
+body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-left {
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+body.mobile-hud:not(.is-editing) #map .web-local-open-control {
+  position: fixed;
+  top: calc(10px + var(--safe-top));
+  left: 10px;
+  z-index: calc(var(--z-toast) + 5);
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  margin: 0 !important;
+  pointer-events: auto;
+}
+
+body.mobile-hud:not(.is-editing) #map .web-local-open-control button {
+  width: 100%;
+  height: 100%;
+}
+
+body.mobile-hud:not(.is-editing) #map .web-local-open-control svg {
+  width: 17px;
+  height: 17px;
+}
+
+body.mobile-hud:not(.is-editing) #map .locate-switch:not(.web-local-open-control) {
+  position: fixed;
+  top: auto;
+  left: auto;
+  right: 10px;
+  bottom: calc(var(--profile-height, 0px) + 52px + var(--safe-bottom));
+  z-index: var(--z-floating-panel);
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  margin: 0 !important;
+  pointer-events: auto;
+}
+
+body.mobile-hud:not(.is-editing) #map .locate-switch:not(.web-local-open-control) button {
+  width: 100%;
+  height: 100%;
+}
+
+body.mobile-hud:not(.is-editing) #map .locate-switch:not(.web-local-open-control) svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.mobile-hud:not(.is-editing) #map .compass-switch {
+  position: fixed;
+  top: auto;
+  left: auto;
+  right: 58px;
+  bottom: calc(var(--profile-height, 0px) + 52px + var(--safe-bottom));
+  z-index: var(--z-floating-panel);
+  width: 40px;
+  height: 40px;
+  margin: 0 !important;
+  pointer-events: auto;
+}
+
+body.mobile-hud:not(.is-editing) #map .compass-switch .compass-dial {
+  width: 30px;
+  height: 30px;
+}
+
+body.mobile-hud:not(.is-editing) .compare-banner {
+  top: calc(58px + var(--safe-top));
+  max-width: calc(100vw - 20px);
+}
+
+/* Splits & multi-track selector move to bottom sheet above the profile bar */
+body.mobile-hud.with-profile:not(.is-editing) #splits:not(.expanded),
+body.mobile-hud.with-profile:not(.is-editing) #track-selector:not(.expanded) {
+  display: none;
+}
+
+body.mobile-hud:not(.is-editing) #left-panel-stack {
+  position: fixed;
+  top: auto;
+  bottom: calc(var(--profile-height, 0px) + 18px + var(--safe-bottom));
+  left: 10px;
+  right: 10px;
+  max-width: calc(100vw - 20px);
+  z-index: calc(var(--z-toast) + 15);
+}
+
+body.mobile-hud:not(.with-profile):not(.is-editing) #left-panel-stack {
+  bottom: calc(46px + var(--safe-bottom));
+}
+
+body.mobile-hud:not(.is-editing) #splits.expanded,
+body.mobile-hud:not(.is-editing) #track-selector.expanded {
+  width: 100%;
+  max-width: 100%;
+}
+
+body.mobile-hud:not(.is-editing) #splits.expanded .splits-scroll {
+  max-height: clamp(120px, 26vh, 210px);
+}

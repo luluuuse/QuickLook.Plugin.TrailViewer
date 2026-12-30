@@ -388,6 +388,7 @@ export default {
   'export.untitled': '轨迹',
   'export.suffix': '轨迹',
   'export.panel': '导出叠加图',
+  'trackColor.label': '轨迹着彩',
   'trackColor.cycleTitle': (v) => `轨迹着彩：${v.mode}（L）`,
   'trackColor.toast': (v) => `轨迹着彩：${v.mode}`,
   'trackColor.mode.single': '单色',

@@ -42,6 +42,9 @@ export function createToolbox({
   compareCount = () => 0,
   compareLabel = () => '',
   onCompareTrack,
+  trackColorMode = () => 'single',
+  trackColorModes = () => ['single'],
+  onSetTrackColor = /** @type {(mode: string) => void} */ (() => {}),
   currentVersion = '',
   hasHost = false,
   onCheckUpdate,
@@ -510,6 +513,9 @@ export function createToolbox({
             if (measurement.active()) measurement.stop();
             showView('themes');
           },
+          trackColorMode,
+          trackColorModes,
+          onSetTrackColor,
           onUpdate: () => {
             if (measurement.active()) measurement.stop();
             showView('update');
