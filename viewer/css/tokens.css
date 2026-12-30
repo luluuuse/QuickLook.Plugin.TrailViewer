@@ -1369,7 +1369,8 @@
   }
 }
 
-@media (display-mode: standalone) and (pointer: coarse) {
+@media (display-mode: standalone) and (pointer: coarse),
+       (display-mode: fullscreen) and (pointer: coarse) {
   :root {
     --safe-bottom: max(env(safe-area-inset-bottom, 0px), 12px);
   }

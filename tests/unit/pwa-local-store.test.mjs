@@ -49,11 +49,13 @@ test('local-store pure helpers compute sizes, dedup IDs, eviction, and relative 
   assert.equal(formatRelativeTime(now - 26 * 3600_000, now, 'en'), 'Yesterday');
 });
 
-test('PWA manifest declares standalone mode, valid icon assets, and all 6 trail file handlers', () => {
+test('PWA manifest declares fullscreen mode, clean app name, valid icon assets, and all 6 trail file handlers', () => {
   const manifestPath = path.join(ROOT, 'site', 'app', 'manifest.webmanifest');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
-  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.name, '一瞥山');
+  assert.equal(manifest.short_name, '一瞥山');
+  assert.equal(manifest.display, 'fullscreen');
   assert.equal(manifest.start_url, './?source=pwa');
   assert.equal(manifest.scope, '../');
   assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 3);
