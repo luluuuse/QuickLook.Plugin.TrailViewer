@@ -1141,6 +1141,8 @@ export function createEditorShell({
               3200,
               lastProgress.failed > 0 ? 'warn' : 'success',
             );
+          } else if (result.inAppBrowserWarn) {
+            notifyToast(t('mobile.inAppDownloadHint', { name: savedPath }), 5000, 'warn');
           } else {
             notifyToast(t('editor.save.ok', { path: savedPath }), 2000, 'success');
           }

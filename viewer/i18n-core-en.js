@@ -850,4 +850,9 @@ export default {
   'error.copyDetail': 'Copy diagnostics',
   'error.copied': 'Error details copied',
   'error.supportedHint': 'Supported: GPX, KML, KMZ (≤ 1088 MB), FIT, TCX, GeoJSON (≤ 64 MB).',
+  'mobile.unsupportedFiles': 'Please choose a GPX, KML, KMZ, FIT, TCX, or GeoJSON trail file',
+  'mobile.unsupportedGpxKml': 'Please choose a GPX or KML trail file',
+  'mobile.inAppDownloadHint': (v) => `In-app browsers may block downloading ${v.name}. Open in your system browser from the top-right menu.`,
+  'mobile.longPressSaveHint': 'Long-press the image below to save to Photos or share',
+  'mobile.closePreview': 'Close',
 };

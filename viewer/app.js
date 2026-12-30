@@ -95,6 +95,7 @@ import { coordinateTargets } from './coordinates.js';
 import { createHostBridge } from './host-bridge.js';
 import { createTestApi } from './test-api.js';
 import { getWebBridgeMode, notifyParentOpenLocalFiles, waitForWebBridgeTrack } from './web-bridge.js';
+import { configureTrackFileInput, partitionTrackFiles } from './mobile-compat.js';
 
 const L = window.L;
 const params = new URLSearchParams(location.search);
@@ -1855,12 +1856,23 @@ async function main() {
           const input = document.createElement('input');
           input.type = 'file';
           input.multiple = true;
-          input.accept = '.gpx,.kml,.kmz,.fit,.tcx,.geojson,application/gpx+xml,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/geo+json';
+          configureTrackFileInput(
+            input,
+            '.gpx,.kml,.kmz,.fit,.tcx,.geojson,application/gpx+xml,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/geo+json',
+          );
           input.addEventListener('change', async () => {
             const files = Array.from(input.files || []);
             if (files.length === 0) return;
+            const { valid, invalid } = partitionTrackFiles(files);
+            if (valid.length === 0) {
+              showToast(t('mobile.unsupportedFiles'), 3600, 'warn');
+              return;
+            }
+            if (invalid.length > 0) {
+              showToast(t('mobile.unsupportedFiles'), 3200, 'warn');
+            }
             const loaded = [];
-            for (const f of files) {
+            for (const f of valid) {
               loaded.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
             }
             notifyParentOpenLocalFiles(loaded);

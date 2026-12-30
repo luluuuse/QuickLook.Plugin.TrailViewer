@@ -4,6 +4,7 @@ import { iconElement } from './icons.js';
 import { hasTrackTimestamps } from './track-serializers.js';
 import { parseGpx } from './gpx.js';
 import { parseKml } from './kml.js';
+import { configureTrackFileInput, partitionTrackFiles } from './mobile-compat.js';
 import {
   addWaypoint,
   appendExternalTrack,
@@ -224,12 +225,18 @@ export function createEditorDrawers(ctx) {
       if (typeof onImportExternalTrack !== 'function') {
         fallbackFileInput = el('input');
         fallbackFileInput.type = 'file';
-        fallbackFileInput.accept = '.gpx,.kml';
+        configureTrackFileInput(fallbackFileInput, '.gpx,.kml');
         fallbackFileInput.hidden = true;
         fallbackFileInput.addEventListener('change', () => {
           const file = fallbackFileInput.files?.[0];
           fallbackFileInput.value = '';
-          if (file) void importExternalFile(file);
+          if (!file) return;
+          const { valid } = partitionTrackFiles([file], new Set(['gpx', 'kml']));
+          if (valid.length === 0) {
+            notifyToast(t('mobile.unsupportedGpxKml'), 3200, 'warn');
+            return;
+          }
+          void importExternalFile(valid[0]);
         });
       }
 

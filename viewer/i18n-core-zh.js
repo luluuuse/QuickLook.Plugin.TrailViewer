@@ -850,4 +850,9 @@ export default {
   'error.copyDetail': '复制诊断详情',
   'error.copied': '已复制错误详情',
   'error.supportedHint': '支持格式：GPX、KML、KMZ（≤1088 MB）、FIT、TCX、GeoJSON（≤64 MB）。',
+  'mobile.unsupportedFiles': '请选择 GPX、KML、KMZ、FIT、TCX 或 GeoJSON 轨迹文件',
+  'mobile.unsupportedGpxKml': '请选择 GPX 或 KML 轨迹文件',
+  'mobile.inAppDownloadHint': (v) => `内置浏览器可能拦截 ${v.name} 下载，建议点右上角用系统浏览器打开`,
+  'mobile.longPressSaveHint': '长按下方图片即可保存到相册或转发给好友',
+  'mobile.closePreview': '关闭',
 };

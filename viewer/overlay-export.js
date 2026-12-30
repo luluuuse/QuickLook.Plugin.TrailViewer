@@ -3,6 +3,7 @@ import { clock, formatDistance, formatElevation, getTrackTimezoneHours, splitUni
 import { isChinese } from './i18n.js';
 import { readStored, writeStored } from './storage.js';
 import { openExternal } from './weather.js';
+import { exportImageForBrowser, isInAppBrowser } from './mobile-compat.js';
 
 const SIZE_KEY = 'exportSize';
 const INK_KEY = 'exportInk';
@@ -288,9 +289,17 @@ export function createOverlayExport({
       });
       if (window.chrome?.webview) {
         postChunked(bytes, name, 'exportdone');
+      } else if (format === 'png') {
+        const blob = new Blob([bytes], { type: 'image/png' });
+        const mode = await exportImageForBrowser(blob, name, {
+          title: name,
+          saveHint: t('mobile.longPressSaveHint'),
+          closeLabel: t('mobile.closePreview'),
+          allowShare: true,
+        });
+        if (mode === 'downloaded') showToast(t('export.done', { name }), 3500);
       } else {
-        const mime = format === 'svg' ? 'image/svg+xml;charset=utf-8' : 'image/png';
-        const blob = new Blob([bytes], { type: mime });
+        const blob = new Blob([bytes], { type: 'image/svg+xml;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -301,7 +310,10 @@ export function createOverlayExport({
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
-        showToast(t('export.done', { name }), 3500);
+        showToast(
+          isInAppBrowser() ? t('mobile.inAppDownloadHint', { name }) : t('export.done', { name }),
+          isInAppBrowser() ? 5000 : 3500,
+        );
       }
     } catch (error) {
       showToast(t('export.failed', { detail: error.message }), 4000);

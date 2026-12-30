@@ -23,6 +23,7 @@ import {
   syncCloudShardsForTracks,
 } from './recap-cloud.js';
 import { buildRecapCards, clearRecapRenderCaches, ensureHardestTrackDem, renderRecapCardCanvas } from './recap-render.js';
+import { exportImageForBrowser, isInAppBrowser } from './mobile-compat.js';
 
 const RECAP_CSS_ID = 'recap-stylesheet';
 
@@ -87,20 +88,6 @@ function postChunkedPng(post, bytes, fileName) {
   }
   post(`exportdone\t${id}\t${chunks}`);
   return id;
-}
-
-function triggerBrowserDownload(blob, fileName) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  a.style.display = 'none';
-  document.body.append(a);
-  a.click();
-  setTimeout(() => {
-    a.remove();
-    URL.revokeObjectURL(url);
-  }, 1000);
 }
 
 function canvasToPngBlob(canvas) {
@@ -2171,7 +2158,7 @@ export async function openRecapStudio({
     };
   }
 
-  async function exportCardAt(idx, stamp, snap = snapshotExportState()) {
+  async function exportCardAt(idx, stamp, snap = snapshotExportState(), allowShare = true) {
     const card = snap.cards[idx];
     if (!card || closed) return;
     if (card.id === 'hardest') {
@@ -2204,13 +2191,18 @@ export async function openRecapStudio({
     });
     if (window.chrome?.webview && typeof post === 'function') {
       const bytes = new Uint8Array(await blob.arrayBuffer());
-      if (closed) return;
+      if (closed) return 'host';
       const ack = typeof awaitOverlayExport === 'function' ? awaitOverlayExport() : null;
       postChunkedPng(post, bytes, fileName);
       if (ack) await ack;
-    } else {
-      triggerBrowserDownload(blob, fileName);
+      return 'host';
     }
+    return exportImageForBrowser(blob, fileName, {
+      title: fileName,
+      saveHint: t('mobile.longPressSaveHint'),
+      closeLabel: t('mobile.closePreview'),
+      allowShare,
+    });
   }
 
   async function handleSaveOne() {
@@ -2220,9 +2212,11 @@ export async function openRecapStudio({
     saveAllBtn.disabled = true;
     try {
       const stamp = makeExportStamp();
-      await exportCardAt(activeIndex, stamp);
+      const mode = await exportCardAt(activeIndex, stamp);
       if (closed) return;
-      showRecapToast(t('recap.savedOne'), 3000);
+      if (mode !== 'preview') {
+        showRecapToast(t('recap.savedOne'), 3000);
+      }
       saveOneLabel.textContent = `✓ ${t('recap.savedOneBtn')}`;
       saveOneBtn.classList.add('is-done');
       if (saveOneBtnTimer) clearTimeout(saveOneBtnTimer);
@@ -2247,6 +2241,11 @@ export async function openRecapStudio({
 
   async function handleSaveAll() {
     if (exporting || closed) return;
+    if (!window.chrome?.webview && isInAppBrowser()) {
+      showRecapToast(t('mobile.inAppDownloadHint', { name: 'PNG' }), 5000);
+      await handleSaveOne();
+      return;
+    }
     exporting = true;
     saveOneBtn.disabled = true;
     saveAllBtn.disabled = true;
@@ -2259,7 +2258,7 @@ export async function openRecapStudio({
         if (closed) return;
         saveAllLabel.textContent = t('recap.savingProgress', { current: i + 1, total });
         saveAllCount.hidden = true;
-        await exportCardAt(i, stamp, snap);
+        await exportCardAt(i, stamp, snap, false);
         if (closed) return;
         if (i < total - 1 && !(window.chrome?.webview && typeof awaitOverlayExport === 'function')) {
           await sleep(140);

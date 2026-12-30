@@ -696,7 +696,7 @@ body.is-editing #map.editor-cursor-grabbing {
   flex-direction: column;
   box-sizing: border-box;
   width: 260px;
-  height: min(520px, calc(100vh - var(--profile-height, 0px) - 102px));
+  height: min(520px, calc(var(--vh-full) - var(--profile-height, 0px) - 102px - var(--safe-bottom)));
   min-width: 0;
   min-height: 0;
   padding: 10px 10px 10px 12px;
@@ -809,7 +809,7 @@ body.is-editing #map.editor-cursor-grabbing {
   z-index: calc(var(--z-editor-drawer) + 12);
   width: 292px;
   max-width: calc(100vw - 24px);
-  max-height: min(460px, calc(100vh - var(--profile-height, 0px) - 76px));
+  max-height: min(460px, calc(var(--vh-full) - var(--profile-height, 0px) - 76px - var(--safe-bottom)));
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;

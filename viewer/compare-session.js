@@ -3,6 +3,7 @@ import { createRouteModel } from './route-model.js';
 import { iconElement, iconMarkup } from './icons.js';
 import { summarize } from './track-summary.js';
 import { readStored, writeStored } from './storage.js';
+import { configureTrackFileInput, partitionTrackFiles } from './mobile-compat.js';
 
 const COMPARISON_PALETTE = Object.freeze([
   '#f59e0b', '#14b8a6', '#ec4899', '#a855f7', '#eab308', '#38bdf8',
@@ -755,12 +756,20 @@ export function createCompareSession(deps) {
       const input = document.createElement('input');
       input.type = 'file';
       input.multiple = true;
-      input.accept = '.gpx,.kml,.kmz,.fit,.tcx,.geojson';
+      configureTrackFileInput(input, '.gpx,.kml,.kmz,.fit,.tcx,.geojson');
       input.addEventListener('change', async () => {
         const files = Array.from(input.files || []);
         if (files.length === 0) return;
+        const { valid, invalid } = partitionTrackFiles(files);
+        if (valid.length === 0) {
+          showToast(t('mobile.unsupportedFiles'), 3600);
+          return;
+        }
+        if (invalid.length > 0) {
+          showToast(t('mobile.unsupportedFiles'), 3200);
+        }
         try {
-          const entries = await Promise.all(files.map(async (file) => ({
+          const entries = await Promise.all(valid.map(async (file) => ({
             name: file.name,
             bytes: new Uint8Array(await file.arrayBuffer()),
           })));

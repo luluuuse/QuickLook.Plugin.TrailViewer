@@ -75,7 +75,7 @@ body.is-recap-open .compare-banner {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  max-height: 100vh;
+  max-height: var(--vh-full);
   overflow: hidden;
   border: 0;
   border-radius: 0;
@@ -782,7 +782,7 @@ body.is-recap-open .compare-banner {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 7px 14px;
+  padding: 7px 14px calc(7px + var(--safe-bottom));
   border-top: 1px solid var(--border-hairline);
 }
 
@@ -2040,7 +2040,7 @@ body.is-recap-open .compare-banner {
   }
 
   .recap-footer {
-    padding: 6px 12px 8px;
+    padding: 6px 12px calc(8px + var(--safe-bottom));
     gap: 6px;
   }
 

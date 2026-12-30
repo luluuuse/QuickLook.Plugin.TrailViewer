@@ -2524,7 +2524,7 @@
     bottom: auto;
     left: auto;
     width: min(286px, calc(100vw - 20px));
-    max-height: calc(100vh - var(--floating-panel-top) - var(--profile-height, 0px) - 10px);
+    max-height: calc(var(--vh-full) - var(--floating-panel-top) - var(--profile-height, 0px) - 10px - var(--safe-bottom));
   }
 }
 

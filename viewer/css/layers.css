@@ -105,7 +105,7 @@
   display: flex;
   width: min(320px, calc(100vw - 20px));
   /* Avoid overlapping the bottom elevation profile while keeping scrolling contained inside the panel. */
-  max-height: calc(100vh - var(--floating-panel-top) - var(--profile-height, 0px) - 14px);
+  max-height: calc(var(--vh-full) - var(--floating-panel-top) - var(--profile-height, 0px) - 14px - var(--safe-bottom));
   overflow: hidden;
   box-sizing: border-box;
   flex-direction: column;
@@ -960,7 +960,7 @@
 
 @media (max-width: 720px) {
   .layer-source-menu {
-    max-height: calc(100vh - var(--floating-panel-top) - var(--profile-height, 0px) - 10px);
+    max-height: calc(var(--vh-full) - var(--floating-panel-top) - var(--profile-height, 0px) - 10px - var(--safe-bottom));
   }
 }
 
@@ -1099,7 +1099,7 @@ body.layout-docked:not(.is-editing) #map .leaflet-top.leaflet-right {
   display: flex;
   width: min(320px, calc(100% - 20px));
   box-sizing: border-box;
-  max-height: calc(100vh - var(--floating-panel-top) - var(--profile-height, 0px) - 10px);
+  max-height: calc(var(--vh-full) - var(--floating-panel-top) - var(--profile-height, 0px) - 10px - var(--safe-bottom));
   flex-direction: column;
   overflow: hidden;
   padding: 10px 10px 0;

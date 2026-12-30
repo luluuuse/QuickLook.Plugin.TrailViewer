@@ -21,7 +21,7 @@ body.ql-host:not(.revealed):not(.failed) #profile {
 
 .coordinate-pick-hint {
   position: fixed;
-  bottom: calc(var(--profile-height, 0px) + 12px);
+  bottom: calc(var(--profile-height, 0px) + 12px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-overlay);
@@ -45,7 +45,7 @@ body.ql-host:not(.revealed):not(.failed) #profile {
 }
 
 body:not(.with-profile) .coordinate-pick-hint {
-  bottom: 14px;
+  bottom: calc(14px + var(--safe-bottom));
 }
 
 .coordinate-pick-hint[hidden] {
@@ -648,7 +648,7 @@ body:not(.with-profile) .coordinate-pick-hint {
 #info .info-description.is-expanded {
   display: block;
   -webkit-line-clamp: unset;
-  max-height: clamp(84px, calc(100vh - 380px), 280px);
+  max-height: clamp(84px, calc(var(--vh-full) - 380px), 280px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 4px;
@@ -1752,7 +1752,7 @@ body.layout-docked #info[data-details="full"] {
 #toast {
   position: absolute;
   z-index: var(--z-toast);
-  bottom: calc(var(--profile-height, 0px) + var(--editor-hint-offset, 0px) + 18px);
+  bottom: calc(var(--profile-height, 0px) + var(--editor-hint-offset, 0px) + 18px + var(--safe-bottom));
   left: 50%;
   transform: translate(-50%, 6px);
   display: inline-flex;
@@ -1802,7 +1802,7 @@ body.layout-docked #info[data-details="full"] {
 
 body:not(.with-profile) #toast,
 body.chrome-hidden #toast {
-  bottom: calc(var(--editor-hint-offset, 0px) + 24px);
+  bottom: calc(var(--editor-hint-offset, 0px) + 24px + var(--safe-bottom));
 }
 
 #toast.on {
@@ -2174,7 +2174,7 @@ body.is-3d #map .leaflet-control-zoom a.leaflet-disabled:hover {
 .map3d-hud-left {
   position: fixed;
   left: 10px;
-  bottom: calc(var(--profile-height, 0px) + 18px);
+  bottom: calc(var(--profile-height, 0px) + 18px + var(--safe-bottom));
   z-index: var(--z-floating-panel);
   display: inline-flex;
   align-items: center;
@@ -2204,7 +2204,7 @@ body.chrome-hidden .map3d-hud-left {
 }
 
 body:not(.with-profile) .map3d-hud-left {
-  bottom: 10px;
+  bottom: calc(10px + var(--safe-bottom));
 }
 
 .map3d-scale {
@@ -2979,4 +2979,81 @@ body.info-compact .info-intent-bar {
 .web-drop-sub {
   font-size: 12px;
   color: var(--muted, #8b949e);
+}
+
+/* Mobile / in-app browser long-press-to-save image sheet */
+.mobile-save-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-recap-toast, 4600) + 10);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
+  background: rgba(8, 10, 14, 0.84);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.mobile-save-sheet-card {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border-control);
+  border-radius: var(--panel-radius);
+  background: var(--panel-solid);
+  color: var(--text);
+  box-shadow: var(--hud-shadow);
+}
+
+.mobile-save-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mobile-save-sheet-hint {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-bright);
+  line-height: 1.4;
+}
+
+.mobile-save-sheet-close {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--control-radius);
+  background: var(--surface-control);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mobile-save-sheet-close:hover {
+  background: var(--surface-hover);
+  color: var(--text-bright);
+}
+
+.mobile-save-sheet-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 12px;
+}
+
+.mobile-save-sheet-img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(var(--vh-full) - 130px - var(--safe-top) - var(--safe-bottom));
+  border-radius: var(--radius-sm);
+  -webkit-touch-callout: default;
+  user-select: auto;
 }

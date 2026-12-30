@@ -10,7 +10,7 @@
   --gutter-gap: var(--space-2);
   left: 10px;
   right: 10px;
-  bottom: 10px;
+  bottom: calc(10px + var(--safe-bottom));
   /* The panel is as tall as the drawing inside it. The drawing is set to a fixed vertical exaggeration, so
      its height depends on the route: 126 px of ground for a 15.8 km walk with 600 m of climb, 56 px for a
      flat ride. A fixed 130 px made the exaggeration the window's business, and the same slope read steeper
@@ -31,7 +31,11 @@
 /* Leaflet puts the attribution and the scale on the floor, which is now under the panel. Written by
    renderProfile from the measured height, so the credit clears the drawing whatever it grew to. */
 body.with-profile .leaflet-bottom {
-  margin-bottom: calc(var(--profile-height, 130px) + 10px);
+  margin-bottom: calc(var(--profile-height, 130px) + 10px + var(--safe-bottom));
+}
+
+body:not(.with-profile) .leaflet-bottom {
+  margin-bottom: var(--safe-bottom);
 }
 
 /* S takes every piece of interface off the map: the summary, both top corners (zoom, fit, layers, markers) and

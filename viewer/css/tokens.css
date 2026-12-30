@@ -161,6 +161,9 @@
   --toolbar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 2px 8px rgba(18, 28, 40, 0.12);
   --floating-panel-top: 54px;
   --floating-panel-header-height: 40px;
+  --vh-full: 100vh;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --z-map-3d: 450;
   --z-selected-pin: 650;
   --z-map-ui: 900;
@@ -1360,9 +1363,16 @@
   --scrollbar-rail: rgba(255, 255, 255, 0.06);
 }
 
+@supports (height: 100dvh) {
+  :root {
+    --vh-full: 100dvh;
+  }
+}
+
 html, body {
   margin: 0;
   height: 100%;
+  height: var(--vh-full);
   overflow: hidden;
   background: var(--bg);
   color: var(--text);

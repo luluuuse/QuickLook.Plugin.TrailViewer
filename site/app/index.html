@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>一瞥山 · 在线轨迹工作台 — TrailViewer</title>
   <meta name="description" content="一瞥山在线轨迹工作台：100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
@@ -80,10 +80,51 @@
 
     /* Empty-state landing */
     .landing {
+      min-height: 100vh;
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
-      padding: 20px 24px 28px;
+      padding: calc(20px + env(safe-area-inset-top, 0px)) 24px calc(28px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .inapp-banner {
+      max-width: 960px;
+      width: 100%;
+      margin: 12px auto 0;
+      padding: 9px 12px 9px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--accent-soft);
+      color: var(--ink);
+      font-size: 12.5px;
+      line-height: 1.45;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .inapp-banner[hidden] { display: none; }
+
+    .inapp-banner-close {
+      flex: none;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 17px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .inapp-banner-close:hover {
+      background: var(--surface);
+      color: var(--ink);
     }
 
     .landing[hidden] { display: none; }
@@ -328,6 +369,8 @@
     .workspace {
       position: fixed;
       inset: 0;
+      height: 100vh;
+      height: 100dvh;
       background: var(--bg);
     }
 
@@ -341,7 +384,9 @@
     }
 
     @media (max-width: 560px) {
-      .landing { padding: 16px; }
+      .landing {
+        padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(20px + env(safe-area-inset-bottom, 0px));
+      }
       .dropzone { padding: 32px 20px 28px; }
       .brand-badge { display: none; }
     }
@@ -369,6 +414,11 @@
         <button class="pill-btn" id="langToggle" type="button" aria-label="Switch language">EN</button>
       </div>
     </header>
+
+    <div class="inapp-banner" id="inappBanner" role="status" hidden>
+      <span data-i18n="inAppNotice">当前为内置浏览器，点右上角用系统浏览器打开可完整保存轨迹与海报。</span>
+      <button class="inapp-banner-close" id="inappBannerClose" type="button" aria-label="Dismiss">×</button>
+    </div>
 
     <main class="center-stage">
       <div class="dropzone" id="dropzone">
@@ -455,6 +505,7 @@
           desktopPrefix: '经常整理本地轨迹？',
           desktopLink: '下载 Windows 桌面插件（资源管理器按空格即看）↗',
           unsupported: '请选择 GPX、KML、KMZ、FIT、TCX 或 GeoJSON 轨迹文件。',
+          inAppNotice: '当前为内置浏览器，点右上角用系统浏览器打开可完整保存轨迹与海报。',
         },
         en: {
           pageTitle: 'TrailViewer — Online Trail Workbench',
@@ -472,6 +523,7 @@
           desktopPrefix: 'Browse local tracks often?',
           desktopLink: 'Get the Windows QuickLook plugin (press Space in Explorer) ↗',
           unsupported: 'Please pick a GPX, KML, KMZ, FIT, TCX, or GeoJSON trail file.',
+          inAppNotice: 'In-app browser detected. Open in your system browser from the top-right menu for full file downloads.',
         },
       };
 
@@ -483,11 +535,31 @@
       const errorBanner = document.getElementById('errorBanner');
       const themeToggle = document.getElementById('themeToggle');
       const langToggle = document.getElementById('langToggle');
+      const inappBanner = document.getElementById('inappBanner');
+      const inappBannerClose = document.getElementById('inappBannerClose');
+
+      const isMobilePlatform = () => {
+        if (/iPhone|iPad|iPod|Android|Mobile|HarmonyOS/i.test(navigator.userAgent || '')) return true;
+        try { return Boolean(window.matchMedia('(pointer: coarse)').matches); } catch (_) { return false; }
+      };
+      const isInAppBrowser = () => /MicroMessenger|QQ\/|MQQBrowser/i.test(navigator.userAgent || '');
+
+      if (isMobilePlatform()) {
+        // iOS Files and several Android file pickers gray out .fit/.gpx/.tcx when accept is set.
+        fileInput.removeAttribute('accept');
+      }
+      if (inappBanner && isInAppBrowser()) {
+        inappBanner.hidden = false;
+      }
+      if (inappBannerClose && inappBanner) {
+        inappBannerClose.addEventListener('click', () => { inappBanner.hidden = true; });
+      }
 
       let currentLang = document.documentElement.lang === 'en' ? 'en' : 'zh';
       let activeFrame = null;
       let pendingPayload = null;
       let reqCounter = 0;
+      let hasWorkspaceHistory = false;
 
       function applyLang(lang) {
         currentLang = lang === 'en' ? 'en' : 'zh';
@@ -527,7 +599,23 @@
         errorBanner.hidden = false;
       }
 
+      function closeWorkspace() {
+        activeFrame = null;
+        pendingPayload = null;
+        hasWorkspaceHistory = false;
+        workspace.replaceChildren();
+        workspace.hidden = true;
+        landing.hidden = false;
+        document.title = STRINGS[currentLang].pageTitle;
+      }
+
       function mountIframe(src) {
+        if (!hasWorkspaceHistory && workspace.hidden) {
+          try {
+            window.history.pushState({ tvAppView: 'workspace' }, '');
+            hasWorkspaceHistory = true;
+          } catch (_) {}
+        }
         workspace.replaceChildren();
         const iframe = document.createElement('iframe');
         iframe.title = 'TrailViewer Workspace';
@@ -540,8 +628,14 @@
         return iframe;
       }
 
+      window.addEventListener('popstate', () => {
+        if (!workspace.hidden) {
+          closeWorkspace();
+        }
+      });
+
       function openLocalItems(items) {
-        const valid = items.filter((item) => item && item.bytes && item.bytes.byteLength > 0);
+        const valid = items.filter((item) => item && item.bytes && item.bytes.byteLength > 0 && ALLOWED_EXTS.has(extOf(item.name)));
         if (valid.length === 0) {
           showLandingError(STRINGS[currentLang].unsupported);
           return;

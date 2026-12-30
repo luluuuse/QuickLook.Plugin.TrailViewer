@@ -1,4 +1,5 @@
 import { recordDiagnostic } from './diagnostics.js';
+import { isInAppBrowser } from './mobile-compat.js';
 
 /** WebView2 message and clipboard bridge. Keeps host calls serialized and independent of viewer state. */
 export function createHostBridge() {
@@ -291,12 +292,14 @@ export function createHostBridge() {
     const text = content ?? xml ?? '';
     if (!hasHost) {
       const downloaded = triggerBrowserDownload(fileName, text, safeFormat);
-      return Promise.resolve({
+      const res = {
         ok: true,
         cancelled: false,
         path: fileName,
         detail: downloaded ? 'browser-download' : 'browser-preview',
-      });
+      };
+      if (isInAppBrowser()) res.inAppBrowserWarn = true;
+      return Promise.resolve(res);
     }
     const effectiveOverwrite = (safeFormat === 'gpx' || safeFormat === 'kml' || safeFormat === 'kmz')
       && Boolean(overwrite);
