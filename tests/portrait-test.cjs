@@ -338,13 +338,16 @@ async function main() {
       layers: rect('.layer-switch'),
       map3d: rect('.map3d-switch'),
       gps: rect('.mobile-gps-switch'),
+      attrib: rect('.map-attrib-pill'),
+      scale: rect('.leaflet-control-scale-line'),
       sheet: rect('#mobile-shell-sheet'),
       fitQuick: rect('[data-mobile-action="fit"]'),
       shareQuick: rect('[data-mobile-action="share"]'),
       profileInsideSheet: Boolean(document.querySelector('#mobile-shell-sheet #profile')),
+      gutterHidden: getComputedStyle(document.querySelector('#profile .gutter')).display === 'none',
     };
   });
-  check('mobile touch 390x844 activates unified mobile shell with minimalist top bar and 3 floating right-edge map buttons',
+  check('mobile touch 390x844 activates unified mobile shell with docked [i]+scale, 3 right map buttons, and no Y-axis gutter',
     portraitShell.shellActive
       && Boolean(portraitShell.trackPill && portraitShell.openBtn)
       && portraitShell.trackPill.r < portraitShell.openBtn.l
@@ -354,47 +357,133 @@ async function main() {
       && portraitShell.layers.b < portraitShell.map3d.t
       && portraitShell.map3d.b < portraitShell.gps.t
       && portraitShell.gps.b <= portraitShell.sheet.t
-      && Boolean(portraitShell.fitQuick && portraitShell.shareQuick && portraitShell.profileInsideSheet),
+      && Boolean(portraitShell.attrib && portraitShell.scale)
+      && Math.abs(portraitShell.scale.b - portraitShell.attrib.b) <= 6
+      && (portraitShell.sheet.t - portraitShell.scale.b) <= 26
+      && Boolean(portraitShell.fitQuick && portraitShell.shareQuick && portraitShell.profileInsideSheet)
+      && portraitShell.gutterHidden,
     JSON.stringify(portraitShell));
 
-  // Verify unified 4-tab bar: Splits tab hosts #splits, Waypoints tab hosts pins switch + list, Tools tab hosts #toolbox-panel.
+  // Verify Profile horizontal detail-scroll toggle widens canvas cleanly and restores to Fit.
+  await touchPage.locator('[data-profile-zoom="detail"]').click();
+  await waitForLayout(touchPage);
+  const profDetailCheck = await touchPage.evaluate(() => {
+    const vp = document.querySelector('#profile .profile-scroll-viewport');
+    const canvas = document.querySelector('#profile .profile-scroll-canvas');
+    return {
+      hasDetailClass: Boolean(document.getElementById('profile')?.classList.contains('is-mobile-detail-scroll')),
+      vpW: Math.round(vp?.clientWidth || 0),
+      scrollW: Math.round(vp?.scrollWidth || 0),
+      canvasW: Math.round(canvas?.getBoundingClientRect().width || 0),
+    };
+  });
+  await touchPage.locator('[data-profile-zoom="fit"]').click();
+  await waitForLayout(touchPage);
+  check('mobile shell Profile Detail Scroll widens canvas for smooth horizontal pan',
+    profDetailCheck.hasDetailClass && profDetailCheck.scrollW > profDetailCheck.vpW * 1.4,
+    JSON.stringify(profDetailCheck));
+
+  // Verify Peek hides body completely (zero cut-off buttons) and Full strictly clears top track pill.
+  await touchPage.locator('.mobile-shell-handle').click();
+  await waitForLayout(touchPage);
+  const peekCheck = await touchPage.evaluate(() => ({
+    snap: document.getElementById('mobile-shell-sheet')?.dataset.snap,
+    bodyHidden: getComputedStyle(document.querySelector('.mobile-shell-body')).display === 'none',
+  }));
+  // Switch back to half via tab click, then drag/test Full clearance via handle
   await touchPage.locator('[data-mobile-tab="splits"]').click();
   await waitForLayout(touchPage);
-  const splitsHosted = await touchPage.evaluate(() => Boolean(document.querySelector('#mobile-shell-sheet #splits.expanded')));
-  check('mobile shell Splits tab hosts expanded per-km splits table inside unified sheet', splitsHosted);
+  const splitsCheck = await touchPage.evaluate(() => {
+    const sheetR = document.getElementById('mobile-shell-sheet')?.getBoundingClientRect();
+    const scroller = document.querySelector('#mobile-shell-sheet #splits .splits-scroll');
+    const scrollerR = scroller?.getBoundingClientRect();
+    const oldHeader = document.querySelector('#mobile-shell-sheet #splits .split-panel-header');
+    return {
+      expanded: Boolean(document.querySelector('#mobile-shell-sheet #splits.expanded')),
+      hasCleanSeg: Boolean(document.querySelector('[data-mobile-split-mode="basic"]') && document.querySelector('[data-mobile-split-mode="detailed"]')),
+      oldHeaderHidden: !oldHeader || getComputedStyle(oldHeader).display === 'none',
+      scrollableY: scroller ? getComputedStyle(scroller).overflowY === 'auto' : false,
+      containedInSheet: Boolean(sheetR && scrollerR && scrollerR.bottom <= sheetR.bottom + 2),
+    };
+  });
+  check('mobile shell Peek hides body cleanly and Splits tab has clean segmented header + scrollable list',
+    peekCheck.snap === 'peek' && peekCheck.bodyHidden
+      && splitsCheck.expanded && splitsCheck.hasCleanSeg && splitsCheck.oldHeaderHidden
+      && splitsCheck.scrollableY && splitsCheck.containedInSheet,
+    JSON.stringify({ peekCheck, splitsCheck }));
 
+  // Verify Waypoints tab mounts compact pin icon toggle right beside filter, hides stray close button, and scrolls cleanly.
   await touchPage.locator('[data-mobile-tab="waypoints"]').click();
   await waitForLayout(touchPage);
   const wptTabCheck = await touchPage.evaluate(() => {
-    const sw = document.querySelector('[data-mobile-action="toggle-pins"]');
-    const list = document.querySelector('#mobile-shell-sheet .waypoint-overview:not([hidden])');
-    return { hasSwitch: Boolean(sw), initiallyOn: sw?.getAttribute('aria-checked') === 'true', hasList: Boolean(list) };
+    const pinBtn = document.querySelector('.waypoint-overview-header-actions [data-mobile-action="toggle-pins"]');
+    const filterBtn = document.querySelector('.waypoint-overview-header-actions .waypoint-filter-trigger');
+    const closeBtn = document.querySelector('.waypoint-overview-header button.close');
+    const list = document.querySelector('#mobile-shell-sheet .waypoint-overview-list');
+    const sheetR = document.getElementById('mobile-shell-sheet')?.getBoundingClientRect();
+    const listR = list?.getBoundingClientRect();
+    return {
+      pinInHeader: Boolean(pinBtn && filterBtn && Math.abs(pinBtn.getBoundingClientRect().top - filterBtn.getBoundingClientRect().top) <= 4),
+      initiallyOn: pinBtn?.getAttribute('aria-pressed') === 'true',
+      closeHidden: !closeBtn || getComputedStyle(closeBtn).display === 'none',
+      scrollableY: list ? getComputedStyle(list).overflowY === 'auto' : false,
+      containedInSheet: Boolean(sheetR && listR && listR.bottom <= sheetR.bottom + 2),
+    };
   });
   await touchPage.locator('[data-mobile-action="toggle-pins"]').click();
-  const wptAfterToggle = await touchPage.evaluate(() => document.querySelector('[data-mobile-action="toggle-pins"]')?.getAttribute('aria-checked'));
+  const wptAfterToggle = await touchPage.evaluate(() => document.querySelector('[data-mobile-action="toggle-pins"]')?.getAttribute('aria-pressed'));
   await touchPage.locator('[data-mobile-action="toggle-pins"]').click();
-  check('mobile shell Waypoints tab embeds map-pins toggle switch and waypoint list',
-    wptTabCheck.hasSwitch && wptTabCheck.initiallyOn && wptTabCheck.hasList && wptAfterToggle === 'false',
+  check('mobile shell Waypoints tab embeds compact pin icon beside filter, hides close X, and enables vertical scroll',
+    wptTabCheck.pinInHeader && wptTabCheck.initiallyOn && wptTabCheck.closeHidden
+      && wptTabCheck.scrollableY && wptTabCheck.containedInSheet && wptAfterToggle === 'false',
     JSON.stringify({ ...wptTabCheck, afterToggle: wptAfterToggle }));
 
+  // Verify Tools tab removes nested box/header/duplicate share, stretches theme row full width, and shows labeled prefs.
   await touchPage.locator('[data-mobile-tab="tools"]').click();
   await touchPage.waitForSelector('#mobile-shell-sheet #toolbox-panel:not([hidden])', { timeout: 10000 });
   await waitForLayout(touchPage);
   const toolsTabCheck = await touchPage.evaluate(() => {
     const panel = document.querySelector('#mobile-shell-sheet #toolbox-panel');
-    const updateHidden = getComputedStyle(document.querySelector('.toolbox-version-btn')).display === 'none';
-    const helpHidden = getComputedStyle(document.querySelector('.toolbox-help')).display === 'none';
-    const shareBtn = document.querySelector('#toolbox-panel [data-tool="share-track"]');
+    const headerEl = panel?.querySelector('.toolbox-header');
+    const dupShare = panel?.querySelector('[data-tool="share-track"]');
+    const themeTrigger = panel?.querySelector('.toolbox-theme-trigger');
+    const prefs = document.querySelector('.mobile-shell-prefs');
     return {
       hosted: Boolean(panel),
-      updateHidden,
-      helpHidden,
-      shareVisible: Boolean(shareBtn && !shareBtn.hidden),
+      headerHidden: !headerEl || getComputedStyle(headerEl).display === 'none',
+      dupShareHidden: !dupShare || getComputedStyle(dupShare).display === 'none',
+      themeFullWidth: Math.round(themeTrigger?.getBoundingClientRect().width || 0),
+      prefsVisible: Boolean(prefs && !prefs.hidden && prefs.querySelectorAll('.mobile-shell-pref-btn:not([hidden])').length >= 2),
     };
   });
-  check('mobile shell Tools tab hosts toolbox inside unified sheet, hides desktop-only controls, and exposes Share Track',
-    toolsTabCheck.hosted && toolsTabCheck.updateHidden && toolsTabCheck.helpHidden && toolsTabCheck.shareVisible,
+  check('mobile shell Tools tab removes nested chrome/duplicate share, widens theme row, and shows labeled prefs',
+    toolsTabCheck.hosted && toolsTabCheck.headerHidden && toolsTabCheck.dupShareHidden
+      && toolsTabCheck.themeFullWidth >= 300 && toolsTabCheck.prefsVisible,
     JSON.stringify(toolsTabCheck));
+
+  // Verify Full snap strictly clears the top track pill (zero overlap even on tall safe-area screens).
+  await touchPage.evaluate(() => {
+    const handle = document.querySelector('.mobile-shell-handle');
+    if (!handle) return;
+    const r = handle.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + 8;
+    handle.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 21, pointerType: 'touch', clientX: x, clientY: y, bubbles: true }));
+    handle.dispatchEvent(new PointerEvent('pointermove', { pointerId: 21, pointerType: 'touch', clientX: x, clientY: 60, bubbles: true }));
+    handle.dispatchEvent(new PointerEvent('pointerup', { pointerId: 21, pointerType: 'touch', clientX: x, clientY: 60, bubbles: true }));
+  });
+  await touchPage.waitForTimeout(280);
+  const fullClearCheck = await touchPage.evaluate(() => {
+    const pillB = Math.round(document.querySelector('.mobile-shell-track-pill')?.getBoundingClientRect().bottom || 0);
+    const sheetT = Math.round(document.getElementById('mobile-shell-sheet')?.getBoundingClientRect().top || 0);
+    return { snap: document.getElementById('mobile-shell-sheet')?.dataset.snap, pillB, sheetT, gap: sheetT - pillB };
+  });
+  check('mobile shell Full state leaves clean gap below top track pill with zero overlap',
+    fullClearCheck.snap === 'full' && fullClearCheck.gap >= 6,
+    JSON.stringify(fullClearCheck));
+  // Tap map top strip or handle to return to half
+  await touchPage.locator('.mobile-shell-handle').click();
+  await waitForLayout(touchPage);
 
   // Verify top track pill toggles summary card popover and map tap closes it cleanly.
   await touchPage.locator('.mobile-shell-track-pill').click();

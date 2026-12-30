@@ -22,7 +22,7 @@ import {
   normalizePlaybackMarkerStyle,
 } from './playback-marker-meta.js';
 
-function niceDistanceTicks(totalMeters, imperial) {
+function niceDistanceTicks(totalMeters, imperial, targetCount = 3.5) {
   if (!Number.isFinite(totalMeters) || totalMeters <= 0) return [];
   const unitMeters = imperial ? METERS_PER_MILE : 1000;
   const useSmallUnit = imperial ? totalMeters < METERS_PER_MILE * 0.5 : totalMeters < 1000;
@@ -31,6 +31,10 @@ function niceDistanceTicks(totalMeters, imperial) {
   const candidates = useSmallUnit
     ? [10, 20, 25, 50, 100, 200, 250, 500, 1000]
     : [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500];
+  const minTicks = targetCount > 5 ? 4 : 2;
+  const maxTicks = targetCount > 5 ? Math.max(12, Math.round(targetCount * 1.6)) : 5;
+  const edgeLo = targetCount > 5 ? 0.03 : 0.08;
+  const edgeHi = targetCount > 5 ? 0.97 : 0.92;
 
   let best = [];
   let bestScore = Infinity;
@@ -38,12 +42,12 @@ function niceDistanceTicks(totalMeters, imperial) {
     const ticks = [];
     for (let v = step; v < totalDisplay; v += step) {
       const ratio = v / totalDisplay;
-      if (ratio >= 0.08 && ratio <= 0.92) {
+      if (ratio >= edgeLo && ratio <= edgeHi) {
         ticks.push({ value: v, meters: v * displayUnitMeters, ratio, useSmallUnit });
       }
     }
-    if (ticks.length < 2 || ticks.length > 5) continue;
-    const score = Math.abs(ticks.length - 3.5);
+    if (ticks.length < minTicks || ticks.length > maxTicks) continue;
+    const score = Math.abs(ticks.length - targetCount);
     if (score < bestScore) {
       bestScore = score;
       best = ticks;
@@ -1474,12 +1478,57 @@ export function createProfileChart({
       climbToggle.addEventListener('click', () => setClimbsOpen(!climbsOpen));
       box.append(label, climbDrawer);
       if (dayStrip) box.append(dayStrip);
-      box.append(playbackDrawer, plot, distanceAxis);
     } else {
       box.append(label);
       if (dayStrip) box.append(dayStrip);
-      box.append(playbackDrawer, plot, distanceAxis);
     }
+
+    const scrollViewport = el('div', 'profile-scroll-viewport');
+    const scrollCanvas = el('div', 'profile-scroll-canvas');
+    scrollCanvas.append(plot, distanceAxis);
+    scrollViewport.append(scrollCanvas);
+
+    let mobileDetailMode = false;
+    const zoomToggle = el('div', 'profile-zoom-toggle');
+    zoomToggle.setAttribute('role', 'group');
+    zoomToggle.hidden = total < 3500;
+    const zoomFitBtn = el('button', 'profile-zoom-btn is-active');
+    zoomFitBtn.type = 'button';
+    zoomFitBtn.dataset.profileZoom = 'fit';
+    zoomFitBtn.setAttribute('aria-pressed', 'true');
+    localized(zoomFitBtn, () => t('mobileShell.profileFit'));
+    const zoomDetailBtn = el('button', 'profile-zoom-btn');
+    zoomDetailBtn.type = 'button';
+    zoomDetailBtn.dataset.profileZoom = 'detail';
+    zoomDetailBtn.setAttribute('aria-pressed', 'false');
+    localized(zoomDetailBtn, () => t('mobileShell.profileDetail'));
+    zoomToggle.append(zoomFitBtn, zoomDetailBtn);
+
+    function applyMobileDetailScroll(next) {
+      mobileDetailMode = Boolean(next) && total >= 3500;
+      box.classList.toggle('is-mobile-detail-scroll', mobileDetailMode);
+      zoomFitBtn.classList.toggle('is-active', !mobileDetailMode);
+      zoomFitBtn.setAttribute('aria-pressed', String(!mobileDetailMode));
+      zoomDetailBtn.classList.toggle('is-active', mobileDetailMode);
+      zoomDetailBtn.setAttribute('aria-pressed', String(mobileDetailMode));
+      if (mobileDetailMode) {
+        const vpW = Math.max(260, scrollViewport.clientWidth || 320);
+        const densityW = Math.round((total / 1000) * 34);
+        const optimalW = Math.max(Math.round(vpW * 1.75), Math.min(1800, densityW));
+        scrollCanvas.style.width = `${optimalW}px`;
+        distTicks = niceDistanceTicks(total, isImperial(), Math.max(5, Math.min(14, Math.round(optimalW / 90))));
+      } else {
+        scrollCanvas.style.width = '';
+        scrollViewport.scrollLeft = 0;
+        distTicks = niceDistanceTicks(total, isImperial(), 3.5);
+      }
+      populateDistanceTicks();
+      fit();
+    }
+    zoomFitBtn.addEventListener('click', () => applyMobileDetailScroll(false));
+    zoomDetailBtn.addEventListener('click', () => applyMobileDetailScroll(true));
+    label.append(zoomToggle);
+    box.append(playbackDrawer, scrollViewport);
     box.classList.remove('collapsed');
     box.hidden = false;
     document.body.classList.add('with-profile');

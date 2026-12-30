@@ -461,6 +461,12 @@ function attachScrub({
     if (!drag || event.pointerId !== drag.pointerId) return;
     const dx = Math.abs(event.clientX - drag.startX);
     if (drag.isTouch) {
+      if (drag.detailScroll) {
+        if (dx >= 8 || Math.abs(event.clientY - drag.startY) >= 8) {
+          drag.scrollCancelled = true;
+        }
+        return;
+      }
       if (drag.touchMode === 'pending' && dx >= 6) {
         cancelTouchLongPress();
         drag.touchMode = 'scrub';
@@ -523,6 +529,21 @@ function attachScrub({
     removeEventListener('pointerup', onWindowPointerUp);
     removeEventListener('pointercancel', onWindowPointerUp);
     if (finished.isTouch) {
+      if (finished.detailScroll) {
+        if (event.type === 'pointercancel' || finished.scrollCancelled) return;
+        measureChart();
+        if (finished.hadTouchReadout) {
+          pinned = false;
+          plot.classList.remove('pinned');
+          clear();
+          return;
+        }
+        place(distanceAt(event.clientX), { reveal: true });
+        pinned = false;
+        plot.classList.remove('pinned');
+        scheduleTouchAutoClear(TOUCH_TAP_DISMISS_MS);
+        return;
+      }
       if (event.type === 'pointercancel') {
         clear();
         return;
@@ -686,7 +707,10 @@ function attachScrub({
   svg.addEventListener('pointerdown', (event) => {
     if (isEditingSuspended()) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    event.preventDefault();
+    measureChart();
+    const isTouch = event.pointerType === 'touch';
+    const detailScroll = isTouch && Boolean(box?.classList.contains('is-mobile-detail-scroll'));
+    if (!detailScroll) event.preventDefault();
     if (playbackScrubHandlers.isActive()) {
       playbackDragPointerId = event.pointerId;
       playbackScrubHandlers.onSeekStart?.();
@@ -697,19 +721,21 @@ function attachScrub({
       return;
     }
     const startDist = distanceAt(event.clientX);
-    const isTouch = event.pointerType === 'touch';
     const hadTouchReadout = isTouch && touchReadoutVisible;
     if (isTouch) cancelTouchAutoClear();
     drag = {
       pointerId: event.pointerId,
       startX: event.clientX,
+      startY: event.clientY,
       startDist,
       active: false,
       isTouch,
+      detailScroll,
+      scrollCancelled: false,
       hadTouchReadout,
       touchMode: isTouch ? 'pending' : 'mouse',
     };
-    if (isTouch) {
+    if (isTouch && !detailScroll) {
       touchReadoutVisible = true;
       place(startDist, { reveal: true });
       cancelTouchLongPress();

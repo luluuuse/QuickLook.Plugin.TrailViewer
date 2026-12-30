@@ -5,14 +5,16 @@ import {
   formatDuration,
   formatElevation,
   formatSpeed,
+  isImperial,
 } from './format.js';
 
 const SUSPEND_CLASSES = ['is-editing', 'mobile-coord-picking', 'mobile-measuring', 'is-recap-open'];
 
 /**
- * Isolated mobile touch web workbench shell (Option 2):
- * - Portrait: minimalist top capsule + draggable unified bottom sheet (peek / half / full)
- *   + 3 floating right-edge map buttons (Layers / 3D / GPS).
+ * Isolated mobile touch web workbench shell (V2):
+ * - Portrait: minimalist top capsule + draggable unified bottom sheet (peek / half / full,
+ *   strictly clearing top bar) + 3 floating right-edge map buttons (Layers / 3D / GPS)
+ *   + bottom-left docked [i] + scale bar.
  * - Landscape: collapsible left side-drawer (316px) + unobstructed right map + 3 bottom-right map buttons.
  * - Zero impact on desktop QuickLook or desktop web (lazy-loaded only when mobile-hud activates).
  */
@@ -82,6 +84,11 @@ export function createMobileShell({
   const root = el('div', 'mobile-shell');
   root.id = 'mobile-shell';
   root.hidden = true;
+
+  // Safe-area measurement probes (evaluate env() / max() to exact rendered CSS px)
+  const safeTopProbe = el('div', 'mobile-shell-safe-probe is-top');
+  const safeBottomProbe = el('div', 'mobile-shell-safe-probe is-bottom');
+  root.append(safeTopProbe, safeBottomProbe);
 
   // Minimalist Top Capsule (Left: landscape reopen + track title pill; Right reserved for .web-local-open-control)
   const topbar = el('div', 'mobile-shell-topbar');
@@ -209,38 +216,55 @@ export function createMobileShell({
     bodyWrap.append(pane);
   }
 
-  // Profile pane internals: hosted #profile slot + multi-track slot + compact 6-metric card
+  // --- Pane 1: Profile ---
   const profileSlot = el('div', 'mobile-shell-slot mobile-shell-profile-slot');
   const trackSelectorSlot = el('div', 'mobile-shell-slot mobile-shell-tracks-slot');
   const metricsCard = el('div', 'mobile-shell-metrics');
   panes.profile.append(profileSlot, trackSelectorSlot, metricsCard);
 
-  // Splits pane internals: hosted #splits slot
-  const splitsSlot = el('div', 'mobile-shell-slot mobile-shell-splits-slot');
-  panes.splits.append(splitsSlot);
+  // --- Pane 2: Splits (Clean single header + segmented Basic/Detail pill + scrollable table) ---
+  const splitsHead = el('div', 'mobile-shell-splits-head');
+  const splitsTitleWrap = el('div', 'mobile-shell-splits-title-wrap');
+  const splitsTitle = el('span', 'mobile-shell-splits-title', '');
+  const splitsCountEl = el('span', 'mobile-shell-splits-count', '');
+  splitsTitleWrap.append(splitsTitle, splitsCountEl);
 
-  // Waypoints pane internals: map-pins toggle row + hosted .waypoint-overview slot
-  const pinsRow = el('div', 'mobile-shell-pins-row');
-  const pinsLabelWrap = el('div', 'mobile-shell-pins-label');
-  const pinsLabelText = el('span', '', t('mobileShell.showMapPins'));
-  pinsLabelWrap.append(iconElement('pin', { size: 14, className: 'mobile-shell-pins-icon' }), pinsLabelText);
-  const pinsToggle = /** @type {HTMLButtonElement} */ (el('button', 'mobile-shell-switch'));
-  pinsToggle.type = 'button';
-  pinsToggle.dataset.mobileAction = 'toggle-pins';
-  pinsToggle.setAttribute('role', 'switch');
-  pinsToggle.setAttribute('aria-checked', 'true');
-  const pinsKnob = el('span', 'mobile-shell-switch-knob');
-  pinsToggle.append(pinsKnob);
-  pinsToggle.addEventListener('click', () => {
+  const splitsSeg = el('div', 'mobile-shell-seg');
+  splitsSeg.setAttribute('role', 'group');
+  const splitBasicBtn = /** @type {HTMLButtonElement} */ (el('button', 'mobile-shell-seg-btn is-active', t('mobileShell.splitsBasic')));
+  splitBasicBtn.type = 'button';
+  splitBasicBtn.dataset.mobileSplitMode = 'basic';
+  const splitDetailBtn = /** @type {HTMLButtonElement} */ (el('button', 'mobile-shell-seg-btn', t('mobileShell.splitsDetail')));
+  splitDetailBtn.type = 'button';
+  splitDetailBtn.dataset.mobileSplitMode = 'detailed';
+  splitBasicBtn.addEventListener('click', () => {
+    getSplitController?.()?.setMode?.('basic');
+    syncSplitsHeader();
+  });
+  splitDetailBtn.addEventListener('click', () => {
+    getSplitController?.()?.setMode?.('detailed');
+    syncSplitsHeader();
+  });
+  splitsSeg.append(splitBasicBtn, splitDetailBtn);
+  splitsHead.append(splitsTitleWrap, splitsSeg);
+
+  const splitsSlot = el('div', 'mobile-shell-slot mobile-shell-splits-slot');
+  panes.splits.append(splitsHead, splitsSlot);
+
+  // --- Pane 3: Waypoints (Compact pin toggle icon mounted directly inside .waypoint-overview-header-actions) ---
+  const pinsIconBtn = /** @type {HTMLButtonElement} */ (el('button', 'mobile-shell-pins-icon-btn'));
+  pinsIconBtn.type = 'button';
+  pinsIconBtn.dataset.mobileAction = 'toggle-pins';
+  pinsIconBtn.setAttribute('aria-pressed', 'true');
+  pinsIconBtn.append(iconElement('pin', { size: 14 }));
+  pinsIconBtn.addEventListener('click', () => {
     const wc = getWaypointController?.();
     if (!wc) return;
     wc.toggle?.();
-    syncPinsSwitch();
+    syncPinsIconBtn();
   });
-  pinsRow.append(pinsLabelWrap, pinsToggle);
 
   const waypointsSlot = el('div', 'mobile-shell-slot mobile-shell-waypoints-slot');
-  // Auto-snap portrait sheet from full -> half when user picks a waypoint row so the map focus is visible
   waypointsSlot.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
@@ -249,11 +273,41 @@ export function createMobileShell({
       applyGeometry();
     }
   });
-  panes.waypoints.append(pinsRow, waypointsSlot);
+  panes.waypoints.append(waypointsSlot);
 
-  // Tools pane internals: hosted #toolbox-panel slot
+  // --- Pane 4: Tools (Flush mobile workbench + labeled preference capsules) ---
   const toolsSlot = el('div', 'mobile-shell-slot mobile-shell-tools-slot');
-  panes.tools.append(toolsSlot);
+
+  const prefsRow = el('div', 'mobile-shell-prefs');
+  const makePrefBtn = (id) => {
+    const btn = /** @type {HTMLButtonElement} */ (el('button', 'mobile-shell-pref-btn'));
+    btn.type = 'button';
+    btn.dataset.mobilePref = id;
+    const label = el('span', 'mobile-shell-pref-label', '');
+    const value = el('strong', 'mobile-shell-pref-value', '');
+    btn.append(label, value);
+    return { btn, label, value };
+  };
+  const prefUnits = makePrefBtn('units');
+  const prefLang = makePrefBtn('lang');
+  const prefCloud = makePrefBtn('cloud');
+  prefUnits.btn.addEventListener('click', () => {
+    const realBtn = /** @type {HTMLButtonElement | null} */ (document.querySelector('#toolbox-panel [data-tool="units"]'));
+    realBtn?.click();
+    requestAnimationFrame(() => syncPrefsBar());
+  });
+  prefLang.btn.addEventListener('click', () => {
+    const realBtn = /** @type {HTMLButtonElement | null} */ (document.querySelector('#toolbox-panel [data-lang="switch"]'));
+    realBtn?.click();
+    requestAnimationFrame(() => syncPrefsBar());
+  });
+  prefCloud.btn.addEventListener('click', () => {
+    const realBtn = /** @type {HTMLButtonElement | null} */ (document.querySelector('#toolbox-panel [data-tool="cloud-share"]'));
+    realBtn?.click();
+    requestAnimationFrame(() => syncPrefsBar());
+  });
+  prefsRow.append(prefUnits.btn, prefLang.btn, prefCloud.btn);
+  panes.tools.append(toolsSlot, prefsRow);
 
   sheet.append(handleArea, tabBar, bodyWrap);
   root.append(topbar, sheet);
@@ -267,32 +321,71 @@ export function createMobileShell({
     return SUSPEND_CLASSES.some((cls) => document.body.classList.contains(cls));
   }
 
-  function readCssPx(varName, fallback = 0) {
-    try {
-      const val = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
-      const parsed = parseFloat(val);
-      return Number.isFinite(parsed) ? parsed : fallback;
-    } catch {
-      return fallback;
-    }
+  function measureSafeInsets() {
+    const top = Math.max(0, Math.round(safeTopProbe.getBoundingClientRect().height || 0));
+    const bottom = Math.max(0, Math.round(safeBottomProbe.getBoundingClientRect().height || 0));
+    return { top, bottom };
   }
 
   function snapHeights() {
     const vh = Math.max(320, window.innerHeight || 740);
-    const safeBottom = readCssPx('--safe-bottom', 0);
-    const safeTop = readCssPx('--safe-top', 0);
-    const peek = Math.round(108 + safeBottom);
-    const half = Math.round(Math.max(276, Math.min(368, vh * 0.44)) + safeBottom * 0.35);
-    const full = Math.round(Math.max(half + 90, vh - 68 - safeTop));
+    const { top: safeTop, bottom: safeBottom } = measureSafeInsets();
+    const handleH = handleArea.offsetHeight || 52;
+    const tabH = tabBar.offsetHeight || 36;
+    // Peek hugs handle + tabBar + safeBottom with zero cut-off peek of body
+    const peek = Math.round(handleH + tabH + safeBottom + 10);
+    const half = Math.round(Math.max(296, Math.min(392, vh * 0.45)) + safeBottom * 0.35);
+    // Strictly clear the top capsule (top: 10 + safeTop, height: 38 -> bottom = 48 + safeTop; leave +10px gap = 58px)
+    const topbarBottom = Math.max(48 + safeTop, Math.round(topbar.getBoundingClientRect().bottom || 0));
+    const full = Math.round(Math.max(half + 80, vh - topbarBottom - 10));
     return { peek, half, full, vh };
   }
 
-  function syncPinsSwitch() {
+  function syncPinsIconBtn() {
     const wc = getWaypointController?.();
     const visible = Boolean(wc?.visible?.());
-    pinsToggle.classList.toggle('is-on', visible);
-    pinsToggle.setAttribute('aria-checked', String(visible));
-    pinsToggle.setAttribute('aria-label', t('mobileShell.showMapPins'));
+    pinsIconBtn.classList.toggle('is-active', visible);
+    pinsIconBtn.setAttribute('aria-pressed', String(visible));
+    pinsIconBtn.title = t('mobileShell.showMapPins');
+    pinsIconBtn.setAttribute('aria-label', t('mobileShell.showMapPins'));
+  }
+
+  function syncSplitsHeader() {
+    const sc = getSplitController?.();
+    const mode = sc?.mode?.() === 'detailed' ? 'detailed' : 'basic';
+    splitBasicBtn.classList.toggle('is-active', mode === 'basic');
+    splitBasicBtn.setAttribute('aria-pressed', String(mode === 'basic'));
+    splitDetailBtn.classList.toggle('is-active', mode === 'detailed');
+    splitDetailBtn.setAttribute('aria-pressed', String(mode === 'detailed'));
+    splitsTitle.textContent = t(isImperial() ? 'mobileShell.splitsTitleImperial' : 'mobileShell.splitsTitle');
+    const live = getLiveState?.();
+    const count = Number(live?.splitPreview?.count || document.querySelectorAll('#splits tbody tr').length || 0);
+    splitsCountEl.textContent = count > 0 ? t('mobileShell.splitsCount', { count }) : '';
+  }
+
+  function syncPrefsBar() {
+    const panelEl = document.getElementById('toolbox-panel');
+    const mainView = /** @type {HTMLElement | null} */ (panelEl?.querySelector('.toolbox-main'));
+    const inMainView = Boolean(panelEl && !panelEl.hidden && mainView && !mainView.hidden);
+    prefsRow.hidden = !inMainView;
+    if (!inMainView) return;
+
+    prefUnits.label.textContent = t('mobileShell.prefUnits');
+    prefUnits.value.textContent = isImperial() ? t('units.imperial') : t('units.metric');
+
+    prefLang.label.textContent = t('mobileShell.prefLang');
+    const realLangBtn = document.querySelector('#toolbox-panel [data-lang="switch"]');
+    prefLang.value.textContent = realLangBtn?.textContent?.trim() === 'EN' ? '中文' : 'English';
+
+    const realCloudBtn = /** @type {HTMLElement | null} */ (document.querySelector('#toolbox-panel [data-tool="cloud-share"]'));
+    const cloudAvailable = Boolean(realCloudBtn && !realCloudBtn.hidden);
+    prefCloud.btn.hidden = !cloudAvailable;
+    if (cloudAvailable) {
+      const enabled = realCloudBtn?.getAttribute('aria-pressed') === 'true';
+      prefCloud.label.textContent = t('mobileShell.prefCloud');
+      prefCloud.value.textContent = t(enabled ? 'mobileShell.prefOn' : 'mobileShell.prefOff');
+      prefCloud.value.classList.toggle('is-on', enabled);
+    }
   }
 
   function syncInfoPopoverState() {
@@ -318,13 +411,13 @@ export function createMobileShell({
     if ((activeTab === 'splits' && !hasSplits) || (activeTab === 'waypoints' && !hasWaypoints)) {
       activeTab = 'profile';
     }
-    syncPinsSwitch();
+    syncPinsIconBtn();
   }
 
   function mountActiveHosts() {
     if (!active || suspended || destroyed) return;
 
-    // Always host #profile inside profile pane and ensure it stays expanded inside the tab
+    // Always host #profile inside profile pane and keep it expanded inside the tab
     const profileEl = document.getElementById('profile');
     if (profileEl && !profileEl.hidden) {
       hostNode(profileEl, profileSlot);
@@ -348,19 +441,27 @@ export function createMobileShell({
     if (activeTab === 'splits' && splitsEl && !splitsEl.hidden) {
       hostNode(splitsEl, splitsSlot);
       if (sc && !sc.isOpen?.()) sc.open?.();
+      syncSplitsHeader();
     } else if (splitsEl && splitsEl.parentNode === splitsSlot) {
       if (sc?.isOpen?.()) sc.close?.();
     }
 
-    // Waypoints tab host
+    // Waypoints tab host + inject compact pin icon button directly into .waypoint-overview-header-actions
     const wc = getWaypointController?.();
     if (activeTab === 'waypoints' && wc?.hasOverview?.()) {
       if (!wc.overviewOpen?.()) wc.openOverview?.();
       const overviewEl = /** @type {HTMLElement | null} */ (document.querySelector('.waypoint-overview'));
-      if (overviewEl) hostNode(overviewEl, waypointsSlot);
-      syncPinsSwitch();
-    } else if (wc?.overviewOpen?.()) {
-      wc.closeOverview?.(false);
+      if (overviewEl) {
+        hostNode(overviewEl, waypointsSlot);
+        const actions = overviewEl.querySelector('.waypoint-overview-header-actions');
+        if (actions && pinsIconBtn.parentNode !== actions) {
+          actions.append(pinsIconBtn);
+        }
+      }
+      syncPinsIconBtn();
+    } else {
+      if (pinsIconBtn.parentNode) pinsIconBtn.remove();
+      if (wc?.overviewOpen?.()) wc.closeOverview?.(false);
     }
 
     // Tools tab host
@@ -369,12 +470,14 @@ export function createMobileShell({
       if (!tc.isOpen?.()) tc.open?.();
       const panelEl = document.getElementById('toolbox-panel');
       if (panelEl) hostNode(panelEl, toolsSlot);
+      syncPrefsBar();
     } else if (tc?.isOpen?.() && !isSuspendedByBody()) {
       tc.close?.();
     }
   }
 
   function restoreAllHosts() {
+    if (pinsIconBtn.parentNode) pinsIconBtn.remove();
     for (const node of Array.from(originalAnchors.keys())) {
       restoreNode(node);
     }
@@ -385,6 +488,7 @@ export function createMobileShell({
     syncTabAvailability();
     if (tabButtons[nextTab]?.hidden) nextTab = 'profile';
     activeTab = nextTab;
+    bodyWrap.dataset.activeTab = activeTab;
 
     for (const def of tabDefs) {
       const isCur = def.id === activeTab;
@@ -393,13 +497,10 @@ export function createMobileShell({
       panes[def.id].hidden = !isCur;
     }
 
-    // Close layer menu when switching tabs to keep canvas clean
     getLayerSwitcher?.()?.close?.();
     mountActiveHosts();
     applyGeometry();
-    bodyWrap.scrollTop = 0;
 
-    // Ensure profile chart recalculates width when returning to profile tab
     if (activeTab === 'profile') {
       requestAnimationFrame(() => {
         window.dispatchEvent(new Event('resize'));
@@ -435,12 +536,12 @@ export function createMobileShell({
     } else {
       const { peek, half, full } = snapHeights();
       const targetH = dragHeightPx !== null
-        ? Math.max(Math.min(peek - 16, 92), Math.min(full + 16, Math.round(dragHeightPx)))
+        ? Math.max(Math.min(peek - 10, 92), Math.min(full, Math.round(dragHeightPx)))
         : (snap === 'peek' ? peek : (snap === 'full' ? full : half));
       currentHeightPx = targetH;
       sheet.style.width = '';
       sheet.style.height = `${targetH}px`;
-      sheet.dataset.snap = snap;
+      sheet.dataset.snap = dragHeightPx !== null ? 'dragging' : snap;
       const isFull = dragHeightPx !== null ? targetH > (half + full) * 0.55 : snap === 'full';
       document.body.classList.toggle('mobile-shell-full', isFull);
       document.body.classList.remove('mobile-shell-land-collapsed');
@@ -457,12 +558,10 @@ export function createMobileShell({
     if (!live || !live.summary) return;
     const { gpx, summary, elevations, fileName } = live;
 
-    // Top capsule title
     const title = (gpx?.name || fileName || '').trim();
     trackTitle.textContent = title || t('mobileShell.untitledTrack');
     trackPill.title = title;
 
-    // Headline row
     headDist.textContent = summary.distanceMeters > 0 ? formatDistance(summary.distanceMeters) : '';
     headAscent.textContent = elevations && summary.elevation
       ? `+${formatElevation(elevations.ascent)}`
@@ -481,7 +580,6 @@ export function createMobileShell({
 
     shareBtn.hidden = !canShareTrack?.();
 
-    // Compact 6-metric grid inside Profile tab
     /** @type {Array<{ label: string, value: string, accent?: boolean }>} */
     const cells = [];
     if (elevations && summary.elevation) {
@@ -517,6 +615,8 @@ export function createMobileShell({
     }
 
     syncTabAvailability();
+    syncSplitsHeader();
+    syncPrefsBar();
   }
 
   function relabel() {
@@ -530,7 +630,8 @@ export function createMobileShell({
     shareLabel.textContent = t('mobileShell.shareShort');
     landCloseBtn.title = t('mobileShell.collapseDrawer');
     landCloseBtn.setAttribute('aria-label', t('mobileShell.collapseDrawer'));
-    pinsLabelText.textContent = t('mobileShell.showMapPins');
+    splitBasicBtn.textContent = t('mobileShell.splitsBasic');
+    splitDetailBtn.textContent = t('mobileShell.splitsDetail');
     for (const def of tabDefs) {
       tabButtons[def.id].textContent = t(def.key);
     }
@@ -565,7 +666,7 @@ export function createMobileShell({
     const dt = Math.max(1, now - dragState.lastTime);
     const dyTotal = dragState.startY - event.clientY;
     if (Math.abs(dyTotal) >= 5) dragState.moved = true;
-    dragState.velocity = (dragState.lastY - event.clientY) / dt; // positive = dragging up
+    dragState.velocity = (dragState.lastY - event.clientY) / dt;
     dragState.lastY = event.clientY;
     dragState.lastTime = now;
     if (!dragState.moved) return;
@@ -582,7 +683,6 @@ export function createMobileShell({
     try { handleArea.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
 
     if (!finished.moved) {
-      // Tap on handle cycles peek <-> half (or full -> half)
       snap = snap === 'peek' ? 'half' : (snap === 'full' ? 'half' : 'peek');
       applyGeometry();
       onLayoutChange?.();
@@ -609,7 +709,12 @@ export function createMobileShell({
   handleArea.addEventListener('pointerup', finishDrag);
   handleArea.addEventListener('pointercancel', finishDrag);
 
-  // Tapping map while sheet is in full state gracefully returns sheet to half, and closes #info popover
+  // Observe toolbox view switches inside Tools tab so prefs bar hides on subviews (Themes / Export)
+  const toolsObserver = new MutationObserver(() => {
+    if (active && !suspended && activeTab === 'tools') syncPrefsBar();
+  });
+  toolsObserver.observe(toolsSlot, { attributes: true, subtree: true, attributeFilter: ['hidden', 'aria-pressed'] });
+
   const onMapClick = () => {
     if (!active || suspended) return;
     const infoBox = document.getElementById('info');
@@ -643,6 +748,7 @@ export function createMobileShell({
       }
       lastLandscape = land;
       if (land) landscapeCollapsed = false;
+      bodyWrap.dataset.activeTab = activeTab;
       applyGeometry();
       document.body.classList.add('mobile-shell-active');
     }
@@ -675,13 +781,13 @@ export function createMobileShell({
     }
 
     root.hidden = false;
+    bodyWrap.dataset.activeTab = activeTab;
     refreshMetrics();
     mountActiveHosts();
     applyGeometry();
     syncInfoPopoverState();
   }
 
-  // Observe body class mutations for editing / coord-picking / measuring / recap / landscape transitions
   const bodyObserver = new MutationObserver(() => {
     if (destroyed) return;
     const wantSuspended = active && isSuspendedByBody();
@@ -691,7 +797,6 @@ export function createMobileShell({
   });
   bodyObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
-  // Observe #info class mutations to keep top track pill aria-expanded synced
   const infoEl = document.getElementById('info');
   const infoObserver = infoEl
     ? new MutationObserver(() => syncInfoPopoverState())
@@ -758,6 +863,7 @@ export function createMobileShell({
       destroyed = true;
       bodyObserver.disconnect();
       infoObserver?.disconnect();
+      toolsObserver.disconnect();
       window.removeEventListener('resize', onResize);
       map?.off?.('click', onMapClick);
       restoreAllHosts();

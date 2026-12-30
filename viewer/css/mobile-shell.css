@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Isolated Mobile Web Shell (Option 2)
+   Isolated Mobile Web Shell (V2)
    Lazy-loaded ONLY on touch mobile web (!hasQuickLookHost).
    Desktop QuickLook and desktop browsers never load this stylesheet.
    ========================================================================== */
@@ -9,6 +9,23 @@ body.mobile-shell-active:not(.mobile-shell-suspended) #mobile-shell {
   inset: 0;
   pointer-events: none;
   z-index: calc(var(--z-toast) + 4);
+}
+
+.mobile-shell-safe-probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.mobile-shell-safe-probe.is-top {
+  height: var(--safe-top);
+}
+
+.mobile-shell-safe-probe.is-bottom {
+  height: var(--safe-bottom);
 }
 
 /* Hide legacy desktop/patch chrome superseded by the unified mobile shell */
@@ -195,33 +212,45 @@ body.mobile-shell-active.mobile-shell-landscape:not(.mobile-shell-suspended) #ma
   bottom: calc(14px + var(--safe-bottom)) !important;
 }
 
-/* Scale bar, attribution & GPS HUD float cleanly above sheet (or beside landscape left drawer) */
-body.mobile-shell-active:not(.mobile-shell-suspended) #map .leaflet-bottom.leaflet-left {
-  left: calc(var(--mobile-drawer-offset, 0px) + var(--safe-left)) !important;
-  bottom: calc(var(--mobile-sheet-height, 0px) + 6px) !important;
-}
-
-body.mobile-shell-active.mobile-shell-landscape:not(.mobile-shell-suspended) #map .leaflet-bottom.leaflet-left {
-  bottom: calc(8px + var(--safe-bottom)) !important;
+/* Dock [i] attribution + scale bar cleanly side-by-side right above the sheet (kill legacy profile margin-bottom!) */
+body.mobile-shell-active:not(.mobile-shell-suspended) #map .leaflet-bottom {
+  margin-bottom: 0 !important;
 }
 
 body.mobile-shell-active:not(.mobile-shell-suspended) .map-attrib-pill {
-  left: calc(var(--mobile-drawer-offset, 0px) + 10px + var(--safe-left)) !important;
+  left: calc(var(--mobile-drawer-offset, 0px) + 12px + var(--safe-left)) !important;
   right: auto !important;
-  bottom: calc(var(--mobile-sheet-height, 0px) + 34px) !important;
+  bottom: calc(var(--mobile-sheet-height, 0px) + 12px) !important;
+  z-index: calc(var(--z-toast) + 3) !important;
 }
 
 body.mobile-shell-active.mobile-shell-landscape:not(.mobile-shell-suspended) .map-attrib-pill {
-  bottom: calc(36px + var(--safe-bottom)) !important;
+  bottom: calc(14px + var(--safe-bottom)) !important;
+}
+
+body.mobile-shell-active:not(.mobile-shell-suspended) #map .leaflet-bottom.leaflet-left {
+  position: fixed !important;
+  top: auto !important;
+  left: calc(var(--mobile-drawer-offset, 0px) + 42px + var(--safe-left)) !important;
+  bottom: calc(var(--mobile-sheet-height, 0px) + 13px) !important;
+  z-index: calc(var(--z-toast) + 2) !important;
+}
+
+body.mobile-shell-active.mobile-shell-landscape:not(.mobile-shell-suspended) #map .leaflet-bottom.leaflet-left {
+  bottom: calc(15px + var(--safe-bottom)) !important;
+}
+
+body.mobile-shell-active:not(.mobile-shell-suspended) #map .leaflet-bottom.leaflet-left .leaflet-control-scale {
+  margin: 0 !important;
 }
 
 body.mobile-shell-active:not(.mobile-shell-suspended) .mobile-gps-hud {
-  left: calc(var(--mobile-drawer-offset, 0px) + 10px + var(--safe-left)) !important;
-  bottom: calc(var(--mobile-sheet-height, 0px) + 64px) !important;
+  left: calc(var(--mobile-drawer-offset, 0px) + 12px + var(--safe-left)) !important;
+  bottom: calc(var(--mobile-sheet-height, 0px) + 44px) !important;
 }
 
 body.mobile-shell-active.mobile-shell-landscape:not(.mobile-shell-suspended) .mobile-gps-hud {
-  bottom: calc(66px + var(--safe-bottom)) !important;
+  bottom: calc(46px + var(--safe-bottom)) !important;
 }
 
 /* Enable smooth glide transitions only after initial mount */
@@ -233,7 +262,6 @@ body.mobile-shell-active.mobile-shell-animated:not(.mobile-shell-dragging) .mobi
   transition: bottom 240ms cubic-bezier(0.22, 1, 0.36, 1), left 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
 }
 
-/* Disable float transitions during live sheet drag */
 body.mobile-shell-dragging #map .leaflet-top.leaflet-right,
 body.mobile-shell-dragging #map .mobile-gps-switch,
 body.mobile-shell-dragging #map .leaflet-bottom.leaflet-left,
@@ -242,7 +270,7 @@ body.mobile-shell-dragging .mobile-gps-hud {
   transition: none !important;
 }
 
-/* Fade map floats cleanly when portrait sheet is expanded to Full (80%) */
+/* Fade map floats cleanly when portrait sheet is expanded to Full */
 body.mobile-shell-active.mobile-shell-full:not(.mobile-shell-suspended) #map .leaflet-top.leaflet-right,
 body.mobile-shell-active.mobile-shell-full:not(.mobile-shell-suspended) #map .mobile-gps-switch,
 body.mobile-shell-active.mobile-shell-full:not(.mobile-shell-suspended) #map .compass-switch,
@@ -253,7 +281,7 @@ body.mobile-shell-active.mobile-shell-full:not(.mobile-shell-suspended) .mobile-
   pointer-events: none !important;
 }
 
-/* Layer source picker floats cleanly as a card (above sheet in portrait, right side in landscape) */
+/* Layer source picker floats cleanly as a card */
 body.mobile-shell-active:not(.mobile-shell-suspended) .layer-source-menu {
   position: fixed !important;
   top: calc(54px + var(--safe-top)) !important;
@@ -274,12 +302,14 @@ body.mobile-shell-active.mobile-shell-landscape:not(.mobile-shell-suspended) .la
 
 /* ==========================================================================
    Unified Sheet (Portrait Draggable Bottom Sheet <-> Landscape Left Drawer)
+   Strict max-height guarantees sheet NEVER collides with top track pill.
    ========================================================================== */
 .mobile-shell-sheet {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
+  max-height: calc(var(--vh-full) - 58px - var(--safe-top));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -290,12 +320,17 @@ body.mobile-shell-active.mobile-shell-landscape:not(.mobile-shell-suspended) .la
   box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.22);
   pointer-events: auto;
   padding-bottom: var(--safe-bottom);
-  transition: height 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
   user-select: none;
 }
 
 .mobile-shell-sheet.is-dragging {
   transition: none !important;
+}
+
+/* Peek state hides body completely so zero cut-off buttons peek beneath the tab strip */
+.mobile-shell-sheet[data-snap="peek"] .mobile-shell-body {
+  display: none !important;
 }
 
 body.mobile-shell-active.mobile-shell-landscape .mobile-shell-sheet {
@@ -304,6 +339,7 @@ body.mobile-shell-active.mobile-shell-landscape .mobile-shell-sheet {
   left: calc(10px + var(--safe-left));
   right: auto;
   height: auto !important;
+  max-height: none;
   border-radius: 16px;
   border: 1px solid var(--border-control);
   box-shadow: var(--shadow-lg);
@@ -472,14 +508,14 @@ body.mobile-shell-active.mobile-shell-landscape .mobile-shell-land-close {
   box-shadow: var(--shadow-sm);
 }
 
-/* Scrollable Sheet Body */
+/* Sheet Body: Profile & Tools scroll directly; Splits & Waypoints use locked flex column with sticky headers */
 .mobile-shell-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  padding: 2px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 12px 12px;
 }
 
 .mobile-shell-pane[hidden] {
@@ -487,9 +523,25 @@ body.mobile-shell-active.mobile-shell-landscape .mobile-shell-land-close {
 }
 
 .mobile-shell-pane {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
+}
+
+.mobile-shell-pane[data-mobile-pane="profile"],
+.mobile-shell-pane[data-mobile-pane="tools"] {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+.mobile-shell-pane[data-mobile-pane="splits"],
+.mobile-shell-pane[data-mobile-pane="waypoints"] {
+  overflow: hidden;
+  gap: 6px;
 }
 
 /* Compact 6-metric grid in Profile tab */
@@ -497,6 +549,7 @@ body.mobile-shell-active.mobile-shell-landscape .mobile-shell-land-close {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
+  flex: none;
 }
 
 .mobile-shell-metrics[hidden] {
@@ -532,66 +585,8 @@ body.mobile-shell-active.mobile-shell-landscape .mobile-shell-land-close {
   color: var(--accent-text);
 }
 
-/* Waypoints Tab: Show Map Pins Toggle Row */
-.mobile-shell-pins-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 11px;
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-card);
-}
-
-.mobile-shell-pins-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-bright);
-}
-
-.mobile-shell-pins-icon {
-  color: var(--accent-text);
-}
-
-.mobile-shell-switch {
-  position: relative;
-  width: 38px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--border-control);
-  cursor: pointer;
-  flex: none;
-  transition: background-color 160ms ease;
-}
-
-.mobile-shell-switch.is-on {
-  background: var(--accent);
-}
-
-.mobile-shell-switch-knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  transition: transform 160ms ease;
-}
-
-.mobile-shell-switch.is-on .mobile-shell-switch-knob {
-  transform: translateX(16px);
-}
-
 /* ==========================================================================
-   Hosted Real Panels Inside Unified Sheet (Strip redundant outer fixed chrome)
+   Pane 1: Profile (No Left Y-Axis! Full width + Fit / Detail Scroll Toggle)
    ========================================================================== */
 #mobile-shell #profile.mobile-shell-hosted {
   position: static !important;
@@ -601,19 +596,64 @@ body.mobile-shell-active.mobile-shell-landscape .mobile-shell-land-close {
   width: 100% !important;
   max-height: none !important;
   margin: 0 !important;
+  padding: 8px 10px 8px !important;
+  --gutter: 0px;
+  --gutter-gap: 0px;
   border: 1px solid var(--border-subtle) !important;
   border-radius: 12px !important;
   box-shadow: none !important;
   background: var(--surface-card) !important;
+  pointer-events: auto !important;
 }
 
+#mobile-shell #profile.mobile-shell-hosted .gutter,
+#mobile-shell #profile.mobile-shell-hosted .chart::before,
 #mobile-shell #profile.mobile-shell-hosted .profile-collapse-toggle,
 #mobile-shell #profile.mobile-shell-hosted .profile-mobile-splits,
 #mobile-shell #profile.mobile-shell-hosted .profile-mobile-tracks {
   display: none !important;
 }
 
-#mobile-shell #splits.mobile-shell-hosted,
+#mobile-shell #profile.mobile-shell-hosted .distance-axis {
+  margin-left: 0 !important;
+}
+
+#mobile-shell #profile.mobile-shell-hosted .profile-zoom-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+  pointer-events: auto;
+}
+
+#mobile-shell #profile.mobile-shell-hosted .profile-zoom-toggle[hidden] {
+  display: none !important;
+}
+
+#mobile-shell #profile.mobile-shell-hosted .profile-zoom-btn {
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#mobile-shell #profile.mobile-shell-hosted .profile-zoom-btn.is-active {
+  background: var(--surface-raised);
+  color: var(--text-bright);
+  box-shadow: var(--shadow-sm);
+}
+
 #mobile-shell #track-selector.mobile-shell-hosted {
   position: static !important;
   width: 100% !important;
@@ -623,14 +663,160 @@ body.mobile-shell-active.mobile-shell-landscape .mobile-shell-land-close {
   border-radius: 12px !important;
   box-shadow: none !important;
   background: var(--surface-card) !important;
+  pointer-events: auto !important;
 }
 
-#mobile-shell #splits.mobile-shell-hosted .split-toggle {
+/* ==========================================================================
+   Pane 2: Splits (Clean Single Header + Segmented Pill + Smooth Vertical Scroll)
+   ========================================================================== */
+.mobile-shell-splits-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+
+.mobile-shell-splits-title-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mobile-shell-splits-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-bright);
+}
+
+.mobile-shell-splits-count {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-shell-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+  flex: none;
+}
+
+.mobile-shell-seg-btn {
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mobile-shell-seg-btn.is-active {
+  background: var(--surface-raised);
+  color: var(--text-bright);
+  box-shadow: var(--shadow-sm);
+}
+
+.mobile-shell-splits-slot {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#mobile-shell #splits.mobile-shell-hosted {
+  position: static !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  background: var(--surface-card) !important;
+  overflow: hidden !important;
+}
+
+#mobile-shell #splits.mobile-shell-hosted .split-panel-header {
   display: none !important;
 }
 
+#mobile-shell #splits.mobile-shell-hosted .split-body,
+#mobile-shell #splits.mobile-shell-hosted .split-body-inner {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+#mobile-shell #splits.mobile-shell-hosted .split-content {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+}
+
+#mobile-shell #splits.mobile-shell-hosted .splits-frame {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  overflow: hidden !important;
+}
+
+#mobile-shell #splits.mobile-shell-hosted .splits-header-wrap {
+  flex: none !important;
+}
+
 #mobile-shell #splits.mobile-shell-hosted .splits-scroll {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
   max-height: none !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+#mobile-shell #splits.mobile-shell-hosted[data-mode="detailed"] .splits-scroll {
+  overflow-x: auto !important;
+  touch-action: pan-x pan-y;
+}
+
+#mobile-shell #splits.mobile-shell-hosted .splits-totals {
+  flex: none !important;
+  padding: 7px 10px !important;
+  border-top: 1px solid var(--border-hairline);
+}
+
+/* ==========================================================================
+   Pane 3: Waypoints (Compact Pin Icon Toggle in Header + Smooth Vertical Scroll)
+   ========================================================================== */
+.mobile-shell-waypoints-slot {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 #mobile-shell .waypoint-overview.mobile-shell-hosted {
@@ -638,24 +824,64 @@ body.mobile-shell-active.mobile-shell-landscape .mobile-shell-land-close {
   top: auto !important;
   left: auto !important;
   right: auto !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
   width: 100% !important;
   max-width: 100% !important;
   max-height: none !important;
   margin: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
   border: 1px solid var(--border-subtle) !important;
   border-radius: 12px !important;
   box-shadow: none !important;
   background: var(--surface-card) !important;
+  overflow: hidden !important;
 }
 
-#mobile-shell .waypoint-overview.mobile-shell-hosted .waypoint-overview-close {
+#mobile-shell .waypoint-overview.mobile-shell-hosted .waypoint-overview-header {
+  flex: none !important;
+  padding: 8px 10px !important;
+}
+
+#mobile-shell .waypoint-overview.mobile-shell-hosted .waypoint-overview-header button.close {
   display: none !important;
 }
 
-#mobile-shell .waypoint-overview.mobile-shell-hosted .waypoint-overview-list {
-  max-height: none !important;
+.mobile-shell-pins-icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-control);
+  background: var(--surface-control);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
+.mobile-shell-pins-icon-btn.is-active {
+  border-color: var(--accent-muted);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+#mobile-shell .waypoint-overview.mobile-shell-hosted .waypoint-overview-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+/* ==========================================================================
+   Pane 4: Tools (Flush Mobile Workbench Redesign — ZERO nested box / duplicates)
+   ========================================================================== */
 #mobile-shell #toolbox-panel.mobile-shell-hosted {
   position: static !important;
   top: auto !important;
@@ -665,14 +891,131 @@ body.mobile-shell-active.mobile-shell-landscape .mobile-shell-land-close {
   max-width: 100% !important;
   max-height: none !important;
   margin: 0 !important;
-  padding: 10px !important;
-  border: 1px solid var(--border-subtle) !important;
-  border-radius: 12px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
-  background: var(--surface-card) !important;
+  background: transparent !important;
   overflow: visible !important;
 }
 
-#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-close {
+/* Remove redundant "Toolbox" header & cryptic icon bar (replaced by labeled preference capsules below) */
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-header,
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-action[data-tool="share-track"] {
   display: none !important;
+}
+
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-main {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-actions {
+  gap: 8px;
+}
+
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-action {
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+}
+
+/* Full-width neat cards for Track Coloring, Weather, and Theme Switcher (no 3/4 empty void!) */
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-color-group {
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  margin: 0;
+}
+
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-weather {
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  margin: 0;
+}
+
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-version-bar {
+  display: flex !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-theme-pick {
+  display: flex !important;
+  width: 100% !important;
+  flex: 1 1 auto !important;
+}
+
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-theme-trigger {
+  display: flex !important;
+  width: 100% !important;
+  height: 42px !important;
+  padding: 0 12px !important;
+  justify-content: space-between !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--surface-card) !important;
+}
+
+#mobile-shell #toolbox-panel.mobile-shell-hosted .toolbox-theme-trigger-label {
+  max-width: none !important;
+  flex: 1 1 auto !important;
+  text-align: left !important;
+}
+
+/* Clear Labeled Preference Capsules (Units / Language / Trail Share) */
+.mobile-shell-prefs {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  flex: none;
+  padding-bottom: 4px;
+}
+
+.mobile-shell-prefs[hidden] {
+  display: none !important;
+}
+
+.mobile-shell-pref-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 11px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--text-bright);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mobile-shell-pref-btn[hidden] {
+  display: none !important;
+}
+
+.mobile-shell-pref-label {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.mobile-shell-pref-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-bright);
+  white-space: nowrap;
+}
+
+.mobile-shell-pref-value.is-on {
+  color: var(--success-text);
 }
