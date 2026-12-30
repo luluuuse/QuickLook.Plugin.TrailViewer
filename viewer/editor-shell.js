@@ -1159,18 +1159,33 @@ export function createEditorShell({
     });
     actions.append(downloadBtn);
 
-    const canShare = canNativeShareFiles('track.gpx', 'application/octet-stream')
-      || canNativeShareFiles('track.xml', 'text/xml');
-    if (canShare) {
-      const shareBtn = makeBtn('editor-btn editor-btn-outline', null, t('mobile.saveShare'), async () => {
-        const customBaseName = nameInput.value.trim();
-        closeMobileSaveSheet();
-        await triggerSave({ customBaseName, share: true, skipMobileSheet: true });
-      });
-      actions.append(shareBtn);
-    }
+    const shareBtn = makeBtn('editor-btn editor-btn-outline', null, t('mobile.saveShare'), async () => {
+      const customBaseName = nameInput.value.trim();
+      closeMobileSaveSheet();
+      await triggerSave({ customBaseName, share: true, skipMobileSheet: true });
+    });
+    actions.append(shareBtn);
 
-    const hint = el('p', 'editor-mobile-save-hint', t('mobile.savePathHint'));
+    const hint = el('p', 'editor-mobile-save-hint', '');
+    const mimeByFormat = {
+      gpx: 'application/gpx+xml',
+      kml: 'application/vnd.google-earth.kml+xml',
+      geojson: 'application/geo+json',
+      tcx: 'application/vnd.garmin.tcx+xml',
+    };
+    const syncShareVisibility = () => {
+      const fmtMeta = availableFormats.find((item) => item.id === exportFormat) || availableFormats[0];
+      const probeName = `track${fmtMeta.ext}`;
+      const mime = mimeByFormat[fmtMeta.id] || 'application/octet-stream';
+      const canShareFormat = canNativeShareFiles(probeName, mime)
+        || canNativeShareFiles(probeName, 'text/xml')
+        || canNativeShareFiles(probeName, 'application/octet-stream');
+      shareBtn.hidden = !canShareFormat;
+      hint.textContent = t(canShareFormat ? 'mobile.savePathHint' : 'mobile.savePathHintNoShare');
+    };
+    fmtSelect.addEventListener('change', syncShareVisibility);
+    syncShareVisibility();
+
     card.append(head, nameRow, fmtRow, actions, hint);
     backdrop.append(card);
     backdrop.addEventListener('click', (event) => {

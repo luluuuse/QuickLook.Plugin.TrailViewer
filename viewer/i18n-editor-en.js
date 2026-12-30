@@ -105,9 +105,11 @@ export default {
   'editor.touchHint.waypointSnap': 'Tap the track to snap a waypoint',
   'editor.touchHint.waypointFree': 'Tap anywhere on the map to place a waypoint',
   'editor.touch.boxToggleErase': 'Box erase',
-  'editor.touch.boxTogglePan': 'Pan map',
+  'editor.touch.boxTogglePan': 'Pan & zoom',
   'editor.touch.wptSnap': 'Snap to track',
   'editor.touch.wptFree': 'Anywhere',
+  'editor.topology.appendBtnMobile': 'Pick track from phone',
+  'editor.topology.appendHintMobile': 'Supports GPX / KML to merge multi-day or multi-leg tracks into one.',
   'editor.guide.crop.tipTouch': 'Tap Undo in the top bar anytime. Merging tracks with overlapping times clears timestamps to prevent time jumps.',
   'editor.guide.draw.itemsTouch': [
       'Freehand::Tap the map to plot points while panning normally; snapping near two track points replaces that span.',

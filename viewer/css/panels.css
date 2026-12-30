@@ -3155,9 +3155,43 @@ body.mobile-hud:not(.is-editing):has(
   .layer-source-menu:not([hidden]),
   .waypoint-overview:not([hidden]),
   #toolbox-panel:not([hidden])
-) #map .compass-switch {
+) #map .compass-switch,
+body.mobile-hud:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) #map .mobile-gps-switch {
   opacity: 0;
   pointer-events: none;
+}
+
+/* Move attribution pill to bottom-left right above scale bar so right thumb rail aligns flush with #profile */
+body.mobile-hud:not(.is-editing) .map-attrib-pill {
+  left: 10px;
+  right: auto;
+  bottom: calc(var(--profile-height, 0px) + 42px + var(--safe-bottom));
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  padding: 0 8px 0 2px;
+}
+
+body.mobile-hud:not(.with-profile):not(.is-editing) .map-attrib-pill {
+  bottom: calc(36px + var(--safe-bottom));
+}
+
+body.mobile-hud:not(.is-editing) .map-attrib-pill.is-collapsed {
+  width: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+body.mobile-hud:not(.is-editing) .map-attrib-pill .map-attrib-content {
+  margin-right: 0;
+  margin-left: 4px;
+}
+
+body.mobile-hud:not(.is-editing) .map-attrib-pill.is-collapsed .map-attrib-content {
+  margin-left: 0;
 }
 
 body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-left {
@@ -3171,7 +3205,8 @@ body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-left {
 body.mobile-hud:not(.is-editing) #map .web-local-open-control {
   position: fixed;
   top: calc(10px + var(--safe-top));
-  left: 10px;
+  left: auto;
+  right: 10px;
   z-index: calc(var(--z-toast) + 5);
   box-sizing: border-box;
   width: 40px;
@@ -3190,39 +3225,89 @@ body.mobile-hud:not(.is-editing) #map .web-local-open-control svg {
   height: 17px;
 }
 
-body.mobile-hud:not(.is-editing) #map .locate-switch:not(.web-local-open-control) {
+body.mobile-hud:not(.is-editing) #map .mobile-gps-switch {
   position: fixed;
   top: auto;
   left: auto;
   right: 10px;
-  bottom: calc(var(--profile-height, 0px) + 52px + var(--safe-bottom));
+  bottom: calc(var(--profile-height, 0px) + 18px + var(--safe-bottom));
   z-index: var(--z-floating-panel);
   box-sizing: border-box;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   margin: 0 !important;
   pointer-events: auto;
 }
 
-body.mobile-hud:not(.is-editing) #map .locate-switch:not(.web-local-open-control) button {
+body.mobile-hud:not(.with-profile):not(.is-editing) #map .mobile-gps-switch {
+  bottom: calc(12px + var(--safe-bottom));
+}
+
+body.mobile-hud:not(.is-editing) #map .mobile-gps-switch button {
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+body.mobile-hud:not(.is-editing) #map .mobile-gps-switch button.active {
+  background: var(--icon-active-background);
+  color: var(--icon-active);
+  box-shadow: inset 0 -2px var(--icon-active-line);
+}
+
+body.mobile-hud:not(.is-editing) #map .mobile-gps-switch button.is-locating svg {
+  animation: mobile-gps-spin 1.4s ease-in-out infinite;
+}
+
+@keyframes mobile-gps-spin {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.9); }
+}
+
+body.mobile-hud:not(.is-editing) #map .locate-switch:not(.web-local-open-control):not(.mobile-gps-switch) {
+  position: fixed;
+  top: auto;
+  left: auto;
+  right: 10px;
+  bottom: calc(var(--profile-height, 0px) + 62px + var(--safe-bottom));
+  z-index: var(--z-floating-panel);
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  margin: 0 !important;
+  pointer-events: auto;
+}
+
+body.mobile-hud:not(.with-profile):not(.is-editing) #map .locate-switch:not(.web-local-open-control):not(.mobile-gps-switch) {
+  bottom: calc(56px + var(--safe-bottom));
+}
+
+body.mobile-hud:not(.is-editing) #map .locate-switch:not(.web-local-open-control):not(.mobile-gps-switch) button {
   width: 100%;
   height: 100%;
 }
 
-body.mobile-hud:not(.is-editing) #map .locate-switch:not(.web-local-open-control) svg {
-  width: 18px;
-  height: 18px;
+body.mobile-hud:not(.is-editing) #map .locate-switch:not(.web-local-open-control):not(.mobile-gps-switch) svg {
+  width: 17px;
+  height: 17px;
 }
 
 body.mobile-hud:not(.is-editing) #map .compass-switch {
   position: fixed;
   top: auto;
   left: auto;
-  right: 58px;
-  bottom: calc(var(--profile-height, 0px) + 52px + var(--safe-bottom));
+  right: 54px;
+  bottom: calc(var(--profile-height, 0px) + 18px + var(--safe-bottom));
   z-index: var(--z-floating-panel);
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   margin: 0 !important;
   pointer-events: auto;
 }

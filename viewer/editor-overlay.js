@@ -321,9 +321,12 @@ export function createEditorOverlay({
   let pendingHoverLatLng = null;
   let activeTool = 'crop';
   let activeSubMode = 'crop';
-  let boxTouchPan = false;
+  let boxTouchPan = true;
   let waypointOffTrack = false;
   let lastTouchMoveEnd = 0;
+  const activeTouchIds = new Set();
+  let multiTouchLocked = false;
+  let multiTouchLockUntil = 0;
   let cropRange = [0, 0];
   let selectedWptIndex = -1;
   let highlightedSegIndex = -1;
@@ -1872,6 +1875,14 @@ export function createEditorOverlay({
       clearBox();
     }, { signal: lifecycle.signal });
     container.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'touch') {
+        activeTouchIds.add(event.pointerId);
+        if (activeTouchIds.size >= 2) {
+          multiTouchLocked = true;
+          clearBox();
+          return;
+        }
+      }
       if (!isBoxEraseMode() && !isDrawMode()) return;
       if (event.target instanceof Element && event.target.closest('.leaflet-control, .leaflet-control-container')) {
         return;
@@ -1894,21 +1905,30 @@ export function createEditorOverlay({
         return;
       }
       if (!isBoxEraseMode()) return;
-      if (isMobilePlatform() && boxTouchPan) return;
+      if (isMobilePlatform() && (boxTouchPan || multiTouchLocked || Date.now() < multiTouchLockUntil)) return;
       if (event.button !== 0 || panState) return;
       clearBox();
       const rect = container.getBoundingClientRect();
-      boxStartPt = { x: event.clientX - rect.left, y: event.clientY - rect.top, pointerId: event.pointerId };
+      const isTouch = event.pointerType === 'touch';
+      boxStartPt = {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+        pointerId: event.pointerId,
+        isTouch,
+        armed: !isTouch,
+      };
       boxLatestClient = { x: boxStartPt.x, y: boxStartPt.y };
-      boxEl = document.createElement('div');
-      boxEl.className = 'editor-box-select';
-      boxEl.style.left = `${boxStartPt.x}px`;
-      boxEl.style.top = `${boxStartPt.y}px`;
-      boxBadgeEl = document.createElement('span');
-      boxBadgeEl.className = 'editor-box-badge';
-      boxBadgeEl.hidden = true;
-      boxEl.append(boxBadgeEl);
-      container.append(boxEl);
+      if (!isTouch) {
+        boxEl = document.createElement('div');
+        boxEl.className = 'editor-box-select';
+        boxEl.style.left = `${boxStartPt.x}px`;
+        boxEl.style.top = `${boxStartPt.y}px`;
+        boxBadgeEl = document.createElement('span');
+        boxBadgeEl.className = 'editor-box-badge';
+        boxBadgeEl.hidden = true;
+        boxEl.append(boxBadgeEl);
+        container.append(boxEl);
+      }
     }, { signal: lifecycle.signal });
     window.addEventListener('pointermove', (event) => {
       if (panState) {
@@ -1927,10 +1947,28 @@ export function createEditorOverlay({
         }
         return;
       }
-      if (!boxStartPt || !boxEl || event.pointerId !== boxStartPt.pointerId) return;
+      if (!boxStartPt || event.pointerId !== boxStartPt.pointerId) return;
+      if (boxStartPt.isTouch && (multiTouchLocked || activeTouchIds.size >= 2)) {
+        clearBox();
+        return;
+      }
       const rect = container.getBoundingClientRect();
       const cx = event.clientX - rect.left;
       const cy = event.clientY - rect.top;
+      if (!boxStartPt.armed) {
+        if (Math.hypot(cx - boxStartPt.x, cy - boxStartPt.y) < 18) return;
+        boxStartPt.armed = true;
+        boxEl = document.createElement('div');
+        boxEl.className = 'editor-box-select';
+        boxEl.style.left = `${boxStartPt.x}px`;
+        boxEl.style.top = `${boxStartPt.y}px`;
+        boxBadgeEl = document.createElement('span');
+        boxBadgeEl.className = 'editor-box-badge';
+        boxBadgeEl.hidden = true;
+        boxEl.append(boxBadgeEl);
+        container.append(boxEl);
+      }
+      if (!boxEl) return;
       boxLatestClient = { x: cx, y: cy };
       boxEl.style.left = `${Math.min(boxStartPt.x, cx)}px`;
       boxEl.style.top = `${Math.min(boxStartPt.y, cy)}px`;
@@ -1938,16 +1976,31 @@ export function createEditorOverlay({
       boxEl.style.height = `${Math.abs(cy - boxStartPt.y)}px`;
       if (!boxPreviewFrame) boxPreviewFrame = requestAnimationFrame(flushBoxPreview);
     }, { signal: lifecycle.signal });
-    window.addEventListener('pointercancel', () => {
+    const releaseTouchPointer = (event) => {
+      if (event.pointerType === 'touch') {
+        activeTouchIds.delete(event.pointerId);
+        if (multiTouchLocked && activeTouchIds.size === 0) {
+          multiTouchLocked = false;
+          multiTouchLockUntil = Date.now() + 220;
+        }
+      }
+    };
+    window.addEventListener('pointercancel', (event) => {
+      releaseTouchPointer(event);
       clearPan();
       clearBox();
     }, { signal: lifecycle.signal });
     window.addEventListener('pointerup', (event) => {
+      releaseTouchPointer(event);
       if (panState) {
         if (event.pointerId === panState.pointerId) clearPan();
         return;
       }
-      if (!boxStartPt || !boxEl || event.pointerId !== boxStartPt.pointerId) return;
+      if (!boxStartPt || event.pointerId !== boxStartPt.pointerId) return;
+      if (!boxStartPt.armed || !boxEl) {
+        clearBox();
+        return;
+      }
       const rect = container.getBoundingClientRect();
       const cx = event.clientX - rect.left;
       const cy = event.clientY - rect.top;

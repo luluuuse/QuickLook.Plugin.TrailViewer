@@ -1425,3 +1425,144 @@ export function attachMapAttribution({ L, map, el, t }) {
   };
   return controller;
 }
+
+/**
+ * Mobile web live GPS location control ("My Location") using `navigator.geolocation.watchPosition`.
+ * Renders an accuracy halo + crisp blue dot on the map and centers on the first fix; clicking again stops tracking.
+ */
+export function createMobileGpsControl({ L, map, el, t, showToast }) {
+  let watchId = null;
+  let active = false;
+  let centeredOnce = false;
+  let button = null;
+  let group = null;
+  let halo = null;
+  let dot = null;
+
+  function syncButton() {
+    if (!button) return;
+    button.classList.toggle('active', active);
+    button.classList.toggle('is-locating', active && !centeredOnce);
+    button.setAttribute('aria-pressed', String(active));
+    const label = t(active ? 'mobile.gpsActiveTitle' : 'mobile.gpsTitle');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+  }
+
+  function clearLayers() {
+    if (group) {
+      map.removeLayer(group);
+      group = null;
+      halo = null;
+      dot = null;
+    }
+  }
+
+  function stop(notify = false) {
+    if (watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchId);
+    }
+    watchId = null;
+    const wasActive = active;
+    active = false;
+    centeredOnce = false;
+    clearLayers();
+    syncButton();
+    if (notify && wasActive) {
+      showToast?.(t('mobile.gpsStopped'), 2000);
+    }
+  }
+
+  function updateMarker(lat, lon, accuracy) {
+    if (!group) {
+      group = L.layerGroup().addTo(map);
+      halo = L.circle([lat, lon], {
+        radius: Math.max(8, Math.min(accuracy || 20, 2000)),
+        color: '#2563eb',
+        weight: 1,
+        opacity: 0.35,
+        fillColor: '#3b82f6',
+        fillOpacity: 0.16,
+        interactive: false,
+      }).addTo(group);
+      dot = L.circleMarker([lat, lon], {
+        radius: 6.5,
+        color: '#ffffff',
+        weight: 2.5,
+        fillColor: '#2563eb',
+        fillOpacity: 1,
+        interactive: false,
+        pane: 'markerPane',
+      }).addTo(group);
+    } else {
+      halo?.setLatLng([lat, lon]);
+      if (Number.isFinite(accuracy) && accuracy > 0) {
+        halo?.setRadius(Math.max(8, Math.min(accuracy, 2000)));
+      }
+      dot?.setLatLng([lat, lon]);
+    }
+  }
+
+  function start() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      showToast?.(t('mobile.gpsUnsupported'), 3200, 'warn');
+      return;
+    }
+    active = true;
+    centeredOnce = false;
+    syncButton();
+    showToast?.(t('mobile.gpsLocating'), 2200);
+    watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (!active) return;
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        updateMarker(lat, lon, pos.coords.accuracy);
+        if (!centeredOnce) {
+          centeredOnce = true;
+          syncButton();
+          const targetZoom = Math.max(map.getZoom(), 15);
+          map.setView([lat, lon], targetZoom, { animate: true });
+        }
+      },
+      (err) => {
+        stop(false);
+        const denied = err && err.code === 1;
+        showToast?.(t(denied ? 'mobile.gpsDenied' : 'mobile.gpsFailed'), 3800, 'warn');
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
+    );
+  }
+
+  const Control = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const bar = el('div', 'locate-switch leaflet-bar mobile-gps-switch');
+      button = el('button', 'mobile-gps-btn');
+      button.type = 'button';
+      button.append(iconElement('center-point', { size: 16 }));
+      button.addEventListener('click', (event) => {
+        L.DomEvent.stop(event);
+        if (active) stop(true);
+        else start();
+      });
+      syncButton();
+      bar.append(button);
+      L.DomEvent.disableClickPropagation(bar);
+      L.DomEvent.disableScrollPropagation(bar);
+      return bar;
+    },
+  });
+
+  const control = new Control().addTo(map);
+  return {
+    control,
+    relabel: syncButton,
+    stop: () => stop(false),
+    destroy() {
+      stop(false);
+      map.removeControl(control);
+    },
+  };
+}

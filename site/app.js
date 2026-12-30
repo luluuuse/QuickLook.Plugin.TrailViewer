@@ -184,7 +184,7 @@
     },
   };
 
-  const VIEWER_VER = '260efd14';
+  const VIEWER_VER = '0f9c0217';
 
   const DEMO_TRACKS = [
     {
@@ -527,7 +527,7 @@
     iframe.className = 'viewer-iframe';
     iframe.id = 'viewerIframe';
     iframe.setAttribute('title', 'TrailViewer Live Preview');
-    iframe.setAttribute('allow', 'fullscreen; clipboard-write');
+    iframe.setAttribute('allow', 'fullscreen; clipboard-write; geolocation');
     iframe.addEventListener('load', () => {
       viewerLoading.classList.add('is-hidden');
       iframe.classList.add('is-ready');

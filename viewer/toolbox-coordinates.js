@@ -283,7 +283,8 @@ export function createCoordinateTool({
     if (restoredProfileToggle) {
       const btn = restoredProfileToggle;
       restoredProfileToggle = null;
-      if (btn.isConnected && btn.getAttribute('aria-expanded') === 'false') {
+      const profileEl = document.getElementById('profile');
+      if (btn.isConnected && (profileEl?.classList.contains('collapsed') || btn.getAttribute('aria-expanded') === 'false')) {
         btn.click();
       }
     }
@@ -301,8 +302,15 @@ export function createCoordinateTool({
       document.body.classList.add('mobile-coord-picking');
       sheet.classList.add('is-mobile-docked');
       document.body.append(sheet);
-      const profileToggle = document.querySelector('#profile .toggle');
-      if (profileToggle instanceof HTMLButtonElement && profileToggle.getAttribute('aria-expanded') === 'true') {
+      const profileEl = document.getElementById('profile');
+      const profileToggle = document.querySelector('#profile .profile-collapse-toggle');
+      if (
+        profileToggle instanceof HTMLButtonElement
+        && profileEl
+        && !profileEl.hidden
+        && !profileEl.classList.contains('collapsed')
+        && profileToggle.getAttribute('aria-expanded') !== 'false'
+      ) {
         restoredProfileToggle = profileToggle;
         profileToggle.click();
       }

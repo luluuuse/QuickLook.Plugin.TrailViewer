@@ -240,7 +240,10 @@ export function createEditorDrawers(ctx) {
         });
       }
 
-      const appendBtn = makeBtn('editor-btn editor-btn-primary', 'editor-merge', t('editor.topology.appendBtn'), () => {
+      const appendLabel = typeof onImportExternalTrack !== 'function' && isMobilePlatform()
+        ? t('editor.topology.appendBtnMobile')
+        : t('editor.topology.appendBtn');
+      const appendBtn = makeBtn('editor-btn editor-btn-primary', 'editor-merge', appendLabel, () => {
         if (typeof onImportExternalTrack === 'function') {
           void importFromHost({ mode: 'dialog' });
         } else {
@@ -248,6 +251,9 @@ export function createEditorDrawers(ctx) {
         }
       });
       appendBox.append(mergeRow, appendBtn);
+      if (typeof onImportExternalTrack !== 'function' && isMobilePlatform()) {
+        appendBox.append(el('span', 'editor-drawer-hint', t('editor.topology.appendHintMobile')));
+      }
       if (fallbackFileInput) appendBox.append(fallbackFileInput);
 
       const siblings = state.getSiblingTracks?.() || [];
@@ -1077,6 +1083,9 @@ export function createEditorDrawers(ctx) {
 
     const activateSub = (nextSub) => {
       if (state.getSubMode() === nextSub) return;
+      if (nextSub === 'box-erase' && isMobilePlatform() && typeof overlay.setBoxTouchPan === 'function') {
+        overlay.setBoxTouchPan(true);
+      }
       state.setSubMode(nextSub);
       overlay.setTool('draw', nextSub);
       renderDrawer();

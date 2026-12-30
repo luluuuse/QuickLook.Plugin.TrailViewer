@@ -596,8 +596,13 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     if (mobileHud) {
       const hasOpenBtn = Boolean(document.querySelector('#map .web-local-open-control'));
       const hasOverviewBtn = Boolean(document.querySelector('#map .waypoint-overview-switch'));
-      if (setVariable('--mobile-info-left', hasOpenBtn ? '56px' : '10px')) layoutChanged = true;
-      if (setVariable('--mobile-info-right', hasOverviewBtn ? '102px' : '56px')) layoutChanged = true;
+      const toolboxRight = hasOpenBtn ? 56 : 10;
+      const overviewRight = toolboxRight + 46;
+      const infoRight = 10 + (hasOpenBtn ? 46 : 0) + 46 + (hasOverviewBtn ? 46 : 0);
+      if (setVariable('--mobile-info-left', '10px')) layoutChanged = true;
+      if (setVariable('--mobile-toolbox-right', `${toolboxRight}px`)) layoutChanged = true;
+      if (setVariable('--mobile-overview-right', `${overviewRight}px`)) layoutChanged = true;
+      if (setVariable('--mobile-info-right', `${infoRight}px`)) layoutChanged = true;
       if (setVariable('--floating-panel-top', 'calc(58px + var(--safe-top))')) layoutChanged = true;
       const profileHeight = snapshot.profile?.height || 0;
       const infoCeiling = Math.max(140, Math.min(innerHeight * 0.52, innerHeight - profileHeight - 96));
@@ -848,8 +853,13 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     if (mobileHud) {
       const hasOpenBtn = Boolean(document.querySelector('#map .web-local-open-control'));
       const hasOverviewBtn = Boolean(document.querySelector('#map .waypoint-overview-switch'));
-      setVariable('--mobile-info-left', hasOpenBtn ? '56px' : '10px');
-      setVariable('--mobile-info-right', hasOverviewBtn ? '102px' : '56px');
+      const toolboxRight = hasOpenBtn ? 56 : 10;
+      const overviewRight = toolboxRight + 46;
+      const infoRight = 10 + (hasOpenBtn ? 46 : 0) + 46 + (hasOverviewBtn ? 46 : 0);
+      setVariable('--mobile-info-left', '10px');
+      setVariable('--mobile-toolbox-right', `${toolboxRight}px`);
+      setVariable('--mobile-overview-right', `${overviewRight}px`);
+      setVariable('--mobile-info-right', `${infoRight}px`);
       setVariable('--floating-panel-top', 'calc(58px + var(--safe-top))');
       const pinsBar = document.querySelector('#map .leaflet-top.leaflet-right > .pins-switch');
       const overviewBar = document.querySelector('#map .leaflet-top.leaflet-right > .waypoint-overview-switch');

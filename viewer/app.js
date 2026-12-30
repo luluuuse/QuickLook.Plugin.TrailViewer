@@ -22,6 +22,7 @@ import {
   createLocateControl,
   createCompassControl,
   createMap3DControl,
+  createMobileGpsControl,
   savedLayer,
   savedTileCache,
 } from './map-controls.js';
@@ -1784,6 +1785,9 @@ async function main() {
       mapViewController.fit({ animate: true });
     },
   });
+  const mobileGpsCtrl = (!hasQuickLookHost && isMobilePlatform())
+    ? createMobileGpsControl({ L, map, el, t, showToast })
+    : null;
   const compassCtrl = createCompassControl({
     L,
     map,
@@ -2160,6 +2164,7 @@ async function main() {
     switcher.relabel();
     commandPalette?.relabel?.();
     locateCtrl.relabel();
+    mobileGpsCtrl?.relabel();
     compassCtrl.relabel();
     map3dControl?.relabel();
     mapAttrib2D?.relabel();
@@ -2475,6 +2480,7 @@ async function main() {
     view3d.destroy();
     map3dControl?.destroy?.();
     compassCtrl.destroy();
+    mobileGpsCtrl?.destroy();
     mapAttrib2D?.destroy?.();
     toolboxController?.destroy();
     commandPalette?.destroy?.();

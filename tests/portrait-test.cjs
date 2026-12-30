@@ -323,7 +323,10 @@ async function main() {
     return {
       mobileHud: document.body.classList.contains('mobile-hud'),
       openBtn: rect('.web-local-open-control'),
-      locate: rect('.locate-switch:not(.web-local-open-control)'),
+      locate: rect('.locate-switch:not(.web-local-open-control):not(.mobile-gps-switch)'),
+      gps: rect('.mobile-gps-switch'),
+      attrib: rect('.map-attrib-pill'),
+      scale: rect('.leaflet-control-scale-line'),
       profileSplits: rect('.profile-mobile-splits'),
     };
   });
@@ -333,16 +336,24 @@ async function main() {
   check('mobile touch hides zoom, seasonal recap, and top track-color clutter',
     !tp.zoom && !tp.recap && !tp.trackColor && !tp.splits,
     JSON.stringify({ zoom: tp.zoom, recap: tp.recap, trackColor: tp.trackColor, splits: tp.splits }));
-  check('mobile touch aligns single 40 px top bar (open, info, overview, toolbox)',
+  check('mobile touch aligns single 40 px top bar (info left; overview, toolbox, open right)',
     touchExtra.openBtn?.h === 40 && tp.info.b - tp.info.t === 40
       && tp.overview.b - tp.overview.t === 40 && tp.tools.b - tp.tools.t === 40
+      && tp.info.l === 10 && tp.info.r < tp.overview.l && tp.overview.r < tp.tools.l
+      && tp.tools.r < touchExtra.openBtn.l && touchExtra.openBtn.r === 380
       && touchExtra.openBtn.t === tp.info.t && tp.info.t === tp.overview.t && tp.overview.t === tp.tools.t,
-    JSON.stringify({ openBtn: touchExtra.openBtn, info: tp.info, overview: tp.overview, tools: tp.tools }));
-  check('mobile touch stacks 4 right thumb rail buttons (layers, 3D, pins, locate)',
-    tp.layers.r === 380 && tp.map3d.r === 380 && tp.pins.r === 380 && touchExtra.locate?.r === 380
+    JSON.stringify({ info: tp.info, overview: tp.overview, tools: tp.tools, openBtn: touchExtra.openBtn }));
+  check('mobile touch moves attribution above bottom-left scale and stacks 5 right rail buttons flush with profile',
+    touchExtra.attrib?.l === 10 && touchExtra.scale && touchExtra.attrib.b <= touchExtra.scale.t + 2
+      && tp.layers.r === 380 && tp.map3d.r === 380 && tp.pins.r === 380
+      && touchExtra.locate?.r === 380 && touchExtra.gps?.r === 380
       && tp.layers.b < tp.map3d.t && tp.map3d.b < tp.pins.t && tp.pins.b < touchExtra.locate.t
-      && touchExtra.locate.b < tp.profile.t,
-    JSON.stringify({ layers: tp.layers, map3d: tp.map3d, pins: tp.pins, locate: touchExtra.locate, profile: tp.profile }));
+      && touchExtra.locate.b < touchExtra.gps.t && touchExtra.gps.b < tp.profile.t
+      && (tp.profile.t - touchExtra.gps.b) <= 22,
+    JSON.stringify({
+      attrib: touchExtra.attrib, scale: touchExtra.scale,
+      layers: tp.layers, map3d: tp.map3d, pins: tp.pins, locate: touchExtra.locate, gps: touchExtra.gps, profile: tp.profile,
+    }));
   check('mobile touch integrates splits trigger inside bottom profile bar and opens splits sheet above profile',
     Boolean(touchExtra.profileSplits && touchExtra.profileSplits.w > 0), JSON.stringify(touchExtra.profileSplits));
   await touchPage.locator('.profile-mobile-splits').click();
@@ -408,6 +419,7 @@ async function main() {
   await touchPage.waitForSelector('#toolbox-panel:not([hidden])', { timeout: 10000 });
   await touchPage.locator('[data-tool="coordinates"]').click();
   await touchPage.waitForSelector('.toolbox-coordinate:not([hidden])', { timeout: 10000 });
+  await touchPage.waitForFunction(() => document.getElementById('profile')?.classList.contains('collapsed'), { timeout: 3000 });
   await waitForLayout(touchPage);
   await touchPage.locator('[data-coordinate="start"]').click();
   await waitForLayout(touchPage);
@@ -417,20 +429,24 @@ async function main() {
     const hintKbdCount = document.querySelectorAll('.coordinate-pick-hint kbd').length;
     const tagEl = document.querySelector('.coordinate-focus-tag');
     const tagHidden = !tagEl || getComputedStyle(tagEl).display === 'none';
+    const profileCollapsed = Boolean(document.getElementById('profile')?.classList.contains('collapsed'));
     return {
       pickingBody: document.body.classList.contains('mobile-coord-picking'),
       topHeight: panelRect ? Math.round(panelRect.height) : 999,
       sheetVisible: Boolean(sheetRect && sheetRect.height > 40 && sheetRect.top > 500),
       hintKbdCount,
       tagHidden,
+      profileCollapsed,
     };
   });
-  check('mobile touch coordinate picker uses slim top bar + bottom result card without kbd/bubble clutter',
+  check('mobile touch coordinate picker auto-collapses profile and uses slim top bar + bottom result card',
     coordCheck.pickingBody && coordCheck.topHeight < 120 && coordCheck.sheetVisible
-      && coordCheck.hintKbdCount === 0 && coordCheck.tagHidden,
+      && coordCheck.hintKbdCount === 0 && coordCheck.tagHidden && coordCheck.profileCollapsed,
     JSON.stringify(coordCheck));
   await touchPage.locator('.toolbox-close').click();
   await waitForLayout(touchPage);
+  const profileRestored = await touchPage.evaluate(() => !document.getElementById('profile')?.classList.contains('collapsed'));
+  check('mobile touch coordinate picker restores elevation profile on exit', profileRestored);
 
   // Verify mobile editor Option A layout: full-width topbar, bottom 6-tool rail, adaptive bottom sheet, no kbd hint.
   await touchPage.locator('.toolbox-switch > button').click();

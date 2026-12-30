@@ -2757,6 +2757,7 @@ body:not(.with-profile) .editor-mode-hint {
 body.mobile-hud.is-editing #map .leaflet-control-zoom,
 body.mobile-hud.is-editing #map .web-local-open-control,
 body.mobile-hud.is-editing #map .locate-switch,
+body.mobile-hud.is-editing #map .mobile-gps-switch,
 body.mobile-hud.is-editing #map .compass-switch,
 body.mobile-hud.is-editing #map .leaflet-bottom,
 body.mobile-hud.is-editing .map-attrib-pill {
