@@ -13,12 +13,21 @@
   <meta property="og:description" content="100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <meta property="og:url" content="https://wtod.tech/app/">
   <link rel="icon" href="../assets/trailviewer-icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/pwa/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="一瞥山">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#ffffff" id="themeColorMeta">
   <script>
     (function () {
       try {
         var saved = localStorage.getItem('tv_site_theme');
         var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var tc = document.getElementById('themeColorMeta');
+        if (tc) tc.setAttribute('content', dark ? '#0a0c10' : '#ffffff');
         var lang = localStorage.getItem('tv_site_lang');
         if (lang === 'en' || lang === 'zh') {
           document.documentElement.lang = lang;
@@ -432,7 +441,7 @@
       padding: 5px 12px;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: var(--surface-2);
+      background: var(--surface-hover);
       color: var(--ink);
       font: inherit;
       font-size: 12.5px;
@@ -470,13 +479,344 @@
       text-align: center;
     }
 
+    .pill-btn.install-btn {
+      gap: 5px;
+      border-color: var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .pill-btn.install-btn[hidden] { display: none; }
+    .pill-btn.install-btn svg { width: 14px; height: 14px; flex: none; }
+
+    /* SW update & offline banners */
+    .update-banner {
+      max-width: 960px;
+      width: 100%;
+      margin: 12px auto 0;
+      padding: 8px 12px 8px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .update-banner[hidden] { display: none; }
+    .update-banner-btn {
+      flex: none;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 0;
+      background: var(--btn-bg);
+      color: var(--btn-fg);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .offline-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .offline-chip[hidden] { display: none; }
+    .offline-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #d97706;
+      flex: none;
+    }
+
+    /* Unsaved editor draft recovery banner */
+    .draft-banner {
+      width: 100%;
+      margin: 0 0 16px;
+      padding: 13px 15px;
+      border-radius: 16px;
+      border: 1px solid var(--accent);
+      background: var(--accent-soft);
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .draft-banner[hidden] { display: none; }
+    .draft-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .draft-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .draft-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--accent);
+      flex: none;
+    }
+    .draft-meta {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .draft-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+    }
+    .draft-btn {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--elevated);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .draft-btn.primary {
+      border-color: transparent;
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    /* Recent local tracks */
+    .recent-block {
+      margin-top: 22px;
+      width: 100%;
+      text-align: left;
+    }
+    .recent-block[hidden] { display: none; }
+    .recent-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 10px;
+      padding: 0 2px;
+    }
+    .recent-title-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .recent-count {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--subtle);
+    }
+    .recent-clear {
+      border: 0;
+      background: transparent;
+      color: var(--subtle);
+      font-size: 12px;
+      padding: 3px 6px;
+      border-radius: 6px;
+    }
+    .recent-clear:hover {
+      color: var(--ink);
+      background: var(--surface);
+    }
+    .recent-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .recent-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 10px 10px 12px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      text-align: left;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .recent-row:hover {
+      background: var(--surface);
+      border-color: var(--border-strong);
+    }
+    .recent-open {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      text-align: left;
+    }
+    .recent-ext {
+      flex: none;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .recent-body {
+      flex: 1;
+      min-width: 0;
+    }
+    .recent-name-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .recent-name {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .recent-extra {
+      flex: none;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .recent-meta {
+      margin-top: 1px;
+      font-size: 11.5px;
+      color: var(--subtle);
+    }
+    .recent-del {
+      flex: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      color: var(--subtle);
+      font-size: 16px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .recent-del:hover {
+      background: var(--surface-hover);
+      color: var(--ink);
+    }
+
+    /* iOS Add-to-Home-Screen guide dialog */
+    .ios-guide-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+      background: rgba(8, 10, 14, 0.56);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+    }
+    .ios-guide-backdrop[hidden] { display: none; }
+    .ios-guide-card {
+      width: min(400px, 100%);
+      padding: 18px 18px 16px;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      color: var(--ink);
+      box-shadow: var(--shadow-card);
+    }
+    .ios-guide-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .ios-guide-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin: 0;
+    }
+    .ios-guide-steps {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .ios-guide-steps li {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      line-height: 1.5;
+    }
+    .ios-guide-num {
+      flex: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--ink);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+
     @media (max-width: 560px) {
       .landing {
         padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(20px + env(safe-area-inset-bottom, 0px));
       }
-      .dropzone { padding: 32px 20px 28px; }
+      .dropzone { padding: 30px 18px 26px; }
       .brand-badge { display: none; }
       .foot-note { font-size: 11.5px; opacity: 0.78; }
+      .draft-banner { flex-direction: column; align-items: stretch; gap: 10px; }
+      .draft-actions { justify-content: flex-end; }
     }
   </style>
 </head>
@@ -489,6 +829,14 @@
         <span class="brand-badge" data-i18n="workbenchBadge">在线工作台</span>
       </a>
       <div class="top-actions">
+        <button class="pill-btn install-btn" id="installBtn" type="button" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12"/>
+            <path d="m7 10 5 5 5-5"/>
+            <path d="M5 20h14"/>
+          </svg>
+          <span data-i18n="installApp">安装</span>
+        </button>
         <a class="pill-btn" href="../" data-i18n="backHome">← 官网</a>
         <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch color theme">
           <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -508,7 +856,26 @@
       <button class="inapp-banner-close" id="inappBannerClose" type="button" aria-label="Dismiss">×</button>
     </div>
 
+    <div class="update-banner" id="updateBanner" role="status" hidden>
+      <span data-i18n="updateNotice">工作台已有新版本，刷新即可生效。</span>
+      <button class="update-banner-btn" id="updateApplyBtn" type="button" data-i18n="updateAction">立即更新</button>
+    </div>
+
     <main class="center-stage">
+      <div class="draft-banner" id="draftBanner" role="region" aria-label="Unsaved editor draft" hidden>
+        <div class="draft-info">
+          <div class="draft-title">
+            <span class="draft-dot" aria-hidden="true"></span>
+            <span data-i18n="draftTitle">发现未保存的编辑草稿</span>
+          </div>
+          <div class="draft-meta" id="draftMeta"></div>
+        </div>
+        <div class="draft-actions">
+          <button class="draft-btn" id="draftDiscardBtn" type="button" data-i18n="draftDiscard">丢弃</button>
+          <button class="draft-btn primary" id="draftRestoreBtn" type="button" data-i18n="draftRestore">恢复草稿</button>
+        </div>
+      </div>
+
       <div class="dropzone" id="dropzone">
         <div class="drop-icon" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -537,8 +904,23 @@
             <span data-i18n="privacyNote">100% 浏览器本地解析 · 轨迹零上传</span>
           </span>
         </div>
+        <div class="offline-chip" id="offlineChip" role="status" hidden>
+          <span class="offline-dot" aria-hidden="true"></span>
+          <span data-i18n="offlineNotice">离线模式 · 仍可查看与编辑本地轨迹</span>
+        </div>
         <div class="error-banner" id="errorBanner" role="alert" hidden></div>
       </div>
+
+      <section class="recent-block" id="recentSection" aria-label="Recent local tracks" hidden>
+        <div class="recent-head">
+          <div class="recent-title-wrap">
+            <span data-i18n="recentTitle">最近打开</span>
+            <span class="recent-count" id="recentCount">0</span>
+          </div>
+          <button type="button" class="recent-clear" id="recentClearBtn" data-i18n="recentClear">清空</button>
+        </div>
+        <div class="recent-list" id="recentList"></div>
+      </section>
 
       <section class="demo-block" aria-label="Demo tracks">
         <p class="demo-label" data-i18n="demoLabel">没有现成文件？试看示例轨迹</p>
@@ -567,13 +949,45 @@
 
   <div class="workspace" id="workspace" hidden></div>
 
-  <script>
+  <div class="ios-guide-backdrop" id="iosGuideModal" role="dialog" aria-modal="true" hidden>
+    <div class="ios-guide-card">
+      <div class="ios-guide-head">
+        <h2 class="ios-guide-title" data-i18n="iosInstallTitle">添加到手机主屏幕</h2>
+        <button type="button" class="shell-save-sheet-close" id="iosGuideCloseBtn" data-i18n="iosInstallClose">知道了</button>
+      </div>
+      <ol class="ios-guide-steps">
+        <li>
+          <span class="ios-guide-num">1</span>
+          <span data-i18n="iosInstallStep1">轻点 Safari 底部工具栏的「分享」图标（带向上箭头）。</span>
+        </li>
+        <li>
+          <span class="ios-guide-num">2</span>
+          <span data-i18n="iosInstallStep2">向下滑找到「添加到主屏幕」，确认后即可全屏独立启动并离线打开本地轨迹。</span>
+        </li>
+      </ol>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      clearEditorDraft,
+      clearRecentTracks,
+      deleteRecentTrack,
+      formatByteSize,
+      formatRelativeTime,
+      getEditorDraft,
+      getRecentTrack,
+      listRecentTracks,
+      saveEditorDraft,
+      saveRecentTrack,
+    } from './local-store.js';
+
     (() => {
       'use strict';
 
       const BRIDGE_CHANNEL = 'trailviewer-bridge';
       const BRIDGE_VERSION = 1;
-      const VIEWER_VER = '80370e45';
+      const VIEWER_VER = '6ab2c3f2';
       const ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
 
       const STRINGS = {
@@ -582,12 +996,27 @@
           brandName: '一瞥山',
           workbenchBadge: '在线工作台',
           backHome: '← 官网',
+          installApp: '安装',
           dropTitle: '拖入或选择本地轨迹文件',
           dropTitleMobile: '选择本地轨迹文件',
           dropSub: '支持 3D 地形、ClimbPro 坡度分析、航点相册与无损编辑；一次拖入多条自动叠加对比。',
           dropSubMobile: '支持 3D 地形、ClimbPro 坡度分析、航点相册与无损编辑；一次可选多条自动叠加对比。',
           pickBtn: '选择轨迹文件',
           privacyNote: '100% 浏览器本地解析 · 轨迹零上传',
+          offlineNotice: '离线模式 · 仍可查看与编辑本地轨迹',
+          updateNotice: '工作台已有新版本，刷新即可生效。',
+          updateAction: '立即更新',
+          draftTitle: '发现未保存的编辑草稿',
+          draftRestore: '恢复草稿',
+          draftDiscard: '丢弃',
+          recentTitle: '最近打开',
+          recentClear: '清空',
+          recentDelete: '移除记录',
+          recentCompareBadge: (n) => `+${n} 对比`,
+          iosInstallTitle: '添加到手机主屏幕',
+          iosInstallClose: '知道了',
+          iosInstallStep1: '轻点 Safari 底部工具栏的「分享」图标（带向上箭头）。',
+          iosInstallStep2: '向下滑找到「添加到主屏幕」，确认后即可全屏独立启动并离线打开本地轨迹。',
           demoLabel: '没有现成文件？试看示例轨迹',
           demo0: '武功山沈明线 D1',
           demo1: '五台山大朝台',
@@ -602,12 +1031,27 @@
           brandName: 'TrailViewer',
           workbenchBadge: 'Web App',
           backHome: '← Home',
+          installApp: 'Install',
           dropTitle: 'Drop or pick local trail files',
           dropTitleMobile: 'Choose local trail files',
           dropSub: '3D terrain, ClimbPro climbs, waypoint photos & lossless editing. Drop multiple files to compare.',
           dropSubMobile: '3D terrain, ClimbPro climbs, waypoint photos & lossless editing. Pick multiple files to compare.',
           pickBtn: 'Choose Trail Files',
           privacyNote: '100% local in your browser · Zero uploads',
+          offlineNotice: 'Offline · Local tracks still ready to view & edit',
+          updateNotice: 'A new workbench version is ready.',
+          updateAction: 'Update now',
+          draftTitle: 'Unsaved editor draft found',
+          draftRestore: 'Restore',
+          draftDiscard: 'Discard',
+          recentTitle: 'Recent Tracks',
+          recentClear: 'Clear',
+          recentDelete: 'Remove item',
+          recentCompareBadge: (n) => `+${n} compare`,
+          iosInstallTitle: 'Add to Home Screen',
+          iosInstallClose: 'Got it',
+          iosInstallStep1: 'Tap the Share icon at the bottom of Safari.',
+          iosInstallStep2: 'Scroll down and tap "Add to Home Screen" for full-screen standalone launch and offline local viewing.',
           demoLabel: 'No file handy? Try a sample track',
           demo0: 'Wugongshan D1',
           demo1: 'Wutai Loop',
@@ -626,16 +1070,46 @@
       const pickBtn = document.getElementById('pickBtn');
       const errorBanner = document.getElementById('errorBanner');
       const themeToggle = document.getElementById('themeToggle');
+      const themeColorMeta = document.getElementById('themeColorMeta');
       const langToggle = document.getElementById('langToggle');
       const inappBanner = document.getElementById('inappBanner');
       const inappBannerClose = document.getElementById('inappBannerClose');
+      const installBtn = document.getElementById('installBtn');
+      const iosGuideModal = document.getElementById('iosGuideModal');
+      const iosGuideCloseBtn = document.getElementById('iosGuideCloseBtn');
+      const updateBanner = document.getElementById('updateBanner');
+      const updateApplyBtn = document.getElementById('updateApplyBtn');
+      const offlineChip = document.getElementById('offlineChip');
+      const draftBanner = document.getElementById('draftBanner');
+      const draftMeta = document.getElementById('draftMeta');
+      const draftRestoreBtn = document.getElementById('draftRestoreBtn');
+      const draftDiscardBtn = document.getElementById('draftDiscardBtn');
+      const recentSection = document.getElementById('recentSection');
+      const recentCount = document.getElementById('recentCount');
+      const recentList = document.getElementById('recentList');
+      const recentClearBtn = document.getElementById('recentClearBtn');
 
       const isAndroidPlatform = () => /Android|HarmonyOS/i.test(navigator.userAgent || '');
+      const isIosPlatform = () => {
+        const ua = navigator.userAgent || '';
+        return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && Number(navigator.maxTouchPoints || 0) > 1);
+      };
       const isMobilePlatform = () => {
-        if (/iPhone|iPad|iPod|Android|Mobile|HarmonyOS/i.test(navigator.userAgent || '')) return true;
+        if (/iPhone|iPad|iPod|Android|Mobile|HarmonyOS/i.test(navigator.userAgent || '') || isIosPlatform()) return true;
         try { return Boolean(window.matchMedia('(pointer: coarse)').matches); } catch (_) { return false; }
       };
       const isInAppBrowser = () => /MicroMessenger|QQ\/|MQQBrowser/i.test(navigator.userAgent || '');
+      const isStandalonePwa = () => {
+        try {
+          return Boolean(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+        } catch (_) {
+          return false;
+        }
+      };
+      const isIosSafari = () => {
+        const ua = navigator.userAgent || '';
+        return isIosPlatform() && !isInAppBrowser() && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+      };
 
       if (isAndroidPlatform()) {
         // Exclude image/video so Android jumps straight to Files instead of offering Camera/Camcorder.
@@ -656,6 +1130,116 @@
       let pendingPayload = null;
       let reqCounter = 0;
       let hasWorkspaceHistory = false;
+      let cachedRecent = [];
+      let cachedDraft = null;
+      let deferredInstallPrompt = null;
+      let waitingSw = null;
+
+      function syncOfflineChip() {
+        if (!offlineChip) return;
+        offlineChip.hidden = navigator.onLine !== false;
+      }
+
+      function renderDraftBanner() {
+        if (!draftBanner || !draftMeta) return;
+        if (!cachedDraft || !cachedDraft.xml) {
+          draftBanner.hidden = true;
+          return;
+        }
+        const size = formatByteSize(cachedDraft.byteLength || cachedDraft.xml.length);
+        const rel = formatRelativeTime(cachedDraft.savedAt, Date.now(), currentLang);
+        draftMeta.textContent = `${cachedDraft.fileName} · ${size} · ${rel}`;
+        draftBanner.hidden = false;
+      }
+
+      function renderRecentList() {
+        if (!recentSection || !recentList || !recentCount) return;
+        if (!Array.isArray(cachedRecent) || cachedRecent.length === 0) {
+          recentSection.hidden = true;
+          recentList.replaceChildren();
+          return;
+        }
+        const dict = STRINGS[currentLang];
+        recentCount.textContent = String(cachedRecent.length);
+        const frag = document.createDocumentFragment();
+        const now = Date.now();
+
+        for (const item of cachedRecent) {
+          const row = document.createElement('div');
+          row.className = 'recent-row';
+
+          const openBtn = document.createElement('button');
+          openBtn.type = 'button';
+          openBtn.className = 'recent-open';
+          openBtn.addEventListener('click', async () => {
+            const loaded = await getRecentTrack(item.id);
+            if (!loaded) {
+              await refreshLocalPersistence();
+              return;
+            }
+            const list = [{ name: loaded.fileName, bytes: loaded.bytes }, ...loaded.extraFiles];
+            openLocalItems(list, { skipSaveRecent: true });
+          });
+
+          const extBadge = document.createElement('span');
+          extBadge.className = 'recent-ext';
+          extBadge.textContent = String(item.format || 'gpx').toUpperCase();
+
+          const body = document.createElement('div');
+          body.className = 'recent-body';
+
+          const nameLine = document.createElement('div');
+          nameLine.className = 'recent-name-line';
+
+          const nameEl = document.createElement('span');
+          nameEl.className = 'recent-name';
+          nameEl.textContent = item.fileName;
+          nameLine.append(nameEl);
+
+          if (item.extraCount > 0) {
+            const extraBadge = document.createElement('span');
+            extraBadge.className = 'recent-extra';
+            extraBadge.textContent = dict.recentCompareBadge(item.extraCount);
+            nameLine.append(extraBadge);
+          }
+
+          const metaEl = document.createElement('div');
+          metaEl.className = 'recent-meta';
+          metaEl.textContent = `${formatByteSize(item.byteLength)} · ${formatRelativeTime(item.openedAt, now, currentLang)}`;
+
+          body.append(nameLine, metaEl);
+          openBtn.append(extBadge, body);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'recent-del';
+          delBtn.textContent = '×';
+          delBtn.title = dict.recentDelete;
+          delBtn.setAttribute('aria-label', dict.recentDelete);
+          delBtn.addEventListener('click', async (event) => {
+            event.stopPropagation();
+            await deleteRecentTrack(item.id);
+            await refreshLocalPersistence();
+          });
+
+          row.append(openBtn, delBtn);
+          frag.append(row);
+        }
+
+        recentList.replaceChildren(frag);
+        recentSection.hidden = false;
+      }
+
+      async function refreshLocalPersistence() {
+        const [draft, recent] = await Promise.all([
+          getEditorDraft().catch(() => null),
+          listRecentTracks().catch(() => []),
+        ]);
+        cachedDraft = draft;
+        cachedRecent = recent;
+        renderDraftBanner();
+        renderRecentList();
+      }
 
       function applyLang(lang) {
         currentLang = lang === 'en' ? 'en' : 'zh';
@@ -668,13 +1252,16 @@
           if (!key) return;
           const mobileKey = isMobilePlatform() ? `${key}Mobile` : '';
           if (mobileKey && dict[mobileKey]) node.textContent = dict[mobileKey];
-          else if (dict[key]) node.textContent = dict[key];
+          else if (typeof dict[key] === 'string') node.textContent = dict[key];
         });
+        renderDraftBanner();
+        renderRecentList();
       }
 
       themeToggle.addEventListener('click', () => {
         const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
         document.documentElement.dataset.theme = next;
+        if (themeColorMeta) themeColorMeta.setAttribute('content', next === 'dark' ? '#0a0c10' : '#ffffff');
         try { localStorage.setItem('tv_site_theme', next); } catch (_) {}
       });
 
@@ -683,6 +1270,17 @@
         try { localStorage.setItem('tv_site_lang', next); } catch (_) {}
         applyLang(next);
       });
+
+      function closeWorkspace() {
+        activeFrame = null;
+        pendingPayload = null;
+        hasWorkspaceHistory = false;
+        workspace.replaceChildren();
+        workspace.hidden = true;
+        landing.hidden = false;
+        document.title = STRINGS[currentLang].pageTitle;
+        void refreshLocalPersistence();
+      }
 
       function viewerThemeParam() {
         return document.documentElement.dataset.theme === 'dark' ? 'slate' : 'swiss';
@@ -696,16 +1294,6 @@
       function showLandingError(msg) {
         errorBanner.textContent = msg;
         errorBanner.hidden = false;
-      }
-
-      function closeWorkspace() {
-        activeFrame = null;
-        pendingPayload = null;
-        hasWorkspaceHistory = false;
-        workspace.replaceChildren();
-        workspace.hidden = true;
-        landing.hidden = false;
-        document.title = STRINGS[currentLang].pageTitle;
       }
 
       function mountIframe(src) {
@@ -846,7 +1434,7 @@
         closeWorkspace();
       });
 
-      function openLocalItems(items) {
+      function openLocalItems(items, { skipSaveRecent = false, isDraftRestore = false } = {}) {
         const valid = items.filter((item) => item && item.bytes && item.bytes.byteLength > 0 && ALLOWED_EXTS.has(extOf(item.name)));
         if (valid.length === 0) {
           showLandingError(STRINGS[currentLang].unsupported);
@@ -867,8 +1455,17 @@
             bytes: item.bytes,
           })),
         };
+        if (!skipSaveRecent && !isDraftRestore) {
+          void saveRecentTrack({
+            fileName: pendingPayload.fileName,
+            format: pendingPayload.format,
+            bytes: pendingPayload.bytes,
+            extraFiles: pendingPayload.extraFiles,
+          }).then(() => refreshLocalPersistence());
+        }
         document.title = `${pendingPayload.fileName} — ${STRINGS[currentLang].brandName}`;
-        const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0&ver=${VIEWER_VER}&r=${reqCounter}`;
+        const draftQuery = isDraftRestore ? '&draft=1' : '';
+        const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${draftQuery}&ver=${VIEWER_VER}&r=${reqCounter}`;
         mountIframe(src);
       }
 
@@ -946,8 +1543,155 @@
             items.push({ name: String(item.name || 'track.gpx'), bytes });
           }
           if (items.length > 0) openLocalItems(items);
+          return;
+        }
+
+        if (data.type === 'trailviewer:draft-save' && typeof data.xml === 'string' && data.xml.length > 0) {
+          void saveEditorDraft({
+            fileName: String(data.fileName || 'track.gpx'),
+            sourceFormat: String(data.sourceFormat || 'gpx'),
+            xml: data.xml,
+            savedAt: Number(data.savedAt) || Date.now(),
+            editCount: Number(data.editCount) || 1,
+          });
+          return;
+        }
+
+        if (data.type === 'trailviewer:draft-clear') {
+          void clearEditorDraft().then(() => {
+            cachedDraft = null;
+            renderDraftBanner();
+          });
         }
       });
+
+      draftRestoreBtn?.addEventListener('click', () => {
+        if (!cachedDraft || !cachedDraft.xml) return;
+        const baseName = String(cachedDraft.fileName || 'track.gpx').replace(/\.[^.]+$/, '');
+        const restoreName = `${baseName}.gpx`;
+        const bytes = new TextEncoder().encode(cachedDraft.xml);
+        openLocalItems([{ name: restoreName, bytes }], { skipSaveRecent: true, isDraftRestore: true });
+      });
+
+      draftDiscardBtn?.addEventListener('click', async () => {
+        await clearEditorDraft();
+        cachedDraft = null;
+        renderDraftBanner();
+      });
+
+      recentClearBtn?.addEventListener('click', async () => {
+        await clearRecentTracks();
+        cachedRecent = [];
+        renderRecentList();
+      });
+
+      // PWA install button (Android/Desktop Chrome/Edge via beforeinstallprompt, iOS Safari via guide sheet)
+      if (installBtn && !isStandalonePwa() && !isInAppBrowser()) {
+        if (isIosSafari()) {
+          installBtn.hidden = false;
+        }
+        window.addEventListener('beforeinstallprompt', (event) => {
+          event.preventDefault();
+          deferredInstallPrompt = event;
+          installBtn.hidden = false;
+        });
+        window.addEventListener('appinstalled', () => {
+          deferredInstallPrompt = null;
+          installBtn.hidden = true;
+        });
+        installBtn.addEventListener('click', async () => {
+          if (deferredInstallPrompt) {
+            const promptEvent = deferredInstallPrompt;
+            deferredInstallPrompt = null;
+            try {
+              await promptEvent.prompt();
+              const choice = await promptEvent.userChoice;
+              if (choice?.outcome === 'accepted') installBtn.hidden = true;
+            } catch (_) {
+              // Ignore prompt cancellation errors.
+            }
+            return;
+          }
+          if (isIosSafari() && iosGuideModal) {
+            iosGuideModal.hidden = false;
+          }
+        });
+      }
+
+      iosGuideCloseBtn?.addEventListener('click', () => {
+        if (iosGuideModal) iosGuideModal.hidden = true;
+      });
+      iosGuideModal?.addEventListener('click', (event) => {
+        if (event.target === iosGuideModal) iosGuideModal.hidden = true;
+      });
+
+      // PWA File Handling API: open tracks directly from OS Files app when installed as a PWA
+      if ('launchQueue' in window && window.launchQueue && typeof window.launchQueue.setConsumer === 'function') {
+        window.launchQueue.setConsumer(async (launchParams) => {
+          const handles = Array.isArray(launchParams?.files) ? launchParams.files : [];
+          if (handles.length === 0) return;
+          const files = [];
+          for (const handle of handles) {
+            try {
+              if (handle && typeof handle.getFile === 'function') {
+                files.push(await handle.getFile());
+              }
+            } catch (_) {
+              // Ignore individual unreadable file handles.
+            }
+          }
+          if (files.length > 0) void openFileList(files);
+        });
+      }
+
+      // Service Worker registration for offline app-shell & viewer core caching
+      function registerAppServiceWorker() {
+        if (!('serviceWorker' in navigator)) return;
+        const isSecure = window.location.protocol === 'https:'
+          || window.location.hostname === 'localhost'
+          || window.location.hostname === '127.0.0.1';
+        if (!isSecure) return;
+
+        let reloading = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (reloading) return;
+          reloading = true;
+          window.location.reload();
+        });
+
+        const showWaitingUpdate = (worker) => {
+          waitingSw = worker;
+          if (updateBanner) updateBanner.hidden = false;
+        };
+
+        navigator.serviceWorker.register('../sw.js', { scope: '../' })
+          .then((reg) => {
+            if (reg.waiting && navigator.serviceWorker.controller) {
+              showWaitingUpdate(reg.waiting);
+            }
+            reg.addEventListener('updatefound', () => {
+              const installing = reg.installing;
+              if (!installing) return;
+              installing.addEventListener('statechange', () => {
+                if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                  showWaitingUpdate(installing);
+                }
+              });
+            });
+          })
+          .catch(() => {});
+      }
+
+      updateApplyBtn?.addEventListener('click', () => {
+        if (waitingSw) {
+          waitingSw.postMessage({ type: 'SKIP_WAITING' });
+        } else {
+          window.location.reload();
+        }
+      });
+
+      window.addEventListener('online', syncOfflineChip);
+      window.addEventListener('offline', syncOfflineChip);
 
       pickBtn.addEventListener('click', () => fileInput.click());
       fileInput.addEventListener('change', () => {
@@ -993,6 +1737,9 @@
       });
 
       applyLang(currentLang);
+      syncOfflineChip();
+      void refreshLocalPersistence();
+      registerAppServiceWorker();
 
       // Quietly prewarm viewer core assets while user is choosing a file on the empty landing screen.
       const prewarmViewer = () => {

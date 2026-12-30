@@ -10,6 +10,7 @@ import { gradeAwareHikeSeconds } from './track-analysis.js';
 import { splitCount } from './split-analysis.js';
 import { coordinateTargets } from './coordinates.js';
 import { createTrackColorControl, savedTrackColor } from './track-color-control.js';
+import { notifyParentDraftClear, notifyParentDraftSave } from './web-bridge.js';
 import {
   abortEnterEditor,
   beginEnterEditor,
@@ -132,6 +133,84 @@ export function createEditorSession(deps) {
   let editorLoadPromise = null;
   /** @type {string | null} */
   let savedColorModeBeforeEdit = null;
+  /** @type {((parsed: any, opts?: any) => string) | null} */
+  let serializeDraftGpx = null;
+  /** @type {ReturnType<typeof setTimeout> | 0} */
+  let draftSaveTimer = 0;
+  let draftEditCount = 0;
+  /** @type {AbortController | null} */
+  let draftFlushLifecycle = null;
+
+  function sourceFormatOf(ctx) {
+    const clean = (ctx?.fileName || ctx?.src || '').split(/[?#]/)[0];
+    const match = clean.match(/\.(gpx|kml|kmz|fit|tcx|geojson)$/i);
+    return match ? match[1].toLowerCase() : 'gpx';
+  }
+
+  function flushDraftNow() {
+    if (hasQuickLookHost || !serializeDraftGpx || !editorStore?.isActive?.() || !editorStore?.isDirty?.()) {
+      return;
+    }
+    const current = editorStore.getCurrent?.();
+    const ctx = getContext();
+    if (!current || !ctx) return;
+    try {
+      const xml = serializeDraftGpx(current, { watchFriendly: false });
+      if (!xml) return;
+      notifyParentDraftSave({
+        fileName: ctx.fileName || 'track.gpx',
+        sourceFormat: sourceFormatOf(ctx),
+        xml,
+        savedAt: Date.now(),
+        editCount: Math.max(1, draftEditCount),
+      });
+    } catch {
+      // Ignore draft serialization errors.
+    }
+  }
+
+  function cancelDraftTimer({ clearRemote = false } = {}) {
+    if (draftSaveTimer) {
+      clearTimeout(draftSaveTimer);
+      draftSaveTimer = 0;
+    }
+    if (clearRemote && !hasQuickLookHost) {
+      draftEditCount = 0;
+      notifyParentDraftClear();
+    }
+  }
+
+  function scheduleDraftSave() {
+    if (hasQuickLookHost) return;
+    draftEditCount += 1;
+    if (draftSaveTimer) clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(() => {
+      draftSaveTimer = 0;
+      flushDraftNow();
+    }, 1500);
+  }
+
+  function attachDraftFlushGuards() {
+    if (hasQuickLookHost) return;
+    draftFlushLifecycle?.abort();
+    draftFlushLifecycle = new AbortController();
+    const flush = () => {
+      if (draftSaveTimer) {
+        clearTimeout(draftSaveTimer);
+        draftSaveTimer = 0;
+      }
+      flushDraftNow();
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flush();
+    }, { signal: draftFlushLifecycle.signal });
+    window.addEventListener('pagehide', flush, { signal: draftFlushLifecycle.signal });
+  }
+
+  function detachDraftFlushGuards() {
+    draftFlushLifecycle?.abort();
+    draftFlushLifecycle = null;
+  }
 
   function notifyEmbedEditorState(editing) {
     if (hasQuickLookHost) return;
@@ -158,14 +237,17 @@ export function createEditorSession(deps) {
             overlayMod,
             shellMod,
             opsMod,
+            gpxSerMod,
           ] = await Promise.all([
             import('./track-editor-store.js'),
             import('./editor-overlay.js'),
             import('./editor-shell.js'),
             import('./track-ops.js'),
+            import('./gpx-serializer.js'),
             ensureStylesheet('css/editor.css', { id: 'editor-stylesheet' }),
             ensureI18nDomain('editor'),
           ]);
+          serializeDraftGpx = gpxSerMod.serializeGpx;
           const ctx = getContext();
           if (!ctx) return;
           editorStore = storeMod.createTrackEditorStore({
@@ -194,9 +276,15 @@ export function createEditorSession(deps) {
               }
               getActiveTrackLayer()?.updateDistancePaths?.(nextParsed);
               editorShell?.refresh();
+              if (editorStore?.isDirty?.()) {
+                scheduleDraftSave();
+              }
             },
             onStateChange: (state) => {
               if (state.active) getPlaybackController()?.stop();
+              if (state.active && !state.dirty) {
+                cancelDraftTimer({ clearRemote: true });
+              }
               hostBridge.setEditorState(state.active);
               hostBridge.setEditorDirty(state.dirty);
             },
@@ -303,6 +391,8 @@ export function createEditorSession(deps) {
               }
             },
             onExit: ({ overwroteOriginal = false, savedInWeb = false, committed = null } = {}) => {
+              detachDraftFlushGuards();
+              cancelDraftTimer({ clearRemote: true });
               notifyEmbedEditorState(false);
               setViewMode(exitEditor(getViewMode()));
               let routeUpdated = false;
@@ -479,6 +569,7 @@ export function createEditorSession(deps) {
       hiddenBaseTrack = true;
       editorOverlay.setWaypointsVisible(waypointController?.visible?.() ?? true);
       editorShell.open({ parsed: source, initialTool, initialSubMode, cropRange });
+      attachDraftFlushGuards();
       notifyEmbedEditorState(true);
       requestAnimationFrame(() => {
         getMapViewController()?.refreshControls({ refitHome: true, revealFocus: false });

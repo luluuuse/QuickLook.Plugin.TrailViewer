@@ -190,6 +190,46 @@ async function syncSiteDemo({
     }
   }
 
+  // Stamp Service Worker version + precache lists so PWA offline cache always matches this build.
+  const swPath = path.join(root, 'site', 'sw.js');
+  if (fs.existsSync(swPath)) {
+    const coreViewerFiles = new Set([
+      'index.html',
+      'app.js',
+      'css/app.css',
+      'css/editor.css',
+      'assets/trailviewer-icon.svg',
+      'vendor/leaflet/leaflet.js',
+      'vendor/leaflet/leaflet.css',
+    ]);
+    const sortedRel = [...viewerStats.relFiles].sort();
+    const coreUrls = [
+      './app/',
+      './app/index.html',
+      './app/local-store.js',
+      './app/manifest.webmanifest',
+      './assets/trailviewer-icon.svg',
+      './assets/pwa/icon-192.png',
+      './assets/pwa/icon-512.png',
+      './assets/pwa/icon-maskable-512.png',
+      './assets/pwa/apple-touch-icon.png',
+      ...sortedRel.filter((rel) => coreViewerFiles.has(rel)).map((rel) => `./demo/viewer/${rel}`),
+    ];
+    const extraUrls = sortedRel
+      .filter((rel) => !coreViewerFiles.has(rel))
+      .map((rel) => `./demo/viewer/${rel}`);
+
+    const formatList = (items) => `[\n${items.map((u) => `  '${u}',`).join('\n')}\n]`;
+    const precacheBlock = `/* SW_PRECACHE_START */\nconst CORE_PRECACHE_URLS = ${formatList(coreUrls)};\n\nconst EXTRA_PRECACHE_URLS = ${formatList(extraUrls)};\n/* SW_PRECACHE_END */`;
+
+    const swBefore = fs.readFileSync(swPath, 'utf8');
+    let swAfter = swBefore.replace(/(const SW_VERSION = ')([^']+)(';)/, `$1${assetHash}$3`);
+    swAfter = swAfter.replace(/\/\* SW_PRECACHE_START \*\/[\s\S]*?\/\* SW_PRECACHE_END \*\//, precacheBlock);
+    if (swAfter !== swBefore) {
+      fs.writeFileSync(swPath, swAfter, 'utf8');
+    }
+  }
+
   const tracks = syncTracks(workspaceRoot, demoTracksDir);
   return { viewer: viewerStats, tracks };
 }

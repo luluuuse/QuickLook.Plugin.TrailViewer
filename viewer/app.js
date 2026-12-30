@@ -2510,6 +2510,9 @@ async function main() {
   const overlayScrollbars = installOverlayScrollbars();
   installViewerMessages(api, clipboardResult);
   document.body.classList.add('loaded');
+  if (!hasQuickLookHost && params.get('draft') === '1') {
+    setTimeout(() => showToast(t('mobile.draftRestored'), 4200), 250);
+  }
   if (!hasQuickLookHost) {
     let prewarmed3D = false;
     const prewarm3DAssets = (includeModule = false) => {

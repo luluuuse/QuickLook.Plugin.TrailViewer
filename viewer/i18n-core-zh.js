@@ -882,4 +882,5 @@ export default {
   'mobile.gpsUnsupported': '当前浏览器不支持定位功能',
   'mobile.gpsDenied': '未获得定位权限，请在浏览器设置中允许访问位置',
   'mobile.gpsFailed': '暂时无法获取定位，请检查手机定位开关或移步开阔处',
+  'mobile.draftRestored': '已恢复上次未保存的编辑草稿，可点编辑继续或直接导出',
 };

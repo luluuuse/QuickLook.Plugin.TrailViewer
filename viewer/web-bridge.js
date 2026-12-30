@@ -183,6 +183,59 @@ export function notifyParentOpenExternal(payload, win = window) {
 }
 
 /**
+ * Persists an unsaved editor draft (serialized GPX XML) to the same-origin `/app/` workbench shell
+ * so mobile users never lose edits when the browser tab is evicted in the background.
+ * @param {{ fileName: string, sourceFormat?: string, xml: string, savedAt?: number, editCount?: number }} payload
+ * @param {any} [win]
+ * @returns {boolean}
+ */
+export function notifyParentDraftSave(payload, win = window) {
+  const currentOrigin = String(win?.location?.origin || '');
+  const parentWindow = win?.parent || null;
+  if (!isAppShellFrame(win)) return false;
+  if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win) return false;
+  if (!payload || typeof payload.xml !== 'string' || !payload.xml) return false;
+  try {
+    parentWindow.postMessage({
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:draft-save',
+      fileName: String(payload.fileName || 'track.gpx'),
+      sourceFormat: String(payload.sourceFormat || 'gpx'),
+      xml: payload.xml,
+      savedAt: Number(payload.savedAt) || Date.now(),
+      editCount: Math.max(1, Number(payload.editCount) || 1),
+    }, currentOrigin);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Clears any stored unsaved editor draft in the same-origin `/app/` workbench shell
+ * (called after explicit save/export, reset/undo to clean, or discard on exit).
+ * @param {any} [win]
+ * @returns {boolean}
+ */
+export function notifyParentDraftClear(win = window) {
+  const currentOrigin = String(win?.location?.origin || '');
+  const parentWindow = win?.parent || null;
+  if (!isAppShellFrame(win)) return false;
+  if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win) return false;
+  try {
+    parentWindow.postMessage({
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:draft-clear',
+    }, currentOrigin);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Listens for mobile back-gesture requests from the same-origin parent shell (`/app/`),
  * letting the viewer close active overlays or show the dirty-editor exit guard before closing the workspace.
  * @param {() => boolean} handler Returns true if the back press was consumed inside the viewer.

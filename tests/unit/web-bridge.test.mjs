@@ -7,6 +7,8 @@ import {
   getWebBridgeMode,
   isAllowedBridgeEvent,
   normalizeBridgeCloudShare,
+  notifyParentDraftClear,
+  notifyParentDraftSave,
   notifyParentImageSheet,
   notifyParentOpenExternal,
   notifyParentOpenLocalFiles,
@@ -445,4 +447,27 @@ test('notifyParentImageSheet and notifyParentOpenExternal only delegate inside ?
   assert.equal(parent.posted.length, 2);
   assert.equal(parent.posted[0].data.type, 'trailviewer:open-image-sheet');
   assert.equal(parent.posted[1].data.type, 'trailviewer:open-external');
+});
+
+test('notifyParentDraftSave and notifyParentDraftClear only post inside ?app=1 workbench shell', () => {
+  const parent = createMockWindow('https://wtod.tech');
+  const demoWin = createMockWindow('https://wtod.tech', parent);
+  demoWin.location.search = '?demo=wugongshan';
+
+  assert.equal(notifyParentDraftSave({ fileName: 'a.gpx', xml: '<gpx/>' }, demoWin), false);
+  assert.equal(notifyParentDraftClear(demoWin), false);
+  assert.equal(parent.posted.length, 0);
+
+  const appWin = createMockWindow('https://wtod.tech', parent);
+  appWin.location.search = '?app=1&mode=local';
+
+  assert.equal(notifyParentDraftSave({ fileName: 'a.gpx', xml: '' }, appWin), false);
+  assert.equal(notifyParentDraftSave({ fileName: 'wutai.kml', sourceFormat: 'kml', xml: '<gpx/>', editCount: 3 }, appWin), true);
+  assert.equal(notifyParentDraftClear(appWin), true);
+  assert.equal(parent.posted.length, 2);
+  assert.equal(parent.posted[0].data.type, 'trailviewer:draft-save');
+  assert.equal(parent.posted[0].data.fileName, 'wutai.kml');
+  assert.equal(parent.posted[0].data.sourceFormat, 'kml');
+  assert.equal(parent.posted[0].data.editCount, 3);
+  assert.equal(parent.posted[1].data.type, 'trailviewer:draft-clear');
 });

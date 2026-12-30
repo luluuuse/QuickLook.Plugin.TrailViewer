@@ -882,4 +882,5 @@ export default {
   'mobile.gpsUnsupported': 'Geolocation is not supported in this browser',
   'mobile.gpsDenied': 'Location permission denied. Allow location access in browser settings.',
   'mobile.gpsFailed': 'Unable to determine your location right now',
+  'mobile.draftRestored': 'Restored your unsaved editor draft — edit further or export anytime',
 };
