@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0c10">
+  <meta name="color-scheme" id="colorSchemeMeta" content="only light">
+  <meta name="theme-color" id="themeColorMeta" content="#ffffff">
   <title>一瞥山 · 在线轨迹工作台 — TrailViewer</title>
   <meta name="description" content="一瞥山在线轨迹工作台：100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <link rel="canonical" href="https://wtod.tech/app/">
@@ -15,7 +14,7 @@
   <meta property="og:description" content="100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <meta property="og:url" content="https://wtod.tech/app/">
   <link rel="icon" href="../assets/trailviewer-icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="manifest" href="./manifest.webmanifest?v=7240c253">
   <link rel="apple-touch-icon" sizes="180x180" href="../assets/pwa/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -23,28 +22,57 @@
   <meta name="mobile-web-app-capable" content="yes">
   <script>
     (function () {
+      if (window.location.pathname === '/app') {
+        window.location.replace('/app/' + window.location.search + window.location.hash);
+        return;
+      }
       function applyChrome(dark, color) {
         try {
-          var resolvedColor = color || (dark ? '#0a0c10' : '#ffffff');
-          var metas = document.querySelectorAll('meta[name="theme-color"]');
-          for (var i = 0; i < metas.length; i += 1) metas[i].remove();
-          var meta = document.createElement('meta');
-          meta.name = 'theme-color';
-          meta.content = resolvedColor;
-          document.head.appendChild(meta);
+          var isDark = Boolean(dark);
+          var resolvedColor = color || (isDark ? '#0a0c10' : '#ffffff');
+          var scheme = isDark ? 'dark' : 'only light';
+          document.documentElement.style.colorScheme = scheme;
+          var cs = document.getElementById('colorSchemeMeta');
+          if (cs) cs.setAttribute('content', scheme);
+          var tc = document.getElementById('themeColorMeta');
+          if (tc) tc.setAttribute('content', resolvedColor);
+        } catch (_) {}
+      }
+      function syncThemeFromStorage() {
+        try {
+          var saved = localStorage.getItem('tv_site_theme');
+          var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          applyChrome(dark, dark ? '#0a0c10' : '#ffffff');
+          var lang = localStorage.getItem('tv_site_lang');
+          if (lang === 'en' || lang === 'zh') {
+            document.documentElement.lang = lang;
+          }
         } catch (_) {}
       }
       window.__tvApplySystemChrome = applyChrome;
-      try {
-        var saved = localStorage.getItem('tv_site_theme');
-        var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        applyChrome(dark, dark ? '#0a0c10' : '#ffffff');
-        var lang = localStorage.getItem('tv_site_lang');
-        if (lang === 'en' || lang === 'zh') {
-          document.documentElement.lang = lang;
+      window.__tvSyncLandingTheme = syncThemeFromStorage;
+      syncThemeFromStorage();
+      document.addEventListener('DOMContentLoaded', function () {
+        var btn = document.getElementById('themeToggle');
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          applyChrome(next === 'dark', next === 'dark' ? '#0a0c10' : '#ffffff');
+          try { localStorage.setItem('tv_site_theme', next); } catch (_) {}
+        });
+      });
+      window.addEventListener('pageshow', function () {
+        var ws = document.getElementById('workspace');
+        if (!ws || ws.hidden) syncThemeFromStorage();
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          var ws = document.getElementById('workspace');
+          if (!ws || ws.hidden) syncThemeFromStorage();
         }
-      } catch (_) {}
+      });
     })();
   </script>
   <style>
@@ -1043,7 +1071,7 @@
 
       const BRIDGE_CHANNEL = 'trailviewer-bridge';
       const BRIDGE_VERSION = 1;
-      const VIEWER_VER = '9c0de6fc';
+      const VIEWER_VER = '5f56aa97';
       const ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
 
       const STRINGS = {
@@ -1125,7 +1153,6 @@
       const fileInput = document.getElementById('fileInput');
       const pickBtn = document.getElementById('pickBtn');
       const errorBanner = document.getElementById('errorBanner');
-      const themeToggle = document.getElementById('themeToggle');
       const langToggle = document.getElementById('langToggle');
       const inappBanner = document.getElementById('inappBanner');
       const inappBannerClose = document.getElementById('inappBannerClose');
@@ -1321,13 +1348,6 @@
         const dark = document.documentElement.dataset.theme === 'dark';
         window.__tvApplySystemChrome?.(dark, dark ? '#0a0c10' : '#ffffff');
       }
-
-      themeToggle.addEventListener('click', () => {
-        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-        document.documentElement.dataset.theme = next;
-        syncLandingChrome();
-        try { localStorage.setItem('tv_site_theme', next); } catch (_) {}
-      });
 
       langToggle.addEventListener('click', () => {
         const next = currentLang === 'zh' ? 'en' : 'zh';

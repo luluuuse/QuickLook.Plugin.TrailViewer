@@ -7,12 +7,13 @@
        a waypoint may point at any https image, so img-src is open to https and to nothing else. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' blob: https:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" id="viewerColorScheme" content="only light">
   <title>Track viewer</title>
   <link rel="icon" type="image/svg+xml" href="assets/trailviewer-icon.svg">
   <link rel="preconnect" href="https://s3.amazonaws.com" crossorigin>
-  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=9c0de6fc">
-  <link rel="stylesheet" href="css/app.css?v=9c0de6fc">
-  <link rel="modulepreload" href="app.js?v=9c0de6fc">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=5f56aa97">
+  <link rel="stylesheet" href="css/app.css?v=5f56aa97">
+  <link rel="modulepreload" href="app.js?v=5f56aa97">
   <link rel="modulepreload" href="chunks/chunk-2LEHG5FW.js">
   <link rel="modulepreload" href="chunks/chunk-4JFDJL3S.js">
   <link rel="modulepreload" href="chunks/chunk-54FGUHH5.js">
@@ -38,7 +39,7 @@
   <link rel="modulepreload" href="chunks/chunk-SIVMLHEK.js">
   <link rel="modulepreload" href="chunks/chunk-SOU43FUP.js">
   <link rel="modulepreload" href="chunks/chunk-X2YIIJ4P.js">
-  <script src="vendor/leaflet/leaflet.js?v=9c0de6fc"></script>
+  <script src="vendor/leaflet/leaflet.js?v=5f56aa97"></script>
 </head>
 <body>
   <div id="map"></div>
@@ -51,6 +52,6 @@
   <section id="profile" hidden></section>
   <div id="message" role="alert" hidden></div>
   <div id="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
-  <script type="module" src="app.js?v=9c0de6fc"></script>
+  <script type="module" src="app.js?v=5f56aa97"></script>
 </body>
 </html>

@@ -69,11 +69,22 @@ export function getGlassTint(tone) {
   return activeGlassTint[normalizeTone(tone)];
 }
 
+const LIGHT_THEMES = new Set(['swiss', 'nordic']);
+
+function syncViewerColorScheme(theme, mapTone) {
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+  const isLight = LIGHT_THEMES.has(theme) || (theme === 'ios' && mapTone === 'light');
+  const scheme = isLight ? 'only light' : 'dark';
+  const meta = document.getElementById('viewerColorScheme');
+  if (meta) meta.setAttribute('content', scheme);
+}
+
 /** @param {'light' | 'dark' | string | null} [toneOverride] */
 export function syncGlassTint(toneOverride = null) {
   if (typeof document === 'undefined' || !document.documentElement) return;
   const tone = normalizeTone(toneOverride || document.documentElement.dataset.mapTone || 'dark');
   document.documentElement.style.setProperty('--lg-tint-scale', formatGlassTint(activeGlassTint[tone]));
+  syncViewerColorScheme(activeTheme, tone);
 }
 
 /** @param {string} theme */

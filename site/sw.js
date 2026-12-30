@@ -3,7 +3,7 @@
 // Offline App-Shell & Viewer Core Service Worker for https://wtod.tech/app/
 // SW_VERSION and PRECACHE lists are stamped automatically by scripts/sync-site-demo.cjs.
 
-const SW_VERSION = '9c0de6fc';
+const SW_VERSION = '7240c253';
 const CACHE_PREFIX = 'trailviewer-app-';
 const CACHE_NAME = `${CACHE_PREFIX}${SW_VERSION}`;
 
@@ -124,7 +124,11 @@ const EXTRA_PRECACHE_URLS = [
 /* SW_PRECACHE_END */
 
 function isAppShellPath(pathname) {
-  return pathname === '/app' || pathname === '/app/' || pathname === '/app/index.html';
+  return pathname === '/app/' || pathname === '/app/index.html';
+}
+
+function isNetworkFirstAsset(pathname) {
+  return pathname === '/app/manifest.webmanifest';
 }
 
 function isCacheableAppAsset(pathname) {
@@ -196,15 +200,37 @@ async function networkFirstHtml(request) {
     });
     const res = await Promise.race([networkPromise, timeoutPromise]);
     if (res && res.ok) {
+      cache.put(new Request('./app/'), res.clone()).catch(() => {});
       cache.put(new Request('./app/index.html'), res.clone()).catch(() => {});
       return res;
     }
   } catch {
     // Fall through to cached offline shell.
   }
-  const cached = await cache.match(request, { ignoreSearch: true })
-    || await cache.match('./app/index.html', { ignoreSearch: true })
-    || await cache.match('./app/', { ignoreSearch: true });
+  const cached = await cache.match('./app/index.html', { ignoreSearch: true })
+    || await cache.match('./app/', { ignoreSearch: true })
+    || await cache.match(request, { ignoreSearch: true });
+  if (cached) return cached;
+  return fetch(request);
+}
+
+async function networkFirstAsset(request) {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    const networkPromise = fetch(request);
+    const timeoutPromise = new Promise((_, reject) => {
+      setTimeout(() => reject(new Error('network-timeout')), 3500);
+    });
+    const res = await Promise.race([networkPromise, timeoutPromise]);
+    if (res && res.ok && res.type === 'basic') {
+      const url = new URL(request.url);
+      cache.put(new Request(`${url.origin}${url.pathname}`), res.clone()).catch(() => {});
+      return res;
+    }
+  } catch {
+    // Fall through to cached offline manifest.
+  }
+  const cached = await cache.match(request, { ignoreSearch: true });
   if (cached) return cached;
   return fetch(request);
 }
@@ -236,8 +262,18 @@ self.addEventListener('fetch', (event) => {
   // Never intercept cross-origin map tiles, weather APIs, or cloud services.
   if (url.origin !== self.location.origin) return;
 
+  if (url.pathname === '/app') {
+    event.respondWith(Promise.resolve(Response.redirect(`${url.origin}/app/${url.search}`, 301)));
+    return;
+  }
+
   if (isAppShellPath(url.pathname)) {
     event.respondWith(networkFirstHtml(request));
+    return;
+  }
+
+  if (isNetworkFirstAsset(url.pathname)) {
+    event.respondWith(networkFirstAsset(request));
     return;
   }
 

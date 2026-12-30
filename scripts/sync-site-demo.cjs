@@ -175,15 +175,37 @@ async function syncSiteDemo({
   viewerStats.assetHash = assetHash;
   viewerStats.stampedFiles = stampedFiles;
 
-  // Keep site shell VIEWER_VER aligned with the built viewer asset hash so dev->web deploys
-  // never serve stale cached iframe HTML on returning mobile browsers.
+  // Compute a combined SW version hash from viewer assets + /app/ shell files so edits to
+  // site/app/index.html, local-store.js, or manifest.webmanifest always rotate the SW cache.
+  const swHash = crypto.createHash('sha256');
+  swHash.update(assetHash);
+  swHash.update('\0');
+  for (const relApp of ['site/app/index.html', 'site/app/local-store.js', 'site/app/manifest.webmanifest']) {
+    const absApp = path.join(root, relApp);
+    if (!fs.existsSync(absApp)) continue;
+    const rawApp = fs.readFileSync(absApp, 'utf8')
+      .replace(/\r\n/g, '\n')
+      .replace(/(const VIEWER_VER = ')([^']+)(';)/, '$1__VER__$3')
+      .replace(/(manifest\.webmanifest\?v=)([0-9a-f]+)/, '$1__SWVER__');
+    swHash.update(relApp);
+    swHash.update('\0');
+    swHash.update(rawApp);
+    swHash.update('\0');
+  }
+  const swVersion = swHash.digest('hex').slice(0, 8);
+
+  // Keep site shell VIEWER_VER and cache-busted manifest link aligned with the built hashes.
   for (const relShell of ['site/app/index.html', 'site/app.js']) {
     const shellPath = path.join(root, relShell);
     if (!fs.existsSync(shellPath)) continue;
     const before = fs.readFileSync(shellPath, 'utf8');
-    const after = before.replace(
+    let after = before.replace(
       /(const VIEWER_VER = ')([^']+)(';)/,
       `$1${assetHash}$3`,
+    );
+    after = after.replace(
+      /(manifest\.webmanifest(?:\?v=[0-9a-f]+)?)/,
+      `manifest.webmanifest?v=${swVersion}`,
     );
     if (after !== before) {
       fs.writeFileSync(shellPath, after, 'utf8');
@@ -223,7 +245,7 @@ async function syncSiteDemo({
     const precacheBlock = `/* SW_PRECACHE_START */\nconst CORE_PRECACHE_URLS = ${formatList(coreUrls)};\n\nconst EXTRA_PRECACHE_URLS = ${formatList(extraUrls)};\n/* SW_PRECACHE_END */`;
 
     const swBefore = fs.readFileSync(swPath, 'utf8');
-    let swAfter = swBefore.replace(/(const SW_VERSION = ')([^']+)(';)/, `$1${assetHash}$3`);
+    let swAfter = swBefore.replace(/(const SW_VERSION = ')([^']+)(';)/, `$1${swVersion}$3`);
     swAfter = swAfter.replace(/\/\* SW_PRECACHE_START \*\/[\s\S]*?\/\* SW_PRECACHE_END \*\//, precacheBlock);
     if (swAfter !== swBefore) {
       fs.writeFileSync(swPath, swAfter, 'utf8');

@@ -49,13 +49,13 @@ test('local-store pure helpers compute sizes, dedup IDs, eviction, and relative 
   assert.equal(formatRelativeTime(now - 26 * 3600_000, now, 'en'), 'Yesterday');
 });
 
-test('PWA manifest declares fullscreen mode, clean app name, valid icon assets, and all 6 trail file handlers', () => {
+test('PWA manifest declares standalone mode, clean app name, valid icon assets, and all 6 trail file handlers', () => {
   const manifestPath = path.join(ROOT, 'site', 'app', 'manifest.webmanifest');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
   assert.equal(manifest.name, '一瞥山');
   assert.equal(manifest.short_name, '一瞥山');
-  assert.equal(manifest.display, 'fullscreen');
+  assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './?source=pwa');
   assert.equal(manifest.scope, '../');
   assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 3);
@@ -77,14 +77,14 @@ test('PWA manifest declares fullscreen mode, clean app name, valid icon assets, 
   }
 });
 
-test('Service Worker cache version matches /app/ VIEWER_VER and every precached file exists', () => {
+test('Service Worker cache version matches /app/ manifest stamp and every precached file exists', () => {
   const appHtml = fs.readFileSync(path.join(ROOT, 'site', 'app', 'index.html'), 'utf8');
   const swText = fs.readFileSync(path.join(ROOT, 'site', 'sw.js'), 'utf8');
 
-  const appVer = appHtml.match(/const VIEWER_VER = '([^']+)';/)?.[1];
+  const manifestVer = appHtml.match(/manifest\.webmanifest\?v=([0-9a-f]+)/)?.[1];
   const swVer = swText.match(/const SW_VERSION = '([^']+)';/)?.[1];
-  assert.ok(appVer && swVer, 'Expected VIEWER_VER and SW_VERSION constants');
-  assert.equal(swVer, appVer, 'SW_VERSION must stay synced with /app/ VIEWER_VER');
+  assert.ok(manifestVer && swVer, 'Expected cache-busted manifest link and SW_VERSION constants');
+  assert.equal(swVer, manifestVer, 'SW_VERSION must stay synced with /app/ manifest cache-bust version');
 
   const urls = Array.from(swText.matchAll(/'(\.\/[^']+)'/g), (m) => m[1]);
   assert.ok(urls.length >= 20, `Expected full precache URL list in site/sw.js, got ${urls.length}`);
