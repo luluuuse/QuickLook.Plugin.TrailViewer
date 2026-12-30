@@ -1828,7 +1828,27 @@ body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right {
   flex-wrap: nowrap;
   align-items: flex-end;
   gap: 8px;
-  z-index: var(--z-floating-panel);
+  /* Must stay above .leaflet-bottom (1000) so open menus/toolbox never render behind scale & attribution. */
+  z-index: var(--z-toast);
+}
+
+body.mobile-hud:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) #map .leaflet-top.leaflet-right > .layer-switch > .layer-menu-toggle,
+body.mobile-hud:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) #map .leaflet-top.leaflet-right > .map3d-switch,
+body.mobile-hud:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) #map .leaflet-top.leaflet-right > .pins-switch {
+  opacity: 0;
+  pointer-events: none;
 }
 
 body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .leaflet-control {
@@ -1924,8 +1944,11 @@ body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .pins-switch 
 body.mobile-hud:not(.is-editing) .layer-source-menu,
 body.mobile-hud:not(.is-editing) .waypoint-overview {
   top: var(--floating-panel-top);
+  left: 10px;
   right: 10px;
-  width: min(340px, calc(100vw - 20px));
+  width: auto;
+  max-width: none;
+  max-height: calc(var(--vh-full) - var(--floating-panel-top) - var(--profile-height, 0px) - 20px - var(--safe-bottom));
   z-index: calc(var(--z-toast) + 20);
 }
 

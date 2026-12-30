@@ -1,6 +1,7 @@
 // Mobile & in-app browser compatibility helpers for browser-mode (/app/ and embedded) usage.
 
 export const TRACK_EXTENSIONS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
+const ANDROID_DOC_ACCEPT = 'application/*,text/*,.gpx,.kml,.kmz,.fit,.tcx,.geojson';
 
 /**
  * Returns the lowercase file extension without a leading dot, or empty string.
@@ -43,9 +44,20 @@ export function isInAppBrowser(nav = typeof navigator !== 'undefined' ? navigato
 }
 
 /**
+ * Detects Android / HarmonyOS devices so file pickers can exclude camera intents while keeping trail files selectable.
+ * @param {{ userAgent?: string } | null} [nav]
+ * @returns {boolean}
+ */
+function isAndroidPlatform(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  return /Android|HarmonyOS/i.test(String(nav?.userAgent || ''));
+}
+
+/**
  * Configures a track `<input type="file">`.
- * Desktop keeps `accept` filtering; mobile omits `accept` because iOS Files and several Android
- * file pickers gray out `.fit`, `.gpx`, `.kml`, and `.tcx` files whose MIME types are unregistered.
+ * - Desktop keeps exact extension/MIME filtering.
+ * - Android / HarmonyOS uses `application/*,text/*` + extensions so the OS opens the Files app directly
+ *   (skipping Camera / Camcorder intents) without graying out `.fit`/`.gpx`/`.kml`/`.tcx`.
+ * - iOS / iPadOS omits `accept` because iOS Files grays out unregistered trail extensions when `accept` is set.
  * @param {HTMLInputElement} input
  * @param {string} desktopAccept
  * @param {{ userAgent?: string } | null} [nav]
@@ -58,7 +70,11 @@ export function configureTrackFileInput(
   win = typeof window !== 'undefined' ? window : null,
 ) {
   if (!input) return;
-  if (isMobilePlatform(nav, win)) {
+  if (isAndroidPlatform(nav)) {
+    input.accept = desktopAccept && !desktopAccept.includes('.fit')
+      ? `application/*,text/*,${desktopAccept}`
+      : ANDROID_DOC_ACCEPT;
+  } else if (isMobilePlatform(nav, win)) {
     input.removeAttribute('accept');
   } else if (desktopAccept) {
     input.accept = desktopAccept;

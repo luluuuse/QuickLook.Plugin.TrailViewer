@@ -538,14 +538,18 @@
       const inappBanner = document.getElementById('inappBanner');
       const inappBannerClose = document.getElementById('inappBannerClose');
 
+      const isAndroidPlatform = () => /Android|HarmonyOS/i.test(navigator.userAgent || '');
       const isMobilePlatform = () => {
         if (/iPhone|iPad|iPod|Android|Mobile|HarmonyOS/i.test(navigator.userAgent || '')) return true;
         try { return Boolean(window.matchMedia('(pointer: coarse)').matches); } catch (_) { return false; }
       };
       const isInAppBrowser = () => /MicroMessenger|QQ\/|MQQBrowser/i.test(navigator.userAgent || '');
 
-      if (isMobilePlatform()) {
-        // iOS Files and several Android file pickers gray out .fit/.gpx/.tcx when accept is set.
+      if (isAndroidPlatform()) {
+        // Exclude image/video so Android jumps straight to Files instead of offering Camera/Camcorder.
+        fileInput.accept = 'application/*,text/*,.gpx,.kml,.kmz,.fit,.tcx,.geojson';
+      } else if (isMobilePlatform()) {
+        // iOS Files grays out .fit/.gpx/.tcx when accept is set.
         fileInput.removeAttribute('accept');
       }
       if (inappBanner && isInAppBrowser()) {

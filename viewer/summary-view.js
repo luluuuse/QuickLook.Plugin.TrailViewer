@@ -116,10 +116,22 @@ export function createSummaryView({
     box.classList.toggle('narrow-expanded', narrowExpanded);
     box.classList.toggle('desktop-collapsed', desktopCollapsed);
 
+    const formatCompactDuration = (seconds) => {
+      const totalMin = Math.max(1, Math.round(seconds / 60));
+      const days = Math.floor(totalMin / 1440);
+      const hours = Math.floor((totalMin % 1440) / 60);
+      const mins = totalMin % 60;
+      if (days > 0) return hours > 0 ? `${days}d${hours}h` : `${days}d`;
+      if (hours > 0) return mins > 0 ? `${hours}h${mins}m` : `${hours}h`;
+      return `${mins}m`;
+    };
+    const mobileCompactPill = document.body.classList.contains('mobile-hud');
     const pillParts = [];
     if (summary.distanceMeters > 0) pillParts.push(formatDistance(summary.distanceMeters));
     if (elevations && summary.elevation) pillParts.push(`+${formatElevation(elevations.ascent)}`);
-    if (summary.durationSeconds !== null) pillParts.push(formatDuration(summary.durationSeconds));
+    if (summary.durationSeconds !== null) {
+      pillParts.push(mobileCompactPill ? formatCompactDuration(summary.durationSeconds) : formatDuration(summary.durationSeconds));
+    }
     const pillButton = el('button', 'info-narrow-pill');
     pillButton.type = 'button';
     const syncPill = () => {

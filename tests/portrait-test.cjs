@@ -353,6 +353,52 @@ async function main() {
     return s && pr ? { sBottom: Math.round(s.bottom), pTop: Math.round(pr.top), ok: s.bottom <= pr.top } : null;
   });
   check('mobile touch splits sheet expands cleanly above profile', Boolean(splitsExpanded?.ok), JSON.stringify(splitsExpanded));
+  await touchPage.locator('.profile-mobile-splits').click();
+  await waitForLayout(touchPage);
+
+  // Verify toolbox is full-width, hides desktop-only update/help/disabled attachments, and fades scale, attribution & right rail.
+  await touchPage.locator('.toolbox-switch > button').click();
+  await touchPage.waitForSelector('#toolbox-panel:not([hidden])', { timeout: 10000 });
+  await touchPage.evaluate(() => Promise.all(
+    (document.getElementById('toolbox-panel')?.getAnimations() || []).map((a) => a.finished.catch(() => {})),
+  ));
+  await waitForLayout(touchPage);
+  const mobileToolboxCheck = await touchPage.evaluate(() => {
+    const panel = document.getElementById('toolbox-panel')?.getBoundingClientRect();
+    const bottomOpacity = getComputedStyle(document.querySelector('#map .leaflet-bottom')).opacity;
+    const attribEl = document.querySelector('.map-attrib-pill');
+    const attribHidden = !attribEl || getComputedStyle(attribEl).opacity === '0';
+    const locateOpacity = getComputedStyle(document.querySelector('#map .locate-switch:not(.web-local-open-control)')).opacity;
+    const updateHidden = getComputedStyle(document.querySelector('.toolbox-version-btn')).display === 'none';
+    const helpHidden = getComputedStyle(document.querySelector('.toolbox-help')).display === 'none';
+    return {
+      left: panel ? Math.round(panel.left) : -1,
+      right: panel ? Math.round(panel.right) : -1,
+      bottomHidden: bottomOpacity === '0',
+      attribHidden,
+      railHidden: locateOpacity === '0',
+      updateHidden,
+      helpHidden,
+    };
+  });
+  check('mobile touch toolbox is full-width, hides desktop-only items, and suppresses scale/rail bleed',
+    mobileToolboxCheck.left === 10 && mobileToolboxCheck.right === 380
+      && mobileToolboxCheck.bottomHidden && mobileToolboxCheck.attribHidden && mobileToolboxCheck.railHidden
+      && mobileToolboxCheck.updateHidden && mobileToolboxCheck.helpHidden,
+    JSON.stringify(mobileToolboxCheck));
+  await touchPage.locator('.toolbox-close').click();
+  await waitForLayout(touchPage);
+
+  // Verify expanded summary card hides flanking top-bar buttons to prevent bleed-through.
+  await touchPage.locator('.info-narrow-pill').click();
+  await waitForLayout(touchPage);
+  const summaryExpandedCheck = await touchPage.evaluate(() => ({
+    openHidden: getComputedStyle(document.querySelector('#map .web-local-open-control')).opacity === '0',
+    toolsHidden: getComputedStyle(document.querySelector('#map .toolbox-switch')).opacity === '0',
+  }));
+  check('mobile touch expanded summary hides flanking top-bar buttons',
+    summaryExpandedCheck.openHidden && summaryExpandedCheck.toolsHidden,
+    JSON.stringify(summaryExpandedCheck));
   await touchCtx.close();
 
   if (shot) await page.screenshot({ path: shot });

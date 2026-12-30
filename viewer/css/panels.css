@@ -3101,7 +3101,45 @@ body.mobile-hud:not(.is-editing) #info.narrow-expanded {
   max-height: calc(var(--vh-full) - var(--profile-height, 0px) - 82px - var(--safe-top) - var(--safe-bottom));
   overflow: auto;
   overscroll-behavior: contain;
+  background-color: var(--panel-solid);
   z-index: calc(var(--z-toast) + 25);
+}
+
+body.mobile-hud:not(.is-editing):has(#info.narrow-expanded) #map .web-local-open-control,
+body.mobile-hud:not(.is-editing):has(#info.narrow-expanded) #map .waypoint-overview-switch,
+body.mobile-hud:not(.is-editing):has(#info.narrow-expanded) #map .toolbox-switch {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Hide desktop-only keyboard shortcut badges on touch mobile HUD */
+body.mobile-hud .control-key {
+  display: none !important;
+}
+
+/* When any full-width mobile panel is open, hide map scale/attribution and right rail to prevent visual bleed */
+body.mobile-hud:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) #map .leaflet-bottom,
+body.mobile-hud:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) .map-attrib-pill,
+body.mobile-hud:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) #map .locate-switch:not(.web-local-open-control),
+body.mobile-hud:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) #map .compass-switch {
+  opacity: 0;
+  pointer-events: none;
 }
 
 body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-left {

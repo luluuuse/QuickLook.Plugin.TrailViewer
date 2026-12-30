@@ -2841,7 +2841,24 @@ body.mobile-hud .toolbox-track-color:not([hidden]) {
 
 body.mobile-hud:not(.is-editing) .toolbox-panel {
   top: var(--floating-panel-top);
+  left: 10px;
   right: 10px;
-  width: min(304px, calc(100vw - 20px));
+  width: auto;
+  max-width: none;
+  box-sizing: border-box;
+  max-height: calc(var(--vh-full) - var(--floating-panel-top) - var(--profile-height, 0px) - 20px - var(--safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: calc(var(--z-toast) + 20);
+}
+
+/* Hide desktop-only updater, unavailable host attachment export, and keyboard shortcut help on mobile web */
+body.mobile-hud .toolbox-help,
+body.mobile-hud .toolbox-version-btn,
+body.mobile-hud .toolbox-action[data-tool="attachments"]:disabled {
+  display: none !important;
+}
+
+body.mobile-hud .toolbox-version-bar {
+  justify-content: flex-start;
 }

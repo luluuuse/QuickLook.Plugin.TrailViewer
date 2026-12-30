@@ -34,9 +34,9 @@ test('isInAppBrowser detects WeChat and QQ webviews', () => {
   assert.equal(isInAppBrowser({ userAgent: 'Mozilla/5.0 (iPhone) Version/18.0 Mobile/15E148 Safari/604.1' }), false);
 });
 
-test('configureTrackFileInput keeps accept on desktop and removes it on mobile', () => {
+test('configureTrackFileInput adapts accept per platform (iOS omits, Android excludes media, desktop keeps exact)', () => {
   let removed = false;
-  const fakeInput = /** @type {any} */ ({
+  const iosInput = /** @type {any} */ ({
     accept: '.gpx,.kml',
     removeAttribute(attr) {
       if (attr === 'accept') {
@@ -46,13 +46,27 @@ test('configureTrackFileInput keeps accept on desktop and removes it on mobile',
     },
   });
   configureTrackFileInput(
-    fakeInput,
+    iosInput,
     '.gpx,.kml,.fit',
     { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' },
     null,
   );
   assert.equal(removed, true);
-  assert.equal(fakeInput.accept, '');
+  assert.equal(iosInput.accept, '');
+
+  const androidInput = /** @type {any} */ ({
+    accept: '',
+    removeAttribute() { throw new Error('Android should set document accept rather than removing it'); },
+  });
+  configureTrackFileInput(
+    androidInput,
+    '.gpx,.kml,.fit',
+    { userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9)' },
+    null,
+  );
+  assert.equal(androidInput.accept.includes('application/*,text/*'), true);
+  assert.equal(androidInput.accept.includes('image/'), false);
+  assert.equal(androidInput.accept.includes('video/'), false);
 
   const desktopInput = /** @type {any} */ ({
     accept: '',
