@@ -495,6 +495,51 @@ async function main() {
   await touchPage.locator('.editor-mobile-save-head .editor-btn').click();
   await waitForLayout(touchPage);
 
+  // Verify Crop -> Append renders full height (not collapsed) and hides profile outside Profile Crop.
+  await touchPage.locator('.editor-drawer .editor-segmented-tab').nth(2).click();
+  await waitForLayout(touchPage);
+  const appendCheck = await touchPage.evaluate(() => {
+    const appendBox = document.querySelector('.editor-append-box')?.getBoundingClientRect();
+    const section = document.querySelector('.editor-drawer-section');
+    const profileEl = document.getElementById('profile');
+    return {
+      appendHeight: appendBox ? Math.round(appendBox.height) : 0,
+      sectionScrollable: section ? getComputedStyle(section).overflowY === 'auto' : false,
+      profileHidden: !profileEl || getComputedStyle(profileEl).display === 'none',
+    };
+  });
+  check('mobile touch editor append tab renders full height, scrolls cleanly, and hides profile',
+    appendCheck.appendHeight >= 90 && appendCheck.sectionScrollable && appendCheck.profileHidden,
+    JSON.stringify(appendCheck));
+
+  // Verify Waypoint Option A two-level list/detail view with lightweight snap bar (no double segmented tabs).
+  await touchPage.locator('.editor-rail-btn').nth(4).click();
+  await waitForLayout(touchPage);
+  const wptListCheck = await touchPage.evaluate(() => {
+    const segGroups = document.querySelectorAll('.editor-drawer .editor-segmented-tabs').length;
+    const hasSnapBar = Boolean(document.querySelector('.editor-wpt-snap-bar'));
+    const hasList = Boolean(document.querySelector('.editor-wpt-list'));
+    const hasForm = Boolean(document.querySelector('.editor-wpt-form'));
+    const profileHidden = getComputedStyle(document.getElementById('profile')).display === 'none';
+    return { segGroups, hasSnapBar, hasList, hasForm, profileHidden };
+  });
+  check('mobile touch waypoint editor opens clean list view with single tab bar and hidden profile',
+    wptListCheck.segGroups === 1 && wptListCheck.hasSnapBar && wptListCheck.hasList
+      && !wptListCheck.hasForm && wptListCheck.profileHidden,
+    JSON.stringify(wptListCheck));
+  await touchPage.locator('.editor-wpt-list .editor-list-row').first().click();
+  await waitForLayout(touchPage);
+  const wptDetailCheck = await touchPage.evaluate(() => ({
+    hasBack: Boolean(document.querySelector('.editor-wpt-back-btn')),
+    hasForm: Boolean(document.querySelector('.editor-wpt-form')),
+    hasList: Boolean(document.querySelector('.editor-wpt-list')),
+  }));
+  check('mobile touch waypoint row click enters clean single-waypoint detail edit view',
+    wptDetailCheck.hasBack && wptDetailCheck.hasForm && !wptDetailCheck.hasList,
+    JSON.stringify(wptDetailCheck));
+  await touchPage.locator('.editor-wpt-back-btn').click();
+  await waitForLayout(touchPage);
+
   // Verify mobile touch box-erase: entering "开始框选" collapses drawer, locks touch-action: none,
   // shows interactive pan toggle pill, and single-finger touch drag renders the selection box.
   await touchPage.locator('.editor-rail-btn').nth(1).click();

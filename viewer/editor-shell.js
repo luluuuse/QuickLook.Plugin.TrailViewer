@@ -710,6 +710,13 @@ export function createEditorShell({
     document.documentElement.style.setProperty('--editor-hint-offset', '40px');
   }
 
+  function syncEditorNeedsProfile() {
+    const needsProfile = store.isActive()
+      && activeTool === 'crop'
+      && (activeSubMode === 'crop' || activeSubMode === '');
+    document.body?.classList.toggle('editor-needs-profile', needsProfile);
+  }
+
   function updateRail() {
     for (const [id, btn] of railButtons.entries()) {
       const pressed = id === activeTool;
@@ -717,6 +724,7 @@ export function createEditorShell({
     }
     if (drawer) drawer.hidden = !drawerOpen;
     if (dock) dock.classList.toggle('is-collapsed', !drawerOpen);
+    syncEditorNeedsProfile();
     updateModeHint();
     handleLayoutChange();
   }
@@ -736,6 +744,7 @@ export function createEditorShell({
   }
 
   function ensureWaypointSelection() {
+    if (document.body?.classList.contains('mobile-hud')) return;
     if (activeTool !== 'waypoint' || selectedWptIndex >= 0 || pendingWptCoords) return;
     const ordered = sortWaypointsByRoute(store.getCurrent());
     if (ordered.length > 0) {
@@ -779,6 +788,7 @@ export function createEditorShell({
           hoveredSegIndex = -1;
           syncSegmentHighlight();
         }
+        syncEditorNeedsProfile();
         updateModeHint();
       },
       getSegmentColors: (tracks) => segmentColorResolver.resolve(tracks),
@@ -1973,7 +1983,7 @@ export function createEditorShell({
       modeHint.hidden = true;
     }
     document.documentElement.style.setProperty('--editor-hint-offset', '0px');
-    document.body.classList.remove('is-editing');
+    document.body.classList.remove('is-editing', 'editor-needs-profile');
     const committed = sessionOverwroteOriginal
       ? lastOverwrittenTrack
       : (sessionSavedInWeb ? lastSavedWebTrack : null);

@@ -1247,15 +1247,27 @@ export function createEditorDrawers(ctx) {
         renderDrawer();
       },
     );
-    tabs.append(listTabBtn, batchTabBtn);
-    attachSegmentedIndicator(tabs, 'wpt-mode', batchOpen ? 1 : 0);
-    drawerBody.append(tabs, el('div', 'editor-tab-divider'));
+    const isMobileHud = Boolean(document.body?.classList.contains('mobile-hud'));
+    const selectedWptIndex = state.getSelectedWptIndex();
+    const pendingWptCoords = state.getPendingWptCoords();
+    const wptNoteOpen = state.getWptNoteOpen();
+    const editingWpt = selectedWptIndex >= 0 && selectedWptIndex < wpts.length ? wpts[selectedWptIndex] : null;
+    const hasActiveForm = Boolean(editingWpt || pendingWptCoords);
+    const mobileDetailView = isMobileHud && !batchOpen && hasActiveForm;
 
-    if (!batchOpen && isMobilePlatform() && typeof overlay.setWaypointOffTrack === 'function') {
+    if (!mobileDetailView) {
+      tabs.append(listTabBtn, batchTabBtn);
+      attachSegmentedIndicator(tabs, 'wpt-mode', batchOpen ? 1 : 0);
+      drawerBody.append(tabs, el('div', 'editor-tab-divider'));
+    }
+
+    if (!batchOpen && !mobileDetailView && isMobilePlatform() && typeof overlay.setWaypointOffTrack === 'function') {
       const offTrack = Boolean(overlay.isWaypointOffTrack?.());
-      const snapRow = el('div', 'editor-segmented-tabs is-two editor-touch-mode-toggle');
+      const snapRow = el('div', 'editor-wpt-snap-bar');
+      snapRow.append(el('span', 'editor-wpt-snap-label', t('editor.touch.wptAddMode')));
+      const pillGroup = el('div', 'editor-wpt-snap-pills');
       const snapBtn = makeBtn(
-        `editor-segmented-tab${!offTrack ? ' is-active' : ''}`,
+        `editor-wpt-snap-pill${!offTrack ? ' is-active' : ''}`,
         null,
         t('editor.touch.wptSnap'),
         () => {
@@ -1265,7 +1277,7 @@ export function createEditorDrawers(ctx) {
         },
       );
       const freeBtn = makeBtn(
-        `editor-segmented-tab${offTrack ? ' is-active' : ''}`,
+        `editor-wpt-snap-pill${offTrack ? ' is-active' : ''}`,
         null,
         t('editor.touch.wptFree'),
         () => {
@@ -1274,7 +1286,8 @@ export function createEditorDrawers(ctx) {
           renderDrawer();
         },
       );
-      snapRow.append(snapBtn, freeBtn);
+      pillGroup.append(snapBtn, freeBtn);
+      snapRow.append(pillGroup);
       drawerBody.append(snapRow);
     }
 
@@ -1365,190 +1378,216 @@ export function createEditorDrawers(ctx) {
       return;
     }
 
-    const selectedWptIndex = state.getSelectedWptIndex();
-    const pendingWptCoords = state.getPendingWptCoords();
-    const wptNoteOpen = state.getWptNoteOpen();
+    /** @type {HTMLInputElement | null} */
+    let nameInput = null;
+    /** @type {HTMLInputElement | null} */
+    let descInput = null;
+    /** @type {((value: string) => void) | null} */
+    let setSymDisplay = null;
+    /** @type {((wpt: any) => void) | null} */
+    let renderPhotoChip = null;
+    /** @type {(() => void) | null} */
+    let syncWptDirty = null;
 
-    const editingWpt = selectedWptIndex >= 0 && selectedWptIndex < wpts.length ? wpts[selectedWptIndex] : null;
-    const hasActiveForm = Boolean(editingWpt || pendingWptCoords);
-    const form = el('div', 'editor-drawer-section editor-wpt-form');
-    const topRow = el('div', 'editor-wpt-row');
-    const nameInput = el('input');
-    nameInput.type = 'text';
-    nameInput.placeholder = t('editor.wpt.name');
-    nameInput.setAttribute('aria-label', t('editor.wpt.name'));
-    nameInput.value = editingWpt?.name || (pendingWptCoords ? t('editor.wpt.defaultName', { index: wpts.length + 1 }) : '');
-    nameInput.disabled = !hasActiveForm;
-
-    const symSelect = el('select');
-    symSelect.setAttribute('aria-label', t('editor.wpt.sym'));
-    let symDirty = false;
-    symSelect.addEventListener('change', () => { symDirty = true; });
-    const setSymDisplay = (value) => {
-      symSelect.value = WAYPOINT_SYMS.includes(value) ? value : 'pin';
-      symDirty = false;
-    };
-    for (const sym of WAYPOINT_SYMS) {
-      const opt = el('option', '', t(`editor.wpt.sym.${sym}`));
-      opt.value = sym;
-      symSelect.append(opt);
-    }
-    setSymDisplay(editingWpt?.icon || 'pin');
-    symSelect.disabled = !hasActiveForm;
-    topRow.append(nameInput, symSelect);
-
-    const noteBox = el('div', 'editor-field editor-wpt-note-box');
-    noteBox.hidden = !wptNoteOpen;
-    const descInput = el('input');
-    descInput.type = 'text';
-    descInput.placeholder = t('editor.wpt.desc');
-    descInput.setAttribute('aria-label', t('editor.wpt.desc'));
-    descInput.value = editingWpt?.description || '';
-    descInput.disabled = !hasActiveForm;
-    noteBox.append(descInput);
-
-    const actions = el('div', 'editor-drawer-actions editor-wpt-actions');
-    const noteToggle = el('button', `editor-wpt-note-toggle${wptNoteOpen ? ' is-active' : ''}`);
-    noteToggle.type = 'button';
-    noteToggle.setAttribute('aria-expanded', String(wptNoteOpen));
-    noteToggle.append(iconElement('edit', { size: 12 }), el('span', null, t('editor.wpt.noteToggle')));
-    const noteDot = el('span', 'editor-wpt-note-dot');
-    noteDot.hidden = !(editingWpt?.description && editingWpt.description.trim());
-    noteToggle.append(noteDot);
-    noteToggle.addEventListener('click', () => {
-      const nextOpen = !state.getWptNoteOpen();
-      state.setWptNoteOpen(nextOpen);
-      noteBox.hidden = !nextOpen;
-      noteToggle.classList.toggle('is-active', nextOpen);
-      noteToggle.setAttribute('aria-expanded', String(nextOpen));
-      if (nextOpen && !descInput.disabled) descInput.focus();
-    });
-    actions.append(noteToggle);
-    const photoChip = el('button', 'editor-wpt-photo-chip');
-    photoChip.type = 'button';
-    photoChip.hidden = true;
-    /** @type {any} */
-    let photoChipWpt = null;
-    photoChip.addEventListener('click', (event) => {
-      event.stopPropagation();
-      if (photoChipWpt) onOpenWaypointPhotos(photoChipWpt, 0, photoChip);
-    });
-    const renderPhotoChip = (wpt) => {
-      photoChipWpt = wpt || null;
-      photoChip.replaceChildren();
-      const urls = wpt ? getWaypointPhotos(wpt) : [];
-      if (!urls || urls.length === 0) {
-        photoChip.hidden = true;
-        return;
+    if (!isMobileHud || hasActiveForm) {
+      if (mobileDetailView) {
+        const detailHead = el('div', 'editor-wpt-detail-head');
+        const backBtn = makeBtn('editor-btn editor-wpt-back-btn', 'arrow-left', t('editor.touch.wptBackToList'), () => {
+          state.setSelectedWptIndex(-1);
+          state.setPendingWptCoords(null);
+          overlay.setSelectedWaypoint(-1);
+          renderDrawer({ preserveWptScroll: true });
+        });
+        const detailTitle = el(
+          'span',
+          'editor-wpt-detail-title',
+          editingWpt ? `#${selectedWptIndex + 1}` : t('editor.touch.wptNewTitle'),
+        );
+        detailHead.append(backBtn, detailTitle);
+        drawerBody.append(detailHead);
       }
-      photoChip.hidden = false;
-      const tip = t('photo.openSingle');
-      photoChip.title = tip;
-      photoChip.setAttribute('aria-label', `${tip} (${urls.length})`);
-      const img = el('img');
-      img.src = urls[0];
-      img.alt = '';
-      img.loading = 'lazy';
-      img.decoding = 'async';
-      img.referrerPolicy = 'no-referrer';
-      const labelText = urls.length > 1
-        ? t('editor.wpt.photosCount', { count: urls.length })
-        : t('editor.wpt.photo');
-      const label = el('span', 'editor-wpt-photo-count', labelText);
-      photoChip.append(img, label);
-    };
-    renderPhotoChip(editingWpt);
-    actions.append(photoChip);
-    const spacer = el('span', 'editor-wpt-spacer');
-    actions.append(spacer);
 
-    /** @type {HTMLButtonElement | null} */
-    let updateWptBtn = null;
-    const syncWptDirty = () => {
-      noteDot.hidden = !descInput.value.trim();
-      if (!updateWptBtn) return;
-      const activeIdx = state.getSelectedWptIndex();
-      const target = store.getCurrent()?.waypoints?.[activeIdx];
-      if (!target) {
-        updateWptBtn.disabled = true;
-        return;
+      const form = el('div', 'editor-drawer-section editor-wpt-form');
+      const topRow = el('div', 'editor-wpt-row');
+      const nameField = /** @type {HTMLInputElement} */ (el('input'));
+      nameField.type = 'text';
+      nameField.placeholder = t('editor.wpt.name');
+      nameField.setAttribute('aria-label', t('editor.wpt.name'));
+      nameField.value = editingWpt?.name || (pendingWptCoords ? t('editor.wpt.defaultName', { index: wpts.length + 1 }) : '');
+      nameField.disabled = !hasActiveForm;
+      nameInput = nameField;
+
+      const symSelect = el('select');
+      symSelect.setAttribute('aria-label', t('editor.wpt.sym'));
+      let symDirty = false;
+      symSelect.addEventListener('change', () => { symDirty = true; });
+      setSymDisplay = (value) => {
+        symSelect.value = WAYPOINT_SYMS.includes(value) ? value : 'pin';
+        symDirty = false;
+      };
+      for (const sym of WAYPOINT_SYMS) {
+        const opt = el('option', '', t(`editor.wpt.sym.${sym}`));
+        opt.value = sym;
+        symSelect.append(opt);
       }
-      const origName = (target.name || '').trim();
-      const origDesc = (target.description || '').trim();
-      const origSym = WAYPOINT_SYMS.includes(target.icon) ? target.icon : 'pin';
-      const changed = nameInput.value.trim() !== origName
-        || descInput.value.trim() !== origDesc
-        || (symDirty && symSelect.value !== origSym);
-      updateWptBtn.disabled = !changed;
-    };
-    nameInput.addEventListener('input', syncWptDirty);
-    descInput.addEventListener('input', syncWptDirty);
-    symSelect.addEventListener('change', syncWptDirty);
+      setSymDisplay(editingWpt?.icon || 'pin');
+      symSelect.disabled = !hasActiveForm;
+      topRow.append(nameField, symSelect);
 
-    if (editingWpt) {
-      const delBtn = makeBtn('editor-btn editor-wpt-del-btn', 'clear', null, () => {
-        const activeIdx = state.getSelectedWptIndex();
-        const next = deleteWaypoint(store.getCurrent(), activeIdx);
-        state.setSelectedWptIndex(-1);
-        overlay.setSelectedWaypoint(-1);
-        store.apply('delete-waypoint', next);
-        notifyToast(t('toast.editorWaypointDeleted'), 5000, 'info', {
-          actionLabel: t('toast.undo'),
-          onAction: () => store.undo(),
-        });
+      const noteBox = el('div', 'editor-field editor-wpt-note-box');
+      noteBox.hidden = !wptNoteOpen;
+      const descField = /** @type {HTMLInputElement} */ (el('input'));
+      descField.type = 'text';
+      descField.placeholder = t('editor.wpt.desc');
+      descField.setAttribute('aria-label', t('editor.wpt.desc'));
+      descField.value = editingWpt?.description || '';
+      descField.disabled = !hasActiveForm;
+      descInput = descField;
+      noteBox.append(descField);
+
+      const actions = el('div', 'editor-drawer-actions editor-wpt-actions');
+      const noteToggle = el('button', `editor-wpt-note-toggle${wptNoteOpen ? ' is-active' : ''}`);
+      noteToggle.type = 'button';
+      noteToggle.setAttribute('aria-expanded', String(wptNoteOpen));
+      noteToggle.append(iconElement('edit', { size: 12 }), el('span', null, t('editor.wpt.noteToggle')));
+      const noteDot = el('span', 'editor-wpt-note-dot');
+      noteDot.hidden = !(editingWpt?.description && editingWpt.description.trim());
+      noteToggle.append(noteDot);
+      noteToggle.addEventListener('click', () => {
+        const nextOpen = !state.getWptNoteOpen();
+        state.setWptNoteOpen(nextOpen);
+        noteBox.hidden = !nextOpen;
+        noteToggle.classList.toggle('is-active', nextOpen);
+        noteToggle.setAttribute('aria-expanded', String(nextOpen));
+        if (nextOpen && !descField.disabled) descField.focus();
       });
-      delBtn.title = t('editor.wpt.delete');
-      delBtn.setAttribute('aria-label', t('editor.wpt.delete'));
-      updateWptBtn = makeBtn('editor-btn editor-btn-primary', null, t('editor.wpt.update'), () => {
-        const activeIdx = state.getSelectedWptIndex();
-        const existingWpt = store.getCurrent()?.waypoints?.[activeIdx];
-        const nextIcon = (!symDirty && existingWpt?.icon && !WAYPOINT_SYMS.includes(existingWpt.icon))
-          ? existingWpt.icon
-          : symSelect.value;
-        const next = updateWaypoint(store.getCurrent(), activeIdx, {
-          name: nameInput.value.trim(),
-          icon: nextIcon,
-          description: descInput.value.trim(),
-        });
-        store.apply('update-waypoint', next);
+      actions.append(noteToggle);
+      const photoChip = el('button', 'editor-wpt-photo-chip');
+      photoChip.type = 'button';
+      photoChip.hidden = true;
+      /** @type {any} */
+      let photoChipWpt = null;
+      photoChip.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (photoChipWpt) onOpenWaypointPhotos(photoChipWpt, 0, photoChip);
       });
-      syncWptDirty();
-      actions.append(delBtn, updateWptBtn);
-    } else if (pendingWptCoords) {
-      actions.append(makeBtn('editor-btn', null, t('editor.cancel'), () => {
-        state.setPendingWptCoords(null);
-        renderDrawer();
-      }));
-      actions.append(makeBtn('editor-btn editor-btn-success', null, t('editor.wpt.add'), () => {
-        const latestPending = state.getPendingWptCoords();
-        if (!latestPending) return;
-        const next = addWaypoint(store.getCurrent(), {
-          lat: latestPending.lat,
-          lon: latestPending.lon,
-          ele: latestPending.ele,
-          name: nameInput.value.trim() || t('editor.wpt.defaultName', { index: wpts.length + 1 }),
-          icon: symSelect.value,
-          description: descInput.value.trim(),
+      renderPhotoChip = (wpt) => {
+        photoChipWpt = wpt || null;
+        photoChip.replaceChildren();
+        const urls = wpt ? getWaypointPhotos(wpt) : [];
+        if (!urls || urls.length === 0) {
+          photoChip.hidden = true;
+          return;
+        }
+        photoChip.hidden = false;
+        const tip = t('photo.openSingle');
+        photoChip.title = tip;
+        photoChip.setAttribute('aria-label', `${tip} (${urls.length})`);
+        const img = el('img');
+        img.src = urls[0];
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        const labelText = urls.length > 1
+          ? t('editor.wpt.photosCount', { count: urls.length })
+          : t('editor.wpt.photo');
+        const label = el('span', 'editor-wpt-photo-count', labelText);
+        photoChip.append(img, label);
+      };
+      renderPhotoChip(editingWpt);
+      actions.append(photoChip);
+      const spacer = el('span', 'editor-wpt-spacer');
+      actions.append(spacer);
+
+      /** @type {HTMLButtonElement | null} */
+      let updateWptBtn = null;
+      syncWptDirty = () => {
+        noteDot.hidden = !descField.value.trim();
+        if (!updateWptBtn) return;
+        const activeIdx = state.getSelectedWptIndex();
+        const target = store.getCurrent()?.waypoints?.[activeIdx];
+        if (!target) {
+          updateWptBtn.disabled = true;
+          return;
+        }
+        const origName = (target.name || '').trim();
+        const origDesc = (target.description || '').trim();
+        const origSym = WAYPOINT_SYMS.includes(target.icon) ? target.icon : 'pin';
+        const changed = nameField.value.trim() !== origName
+          || descField.value.trim() !== origDesc
+          || (symDirty && symSelect.value !== origSym);
+        updateWptBtn.disabled = !changed;
+      };
+      nameField.addEventListener('input', syncWptDirty);
+      descField.addEventListener('input', syncWptDirty);
+      symSelect.addEventListener('change', syncWptDirty);
+
+      if (editingWpt) {
+        const delBtn = makeBtn('editor-btn editor-wpt-del-btn', 'clear', null, () => {
+          const activeIdx = state.getSelectedWptIndex();
+          const next = deleteWaypoint(store.getCurrent(), activeIdx);
+          state.setSelectedWptIndex(-1);
+          overlay.setSelectedWaypoint(-1);
+          store.apply('delete-waypoint', next);
+          notifyToast(t('toast.editorWaypointDeleted'), 5000, 'info', {
+            actionLabel: t('toast.undo'),
+            onAction: () => store.undo(),
+          });
         });
-        state.setPendingWptCoords(null);
-        const addedIndex = next.waypoints.length - 1;
-        state.setSelectedWptIndex(addedIndex);
-        overlay.setSelectedWaypoint(addedIndex);
-        store.apply('add-waypoint', next);
-      }));
-    } else {
-      const placeholderAdd = makeBtn('editor-btn editor-btn-primary', null, t('editor.wpt.add'), () => {});
-      placeholderAdd.disabled = true;
-      actions.append(placeholderAdd);
+        delBtn.title = t('editor.wpt.delete');
+        delBtn.setAttribute('aria-label', t('editor.wpt.delete'));
+        updateWptBtn = makeBtn('editor-btn editor-btn-primary', null, t('editor.wpt.update'), () => {
+          const activeIdx = state.getSelectedWptIndex();
+          const existingWpt = store.getCurrent()?.waypoints?.[activeIdx];
+          const nextIcon = (!symDirty && existingWpt?.icon && !WAYPOINT_SYMS.includes(existingWpt.icon))
+            ? existingWpt.icon
+            : symSelect.value;
+          const next = updateWaypoint(store.getCurrent(), activeIdx, {
+            name: (nameInput?.value || '').trim(),
+            icon: nextIcon,
+            description: (descInput?.value || '').trim(),
+          });
+          store.apply('update-waypoint', next);
+        });
+        syncWptDirty();
+        actions.append(delBtn, updateWptBtn);
+      } else if (pendingWptCoords) {
+        actions.append(makeBtn('editor-btn', null, t('editor.cancel'), () => {
+          state.setPendingWptCoords(null);
+          renderDrawer();
+        }));
+        actions.append(makeBtn('editor-btn editor-btn-success', null, t('editor.wpt.add'), () => {
+          const latestPending = state.getPendingWptCoords();
+          if (!latestPending) return;
+          const next = addWaypoint(store.getCurrent(), {
+            lat: latestPending.lat,
+            lon: latestPending.lon,
+            ele: latestPending.ele,
+            name: (nameInput?.value || '').trim() || t('editor.wpt.defaultName', { index: wpts.length + 1 }),
+            icon: symSelect.value,
+            description: (descInput?.value || '').trim(),
+          });
+          state.setPendingWptCoords(null);
+          const addedIndex = next.waypoints.length - 1;
+          state.setSelectedWptIndex(addedIndex);
+          overlay.setSelectedWaypoint(addedIndex);
+          store.apply('add-waypoint', next);
+        }));
+      } else {
+        const placeholderAdd = makeBtn('editor-btn editor-btn-primary', null, t('editor.wpt.add'), () => {});
+        placeholderAdd.disabled = true;
+        actions.append(placeholderAdd);
+      }
+      form.append(topRow, noteBox, actions);
+      drawerBody.append(form);
     }
-    form.append(topRow, noteBox, actions);
-    drawerBody.append(form);
 
     if (listChunkFrame) {
       cancelAnimationFrame(listChunkFrame);
       listChunkFrame = 0;
     }
-    if (wpts.length > 0) {
+    if (!mobileDetailView && wpts.length > 0) {
       const list = el('div', 'editor-wpt-list');
       /** @type {HTMLElement | null} */
       let selectedRow = null;
@@ -1576,15 +1615,15 @@ export function createEditorDrawers(ctx) {
           state.setSelectedWptIndex(idx);
           overlay.setSelectedWaypoint(idx);
           overlay.focusWaypoint?.(idx);
-          if (editingWpt && !hadPending) {
+          if (!isMobileHud && editingWpt && !hadPending && nameInput && descInput) {
             if (selectedRow && selectedRow !== row) selectedRow.classList.remove('is-selected');
             row.classList.add('is-selected');
             selectedRow = row;
             nameInput.value = wpt.name || '';
-            setSymDisplay(wpt.icon || 'pin');
+            setSymDisplay?.(wpt.icon || 'pin');
             descInput.value = wpt.description || '';
-            renderPhotoChip(wpt);
-            syncWptDirty();
+            renderPhotoChip?.(wpt);
+            syncWptDirty?.();
           } else {
             renderDrawer({ preserveWptScroll: true });
           }

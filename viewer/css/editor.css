@@ -2842,6 +2842,11 @@ body.mobile-hud.is-editing.with-profile #profile {
   bottom: calc(60px + var(--safe-bottom));
 }
 
+/* Hide elevation profile in mobile editor unless actively in Profile Crop mode (frees ~135px & stops post-edit pop-up) */
+body.mobile-hud.is-editing:not(.editor-needs-profile) #profile {
+  display: none !important;
+}
+
 body.mobile-hud.is-editing .editor-dock {
   position: fixed;
   inset: 0;
@@ -2890,21 +2895,110 @@ body.mobile-hud.is-editing .editor-drawer {
   width: auto;
   height: auto;
   max-height: min(38dvh, 300px);
+  padding: 8px 10px 10px;
   pointer-events: auto;
   box-shadow: var(--hud-shadow-swiss-top);
 }
 
-body.mobile-hud.is-editing:not(.with-profile) .editor-drawer {
+body.mobile-hud.is-editing:not(.with-profile) .editor-drawer,
+body.mobile-hud.is-editing:not(.editor-needs-profile) .editor-drawer {
   bottom: calc(62px + var(--safe-bottom));
+  max-height: min(46dvh, 360px);
 }
 
-body.mobile-hud.is-editing .editor-drawer-header {
-  padding: 8px 10px;
+body.mobile-hud.is-editing .editor-drawer-head {
+  padding-bottom: 6px;
+  margin-bottom: 6px;
 }
 
-body.mobile-hud.is-editing .editor-drawer-body {
-  padding: 8px 10px 10px;
+/* Unlock full smooth scrolling inside mobile editor drawers & prevent append/segment boxes from collapsing */
+body.mobile-hud.is-editing .editor-drawer-section,
+body.mobile-hud.is-editing .editor-drawer-section:has(> .editor-seg-list),
+body.mobile-hud.is-editing .editor-drawer-section:has(> .editor-append-box) {
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  padding-bottom: 4px;
+}
+
+body.mobile-hud.is-editing .editor-append-box {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+body.mobile-hud.is-editing .editor-seg-list {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
+}
+
+body.mobile-hud.is-editing .editor-wpt-list {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: 240px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Lightweight secondary add-mode switch for mobile Waypoints (distinct from primary segmented tabs) */
+.editor-wpt-snap-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.editor-wpt-snap-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor-wpt-snap-pill {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.editor-wpt-snap-pill.is-active {
+  border-color: var(--border-control);
+  background: var(--surface-control);
+  color: var(--text-bright);
+  font-weight: 600;
+}
+
+/* Mobile Waypoint Detail View header (Option A two-level list/edit) */
+.editor-wpt-detail-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.editor-wpt-back-btn {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.editor-wpt-detail-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 body.mobile-hud.is-editing .editor-mode-hint {
@@ -2932,7 +3026,8 @@ body.mobile-hud.is-editing .editor-mode-hint {
   cursor: pointer;
 }
 
-body.mobile-hud.is-editing:not(.with-profile) .editor-mode-hint {
+body.mobile-hud.is-editing:not(.with-profile) .editor-mode-hint,
+body.mobile-hud.is-editing:not(.editor-needs-profile) .editor-mode-hint {
   bottom: calc(64px + var(--safe-bottom));
 }
 
