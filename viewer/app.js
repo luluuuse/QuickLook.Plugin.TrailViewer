@@ -1365,8 +1365,13 @@ async function main() {
     if (edgeChanged) syncGlassTint();
     mapViewController?.refreshControls({ refitHome: false });
   };
-  if (!hasQuickLookHost && (params.has('safeTop') || params.has('safeBottom'))) {
-    applyForwardedSafeArea(params.get('safeTop') || 0, params.get('safeBottom') || 0);
+  if (!hasQuickLookHost && (params.has('safeTop') || params.has('safeBottom') || params.has('safeLeft') || params.has('safeRight'))) {
+    applyForwardedSafeArea(
+      Number(params.get('safeTop') || 0),
+      Number(params.get('safeBottom') || 0),
+      Number(params.get('safeLeft') || 0),
+      Number(params.get('safeRight') || 0),
+    );
   }
   const unregisterParentSafeArea = !hasQuickLookHost
     ? registerParentSafeAreaHandler((insets) =>

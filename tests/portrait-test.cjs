@@ -593,24 +593,115 @@ async function main() {
   await landPage.goto(`${base}/viewer/index.html?src=${encodeURIComponent('../site/demo/tracks/wugongshan-d1.gpx')}&app=1&theme=swiss&lang=zh`);
   await landPage.waitForFunction(() => document.body.classList.contains('loaded'));
   await waitForLayout(landPage);
-  const landCheck = await landPage.evaluate(() => ({
-    hasMobileHud: document.body.classList.contains('mobile-hud'),
-    hasMobileLandscape: document.body.classList.contains('mobile-landscape'),
-    profileCollapsed: Boolean(document.querySelector('#profile.collapsed')),
-    infoHeight: Math.round(document.getElementById('info')?.getBoundingClientRect().height || 0),
-  }));
-  check('landscape phone (844x390 touch) activates mobile-landscape, slims top bar, and auto-collapses profile',
-    landCheck.hasMobileHud && landCheck.hasMobileLandscape && landCheck.profileCollapsed && landCheck.infoHeight <= 36,
+  const landCheck = await landPage.evaluate(() => {
+    const rect = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) };
+    };
+    const info = rect('#info');
+    const layer = rect('.layer-switch');
+    const map3d = rect('.map3d-switch');
+    const pins = rect('.pins-switch');
+    const overview = rect('.waypoint-overview-switch');
+    const toolbox = rect('.toolbox-switch');
+    const open = rect('.web-local-open-control');
+    const locate = rect('.locate-switch:not(.web-local-open-control):not(.mobile-gps-switch)');
+    const gps = rect('.mobile-gps-switch');
+    const topRow = [info, layer, map3d, pins, overview, toolbox, open].filter(Boolean);
+    const sameTop = topRow.every((b) => Math.abs(b.t - topRow[0].t) <= 2);
+    const sorted = [...topRow].sort((a, b) => a.l - b.l);
+    let topOverlap = false;
+    for (let i = 1; i < sorted.length; i += 1) {
+      if (sorted[i - 1].r > sorted[i].l + 1) topOverlap = true;
+    }
+    const overviewSpanW = Math.round(document.querySelector('.waypoint-overview-switch button > span')?.getBoundingClientRect().width || 0);
+    const pinsSpanW = Math.round(document.querySelector('.pins-switch button > span:not(.dot)')?.getBoundingClientRect().width || 0);
+    return {
+      hasMobileHud: document.body.classList.contains('mobile-hud'),
+      hasMobileLandscape: document.body.classList.contains('mobile-landscape'),
+      profileCollapsed: Boolean(document.querySelector('#profile.collapsed')),
+      infoWidth: info?.w || 0,
+      infoHeight: info?.h || 0,
+      sameTop,
+      topOverlap,
+      overviewSpanW,
+      pinsSpanW,
+      locateGpsSameRow: Boolean(locate && gps && Math.abs(locate.t - gps.t) <= 2 && locate.r <= gps.l + 1),
+    };
+  });
+  check('landscape phone (844x390 touch) uses Option A horizontal top bar, pure icon buttons, compact #info, and side-by-side Fit+GPS',
+    landCheck.hasMobileHud
+      && landCheck.hasMobileLandscape
+      && landCheck.profileCollapsed
+      && landCheck.infoWidth <= 300
+      && landCheck.infoHeight <= 36
+      && landCheck.sameTop
+      && !landCheck.topOverlap
+      && landCheck.overviewSpanW <= 2
+      && landCheck.pinsSpanW <= 2
+      && landCheck.locateGpsSameRow,
     JSON.stringify(landCheck));
 
   await landPage.locator('.toolbox-switch > button[data-toolbox="open"]').click();
   await landPage.waitForSelector('#toolbox-panel:not([hidden])');
-  const shareTrackVisible = await landPage.evaluate(() => {
-    const btn = document.querySelector('#toolbox-panel [data-tool="share-track"]');
-    return Boolean(btn && !btn.hidden);
+  const landscapeToolbox = await landPage.evaluate(() => {
+    const panel = document.getElementById('toolbox-panel');
+    const r = panel?.getBoundingClientRect();
+    const shareBtn = document.querySelector('#toolbox-panel [data-tool="share-track"]');
+    return {
+      shareVisible: Boolean(shareBtn && !shareBtn.hidden),
+      width: Math.round(r?.width || 0),
+      left: Math.round(r?.left || 0),
+    };
   });
-  check('mobile toolbox exposes Share Track quick action', shareTrackVisible);
+  check('landscape mobile toolbox is a right-side card (not full-width) and exposes Share Track',
+    landscapeToolbox.shareVisible && landscapeToolbox.width <= 370 && landscapeToolbox.left >= 400,
+    JSON.stringify(landscapeToolbox));
   await landPage.locator('#toolbox-panel .toolbox-close').click();
+
+  // Expanding #profile in landscape keeps bottom-right Fit+GPS clear of top bar, and touch scrub auto-dismisses after release.
+  await landPage.locator('#profile .profile-collapse-toggle').click();
+  await landPage.waitForTimeout(240);
+  await waitForLayout(landPage);
+  const landExpanded = await landPage.evaluate(() => {
+    const topBarBottom = Math.round(document.querySelector('.web-local-open-control')?.getBoundingClientRect().bottom || 0);
+    const gpsTop = Math.round(document.querySelector('.mobile-gps-switch')?.getBoundingClientRect().top || 0);
+    const layerTop = Math.round(document.querySelector('.layer-switch')?.getBoundingClientRect().top || 0);
+    const profileH = Math.round(document.getElementById('profile')?.getBoundingClientRect().height || 0);
+    return { topBarBottom, gpsTop, layerTop, profileH, clearance: gpsTop - topBarBottom };
+  });
+  check('landscape expanded profile keeps Fit+GPS well below top bar with zero top overflow',
+    landExpanded.layerTop >= 4 && landExpanded.clearance >= 60 && landExpanded.profileH <= 122,
+    JSON.stringify(landExpanded));
+
+  const scrubAutoDismiss = await landPage.evaluate(async () => {
+    const svg = document.querySelector('#profile .chart svg');
+    const readout = document.querySelector('#profile .readout');
+    if (!svg || !readout) return { ok: false };
+    const r = svg.getBoundingClientRect();
+    const startX = r.left + r.width * 0.25;
+    const endX = r.left + r.width * 0.55;
+    const y = r.top + r.height * 0.5;
+    svg.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 11, pointerType: 'touch', clientX: startX, clientY: y, bubbles: true }));
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 11, pointerType: 'touch', clientX: endX, clientY: y, bubbles: true }));
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    const visibleDuringDrag = !readout.hidden;
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 11, pointerType: 'touch', clientX: endX, clientY: y, bubbles: true }));
+    const visibleRightAfter = !readout.hidden;
+    await new Promise((res) => setTimeout(res, 1450));
+    const hiddenAfterDelay = readout.hidden;
+    return { visibleDuringDrag, visibleRightAfter, hiddenAfterDelay };
+  });
+  check('touch profile single-finger scrub shows readout during drag and auto-dismisses after release',
+    scrubAutoDismiss.visibleDuringDrag && scrubAutoDismiss.visibleRightAfter && scrubAutoDismiss.hiddenAfterDelay,
+    JSON.stringify(scrubAutoDismiss));
+
+  // Re-collapse before testing portrait rotation restore
+  await landPage.locator('#profile .profile-collapse-toggle').click();
+  await landPage.waitForTimeout(200);
+  await waitForLayout(landPage);
 
   // Rotate back to portrait (390x844) -> mobile-landscape clears and auto-collapsed profile restores.
   await landPage.setViewportSize({ width: 390, height: 844 });

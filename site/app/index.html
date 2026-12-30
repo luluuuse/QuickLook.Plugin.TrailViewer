@@ -14,7 +14,7 @@
   <meta property="og:description" content="100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <meta property="og:url" content="https://wtod.tech/app/">
   <link rel="icon" href="../assets/trailviewer-icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="./manifest.json?v=227f4192">
+  <link rel="manifest" href="./manifest.json?v=3a5de1fb">
   <link rel="apple-touch-icon" sizes="180x180" href="../assets/pwa/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1077,7 +1077,7 @@
 
       const BRIDGE_CHANNEL = 'trailviewer-bridge';
       const BRIDGE_VERSION = 1;
-      const VIEWER_VER = '5d995c5c';
+      const VIEWER_VER = 'a151279d';
       const ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
 
       const STRINGS = {
@@ -1619,7 +1619,7 @@
         const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
         const nativeQuery = isNativeAndroidApp() ? '&native=1' : '';
         const insets = readSafeAreaInsets();
-        const safeQuery = `&safeTop=${insets.top}&safeBottom=${insets.bottom}`;
+        const safeQuery = `&safeTop=${insets.top}&safeRight=${insets.right}&safeBottom=${insets.bottom}&safeLeft=${insets.left}`;
         const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${draftQuery}${pwaQuery}${nativeQuery}${safeQuery}&ver=${VIEWER_VER}&r=${reqCounter}`;
         mountIframe(src);
       }
@@ -1641,7 +1641,7 @@
         const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
         const nativeQuery = isNativeAndroidApp() ? '&native=1' : '';
         const insets = readSafeAreaInsets();
-        const safeQuery = `&safeTop=${insets.top}&safeBottom=${insets.bottom}`;
+        const safeQuery = `&safeTop=${insets.top}&safeRight=${insets.right}&safeBottom=${insets.bottom}&safeLeft=${insets.left}`;
         const src = `../demo/viewer/index.html?src=../tracks/${encodeURIComponent(file)}&name=${encodeURIComponent(file)}&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${pwaQuery}${nativeQuery}${safeQuery}&ver=${VIEWER_VER}`;
         mountIframe(src);
       }
@@ -1892,7 +1892,7 @@
 
         let reloading = false;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-          if (reloading) return;
+          if (reloading || !workspace.hidden) return;
           reloading = true;
           window.location.reload();
         });

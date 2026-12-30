@@ -2852,6 +2852,15 @@ body.mobile-hud:not(.is-editing) .toolbox-panel {
   z-index: calc(var(--z-toast) + 20);
 }
 
+body.mobile-hud.mobile-landscape:not(.is-editing) .toolbox-panel {
+  top: calc(46px + var(--safe-top));
+  left: auto;
+  right: calc(10px + var(--safe-right));
+  width: min(360px, calc(50vw - var(--safe-right)));
+  max-width: calc(100vw - 20px - var(--safe-left) - var(--safe-right));
+  max-height: calc(var(--vh-full) - 56px - var(--safe-top) - var(--safe-bottom));
+}
+
 /* Hide desktop-only updater, unavailable host attachment export, Ctrl+V composer, and keyboard shortcut help on mobile web */
 body.mobile-hud .toolbox-help,
 body.mobile-hud .toolbox-version-btn,
@@ -2911,6 +2920,14 @@ body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-panel.is-picking 
   max-height: none;
   overflow: visible;
   padding: 6px 8px;
+}
+
+body.mobile-hud.mobile-landscape.mobile-coord-picking:not(.is-editing) .toolbox-panel.is-picking,
+body.mobile-hud.mobile-landscape.mobile-measuring:not(.is-editing) .toolbox-panel {
+  top: calc(46px + var(--safe-top));
+  left: auto;
+  right: calc(10px + var(--safe-right));
+  width: min(360px, calc(50vw - var(--safe-right)));
 }
 
 body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-panel.is-picking .toolbox-header {

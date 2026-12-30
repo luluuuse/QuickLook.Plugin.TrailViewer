@@ -3,7 +3,7 @@
 // Offline App-Shell & Viewer Core Service Worker for https://wtod.tech/app/
 // SW_VERSION and PRECACHE lists are stamped automatically by scripts/sync-site-demo.cjs.
 
-const SW_VERSION = '227f4192';
+const SW_VERSION = '3a5de1fb';
 const CACHE_PREFIX = 'trailviewer-app-';
 const CACHE_NAME = `${CACHE_PREFIX}${SW_VERSION}`;
 
@@ -170,6 +170,7 @@ self.addEventListener('install', (event) => {
     const cache = await caches.open(CACHE_NAME);
     await precacheBatched(cache, CORE_PRECACHE_URLS, { strict: true, concurrency: 6 });
     await precacheBatched(cache, EXTRA_PRECACHE_URLS, { strict: false, concurrency: 8 });
+    await self.skipWaiting();
   })());
 });
 
@@ -237,11 +238,28 @@ async function networkFirstAsset(request) {
 
 async function cacheFirstAsset(request) {
   const cache = await caches.open(CACHE_NAME);
+  const url = new URL(request.url);
+  const versioned = url.searchParams.has('v') || url.searchParams.has('ver');
+  if (versioned) {
+    const exact = await cache.match(request, { ignoreSearch: false });
+    if (exact) return exact;
+    try {
+      const res = await fetch(request);
+      if (res && res.ok && res.type === 'basic') {
+        cache.put(request, res.clone()).catch(() => {});
+        cache.put(new Request(`${url.origin}${url.pathname}`), res.clone()).catch(() => {});
+      }
+      return res;
+    } catch {
+      const offlineFallback = await cache.match(request, { ignoreSearch: true });
+      if (offlineFallback) return offlineFallback;
+      throw new Error('offline-asset-miss');
+    }
+  }
   const cached = await cache.match(request, { ignoreSearch: true });
   if (cached) return cached;
   const res = await fetch(request);
   if (res && res.ok && res.type === 'basic') {
-    const url = new URL(request.url);
     const bareUrl = `${url.origin}${url.pathname}`;
     cache.put(new Request(bareUrl), res.clone()).catch(() => {});
   }

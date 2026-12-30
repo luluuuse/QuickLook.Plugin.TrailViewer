@@ -307,6 +307,8 @@ function attachScrub({
   }
 
   function clear() {
+    cancelTouchAutoClear();
+    touchReadoutVisible = false;
     resetHoverGate();
     revealPoint?.(null, { follow: true });
     if (frame) {
@@ -402,6 +404,27 @@ function attachScrub({
   let brushFrame = 0;
   let queuedBrushX = null;
   let touchLongPressTimer = 0;
+  let touchAutoClearTimer = 0;
+  let touchReadoutVisible = false;
+  const TOUCH_SCRUB_DISMISS_MS = 1200;
+  const TOUCH_TAP_DISMISS_MS = 2500;
+
+  function cancelTouchAutoClear() {
+    if (touchAutoClearTimer) {
+      clearTimeout(touchAutoClearTimer);
+      touchAutoClearTimer = 0;
+    }
+  }
+
+  function scheduleTouchAutoClear(delayMs) {
+    cancelTouchAutoClear();
+    touchReadoutVisible = true;
+    touchAutoClearTimer = setTimeout(() => {
+      touchAutoClearTimer = 0;
+      touchReadoutVisible = false;
+      if (!drag && !pinned) clear();
+    }, delayMs);
+  }
 
   function cancelTouchLongPress() {
     if (touchLongPressTimer) {
@@ -500,7 +523,10 @@ function attachScrub({
     removeEventListener('pointerup', onWindowPointerUp);
     removeEventListener('pointercancel', onWindowPointerUp);
     if (finished.isTouch) {
-      if (event.type === 'pointercancel') return;
+      if (event.type === 'pointercancel') {
+        clear();
+        return;
+      }
       if (finished.touchMode === 'brush') {
         const endDist = distanceAt(event.clientX);
         if (Math.abs(event.clientX - finished.startX) >= 6 && applyBrush(finished.startDist, endDist, true)) {
@@ -508,20 +534,28 @@ function attachScrub({
         }
         clearRange();
         place(finished.startDist, { reveal: true });
-        pinned = true;
-        plot.classList.add('pinned');
+        pinned = false;
+        plot.classList.remove('pinned');
+        scheduleTouchAutoClear(TOUCH_TAP_DISMISS_MS);
         return;
       }
       if (finished.touchMode === 'scrub') {
         place(distanceAt(event.clientX), { reveal: true });
-        pinned = true;
-        plot.classList.add('pinned');
+        pinned = false;
+        plot.classList.remove('pinned');
+        scheduleTouchAutoClear(TOUCH_SCRUB_DISMISS_MS);
+        return;
+      }
+      if (finished.hadTouchReadout) {
+        pinned = false;
+        plot.classList.remove('pinned');
+        clear();
         return;
       }
       place(distanceAt(event.clientX), { reveal: true });
-      pinned = !pinned;
-      plot.classList.toggle('pinned', pinned);
-      if (!pinned) clear();
+      pinned = false;
+      plot.classList.remove('pinned');
+      scheduleTouchAutoClear(TOUCH_TAP_DISMISS_MS);
       return;
     }
     if (finished.active) {
@@ -664,15 +698,19 @@ function attachScrub({
     }
     const startDist = distanceAt(event.clientX);
     const isTouch = event.pointerType === 'touch';
+    const hadTouchReadout = isTouch && touchReadoutVisible;
+    if (isTouch) cancelTouchAutoClear();
     drag = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startDist,
       active: false,
       isTouch,
+      hadTouchReadout,
       touchMode: isTouch ? 'pending' : 'mouse',
     };
     if (isTouch) {
+      touchReadoutVisible = true;
       place(startDist, { reveal: true });
       cancelTouchLongPress();
       const pointerId = event.pointerId;
@@ -698,9 +736,14 @@ function attachScrub({
   let userCameraHandler = null;
   const onUserMapMoveStart = () => {
     if (playbackArrowOnMap) userCameraHandler?.();
+    if (touchReadoutVisible && !drag) clear();
+  };
+  const onMapClickDismissTouch = () => {
+    if (touchReadoutVisible && !drag) clear();
   };
   map.on('dragstart', onUserMapMoveStart);
   map.on('zoomstart', onUserMapMoveStart);
+  map.on('click', onMapClickDismissTouch);
 
   function hidePlaybackArrow() {
     if (playbackFollowActive) {
@@ -919,6 +962,8 @@ function attachScrub({
     destroy: () => {
       map.off('dragstart', onUserMapMoveStart);
       map.off('zoomstart', onUserMapMoveStart);
+      map.off('click', onMapClickDismissTouch);
+      cancelTouchAutoClear();
       cancelTouchLongPress();
       cancelBrushFrame();
       cancelPlaybackDragFrame();

@@ -1945,6 +1945,16 @@ body.mobile-hud:not(.is-editing) #map .leaflet-top.leaflet-right > .pins-switch 
   justify-content: center;
 }
 
+body.mobile-hud:not(.is-editing) .pins-switch button > span:not(.dot),
+body.mobile-hud:not(.is-editing) .waypoint-overview-switch button > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 body.mobile-hud:not(.is-editing) .layer-source-menu,
 body.mobile-hud:not(.is-editing) .waypoint-overview {
   top: var(--floating-panel-top);
@@ -1956,32 +1966,55 @@ body.mobile-hud:not(.is-editing) .waypoint-overview {
   z-index: calc(var(--z-toast) + 20);
 }
 
+/* Option A landscape: move top-right map controls into one horizontal 34px bar beside Open button */
 body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right {
+  top: calc(6px + var(--safe-top));
+  bottom: auto;
+  left: auto;
   right: calc(10px + var(--safe-right));
-  bottom: calc(var(--profile-height, 0px) + 94px + var(--safe-bottom));
-  gap: 4px;
+  z-index: calc(var(--z-toast) + 5);
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing):has(#map .web-local-open-control) #map .leaflet-top.leaflet-right {
+  right: calc(49px + var(--safe-right));
 }
 
 body.mobile-hud.mobile-landscape:not(.with-profile):not(.is-editing) #map .leaflet-top.leaflet-right {
-  bottom: calc(88px + var(--safe-bottom));
+  bottom: auto;
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) #map .leaflet-top.leaflet-right > .layer-switch > .layer-menu-toggle,
+body.mobile-hud.mobile-landscape:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) #map .leaflet-top.leaflet-right > .map3d-switch,
+body.mobile-hud.mobile-landscape:not(.is-editing):has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) #map .leaflet-top.leaflet-right > .pins-switch {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .toolbox-switch,
-body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .toolbox-switch > button,
 body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .waypoint-overview-switch {
-  top: calc(6px + var(--safe-top));
+  position: static;
+  top: auto;
+  right: auto;
   width: 34px;
   height: 34px;
 }
 
-body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .toolbox-switch {
-  right: calc(50px + var(--safe-right));
-}
-
-body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .waypoint-overview-switch {
-  right: calc(90px + var(--safe-right));
-}
-
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .toolbox-switch > button,
 body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .layer-switch,
 body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .layer-switch > .layer-menu-toggle,
 body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .map3d-switch,
@@ -1995,7 +2028,8 @@ body.mobile-hud.mobile-landscape:not(.is-editing) .waypoint-overview {
   top: calc(46px + var(--safe-top));
   left: auto;
   right: calc(10px + var(--safe-right));
-  width: min(390px, calc(100vw - 20px - var(--safe-left) - var(--safe-right)));
-  max-height: calc(var(--vh-full) - 62px - var(--safe-top) - var(--safe-bottom));
+  width: min(360px, calc(50vw - var(--safe-right)));
+  max-width: calc(100vw - 20px - var(--safe-left) - var(--safe-right));
+  max-height: calc(var(--vh-full) - 56px - var(--safe-top) - var(--safe-bottom));
 }
 

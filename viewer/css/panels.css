@@ -3482,15 +3482,17 @@ body.mobile-hud:not(.is-editing) #splits.expanded .splits-scroll {
 }
 
 /* ==========================================================================
-   Landscape phone compact HUD (touch devices with wide short viewports <= 520px height)
-   Keeps top chrome slim, collapses elevation profile by default, and caps drawer widths
-   so the map keeps maximum unobstructed screen real estate.
+   Landscape phone compact HUD (Option A — wide short touch viewports <= 520px height)
+   Top bar: compact left #info pill + single horizontal top-right icon row.
+   Bottom-right: only Fit + GPS side-by-side above #profile (zero vertical collisions).
+   Drawers: right-anchored side cards (<= 360px / half-width) keeping map visible.
    ========================================================================== */
 body.mobile-hud.mobile-landscape:not(.is-editing) #info:not(.narrow-expanded) {
   top: calc(6px + var(--safe-top));
   left: calc(10px + var(--safe-left));
   right: auto;
-  max-width: min(360px, calc(100vw - 160px - var(--safe-left) - var(--safe-right)));
+  width: auto;
+  max-width: min(300px, calc(100vw - 270px - var(--safe-left) - var(--safe-right)));
   height: 34px;
   padding: 0 10px;
 }
@@ -3499,8 +3501,16 @@ body.mobile-hud.mobile-landscape:not(.is-editing) #info.narrow-expanded {
   top: calc(6px + var(--safe-top));
   left: calc(10px + var(--safe-left));
   right: auto;
-  width: min(380px, calc(100vw - 20px - var(--safe-left) - var(--safe-right)));
-  max-height: calc(var(--vh-full) - 60px - var(--safe-top) - var(--safe-bottom));
+  width: min(340px, calc(48vw - var(--safe-left)));
+  max-width: calc(100vw - 20px - var(--safe-left) - var(--safe-right));
+  max-height: calc(var(--vh-full) - 56px - var(--safe-top) - var(--safe-bottom));
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing):has(#info.narrow-expanded) #map .web-local-open-control,
+body.mobile-hud.mobile-landscape:not(.is-editing):has(#info.narrow-expanded) #map .waypoint-overview-switch,
+body.mobile-hud.mobile-landscape:not(.is-editing):has(#info.narrow-expanded) #map .toolbox-switch {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 body.mobile-hud.mobile-landscape:not(.is-editing) #map .web-local-open-control {
@@ -3510,40 +3520,70 @@ body.mobile-hud.mobile-landscape:not(.is-editing) #map .web-local-open-control {
   height: 34px;
 }
 
-body.mobile-hud.mobile-landscape:not(.is-editing) #map .mobile-gps-switch,
-body.mobile-hud.mobile-landscape:not(.is-editing) #map .locate-switch:not(.web-local-open-control):not(.mobile-gps-switch) {
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .mobile-gps-switch {
   right: calc(10px + var(--safe-right));
+  bottom: calc(var(--profile-height, 0px) + 14px + var(--safe-bottom));
   width: 34px;
   height: 34px;
 }
 
+body.mobile-hud.mobile-landscape:not(.with-profile):not(.is-editing) #map .mobile-gps-switch {
+  bottom: calc(10px + var(--safe-bottom));
+}
+
 body.mobile-hud.mobile-landscape:not(.is-editing) #map .locate-switch:not(.web-local-open-control):not(.mobile-gps-switch) {
-  bottom: calc(var(--profile-height, 0px) + 56px + var(--safe-bottom));
+  right: calc(49px + var(--safe-right));
+  bottom: calc(var(--profile-height, 0px) + 14px + var(--safe-bottom));
+  width: 34px;
+  height: 34px;
 }
 
 body.mobile-hud.mobile-landscape:not(.with-profile):not(.is-editing) #map .locate-switch:not(.web-local-open-control):not(.mobile-gps-switch) {
-  bottom: calc(50px + var(--safe-bottom));
+  bottom: calc(10px + var(--safe-bottom));
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .compass-switch {
+  right: calc(88px + var(--safe-right));
+  bottom: calc(var(--profile-height, 0px) + 14px + var(--safe-bottom));
+  width: 34px;
+  height: 34px;
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-bottom.leaflet-left {
+  left: var(--safe-left);
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) .map-attrib-pill {
+  left: calc(10px + var(--safe-left));
+  bottom: calc(var(--profile-height, 0px) + 38px + var(--safe-bottom));
 }
 
 body.mobile-hud.mobile-landscape:not(.is-editing) .mobile-gps-hud {
   left: calc(10px + var(--safe-left));
-  bottom: calc(var(--profile-height, 0px) + 46px + var(--safe-bottom));
+  bottom: calc(var(--profile-height, 0px) + 68px + var(--safe-bottom));
 }
 
 body.mobile-hud.mobile-landscape:not(.is-editing) #toolbox-panel {
   top: calc(46px + var(--safe-top));
   left: auto;
   right: calc(10px + var(--safe-right));
-  width: min(390px, calc(100vw - 20px - var(--safe-left) - var(--safe-right)));
-  max-height: calc(var(--vh-full) - 62px - var(--safe-top) - var(--safe-bottom));
+  width: min(360px, calc(50vw - var(--safe-right)));
+  max-width: calc(100vw - 20px - var(--safe-left) - var(--safe-right));
+  max-height: calc(var(--vh-full) - 56px - var(--safe-top) - var(--safe-bottom));
 }
 
 body.mobile-hud.mobile-landscape:not(.is-editing) #left-panel-stack {
   left: calc(10px + var(--safe-left));
   right: auto;
-  width: min(380px, calc(100vw - 70px - var(--safe-left) - var(--safe-right)));
+  width: min(360px, calc(50vw - var(--safe-left)));
+  bottom: calc(var(--profile-height, 0px) + 14px + var(--safe-bottom));
+}
+
+body.mobile-hud.mobile-landscape #profile {
+  left: calc(10px + var(--safe-left));
+  right: calc(10px + var(--safe-right));
 }
 
 body.mobile-hud.mobile-landscape #profile:not(.collapsed) {
-  max-height: 118px;
+  max-height: 116px;
 }
