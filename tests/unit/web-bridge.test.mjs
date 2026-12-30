@@ -6,10 +6,12 @@ import {
   BRIDGE_VERSION,
   getWebBridgeMode,
   isAllowedBridgeEvent,
+  isNativeAppShell,
   normalizeBridgeCloudShare,
   notifyParentDraftClear,
   notifyParentDraftSave,
   notifyParentImageSheet,
+  notifyParentNativeFileAction,
   notifyParentOpenExternal,
   notifyParentOpenLocalFiles,
   notifyParentRequestSafeArea,
@@ -521,4 +523,14 @@ test('registerParentSafeAreaHandler receives clamped insets only from same-origi
   assert.equal(notifyParentRequestSafeArea(appWin), true);
   assert.equal(parent.posted.length, 1);
   assert.equal(parent.posted[0].data.type, 'trailviewer:safe-area-request');
+
+  assert.equal(isNativeAppShell(appWin), false);
+  assert.equal(notifyParentNativeFileAction({ action: 'save', fileName: 'a.png', mimeType: 'image/png', base64: 'AA==' }, appWin), false);
+
+  const nativeWin = createMockWindow('https://wtod.tech', parent);
+  nativeWin.location.search = '?app=1&native=1&mode=local';
+  assert.equal(isNativeAppShell(nativeWin), true);
+  assert.equal(notifyParentNativeFileAction({ action: 'share', fileName: 'a.gpx', mimeType: 'application/gpx+xml', base64: 'PGdweC8+' }, nativeWin), true);
+  assert.equal(parent.posted[1].data.type, 'trailviewer:native-file');
+  assert.equal(parent.posted[1].data.action, 'share');
 });

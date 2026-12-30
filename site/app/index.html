@@ -14,7 +14,7 @@
   <meta property="og:description" content="100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <meta property="og:url" content="https://wtod.tech/app/">
   <link rel="icon" href="../assets/trailviewer-icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="./manifest.json?v=8a11fb82">
+  <link rel="manifest" href="./manifest.json?v=2e02855b">
   <link rel="apple-touch-icon" sizes="180x180" href="../assets/pwa/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -36,6 +36,9 @@
           if (cs) cs.setAttribute('content', scheme);
           var tc = document.getElementById('themeColorMeta');
           if (tc) tc.setAttribute('content', resolvedColor);
+          if (window.TrailNative && typeof window.TrailNative.setSystemBars === 'function') {
+            window.TrailNative.setSystemBars(isDark);
+          }
         } catch (_) {}
       }
       function syncThemeFromStorage() {
@@ -79,6 +82,8 @@
     :root,
     html[data-theme="light"] {
       color-scheme: only light;
+      --native-safe-top: 0px;
+      --native-safe-bottom: 0px;
       --bg: #ffffff;
       --surface: #f6f7f9;
       --surface-hover: #eef1f5;
@@ -143,7 +148,7 @@
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
-      padding: calc(20px + env(safe-area-inset-top, 0px)) 24px calc(28px + env(safe-area-inset-bottom, 0px));
+      padding: calc(20px + max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px))) 24px calc(28px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px)));
     }
 
     .inapp-banner {
@@ -854,7 +859,7 @@
 
     @media (max-width: 560px) {
       .landing {
-        padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(24px + max(env(safe-area-inset-bottom, 0px), 16px));
+        padding: calc(12px + max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px))) 16px calc(24px + max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px), 16px));
       }
       .center-stage {
         margin: 14px auto 16px;
@@ -1072,7 +1077,7 @@
 
       const BRIDGE_CHANNEL = 'trailviewer-bridge';
       const BRIDGE_VERSION = 1;
-      const VIEWER_VER = '5e0fd51e';
+      const VIEWER_VER = '680cabe3';
       const ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
 
       const STRINGS = {
@@ -1182,7 +1187,9 @@
         try { return Boolean(window.matchMedia('(pointer: coarse)').matches); } catch (_) { return false; }
       };
       const isInAppBrowser = () => /MicroMessenger|QQ\/|MQQBrowser/i.test(navigator.userAgent || '');
+      const isNativeAndroidApp = () => Boolean(window.TrailNative);
       const isStandalonePwa = () => {
+        if (isNativeAndroidApp()) return true;
         try {
           return Boolean(
             window.matchMedia('(display-mode: standalone)').matches
@@ -1383,19 +1390,37 @@
       }
 
       const safeAreaProbe = document.getElementById('safeAreaProbe');
+      const nativeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
       function readSafeAreaInsets() {
-        if (!safeAreaProbe || typeof getComputedStyle !== 'function') {
-          return { top: 0, right: 0, bottom: 0, left: 0 };
+        let top = nativeInsets.top;
+        let right = nativeInsets.right;
+        let bottom = nativeInsets.bottom;
+        let left = nativeInsets.left;
+        if (safeAreaProbe && typeof getComputedStyle === 'function') {
+          const cs = getComputedStyle(safeAreaProbe);
+          top = Math.max(top, Math.round(parseFloat(cs.paddingTop) || 0));
+          right = Math.max(right, Math.round(parseFloat(cs.paddingRight) || 0));
+          bottom = Math.max(bottom, Math.round(parseFloat(cs.paddingBottom) || 0));
+          left = Math.max(left, Math.round(parseFloat(cs.paddingLeft) || 0));
         }
-        const cs = getComputedStyle(safeAreaProbe);
         return {
-          top: Math.max(0, Math.round(parseFloat(cs.paddingTop) || 0)),
-          right: Math.max(0, Math.round(parseFloat(cs.paddingRight) || 0)),
-          bottom: Math.max(0, Math.round(parseFloat(cs.paddingBottom) || 0)),
-          left: Math.max(0, Math.round(parseFloat(cs.paddingLeft) || 0)),
+          top: Math.max(0, top),
+          right: Math.max(0, right),
+          bottom: Math.max(0, bottom),
+          left: Math.max(0, left),
         };
       }
+
+      window.__tvSetNativeInsets = (top, right, bottom, left) => {
+        nativeInsets.top = Math.max(0, Math.round(Number(top) || 0));
+        nativeInsets.right = Math.max(0, Math.round(Number(right) || 0));
+        nativeInsets.bottom = Math.max(0, Math.round(Number(bottom) || 0));
+        nativeInsets.left = Math.max(0, Math.round(Number(left) || 0));
+        document.documentElement.style.setProperty('--native-safe-top', `${nativeInsets.top}px`);
+        document.documentElement.style.setProperty('--native-safe-bottom', `${nativeInsets.bottom}px`);
+        forwardSafeAreaToFrame();
+      };
 
       function forwardSafeAreaToFrame(targetFrame = activeFrame) {
         if (!targetFrame || !targetFrame.contentWindow) return;
@@ -1497,6 +1522,10 @@
         const list = Array.isArray(nativeUrls)
           ? nativeUrls.filter((u) => typeof u === 'string' && ALLOWED_NATIVE_SCHEME_RE.test(u))
           : [];
+        if (window.TrailNative && typeof window.TrailNative.openExternal === 'function') {
+          window.TrailNative.openExternal(String(url || ''), JSON.stringify(list));
+          return;
+        }
         if (list.length > 0 && !isInAppBrowser()) {
           const primaryNative = String(list[0]);
           if (/^intent:\/\//i.test(primaryNative)) {
@@ -1588,9 +1617,10 @@
         document.title = `${pendingPayload.fileName} — ${STRINGS[currentLang].brandName}`;
         const draftQuery = isDraftRestore ? '&draft=1' : '';
         const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
+        const nativeQuery = isNativeAndroidApp() ? '&native=1' : '';
         const insets = readSafeAreaInsets();
         const safeQuery = `&safeTop=${insets.top}&safeBottom=${insets.bottom}`;
-        const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${draftQuery}${pwaQuery}${safeQuery}&ver=${VIEWER_VER}&r=${reqCounter}`;
+        const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${draftQuery}${pwaQuery}${nativeQuery}${safeQuery}&ver=${VIEWER_VER}&r=${reqCounter}`;
         mountIframe(src);
       }
 
@@ -1609,9 +1639,10 @@
         pendingPayload = null;
         document.title = `${file} — ${STRINGS[currentLang].brandName}`;
         const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
+        const nativeQuery = isNativeAndroidApp() ? '&native=1' : '';
         const insets = readSafeAreaInsets();
         const safeQuery = `&safeTop=${insets.top}&safeBottom=${insets.bottom}`;
-        const src = `../demo/viewer/index.html?src=../tracks/${encodeURIComponent(file)}&name=${encodeURIComponent(file)}&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${pwaQuery}${safeQuery}&ver=${VIEWER_VER}`;
+        const src = `../demo/viewer/index.html?src=../tracks/${encodeURIComponent(file)}&name=${encodeURIComponent(file)}&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${pwaQuery}${nativeQuery}${safeQuery}&ver=${VIEWER_VER}`;
         mountIframe(src);
       }
 
@@ -1702,8 +1733,75 @@
 
         if (data.type === 'trailviewer:theme-sync' && typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color)) {
           window.__tvApplySystemChrome?.(Boolean(data.dark), data.color);
+          return;
+        }
+
+        if (data.type === 'trailviewer:native-file' && window.TrailNative && typeof data.base64 === 'string' && data.base64.length > 0) {
+          const fname = String(data.fileName || 'track.gpx');
+          const mime = String(data.mimeType || 'application/octet-stream');
+          if (data.action === 'share' && typeof window.TrailNative.shareFile === 'function') {
+            window.TrailNative.shareFile(fname, mime, data.base64);
+          } else if (typeof window.TrailNative.saveFile === 'function') {
+            window.TrailNative.saveFile(fname, mime, data.base64);
+          }
         }
       });
+
+      function decodeBase64ToBytes(b64) {
+        const bin = atob(b64);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+        return out;
+      }
+
+      window.__tvOpenNativeFiles = (entries) => {
+        if (!Array.isArray(entries) || entries.length === 0) return;
+        const items = [];
+        for (const entry of entries) {
+          if (!entry || typeof entry.base64 !== 'string' || !entry.base64) continue;
+          try {
+            const bytes = decodeBase64ToBytes(entry.base64);
+            if (bytes.byteLength > 0) items.push({ name: String(entry.name || 'track.gpx'), bytes });
+          } catch (_) {}
+        }
+        if (items.length > 0) openLocalItems(items);
+      };
+
+      window.__tvHandleNativeBack = () => {
+        if (closeShellSaveSheet()) return true;
+        if (iosGuideModal && !iosGuideModal.hidden) {
+          iosGuideModal.hidden = true;
+          return true;
+        }
+        if (workspace.hidden) return false;
+        if (activeFrame && activeFrame.contentWindow) {
+          if (pendingBackTimer) clearTimeout(pendingBackTimer);
+          pendingBackReqId = `back-${Date.now()}`;
+          try {
+            activeFrame.contentWindow.postMessage({
+              channel: BRIDGE_CHANNEL,
+              version: BRIDGE_VERSION,
+              type: 'trailviewer:back-request',
+              requestId: pendingBackReqId,
+            }, window.location.origin);
+          } catch (_) {
+            closeWorkspace();
+            return true;
+          }
+          pendingBackTimer = setTimeout(() => {
+            pendingBackTimer = 0;
+            pendingBackReqId = '';
+            closeWorkspace();
+          }, 220);
+          return true;
+        }
+        closeWorkspace();
+        return true;
+      };
+
+      if (window.TrailNative && typeof window.TrailNative.requestInsets === 'function') {
+        window.TrailNative.requestInsets();
+      }
 
       draftRestoreBtn?.addEventListener('click', () => {
         if (!cachedDraft || !cachedDraft.xml) return;

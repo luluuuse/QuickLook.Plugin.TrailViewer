@@ -326,6 +326,49 @@ export function notifyParentRequestSafeArea(win = window) {
 }
 
 /**
+ * Returns true when running inside the native Android WebView wrapper (`?app=1&native=1`).
+ * @param {any} [win]
+ * @returns {boolean}
+ */
+export function isNativeAppShell(win = typeof window !== 'undefined' ? window : null) {
+  try {
+    const search = new URLSearchParams(String(win?.location?.search || ''));
+    return search.get('app') === '1' && search.get('native') === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Delegates saving or sharing a binary file (Base64) to the native Android wrapper shell
+ * (MediaStore Pictures/Downloads or Android FileProvider Share Sheet).
+ * @param {{ action: 'save' | 'share', fileName: string, mimeType: string, base64: string }} payload
+ * @param {any} [win]
+ * @returns {boolean}
+ */
+export function notifyParentNativeFileAction(payload, win = window) {
+  const currentOrigin = String(win?.location?.origin || '');
+  const parentWindow = win?.parent || null;
+  if (!isNativeAppShell(win)) return false;
+  if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win) return false;
+  if (!payload || typeof payload.base64 !== 'string' || !payload.base64) return false;
+  try {
+    parentWindow.postMessage({
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:native-file',
+      action: payload.action === 'share' ? 'share' : 'save',
+      fileName: String(payload.fileName || 'track.gpx'),
+      mimeType: String(payload.mimeType || 'application/octet-stream'),
+      base64: payload.base64,
+    }, currentOrigin);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Listens for mobile back-gesture requests from the same-origin parent shell (`/app/`),
  * letting the viewer close active overlays or show the dirty-editor exit guard before closing the workspace.
  * @param {() => boolean} handler Returns true if the back press was consumed inside the viewer.

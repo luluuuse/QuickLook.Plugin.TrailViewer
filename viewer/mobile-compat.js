@@ -1,6 +1,11 @@
 // Mobile & in-app browser compatibility helpers for browser-mode (/app/ and embedded) usage.
 
-import { notifyParentImageSheet, notifyParentOpenExternal } from './web-bridge.js';
+import {
+  isNativeAppShell,
+  notifyParentImageSheet,
+  notifyParentNativeFileAction,
+  notifyParentOpenExternal,
+} from './web-bridge.js';
 
 export const TRACK_EXTENSIONS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
 const ANDROID_DOC_ACCEPT = 'application/*,text/*,.gpx,.kml,.kmz,.fit,.tcx,.geojson';
@@ -77,6 +82,7 @@ export function canNativeShareFiles(
   mimeType = 'image/png',
   nav = typeof navigator !== 'undefined' ? navigator : null,
 ) {
+  if (isNativeAppShell()) return true;
   if (!nav || typeof nav.share !== 'function' || typeof nav.canShare !== 'function') return false;
   if (typeof File !== 'function' || isInAppBrowser(nav)) return false;
   try {
@@ -154,12 +160,31 @@ export function partitionTrackFiles(files, allowedExts = TRACK_EXTENSIONS) {
   return { valid, invalid };
 }
 
+async function blobToRawBase64(blob) {
+  const dataUrl = await blobToDataUrl(blob);
+  const comma = dataUrl.indexOf(',');
+  return comma >= 0 ? dataUrl.slice(comma + 1) : '';
+}
+
 /**
- * Standard browser Blob download helper.
+ * Standard browser Blob download helper (delegates to native Android MediaStore inside the APK wrapper).
  * @param {Blob} blob
  * @param {string} fileName
  */
 export function triggerBlobDownload(blob, fileName) {
+  if (isNativeAppShell()) {
+    void blobToRawBase64(blob).then((base64) => {
+      if (base64) {
+        notifyParentNativeFileAction({
+          action: 'save',
+          fileName,
+          mimeType: blob.type || 'application/octet-stream',
+          base64,
+        });
+      }
+    }).catch(() => {});
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -281,6 +306,19 @@ export async function exportImageForBrowser(blob, fileName, options = {}) {
     preferShare = 'auto',
   } = options;
 
+  if (isNativeAppShell()) {
+    const base64 = await blobToRawBase64(blob);
+    const action = preferShare === 'share' ? 'share' : 'save';
+    if (base64 && notifyParentNativeFileAction({
+      action,
+      fileName,
+      mimeType: blob.type || 'image/png',
+      base64,
+    })) {
+      return action === 'share' ? 'shared' : 'downloaded';
+    }
+  }
+
   if (isInAppBrowser()) {
     await openImageSaveSheet(blob, fileName, { saveHint, fallbackHint, closeLabel });
     return 'preview';
@@ -331,6 +369,17 @@ export async function exportImageForBrowser(blob, fileName, options = {}) {
  * @returns {Promise<'shared' | 'cancelled' | 'unsupported'>}
  */
 export async function shareTrackFileForBrowser(blob, fileName, title = fileName) {
+  if (isNativeAppShell()) {
+    const base64 = await blobToRawBase64(blob);
+    if (base64 && notifyParentNativeFileAction({
+      action: 'share',
+      fileName,
+      mimeType: blob.type || 'application/octet-stream',
+      base64,
+    })) {
+      return 'shared';
+    }
+  }
   if (
     isInAppBrowser()
     || typeof navigator === 'undefined'
