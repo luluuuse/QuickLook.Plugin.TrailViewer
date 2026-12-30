@@ -605,9 +605,30 @@ export function createEditorShell({
       return;
     }
     if (isMobilePlatform()) {
+      modeHint.classList.remove('is-interactive');
       if (document.body?.classList.contains('mobile-hud') && drawerOpen) {
         modeHint.hidden = true;
         document.documentElement.style.setProperty('--editor-hint-offset', '0px');
+        return;
+      }
+      if (activeTool === 'draw' && activeSubMode === 'box-erase' && typeof overlay.setBoxTouchPan === 'function') {
+        const panOn = Boolean(overlay.isBoxTouchPan?.());
+        const textNode = el('span', '', t(panOn ? 'editor.touchHint.boxPan' : 'editor.touchHint.boxErase'));
+        const toggleBtn = el(
+          'button',
+          'editor-mode-hint-btn',
+          t(panOn ? 'editor.touch.boxToggleErase' : 'editor.touch.boxTogglePan'),
+        );
+        toggleBtn.type = 'button';
+        toggleBtn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          overlay.setBoxTouchPan(!panOn);
+          updateModeHint();
+        });
+        modeHint.classList.add('is-interactive');
+        modeHint.replaceChildren(textNode, toggleBtn);
+        modeHint.hidden = false;
+        document.documentElement.style.setProperty('--editor-hint-offset', '42px');
         return;
       }
       let touchKey = '';
@@ -747,6 +768,10 @@ export function createEditorShell({
     state: {
       getSubMode: () => activeSubMode,
       refreshModeHint: () => updateModeHint(),
+      setDrawerOpen: (open) => {
+        drawerOpen = Boolean(open);
+        updateRail();
+      },
       setSubMode: (mode) => {
         activeSubMode = mode;
         if (mode !== 'split' && mode !== 'crop') {

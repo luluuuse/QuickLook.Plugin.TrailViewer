@@ -167,6 +167,10 @@ async function main() {
   check('and the card keeps its own width',
     wm.parts.info.r - wm.parts.info.l < wm.w * 0.4, `${wm.parts.info.r - wm.parts.info.l} of ${wm.w}`);
   check('the wide window has no overlaps', clashes(wm.parts).length === 0, clashes(wm.parts).join(' ') || 'clean');
+  const wideNoMobileSplits = await wide.evaluate(() => (
+    !document.querySelector('.profile-mobile-splits') && !document.querySelector('.profile-mobile-tracks')
+  ));
+  check('desktop wide window never renders mobile-only profile splits/tracks triggers', wideNoMobileSplits);
   await wide.close();
 
   // 3. The rule is the shape of the window, not its width: a 1000x1400 window is portrait even though it is
@@ -490,6 +494,46 @@ async function main() {
   check('mobile touch editor save button opens rename + format save sheet', mobileSaveSheetOk);
   await touchPage.locator('.editor-mobile-save-head .editor-btn').click();
   await waitForLayout(touchPage);
+
+  // Verify mobile touch box-erase: entering "开始框选" collapses drawer, locks touch-action: none,
+  // shows interactive pan toggle pill, and single-finger touch drag renders the selection box.
+  await touchPage.locator('.editor-rail-btn').nth(1).click();
+  await waitForLayout(touchPage);
+  await touchPage.locator('.editor-mode-card').nth(2).click();
+  await waitForLayout(touchPage);
+  await touchPage.locator('.editor-touch-mode-toggle button').first().click();
+  await waitForLayout(touchPage);
+  const boxEraseTouchCheck = await touchPage.evaluate(() => {
+    const mapEl = document.getElementById('map');
+    const drawer = document.querySelector('.editor-drawer');
+    const hintBtn = document.querySelector('.editor-mode-hint.is-interactive .editor-mode-hint-btn');
+    const touchAction = mapEl ? getComputedStyle(mapEl).touchAction : '';
+    const hasActiveClass = Boolean(mapEl?.classList.contains('editor-box-erase-active'));
+    // Simulate single-finger touch drag on the map canvas
+    mapEl.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch', button: 0, clientX: 120, clientY: 220,
+    }));
+    window.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch', button: 0, clientX: 210, clientY: 310,
+    }));
+    const box = document.querySelector('.editor-box-select');
+    const boxRect = box ? box.getBoundingClientRect() : null;
+    window.dispatchEvent(new PointerEvent('pointercancel', {
+      bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch', button: 0, clientX: 210, clientY: 310,
+    }));
+    return {
+      drawerCollapsed: Boolean(drawer && drawer.hidden),
+      hasActiveClass,
+      touchAction,
+      hasHintToggle: Boolean(hintBtn),
+      boxDrawn: Boolean(boxRect && boxRect.width >= 70 && boxRect.height >= 70),
+    };
+  });
+  check('mobile touch box-erase collapses drawer, locks touch-action, and draws selection box on touch drag',
+    boxEraseTouchCheck.drawerCollapsed && boxEraseTouchCheck.hasActiveClass
+      && boxEraseTouchCheck.touchAction === 'none' && boxEraseTouchCheck.hasHintToggle
+      && boxEraseTouchCheck.boxDrawn,
+    JSON.stringify(boxEraseTouchCheck));
   await touchCtx.close();
 
   if (shot) await page.screenshot({ path: shot });

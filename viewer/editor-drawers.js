@@ -1195,8 +1195,12 @@ export function createEditorDrawers(ctx) {
         t('editor.touch.boxToggleErase'),
         () => {
           overlay.setBoxTouchPan(false);
-          state.refreshModeHint?.();
-          renderDrawer();
+          if (document.body?.classList.contains('mobile-hud')) {
+            state.setDrawerOpen?.(false);
+          } else {
+            state.refreshModeHint?.();
+            renderDrawer();
+          }
         },
       );
       const panModeBtn = makeBtn(

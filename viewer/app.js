@@ -122,6 +122,7 @@ function syncMobileHudClass() {
   const prev = document.body.classList.contains('mobile-hud');
   if (active !== prev) {
     document.body.classList.toggle('mobile-hud', active);
+    syncMobileProfileTriggers();
     return true;
   }
   return false;
@@ -132,6 +133,11 @@ function syncMobileProfileTriggers() {
   if (typeof document === 'undefined') return;
   const labelRow = document.querySelector('#profile .label');
   if (!labelRow) return;
+  if (!document.body.classList.contains('mobile-hud')) {
+    labelRow.querySelector('.profile-mobile-splits')?.remove();
+    labelRow.querySelector('.profile-mobile-tracks')?.remove();
+    return;
+  }
   const playbackToggle = labelRow.querySelector('.profile-playback-toggle');
   const insertAnchor = playbackToggle || labelRow.querySelector('.split-focus-badge') || null;
 

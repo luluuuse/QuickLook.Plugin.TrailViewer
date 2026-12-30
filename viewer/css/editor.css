@@ -124,6 +124,10 @@ body.is-editing #map.editor-cursor-crosshair {
   cursor: crosshair;
 }
 
+body.is-editing #map.editor-box-erase-active {
+  touch-action: none !important;
+}
+
 body.is-editing #map.editor-cursor-grab {
   cursor: grab;
 }
@@ -2907,6 +2911,25 @@ body.mobile-hud.is-editing .editor-mode-hint {
   bottom: calc(var(--profile-height, 0px) + 68px + var(--safe-bottom));
   font-size: 11.5px;
   padding: 5px 12px;
+}
+
+.editor-mode-hint.is-interactive {
+  pointer-events: auto;
+  gap: 8px;
+  padding-right: 6px;
+}
+
+.editor-mode-hint-btn {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 body.mobile-hud.is-editing:not(.with-profile) .editor-mode-hint {

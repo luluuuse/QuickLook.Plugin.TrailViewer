@@ -324,7 +324,6 @@ export function createEditorOverlay({
   let boxTouchPan = true;
   let waypointOffTrack = false;
   let lastTouchMoveEnd = 0;
-  const activeTouchIds = new Set();
   let multiTouchLocked = false;
   let multiTouchLockUntil = 0;
   let cropRange = [0, 0];
@@ -768,8 +767,10 @@ export function createEditorOverlay({
         || isDrawMode()
       ),
     );
+    const mobile = isMobilePlatform();
+    const boxActivelyErasing = Boolean(group) && isBoxEraseMode() && (!mobile || !boxTouchPan);
+    container.classList.toggle('editor-box-erase-active', boxActivelyErasing);
     if (map.dragging) {
-      const mobile = isMobilePlatform();
       if (isBoxEraseMode()) {
         if (mobile && boxTouchPan) map.dragging.enable();
         else map.dragging.disable();
@@ -779,6 +780,10 @@ export function createEditorOverlay({
       } else {
         map.dragging.enable();
       }
+    }
+    if (map.touchZoom) {
+      if (mobile && boxActivelyErasing) map.touchZoom.disable();
+      else map.touchZoom.enable();
     }
   }
 
@@ -1871,18 +1876,39 @@ export function createEditorOverlay({
     }, { signal: lifecycle.signal });
     window.addEventListener('blur', () => {
       altKeyDown = false;
+      multiTouchLocked = false;
+      multiTouchLockUntil = 0;
       clearPan();
       clearBox();
     }, { signal: lifecycle.signal });
-    container.addEventListener('pointerdown', (event) => {
-      if (event.pointerType === 'touch') {
-        activeTouchIds.add(event.pointerId);
-        if (activeTouchIds.size >= 2) {
-          multiTouchLocked = true;
-          clearBox();
-          return;
+    // Track authoritative OS touch count so multi-finger gestures can never leave stale pointer IDs.
+    container.addEventListener('touchstart', (event) => {
+      if (event.touches.length >= 2) {
+        multiTouchLocked = true;
+        clearBox();
+      }
+    }, { passive: true, signal: lifecycle.signal });
+    container.addEventListener('touchmove', (event) => {
+      if (event.touches.length >= 2) {
+        multiTouchLocked = true;
+        clearBox();
+        return;
+      }
+      if (isBoxEraseMode() && isMobilePlatform() && !boxTouchPan && !multiTouchLocked) {
+        if (!(event.target instanceof Element && event.target.closest('.leaflet-control, .leaflet-control-container'))) {
+          event.preventDefault();
         }
       }
+    }, { passive: false, signal: lifecycle.signal });
+    const onTouchEnd = (event) => {
+      if (multiTouchLocked && event.touches.length === 0) {
+        multiTouchLocked = false;
+        multiTouchLockUntil = Date.now() + 220;
+      }
+    };
+    window.addEventListener('touchend', onTouchEnd, { passive: true, signal: lifecycle.signal });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true, signal: lifecycle.signal });
+    container.addEventListener('pointerdown', (event) => {
       if (!isBoxEraseMode() && !isDrawMode()) return;
       if (event.target instanceof Element && event.target.closest('.leaflet-control, .leaflet-control-container')) {
         return;
@@ -1910,6 +1936,9 @@ export function createEditorOverlay({
       clearBox();
       const rect = container.getBoundingClientRect();
       const isTouch = event.pointerType === 'touch';
+      if (isTouch) {
+        try { container.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+      }
       boxStartPt = {
         x: event.clientX - rect.left,
         y: event.clientY - rect.top,
@@ -1948,7 +1977,7 @@ export function createEditorOverlay({
         return;
       }
       if (!boxStartPt || event.pointerId !== boxStartPt.pointerId) return;
-      if (boxStartPt.isTouch && (multiTouchLocked || activeTouchIds.size >= 2)) {
+      if (boxStartPt.isTouch && multiTouchLocked) {
         clearBox();
         return;
       }
@@ -1956,7 +1985,7 @@ export function createEditorOverlay({
       const cx = event.clientX - rect.left;
       const cy = event.clientY - rect.top;
       if (!boxStartPt.armed) {
-        if (Math.hypot(cx - boxStartPt.x, cy - boxStartPt.y) < 18) return;
+        if (Math.hypot(cx - boxStartPt.x, cy - boxStartPt.y) < 10) return;
         boxStartPt.armed = true;
         boxEl = document.createElement('div');
         boxEl.className = 'editor-box-select';
@@ -1976,22 +2005,17 @@ export function createEditorOverlay({
       boxEl.style.height = `${Math.abs(cy - boxStartPt.y)}px`;
       if (!boxPreviewFrame) boxPreviewFrame = requestAnimationFrame(flushBoxPreview);
     }, { signal: lifecycle.signal });
-    const releaseTouchPointer = (event) => {
-      if (event.pointerType === 'touch') {
-        activeTouchIds.delete(event.pointerId);
-        if (multiTouchLocked && activeTouchIds.size === 0) {
-          multiTouchLocked = false;
-          multiTouchLockUntil = Date.now() + 220;
-        }
-      }
-    };
     window.addEventListener('pointercancel', (event) => {
-      releaseTouchPointer(event);
+      if (container.hasPointerCapture?.(event.pointerId)) {
+        try { container.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+      }
       clearPan();
       clearBox();
     }, { signal: lifecycle.signal });
     window.addEventListener('pointerup', (event) => {
-      releaseTouchPointer(event);
+      if (container.hasPointerCapture?.(event.pointerId)) {
+        try { container.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+      }
       if (panState) {
         if (event.pointerId === panState.pointerId) clearPan();
         return;
@@ -2092,7 +2116,15 @@ export function createEditorOverlay({
     hoveredAnomalyKey = '';
     editorCanvasRenderer = null;
     lastLodZoom = -1;
-    map.getContainer().classList.remove('editor-cursor-crosshair', 'editor-cursor-grab', 'editor-cursor-grabbing');
+    map.getContainer().classList.remove(
+      'editor-cursor-crosshair',
+      'editor-cursor-grab',
+      'editor-cursor-grabbing',
+      'editor-box-erase-active',
+    );
+    multiTouchLocked = false;
+    multiTouchLockUntil = 0;
+    if (map.touchZoom) map.touchZoom.enable();
   }
 
   return {
@@ -2265,6 +2297,9 @@ export function createEditorOverlay({
     },
     setBoxTouchPan(next) {
       boxTouchPan = Boolean(next);
+      multiTouchLocked = false;
+      multiTouchLockUntil = 0;
+      clearBox();
       updateCursorClass();
     },
     isWaypointOffTrack() {

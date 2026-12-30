@@ -2296,25 +2296,25 @@ body.chrome-hidden.with-profile .leaflet-bottom {
 }
 
 /* Mobile-only splits & multi-track triggers embedded directly in the profile header bar */
-.profile-mobile-splits,
-.profile-mobile-tracks {
+#profile .profile-mobile-splits,
+#profile .profile-mobile-tracks {
   display: none;
 }
 
-body.mobile-hud:not(.is-editing) .profile-mobile-splits,
-body.mobile-hud:not(.is-editing) .profile-mobile-tracks {
+body.mobile-hud:not(.is-editing) #profile .profile-mobile-splits,
+body.mobile-hud:not(.is-editing) #profile .profile-mobile-tracks {
   display: inline-flex;
 }
 
-body.mobile-hud:not(.is-editing) .profile-mobile-splits.is-active,
-body.mobile-hud:not(.is-editing) .profile-mobile-tracks.is-active {
+body.mobile-hud:not(.is-editing) #profile .profile-mobile-splits.is-active,
+body.mobile-hud:not(.is-editing) #profile .profile-mobile-tracks.is-active {
   border-color: var(--accent-muted);
   background: var(--accent-tint);
   color: var(--accent-text);
 }
 
-:root[data-theme="ios"] body.mobile-hud:not(.is-editing) .profile-mobile-splits.is-active,
-:root[data-theme="ios"] body.mobile-hud:not(.is-editing) .profile-mobile-tracks.is-active {
+:root[data-theme="ios"] body.mobile-hud:not(.is-editing) #profile .profile-mobile-splits.is-active,
+:root[data-theme="ios"] body.mobile-hud:not(.is-editing) #profile .profile-mobile-tracks.is-active {
   border-color: var(--glass-selected-border);
   background: var(--glass-selected-bg);
   color: var(--glass-selected-fg);
