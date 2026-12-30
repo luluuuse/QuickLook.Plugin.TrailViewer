@@ -15,6 +15,8 @@ export function createToolboxMain({
   compareAvailable = () => true,
   compareCount = () => 0,
   compareLabel = () => '',
+  shareTrackAvailable = () => false,
+  onShareTrack = /** @type {(() => void) | null} */ (null),
   trackColorMode = () => 'single',
   trackColorModes = () => ['single'],
   onSetTrackColor = /** @type {(mode: string) => void} */ (() => {}),
@@ -36,6 +38,7 @@ export function createToolboxMain({
   let editButton;
   let compareButton;
   let compareBadge;
+  let shareTrackButton;
   let weatherButton;
   let weatherCard;
   let sunToggle;
@@ -184,6 +187,21 @@ export function createToolboxMain({
       onCompareTrack?.();
     });
 
+    shareTrackButton = el('button', 'toolbox-action toolbox-quick-action');
+    shareTrackButton.type = 'button';
+    shareTrackButton.dataset.tool = 'share-track';
+    shareTrackButton.innerHTML = `<span class="toolbox-action-icon">${iconMarkup('share')}</span>`
+      + '<strong></strong>';
+    shareTrackButton.querySelector('strong').textContent = t('mobile.shareTrack');
+    shareTrackButton.title = t('mobile.shareTrackHint');
+    shareTrackButton.setAttribute('aria-label', shareTrackButton.title);
+    shareTrackButton.hidden = !shareTrackAvailable();
+    shareTrackButton.addEventListener('click', () => {
+      if (shareTrackButton.hidden) return;
+      onClose();
+      onShareTrack?.();
+    });
+
     sunToggle = el('button', 'toolbox-action-icon toolbox-weather-sun-trigger');
     sunToggle.type = 'button';
     sunToggle.innerHTML = `<span class="toolbox-weather-provider-glyph">${iconMarkup('weather')}</span>`
@@ -297,7 +315,7 @@ export function createToolboxMain({
     weatherCard = el('div', 'toolbox-weather-card');
     weatherCard.dataset.activeProvider = activeWeatherProvider();
     weatherCard.append(weatherHead, weatherMetaBar, sunDrawer, weatherOptionsWrap);
-    quickGrid.append(measureButton, coordinateButton, exportButton, attachmentButton, editButton, compareButton);
+    quickGrid.append(measureButton, coordinateButton, exportButton, attachmentButton, editButton, compareButton, shareTrackButton);
 
     themePick = el('div', 'toolbox-theme-pick');
     themePick.setAttribute('role', 'group');
@@ -512,6 +530,9 @@ export function createToolboxMain({
           : t(window.chrome?.webview ? 'toolbox.compareHint' : 'mobile.compareHintWeb'));
       compareButton.setAttribute('aria-label', compareButton.title);
     }
+    if (shareTrackButton) {
+      shareTrackButton.hidden = !shareTrackAvailable();
+    }
     const available = weatherAvailable();
     for (const tab of weatherTabs.querySelectorAll('[data-weather-category]')) {
       tab.setAttribute('aria-pressed', String(tab.dataset.weatherCategory === weatherCategory));
@@ -559,6 +580,11 @@ export function createToolboxMain({
           ? t('toolbox.compareActive', { name: activeCompareName })
           : t(window.chrome?.webview ? 'toolbox.compareHint' : 'mobile.compareHintWeb'));
       compareButton.setAttribute('aria-label', compareButton.title);
+    }
+    if (shareTrackButton) {
+      shareTrackButton.querySelector('strong').textContent = t('mobile.shareTrack');
+      shareTrackButton.title = t('mobile.shareTrackHint');
+      shareTrackButton.setAttribute('aria-label', shareTrackButton.title);
     }
     weatherButton.querySelector('.toolbox-weather-title-text').textContent = t('toolbox.weather');
     syncWeatherButton();

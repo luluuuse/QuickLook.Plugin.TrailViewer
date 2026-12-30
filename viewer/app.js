@@ -103,7 +103,13 @@ import {
   registerParentSafeAreaHandler,
   waitForWebBridgeTrack,
 } from './web-bridge.js';
-import { configureTrackFileInput, isMobilePlatform, partitionTrackFiles } from './mobile-compat.js';
+import {
+  configureTrackFileInput,
+  isMobilePlatform,
+  partitionTrackFiles,
+  shareTrackFileForBrowser,
+  triggerBlobDownload,
+} from './mobile-compat.js';
 
 const L = window.L;
 const params = new URLSearchParams(location.search);
@@ -112,22 +118,47 @@ let fileName = params.get('name') || fileNameFromSource(src);
 const appVersion = params.get('ver') || '';
 const forceMobileHud = params.get('mobileHud') === '1';
 
+let landscapeCollapsedProfile = false;
+let activeProfile = null;
+
+function computeMobileLandscapeActive() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (window.chrome?.webview) return false;
+  return isMobilePlatform() && window.innerWidth > window.innerHeight && window.innerHeight <= 520;
+}
+
 function computeMobileHudActive() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
   if (window.chrome?.webview) return false;
-  return forceMobileHud || (isMobilePlatform() && window.innerWidth <= 520);
+  return forceMobileHud
+    || (isMobilePlatform() && window.innerWidth <= 520)
+    || computeMobileLandscapeActive();
 }
 
 function syncMobileHudClass() {
   if (typeof document === 'undefined') return false;
   const active = computeMobileHudActive();
-  const prev = document.body.classList.contains('mobile-hud');
-  if (active !== prev) {
+  const landscape = computeMobileLandscapeActive();
+  const prevHud = document.body.classList.contains('mobile-hud');
+  const prevLandscape = document.body.classList.contains('mobile-landscape');
+  let changed = false;
+  if (active !== prevHud) {
     document.body.classList.toggle('mobile-hud', active);
-    syncMobileProfileTriggers();
-    return true;
+    changed = true;
   }
-  return false;
+  if (landscape !== prevLandscape) {
+    document.body.classList.toggle('mobile-landscape', landscape);
+    if (landscape && activeProfile && !activeProfile.isCollapsed?.()) {
+      landscapeCollapsedProfile = true;
+      activeProfile.setCollapsed?.(true, { instant: true });
+    } else if (!landscape && landscapeCollapsedProfile && activeProfile?.isCollapsed?.()) {
+      landscapeCollapsedProfile = false;
+      activeProfile.setCollapsed?.(false, { instant: true });
+    }
+    changed = true;
+  }
+  if (changed) syncMobileProfileTriggers();
+  return changed;
 }
 
 /** Keeps compact mobile triggers for splits & multi-track synced inside the bottom profile bar. */
@@ -681,7 +712,6 @@ const trackLayer = createTrackLayer({
 let activeTrackLayer = null;
 let trackViewController = null;
 let updatePhotoAttachments = null;
-let activeProfile = null;
 let activeHighlightSegments = null;
 function clearActiveHighlight() {
   activeHighlightSegments = null;
@@ -1302,21 +1332,35 @@ async function main() {
     document.documentElement.classList.add('is-pwa-standalone');
   }
   let lastForwardedSafeTop = -1;
+  let lastForwardedSafeRight = -1;
   let lastForwardedSafeBottom = -1;
-  const applyForwardedSafeArea = (rawTop, rawBottom) => {
-    const topNum = Number(rawTop);
-    const bottomNum = Number(rawBottom);
-    const nextTop = Number.isFinite(topNum) && topNum >= 0 ? Math.min(160, Math.round(topNum)) : 0;
+  let lastForwardedSafeLeft = -1;
+  const applyForwardedSafeArea = (rawTop, rawBottom, rawLeft = 0, rawRight = 0) => {
+    const clampPx = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? Math.min(160, Math.round(n)) : 0;
+    };
+    const nextTop = clampPx(rawTop);
+    const nextRight = clampPx(rawRight);
+    const nextLeft = clampPx(rawLeft);
     const standaloneFloor = document.documentElement.classList.contains('is-pwa-standalone') ? 12 : 0;
-    const parsedBottom = Number.isFinite(bottomNum) && bottomNum >= 0 ? Math.min(160, Math.round(bottomNum)) : 0;
-    const nextBottom = Math.max(standaloneFloor, parsedBottom);
-    if (nextTop === lastForwardedSafeTop && nextBottom === lastForwardedSafeBottom) return;
+    const nextBottom = Math.max(standaloneFloor, clampPx(rawBottom));
+    if (
+      nextTop === lastForwardedSafeTop
+      && nextRight === lastForwardedSafeRight
+      && nextBottom === lastForwardedSafeBottom
+      && nextLeft === lastForwardedSafeLeft
+    ) return;
     const edgeChanged = (nextTop > 0) !== (lastForwardedSafeTop > 0);
     lastForwardedSafeTop = nextTop;
+    lastForwardedSafeRight = nextRight;
     lastForwardedSafeBottom = nextBottom;
+    lastForwardedSafeLeft = nextLeft;
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty('--safe-top', `max(env(safe-area-inset-top, 0px), ${nextTop}px)`);
+    rootStyle.setProperty('--safe-right', `max(env(safe-area-inset-right, 0px), ${nextRight}px)`);
     rootStyle.setProperty('--safe-bottom', `max(env(safe-area-inset-bottom, 0px), ${nextBottom}px)`);
+    rootStyle.setProperty('--safe-left', `max(env(safe-area-inset-left, 0px), ${nextLeft}px)`);
     document.documentElement.dataset.edgeTop = nextTop > 0 ? '1' : '0';
     if (edgeChanged) syncGlassTint();
     mapViewController?.refreshControls({ refitHome: false });
@@ -1325,7 +1369,8 @@ async function main() {
     applyForwardedSafeArea(params.get('safeTop') || 0, params.get('safeBottom') || 0);
   }
   const unregisterParentSafeArea = !hasQuickLookHost
-    ? registerParentSafeAreaHandler((insets) => applyForwardedSafeArea(insets.top, insets.bottom))
+    ? registerParentSafeAreaHandler((insets) =>
+      applyForwardedSafeArea(insets.top, insets.bottom, insets.left, insets.right))
     : null;
   if (!hasQuickLookHost) notifyParentRequestSafeArea();
   initTheme(params);
@@ -1488,6 +1533,11 @@ async function main() {
   // is fixed in CSS, so the map never has to be told its size changed.
   const profile = elevations ? profileController.render(gpx, elevations) : null;
   activeProfile = profile;
+  if (document.body.classList.contains('mobile-landscape') && activeProfile && !activeProfile.isCollapsed?.()) {
+    landscapeCollapsedProfile = true;
+    activeProfile.setCollapsed?.(true, { instant: true });
+  }
+  const rawTrackBytes = bytes;
   timing.prepareMs = performance.now() - started;
   const vectorRenderer = L.svg({ padding: 0.25 });
   const map = L.map('map', {
@@ -1560,6 +1610,7 @@ async function main() {
       open.marker.openPopup();
     }
     overlayExport?.relabel();
+    mobileGpsCtrl?.refreshUnits?.();
     compareSession.relabelSeasonalRecap();
     compareSession.refreshRecapStudio({ zh: isChinese() });
     editorSession?.getShell()?.refresh?.();
@@ -1778,6 +1829,38 @@ async function main() {
     compareCount: () => compareSession.getCount(),
     compareLabel: () => compareSession.getFirstTrackName(),
     onCompareTrack: () => { void pickComparisonTrack(); },
+    shareTrackAvailable: () => !hasQuickLookHost && isMobilePlatform() && Boolean(rawTrackBytes?.byteLength),
+    onShareTrack: () => {
+      void (async () => {
+        const outBase = String(liveState.fileName || fileName || 'track.gpx');
+        const ext = (outBase.match(/\.([a-z0-9]+)$/i)?.[1] || 'gpx').toLowerCase();
+        const mimeMap = {
+          gpx: 'application/gpx+xml',
+          kml: 'application/vnd.google-earth.kml+xml',
+          kmz: 'application/vnd.google-earth.kmz',
+          fit: 'application/octet-stream',
+          tcx: 'application/vnd.garmin.tcx+xml',
+          geojson: 'application/geo+json',
+        };
+        let blob;
+        let outName = outBase;
+        if (liveState.gpx && liveState.gpx !== gpx) {
+          const { serializeGpx } = await import('./gpx-serializer.js');
+          const xml = serializeGpx(liveState.gpx);
+          blob = new Blob([xml], { type: 'application/gpx+xml' });
+          outName = outBase.replace(/\.[^.]+$/, '') + '.gpx';
+        } else if (rawTrackBytes?.byteLength) {
+          blob = new Blob([new Uint8Array(rawTrackBytes)], { type: mimeMap[ext] || 'application/octet-stream' });
+        } else {
+          return;
+        }
+        const status = await shareTrackFileForBrowser(blob, outName, outName);
+        if (status === 'unsupported') {
+          triggerBlobDownload(blob, outName);
+          showToast(t('mobile.shareTrackFallback'), 3400);
+        }
+      })();
+    },
     trackColorMode: () => trackColorControl?.activeMode?.() || 'single',
     trackColorModes: () => trackColorControl?.availableModes?.() || ['single'],
     onSetTrackColor: (mode) => { trackColorControl?.setMode?.(mode); },
@@ -1829,6 +1912,8 @@ async function main() {
       map,
       el,
       t,
+      formatDistance,
+      getRouteModel: () => liveState.routeModel,
       showToast,
       onBeforeStart: () => {
         if (is3DActive(viewMode)) view3d.exit?.();

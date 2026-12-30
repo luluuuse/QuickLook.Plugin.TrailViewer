@@ -1956,3 +1956,46 @@ body.mobile-hud:not(.is-editing) .waypoint-overview {
   z-index: calc(var(--z-toast) + 20);
 }
 
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right {
+  right: calc(10px + var(--safe-right));
+  bottom: calc(var(--profile-height, 0px) + 94px + var(--safe-bottom));
+  gap: 4px;
+}
+
+body.mobile-hud.mobile-landscape:not(.with-profile):not(.is-editing) #map .leaflet-top.leaflet-right {
+  bottom: calc(88px + var(--safe-bottom));
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .toolbox-switch,
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .toolbox-switch > button,
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .waypoint-overview-switch {
+  top: calc(6px + var(--safe-top));
+  width: 34px;
+  height: 34px;
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .toolbox-switch {
+  right: calc(50px + var(--safe-right));
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .waypoint-overview-switch {
+  right: calc(90px + var(--safe-right));
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .layer-switch,
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .layer-switch > .layer-menu-toggle,
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .map3d-switch,
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .leaflet-top.leaflet-right > .pins-switch {
+  width: 34px;
+  height: 34px;
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) .layer-source-menu,
+body.mobile-hud.mobile-landscape:not(.is-editing) .waypoint-overview {
+  top: calc(46px + var(--safe-top));
+  left: auto;
+  right: calc(10px + var(--safe-right));
+  width: min(390px, calc(100vw - 20px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(var(--vh-full) - 62px - var(--safe-top) - var(--safe-bottom));
+}
+

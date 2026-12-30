@@ -401,6 +401,15 @@ function attachScrub({
   let drag = null;
   let brushFrame = 0;
   let queuedBrushX = null;
+  let touchLongPressTimer = 0;
+
+  function cancelTouchLongPress() {
+    if (touchLongPressTimer) {
+      clearTimeout(touchLongPressTimer);
+      touchLongPressTimer = 0;
+    }
+    plot.classList.remove('is-touch-brushing');
+  }
 
   function cancelBrushFrame() {
     if (brushFrame) {
@@ -428,6 +437,39 @@ function attachScrub({
   const onWindowPointerMove = (event) => {
     if (!drag || event.pointerId !== drag.pointerId) return;
     const dx = Math.abs(event.clientX - drag.startX);
+    if (drag.isTouch) {
+      if (drag.touchMode === 'pending' && dx >= 6) {
+        cancelTouchLongPress();
+        drag.touchMode = 'scrub';
+        clearRange();
+      }
+      if (drag.touchMode === 'scrub') {
+        queuedBrushX = event.clientX;
+        if (!brushFrame) {
+          brushFrame = requestAnimationFrame(() => {
+            brushFrame = 0;
+            if (drag?.touchMode === 'scrub' && queuedBrushX !== null) {
+              place(distanceAt(queuedBrushX), { reveal: true });
+            }
+            queuedBrushX = null;
+          });
+        }
+        return;
+      }
+      if (drag.touchMode === 'brush') {
+        queuedBrushX = event.clientX;
+        if (!brushFrame) {
+          brushFrame = requestAnimationFrame(() => {
+            brushFrame = 0;
+            if (drag?.touchMode === 'brush' && queuedBrushX !== null) {
+              applyBrush(drag.startDist, distanceAt(queuedBrushX), false);
+            }
+            queuedBrushX = null;
+          });
+        }
+      }
+      return;
+    }
     if (!drag.active && dx >= 6) {
       drag.active = true;
       pinned = false;
@@ -452,10 +494,36 @@ function attachScrub({
     if (!drag || event.pointerId !== drag.pointerId) return;
     const finished = drag;
     drag = null;
+    cancelTouchLongPress();
     cancelBrushFrame();
     removeEventListener('pointermove', onWindowPointerMove);
     removeEventListener('pointerup', onWindowPointerUp);
     removeEventListener('pointercancel', onWindowPointerUp);
+    if (finished.isTouch) {
+      if (event.type === 'pointercancel') return;
+      if (finished.touchMode === 'brush') {
+        const endDist = distanceAt(event.clientX);
+        if (Math.abs(event.clientX - finished.startX) >= 6 && applyBrush(finished.startDist, endDist, true)) {
+          return;
+        }
+        clearRange();
+        place(finished.startDist, { reveal: true });
+        pinned = true;
+        plot.classList.add('pinned');
+        return;
+      }
+      if (finished.touchMode === 'scrub') {
+        place(distanceAt(event.clientX), { reveal: true });
+        pinned = true;
+        plot.classList.add('pinned');
+        return;
+      }
+      place(distanceAt(event.clientX), { reveal: true });
+      pinned = !pinned;
+      plot.classList.toggle('pinned', pinned);
+      if (!pinned) clear();
+      return;
+    }
     if (finished.active) {
       const endDist = distanceAt(event.clientX);
       if (Math.abs(event.clientX - finished.startX) >= 6 && applyBrush(finished.startDist, endDist, true)) {
@@ -594,12 +662,32 @@ function attachScrub({
       addEventListener('pointercancel', onPlaybackDragUp);
       return;
     }
+    const startDist = distanceAt(event.clientX);
+    const isTouch = event.pointerType === 'touch';
     drag = {
       pointerId: event.pointerId,
       startX: event.clientX,
-      startDist: distanceAt(event.clientX),
+      startDist,
       active: false,
+      isTouch,
+      touchMode: isTouch ? 'pending' : 'mouse',
     };
+    if (isTouch) {
+      place(startDist, { reveal: true });
+      cancelTouchLongPress();
+      const pointerId = event.pointerId;
+      touchLongPressTimer = setTimeout(() => {
+        touchLongPressTimer = 0;
+        if (!drag || drag.pointerId !== pointerId || drag.touchMode !== 'pending') return;
+        drag.touchMode = 'brush';
+        drag.active = true;
+        pinned = false;
+        plot.classList.remove('pinned');
+        plot.classList.add('is-touch-brushing');
+        clear();
+        try { navigator.vibrate?.(15); } catch { /* ignore */ }
+      }, 320);
+    }
     addEventListener('pointermove', onWindowPointerMove);
     addEventListener('pointerup', onWindowPointerUp);
     addEventListener('pointercancel', onWindowPointerUp);
@@ -831,6 +919,7 @@ function attachScrub({
     destroy: () => {
       map.off('dragstart', onUserMapMoveStart);
       map.off('zoomstart', onUserMapMoveStart);
+      cancelTouchLongPress();
       cancelBrushFrame();
       cancelPlaybackDragFrame();
       removeEventListener('pointermove', onPlaybackDragMove);

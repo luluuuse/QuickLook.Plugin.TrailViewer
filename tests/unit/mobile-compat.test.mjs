@@ -138,3 +138,44 @@ test('mobile external map & mountain links include native app deep links', () =>
   });
   assert.deepEqual(desktopGoogle, []);
 });
+
+test('GPS heading smoothing wraps cleanly across North and route metrics compute off-route + remaining', async () => {
+  const {
+    computeGpsRouteMetrics,
+    normalizeHeadingDeg,
+    smoothHeadingDeg,
+  } = await import('../../viewer/map-controls.js');
+
+  assert.equal(normalizeHeadingDeg(-15), 345);
+  assert.equal(normalizeHeadingDeg(375), 15);
+  assert.equal(normalizeHeadingDeg(NaN), null);
+
+  // Crossing North from 355 -> 5 should step clockwise (~357.8), never spin backwards through 180.
+  const crossed = smoothHeadingDeg(355, 5, 0.28);
+  assert.ok(crossed > 355 || crossed < 5, `Expected shortest wrap across North, got ${crossed}`);
+
+  const routeModel = {
+    totalMeters: 2000,
+    tracks: [{
+      startMeters: 0,
+      cumulative: [0, 1000, 2000],
+      points: [
+        { lat: 30.000, lon: 120.000 },
+        { lat: 30.009, lon: 120.000 },
+        { lat: 30.018, lon: 120.000 },
+      ],
+    }],
+  };
+
+  const onRoute = computeGpsRouteMetrics(30.009, 120.0001, routeModel);
+  assert.ok(onRoute);
+  assert.equal(onRoute.isOffRoute, false);
+  assert.ok(onRoute.offRouteMeters < 20);
+  assert.equal(onRoute.remainingMeters, 1000);
+
+  const offRoute = computeGpsRouteMetrics(30.009, 120.002, routeModel);
+  assert.ok(offRoute);
+  assert.equal(offRoute.isOffRoute, true);
+  assert.ok(offRoute.offRouteMeters > 150);
+  assert.equal(offRoute.remainingMeters, 1000);
+});

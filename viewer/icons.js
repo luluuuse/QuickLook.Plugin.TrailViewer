@@ -111,6 +111,8 @@ const UI_ICONS = Object.freeze({
   moon: '<path d="M17.5 15.3A7.2 7.2 0 0 1 8.7 6.5a7.3 7.3 0 1 0 8.8 8.8Z"/>',
   info: '<circle cx="12" cy="7.5" r="0.9"/><path d="M12 11v6.5"/>',
   'external-link': '<path d="M7 17 17 7"/><path d="M9 7h8v8"/>',
+  navigation: '<path d="m12 3 7.5 17.5L12 16.2l-7.5 4.3Z"/>',
+  share: '<path d="M12 3v11"/><path d="m7.5 7.5 4.5-4.5 4.5 4.5"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>',
   'route-share': '<path class="rs-base" d="M5.2 15.5A7.5 7.5 0 0 1 18.8 8.5"/>'
     + '<path class="rs-base" d="M18.8 8.5A7.5 7.5 0 0 1 5.2 15.5"/>'
     + '<path class="rs-flow-top" pathLength="100" d="M5.2 15.5A7.5 7.5 0 0 1 18.8 8.5"/>'

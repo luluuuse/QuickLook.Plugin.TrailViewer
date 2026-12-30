@@ -579,6 +579,51 @@ async function main() {
       && boxEraseTouchCheck.touchAction === 'none' && boxEraseTouchCheck.hasHintToggle
       && boxEraseTouchCheck.boxDrawn,
     JSON.stringify(boxEraseTouchCheck));
+
+  // Verify landscape phone compact layout (844x390 touch) activates mobile-landscape, auto-collapses profile,
+  // exposes Share Track in mobile toolbox, and restores profile when rotating back to portrait.
+  const landCtx = await browser.newContext({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    isMobile: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; vivo X200 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+  });
+  const landPage = await landCtx.newPage();
+  landPage.on('pageerror', (err) => pageErrors.push(err.message));
+  await landPage.goto(`${base}/viewer/index.html?src=${encodeURIComponent('../site/demo/tracks/wugongshan-d1.gpx')}&app=1&theme=swiss&lang=zh`);
+  await landPage.waitForFunction(() => document.body.classList.contains('loaded'));
+  await waitForLayout(landPage);
+  const landCheck = await landPage.evaluate(() => ({
+    hasMobileHud: document.body.classList.contains('mobile-hud'),
+    hasMobileLandscape: document.body.classList.contains('mobile-landscape'),
+    profileCollapsed: Boolean(document.querySelector('#profile.collapsed')),
+    infoHeight: Math.round(document.getElementById('info')?.getBoundingClientRect().height || 0),
+  }));
+  check('landscape phone (844x390 touch) activates mobile-landscape, slims top bar, and auto-collapses profile',
+    landCheck.hasMobileHud && landCheck.hasMobileLandscape && landCheck.profileCollapsed && landCheck.infoHeight <= 36,
+    JSON.stringify(landCheck));
+
+  await landPage.locator('.toolbox-switch > button[data-toolbox="open"]').click();
+  await landPage.waitForSelector('#toolbox-panel:not([hidden])');
+  const shareTrackVisible = await landPage.evaluate(() => {
+    const btn = document.querySelector('#toolbox-panel [data-tool="share-track"]');
+    return Boolean(btn && !btn.hidden);
+  });
+  check('mobile toolbox exposes Share Track quick action', shareTrackVisible);
+  await landPage.locator('#toolbox-panel .toolbox-close').click();
+
+  // Rotate back to portrait (390x844) -> mobile-landscape clears and auto-collapsed profile restores.
+  await landPage.setViewportSize({ width: 390, height: 844 });
+  await waitForLayout(landPage);
+  const rotatedBack = await landPage.evaluate(() => ({
+    hasMobileLandscape: document.body.classList.contains('mobile-landscape'),
+    profileCollapsed: Boolean(document.querySelector('#profile.collapsed')),
+  }));
+  check('rotating from landscape back to portrait restores auto-collapsed elevation profile',
+    !rotatedBack.hasMobileLandscape && !rotatedBack.profileCollapsed,
+    JSON.stringify(rotatedBack));
+  await landCtx.close();
+
   await touchCtx.close();
 
   if (shot) await page.screenshot({ path: shot });

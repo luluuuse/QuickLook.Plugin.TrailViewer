@@ -1,6 +1,7 @@
 // Leaflet controls. Layer definitions and tile construction live in dedicated modules.
 
 import { readStored, writeStored } from './storage.js';
+import { distanceMeters } from './geo.js';
 import { iconElement, setIcon } from './icons.js';
 import { isMobilePlatform } from './mobile-compat.js';
 import { loadCustomLayers } from './custom-layers.js';
@@ -1427,28 +1428,316 @@ export function attachMapAttribution({ L, map, el, t }) {
 }
 
 /**
- * Mobile web live GPS location control ("My Location") using `navigator.geolocation.watchPosition`.
- * Renders an accuracy halo + crisp blue dot on the map and centers on the first fix; clicking again stops tracking.
- *
- * @param {{ L: any, map: any, el: any, t: any, showToast?: any, onBeforeStart?: (() => void) | null }} options
+ * Normalizes a compass heading angle into `[0, 360)`.
+ * @param {number} raw
+ * @returns {number | null}
  */
-export function createMobileGpsControl({ L, map, el, t, showToast, onBeforeStart = null }) {
+export function normalizeHeadingDeg(raw) {
+  if (!Number.isFinite(raw)) return null;
+  const mod = raw % 360;
+  return mod < 0 ? mod + 360 : mod;
+}
+
+/**
+ * Exponentially smooths compass heading angles across the 0/360 degree wraparound boundary.
+ * @param {number | null} prev
+ * @param {number} next
+ * @param {number} [alpha]
+ * @returns {number}
+ */
+export function smoothHeadingDeg(prev, next, alpha = 0.28) {
+  const target = normalizeHeadingDeg(next) ?? 0;
+  if (prev === null || !Number.isFinite(prev)) return target;
+  const cur = normalizeHeadingDeg(prev) ?? 0;
+  const delta = ((target - cur + 540) % 360) - 180;
+  return normalizeHeadingDeg(cur + delta * alpha) ?? target;
+}
+
+/**
+ * Computes distance to the closest point on the route and remaining distance to the route finish.
+ * Uses coarse-to-fine sampling on very dense tracks so updates stay sub-millisecond on mobile.
+ * @param {number} lat
+ * @param {number} lon
+ * @param {{ tracks?: Array<{ points: Array<{ lat: number, lon: number }>, cumulative?: number[], startMeters?: number }>, totalMeters?: number } | null | undefined} routeModel
+ * @returns {{ offRouteMeters: number, alongMeters: number, remainingMeters: number, totalMeters: number, isOffRoute: boolean } | null}
+ */
+export function computeGpsRouteMetrics(lat, lon, routeModel) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !routeModel || !Array.isArray(routeModel.tracks)) {
+    return null;
+  }
+  const totalMeters = Math.max(0, Number(routeModel.totalMeters) || 0);
+  const pos = { lat, lon };
+  let totalPoints = 0;
+  for (const trk of routeModel.tracks) totalPoints += trk?.points?.length || 0;
+  if (totalPoints === 0) return null;
+
+  const stride = totalPoints > 2400 ? Math.max(1, Math.floor(totalPoints / 1200)) : 1;
+  let bestDist = Infinity;
+  let bestTrackIdx = -1;
+  let bestPtIdx = -1;
+
+  for (let ti = 0; ti < routeModel.tracks.length; ti += 1) {
+    const pts = routeModel.tracks[ti]?.points;
+    if (!pts || pts.length === 0) continue;
+    for (let pi = 0; pi < pts.length; pi += stride) {
+      const d = distanceMeters(pos, pts[pi]);
+      if (d < bestDist) {
+        bestDist = d;
+        bestTrackIdx = ti;
+        bestPtIdx = pi;
+      }
+    }
+    const lastIdx = pts.length - 1;
+    if (lastIdx % stride !== 0) {
+      const d = distanceMeters(pos, pts[lastIdx]);
+      if (d < bestDist) {
+        bestDist = d;
+        bestTrackIdx = ti;
+        bestPtIdx = lastIdx;
+      }
+    }
+  }
+
+  if (bestTrackIdx < 0 || bestPtIdx < 0 || !Number.isFinite(bestDist)) return null;
+
+  if (stride > 1) {
+    const pts = routeModel.tracks[bestTrackIdx].points;
+    const from = Math.max(0, bestPtIdx - stride);
+    const to = Math.min(pts.length - 1, bestPtIdx + stride);
+    for (let pi = from; pi <= to; pi += 1) {
+      const d = distanceMeters(pos, pts[pi]);
+      if (d < bestDist) {
+        bestDist = d;
+        bestPtIdx = pi;
+      }
+    }
+  }
+
+  const bestTrack = routeModel.tracks[bestTrackIdx];
+  const startMeters = Number(bestTrack.startMeters) || 0;
+  const cum = Array.isArray(bestTrack.cumulative) ? Number(bestTrack.cumulative[bestPtIdx]) || 0 : 0;
+  const alongMeters = Math.max(0, Math.min(totalMeters, startMeters + cum));
+  const remainingMeters = Math.max(0, totalMeters - alongMeters);
+
+  return {
+    offRouteMeters: bestDist,
+    alongMeters,
+    remainingMeters,
+    totalMeters,
+    isOffRoute: bestDist >= 50,
+  };
+}
+
+/**
+ * Mobile web live GPS location control ("My Location") using `navigator.geolocation.watchPosition`.
+ * Cycles between Off -> Locate -> Follow + Compass Heading Cone, shows off-route & remaining distance,
+ * and keeps the screen awake via Screen Wake Lock while active.
+ *
+ * @param {{
+ *   L: any,
+ *   map: any,
+ *   el: any,
+ *   t: any,
+ *   formatDistance?: ((meters: number) => string) | null,
+ *   getRouteModel?: (() => any) | null,
+ *   showToast?: any,
+ *   onBeforeStart?: (() => void) | null,
+ * }} options
+ */
+export function createMobileGpsControl({
+  L,
+  map,
+  el,
+  t,
+  formatDistance = null,
+  getRouteModel = null,
+  showToast,
+  onBeforeStart = null,
+}) {
+  /** @type {'off' | 'locate' | 'follow'} */
+  let mode = 'off';
   let watchId = null;
-  let active = false;
   let centeredOnce = false;
   let button = null;
   let group = null;
   let halo = null;
-  let dot = null;
+  let dotMarker = null;
+  let hudPill = null;
+  let hudDot = null;
+  let hudText = null;
+  let hudClose = null;
+  let lastCoords = null;
+  /** @type {number | null} */
+  let smoothedHeading = null;
+  /** @type {AbortController | null} */
+  let compassLifecycle = null;
+  /** @type {any} */
+  let wakeLockSentinel = null;
+  /** @type {AbortController | null} */
+  let wakeLifecycle = null;
 
   function syncButton() {
     if (!button) return;
+    const active = mode !== 'off';
+    const following = mode === 'follow';
     button.classList.toggle('active', active);
+    button.classList.toggle('is-following', following);
     button.classList.toggle('is-locating', active && !centeredOnce);
     button.setAttribute('aria-pressed', String(active));
-    const label = t(active ? 'mobile.gpsActiveTitle' : 'mobile.gpsTitle');
+    setIcon(button, following ? 'navigation' : 'center-point', { size: 16 });
+    const labelKey = mode === 'follow'
+      ? 'mobile.gpsFollowTitle'
+      : (mode === 'locate' ? 'mobile.gpsLocateTitle' : 'mobile.gpsTitle');
+    const label = t(labelKey);
     button.title = label;
     button.setAttribute('aria-label', label);
+  }
+
+  function applyHeadingToMarker() {
+    const markerEl = dotMarker?.getElement?.();
+    if (!markerEl) return;
+    const cone = markerEl.querySelector('.mobile-gps-cone');
+    if (!cone) return;
+    if (smoothedHeading === null) {
+      cone.classList.remove('is-visible');
+      return;
+    }
+    cone.style.setProperty('--gps-heading', `${smoothedHeading.toFixed(1)}deg`);
+    cone.classList.add('is-visible');
+  }
+
+  function renderHud() {
+    if (!hudPill || !hudText || !hudDot) return;
+    if (mode === 'off' || !lastCoords) {
+      hudPill.hidden = true;
+      return;
+    }
+    const routeModel = getRouteModel?.();
+    const metrics = computeGpsRouteMetrics(lastCoords.lat, lastCoords.lon, routeModel);
+    if (!metrics || !formatDistance) {
+      hudPill.hidden = true;
+      return;
+    }
+    hudPill.classList.toggle('is-off-route', metrics.isOffRoute);
+    if (metrics.remainingMeters <= 35 && !metrics.isOffRoute) {
+      hudText.textContent = t('mobile.gpsArrived');
+    } else {
+      const key = metrics.isOffRoute ? 'mobile.gpsOffRoute' : 'mobile.gpsOnRoute';
+      hudText.textContent = t(key, {
+        off: formatDistance(metrics.offRouteMeters),
+        rem: formatDistance(metrics.remainingMeters),
+      });
+    }
+    hudPill.hidden = false;
+  }
+
+  function ensureHud() {
+    if (hudPill || typeof document === 'undefined') return;
+    hudPill = el('div', 'mobile-gps-hud');
+    hudPill.hidden = true;
+    hudDot = el('span', 'mobile-gps-hud-dot');
+    hudDot.setAttribute('aria-hidden', 'true');
+    hudText = el('span', 'mobile-gps-hud-text');
+    hudClose = el('button', 'mobile-gps-hud-close');
+    hudClose.type = 'button';
+    hudClose.append(iconElement('close', { size: 12 }));
+    hudClose.title = t('mobile.gpsActiveTitle');
+    hudClose.setAttribute('aria-label', t('mobile.gpsActiveTitle'));
+    hudClose.addEventListener('click', (event) => {
+      event.stopPropagation();
+      stop(true);
+    });
+    hudPill.append(hudDot, hudText, hudClose);
+    document.body.append(hudPill);
+  }
+
+  const isModeOff = () => mode === 'off';
+
+  async function acquireWakeLock() {
+    if (isModeOff() || typeof navigator === 'undefined') return;
+    const wl = /** @type {any} */ (navigator).wakeLock;
+    if (!wl || typeof wl.request !== 'function' || wakeLockSentinel) return;
+    try {
+      const sentinel = await wl.request('screen');
+      if (isModeOff()) {
+        sentinel.release?.().catch(() => {});
+        return;
+      }
+      wakeLockSentinel = sentinel;
+      sentinel.addEventListener?.('release', () => {
+        if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+      }, { once: true });
+    } catch {
+      // Ignore wake lock rejection on unsupported browsers or low-battery mode.
+    }
+  }
+
+  function releaseWakeLock() {
+    wakeLifecycle?.abort();
+    wakeLifecycle = null;
+    if (wakeLockSentinel) {
+      const s = wakeLockSentinel;
+      wakeLockSentinel = null;
+      s.release?.().catch(() => {});
+    }
+  }
+
+  function startWakeLock() {
+    if (wakeLifecycle) return;
+    wakeLifecycle = new AbortController();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && mode !== 'off') {
+        void acquireWakeLock();
+      }
+    }, { signal: wakeLifecycle.signal });
+    void acquireWakeLock();
+  }
+
+  function handleCompassEvent(event) {
+    if (mode === 'off') return;
+    let raw = null;
+    if (typeof event.webkitCompassHeading === 'number' && Number.isFinite(event.webkitCompassHeading)) {
+      raw = event.webkitCompassHeading;
+    } else if (typeof event.alpha === 'number' && Number.isFinite(event.alpha)) {
+      const screenAngle = Number(window.screen?.orientation?.angle ?? 0) || 0;
+      raw = 360 - event.alpha + screenAngle;
+    }
+    const normalized = normalizeHeadingDeg(raw);
+    if (normalized === null) return;
+    smoothedHeading = smoothHeadingDeg(smoothedHeading, normalized);
+    applyHeadingToMarker();
+  }
+
+  function startCompassListeners() {
+    if (compassLifecycle || typeof window === 'undefined') return;
+    compassLifecycle = new AbortController();
+    const sig = compassLifecycle.signal;
+    const onAbs = (event) => handleCompassEvent(event);
+    const onRel = (event) => {
+      if (event.absolute === true || typeof event.webkitCompassHeading === 'number') {
+        handleCompassEvent(event);
+      }
+    };
+    window.addEventListener('deviceorientationabsolute', onAbs, { passive: true, signal: sig });
+    window.addEventListener('deviceorientation', onRel, { passive: true, signal: sig });
+  }
+
+  function requestCompassIfNeeded() {
+    if (typeof window === 'undefined') return;
+    const DevOri = /** @type {any} */ (window.DeviceOrientationEvent);
+    if (DevOri && typeof DevOri.requestPermission === 'function') {
+      DevOri.requestPermission()
+        .then((res) => { if (res === 'granted' && mode !== 'off') startCompassListeners(); })
+        .catch(() => {});
+    } else {
+      startCompassListeners();
+    }
+  }
+
+  function stopCompassListeners() {
+    compassLifecycle?.abort();
+    compassLifecycle = null;
+    smoothedHeading = null;
   }
 
   function clearLayers() {
@@ -1456,76 +1745,100 @@ export function createMobileGpsControl({ L, map, el, t, showToast, onBeforeStart
       map.removeLayer(group);
       group = null;
       halo = null;
-      dot = null;
+      dotMarker = null;
     }
   }
+
+  const onMapDragStart = () => {
+    if (mode !== 'follow') return;
+    mode = 'locate';
+    syncButton();
+    showToast?.(t('mobile.gpsFollowPaused'), 2000);
+  };
 
   function stop(notify = false) {
     if (watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.clearWatch(watchId);
     }
     watchId = null;
-    const wasActive = active;
-    active = false;
+    const wasActive = mode !== 'off';
+    mode = 'off';
     centeredOnce = false;
+    lastCoords = null;
+    map.off('dragstart', onMapDragStart);
+    stopCompassListeners();
+    releaseWakeLock();
     clearLayers();
+    if (hudPill) hudPill.hidden = true;
     syncButton();
     if (notify && wasActive) {
       showToast?.(t('mobile.gpsStopped'), 2000);
     }
   }
 
-  function updateMarker(lat, lon, accuracy) {
+  function updateMarker(lat, lon, accuracy, gpsHeading) {
+    lastCoords = { lat, lon };
+    if (smoothedHeading === null && Number.isFinite(gpsHeading) && gpsHeading >= 0) {
+      smoothedHeading = normalizeHeadingDeg(gpsHeading);
+    }
     if (!group) {
       group = L.layerGroup().addTo(map);
       halo = L.circle([lat, lon], {
         radius: Math.max(8, Math.min(accuracy || 20, 2000)),
         color: '#2563eb',
         weight: 1,
-        opacity: 0.35,
+        opacity: 0.32,
         fillColor: '#3b82f6',
-        fillOpacity: 0.16,
+        fillOpacity: 0.14,
         interactive: false,
       }).addTo(group);
-      dot = L.circleMarker([lat, lon], {
-        radius: 6.5,
-        color: '#ffffff',
-        weight: 2.5,
-        fillColor: '#2563eb',
-        fillOpacity: 1,
+      const icon = L.divIcon({
+        className: 'mobile-gps-marker',
+        html: '<span class="mobile-gps-cone" aria-hidden="true"></span><span class="mobile-gps-dot" aria-hidden="true"></span>',
+        iconSize: [48, 48],
+        iconAnchor: [24, 24],
+      });
+      dotMarker = L.marker([lat, lon], {
+        icon,
         interactive: false,
-        pane: 'markerPane',
+        keyboard: false,
+        zIndexOffset: 900,
       }).addTo(group);
     } else {
       halo?.setLatLng([lat, lon]);
       if (Number.isFinite(accuracy) && accuracy > 0) {
         halo?.setRadius(Math.max(8, Math.min(accuracy, 2000)));
       }
-      dot?.setLatLng([lat, lon]);
+      dotMarker?.setLatLng([lat, lon]);
     }
+    applyHeadingToMarker();
+    ensureHud();
+    renderHud();
   }
 
-  function start() {
+  function startWatch() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       showToast?.(t('mobile.gpsUnsupported'), 3200, 'warn');
-      return;
+      return false;
     }
     onBeforeStart?.();
-    active = true;
     centeredOnce = false;
-    syncButton();
+    map.on('dragstart', onMapDragStart);
+    startWakeLock();
+    requestCompassIfNeeded();
     showToast?.(t('mobile.gpsLocating'), 2200);
     watchId = navigator.geolocation.watchPosition(
       (pos) => {
-        if (!active) return;
+        if (mode === 'off') return;
         const lat = pos.coords.latitude;
         const lon = pos.coords.longitude;
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-        updateMarker(lat, lon, pos.coords.accuracy);
-        if (!centeredOnce) {
+        updateMarker(lat, lon, pos.coords.accuracy, pos.coords.heading);
+        if (!centeredOnce || mode === 'follow') {
+          const isFirst = !centeredOnce;
           centeredOnce = true;
           syncButton();
-          const targetZoom = Math.max(map.getZoom(), 15);
+          const targetZoom = isFirst ? Math.max(map.getZoom(), 15) : map.getZoom();
           map.setView([lat, lon], targetZoom, { animate: true });
         }
       },
@@ -1534,8 +1847,32 @@ export function createMobileGpsControl({ L, map, el, t, showToast, onBeforeStart
         const denied = err && err.code === 1;
         showToast?.(t(denied ? 'mobile.gpsDenied' : 'mobile.gpsFailed'), 3800, 'warn');
       },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 },
     );
+    return true;
+  }
+
+  function cycleMode() {
+    if (mode === 'off') {
+      mode = 'locate';
+      syncButton();
+      if (!startWatch()) {
+        mode = 'off';
+        syncButton();
+      }
+      return;
+    }
+    if (mode === 'locate') {
+      mode = 'follow';
+      requestCompassIfNeeded();
+      syncButton();
+      if (lastCoords) {
+        map.setView([lastCoords.lat, lastCoords.lon], Math.max(map.getZoom(), 15), { animate: true });
+      }
+      showToast?.(t('mobile.gpsFollowOn'), 2600);
+      return;
+    }
+    stop(true);
   }
 
   const Control = L.Control.extend({
@@ -1547,8 +1884,7 @@ export function createMobileGpsControl({ L, map, el, t, showToast, onBeforeStart
       button.append(iconElement('center-point', { size: 16 }));
       button.addEventListener('click', (event) => {
         L.DomEvent.stop(event);
-        if (active) stop(true);
-        else start();
+        cycleMode();
       });
       syncButton();
       bar.append(button);
@@ -1561,10 +1897,21 @@ export function createMobileGpsControl({ L, map, el, t, showToast, onBeforeStart
   const control = new Control().addTo(map);
   return {
     control,
-    relabel: syncButton,
+    relabel() {
+      syncButton();
+      if (hudClose) {
+        const label = t('mobile.gpsActiveTitle');
+        hudClose.title = label;
+        hudClose.setAttribute('aria-label', label);
+      }
+      renderHud();
+    },
+    refreshUnits: renderHud,
     stop: () => stop(false),
     destroy() {
       stop(false);
+      hudPill?.remove();
+      hudPill = null;
       map.removeControl(control);
     },
   };

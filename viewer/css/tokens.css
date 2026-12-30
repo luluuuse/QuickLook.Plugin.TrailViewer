@@ -163,7 +163,9 @@
   --floating-panel-header-height: 40px;
   --vh-full: 100vh;
   --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   --z-map-3d: 450;
   --z-selected-pin: 650;
   --z-map-ui: 900;

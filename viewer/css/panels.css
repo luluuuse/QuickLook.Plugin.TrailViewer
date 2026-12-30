@@ -3267,8 +3267,132 @@ body.mobile-hud:not(.is-editing) #map .mobile-gps-switch button.active {
   box-shadow: inset 0 -2px var(--icon-active-line);
 }
 
+body.mobile-hud:not(.is-editing) #map .mobile-gps-switch button.is-following {
+  color: #2563eb;
+}
+
 body.mobile-hud:not(.is-editing) #map .mobile-gps-switch button.is-locating svg {
   animation: mobile-gps-spin 1.4s ease-in-out infinite;
+}
+
+.mobile-gps-marker {
+  position: relative;
+  pointer-events: none;
+}
+
+.mobile-gps-cone {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  background: conic-gradient(
+    from -32deg at 50% 50%,
+    rgba(37, 99, 235, 0) 0deg,
+    rgba(37, 99, 235, 0.36) 24deg,
+    rgba(59, 130, 246, 0.46) 32deg,
+    rgba(37, 99, 235, 0.36) 40deg,
+    rgba(37, 99, 235, 0) 64deg,
+    transparent 64deg
+  );
+  -webkit-mask-image: radial-gradient(circle at center, transparent 18%, #000 32%, transparent 72%);
+  mask-image: radial-gradient(circle at center, transparent 18%, #000 32%, transparent 72%);
+  transform: rotate(var(--gps-heading, 0deg));
+  transition: opacity 180ms ease;
+}
+
+.mobile-gps-cone.is-visible {
+  opacity: 1;
+}
+
+.mobile-gps-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 1px 6px rgba(37, 99, 235, 0.55);
+}
+
+.mobile-gps-hud {
+  position: fixed;
+  left: 10px;
+  bottom: calc(var(--profile-height, 0px) + 74px + var(--safe-bottom));
+  z-index: calc(var(--z-floating-panel) + 2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 70px);
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--toolbar-border);
+  background: var(--panel);
+  backdrop-filter: var(--toolbar-blur);
+  -webkit-backdrop-filter: var(--toolbar-blur);
+  box-shadow: var(--toolbar-shadow);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+body.mobile-hud:not(.with-profile) .mobile-gps-hud {
+  bottom: calc(68px + var(--safe-bottom));
+}
+
+body.is-editing .mobile-gps-hud,
+body.mobile-hud:has(
+  .layer-source-menu:not([hidden]),
+  .waypoint-overview:not([hidden]),
+  #toolbox-panel:not([hidden])
+) .mobile-gps-hud {
+  display: none !important;
+}
+
+.mobile-gps-hud[hidden] {
+  display: none !important;
+}
+
+.mobile-gps-hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2563eb;
+  flex: none;
+}
+
+.mobile-gps-hud.is-off-route {
+  border-color: rgba(217, 119, 6, 0.55);
+}
+
+.mobile-gps-hud.is-off-route .mobile-gps-hud-dot {
+  background: #d97706;
+  animation: mobile-gps-spin 1.2s ease-in-out infinite;
+}
+
+.mobile-gps-hud-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-gps-hud-close {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }
 
 @keyframes mobile-gps-spin {
@@ -3355,4 +3479,71 @@ body.mobile-hud:not(.is-editing) #track-selector.expanded {
 
 body.mobile-hud:not(.is-editing) #splits.expanded .splits-scroll {
   max-height: clamp(120px, 26vh, 210px);
+}
+
+/* ==========================================================================
+   Landscape phone compact HUD (touch devices with wide short viewports <= 520px height)
+   Keeps top chrome slim, collapses elevation profile by default, and caps drawer widths
+   so the map keeps maximum unobstructed screen real estate.
+   ========================================================================== */
+body.mobile-hud.mobile-landscape:not(.is-editing) #info:not(.narrow-expanded) {
+  top: calc(6px + var(--safe-top));
+  left: calc(10px + var(--safe-left));
+  right: auto;
+  max-width: min(360px, calc(100vw - 160px - var(--safe-left) - var(--safe-right)));
+  height: 34px;
+  padding: 0 10px;
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #info.narrow-expanded {
+  top: calc(6px + var(--safe-top));
+  left: calc(10px + var(--safe-left));
+  right: auto;
+  width: min(380px, calc(100vw - 20px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(var(--vh-full) - 60px - var(--safe-top) - var(--safe-bottom));
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .web-local-open-control {
+  top: calc(6px + var(--safe-top));
+  right: calc(10px + var(--safe-right));
+  width: 34px;
+  height: 34px;
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .mobile-gps-switch,
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .locate-switch:not(.web-local-open-control):not(.mobile-gps-switch) {
+  right: calc(10px + var(--safe-right));
+  width: 34px;
+  height: 34px;
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #map .locate-switch:not(.web-local-open-control):not(.mobile-gps-switch) {
+  bottom: calc(var(--profile-height, 0px) + 56px + var(--safe-bottom));
+}
+
+body.mobile-hud.mobile-landscape:not(.with-profile):not(.is-editing) #map .locate-switch:not(.web-local-open-control):not(.mobile-gps-switch) {
+  bottom: calc(50px + var(--safe-bottom));
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) .mobile-gps-hud {
+  left: calc(10px + var(--safe-left));
+  bottom: calc(var(--profile-height, 0px) + 46px + var(--safe-bottom));
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #toolbox-panel {
+  top: calc(46px + var(--safe-top));
+  left: auto;
+  right: calc(10px + var(--safe-right));
+  width: min(390px, calc(100vw - 20px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(var(--vh-full) - 62px - var(--safe-top) - var(--safe-bottom));
+}
+
+body.mobile-hud.mobile-landscape:not(.is-editing) #left-panel-stack {
+  left: calc(10px + var(--safe-left));
+  right: auto;
+  width: min(380px, calc(100vw - 70px - var(--safe-left) - var(--safe-right)));
+}
+
+body.mobile-hud.mobile-landscape #profile:not(.collapsed) {
+  max-height: 118px;
 }
