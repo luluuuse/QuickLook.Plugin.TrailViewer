@@ -12,6 +12,7 @@ import {
   notifyParentImageSheet,
   notifyParentOpenExternal,
   notifyParentOpenLocalFiles,
+  notifyParentRequestSafeArea,
   notifyParentThemeSync,
   registerParentSafeAreaHandler,
   sanitizeBridgeFileName,
@@ -517,4 +518,7 @@ test('registerParentSafeAreaHandler receives clamped insets only from same-origi
 
   off();
   assert.equal(appWin.listenerCount(), 0);
+  assert.equal(notifyParentRequestSafeArea(appWin), true);
+  assert.equal(parent.posted.length, 1);
+  assert.equal(parent.posted[0].data.type, 'trailviewer:safe-area-request');
 });

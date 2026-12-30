@@ -8,7 +8,7 @@ import { ensureI18nDomain, getLang, isChinese, onLangChange, setLang, t, units }
 import { ensureStylesheet } from './lazy-css.js';
 import { createSingleTrackRecog } from './single-track-recog.js';
 import { createLazyMeasurement, createLazyOverlayExport, createLazyPlaybackBinding } from './lazy-tools.js';
-import { THEMES, formatGlassTint, getGlassTint, getTheme, initTheme, onGlassTintChange, onThemeChange, setGlassTint, setTheme } from './theme.js';
+import { THEMES, formatGlassTint, getGlassTint, getTheme, initTheme, onGlassTintChange, onThemeChange, setGlassTint, setTheme, syncGlassTint } from './theme.js';
 import { createLiquidGlassController } from './liquid-glass.js';
 import { attachSwissScaleRatio } from './swiss-scale.js';
 import { installSpaceGuard } from './focus.js';
@@ -98,6 +98,7 @@ import { createTestApi } from './test-api.js';
 import {
   getWebBridgeMode,
   notifyParentOpenLocalFiles,
+  notifyParentRequestSafeArea,
   registerParentBackHandler,
   registerParentSafeAreaHandler,
   waitForWebBridgeTrack,
@@ -1300,6 +1301,33 @@ async function main() {
   if (!hasQuickLookHost && params.get('standalone') === '1') {
     document.documentElement.classList.add('is-pwa-standalone');
   }
+  let lastForwardedSafeTop = -1;
+  let lastForwardedSafeBottom = -1;
+  const applyForwardedSafeArea = (rawTop, rawBottom) => {
+    const topNum = Number(rawTop);
+    const bottomNum = Number(rawBottom);
+    const nextTop = Number.isFinite(topNum) && topNum >= 0 ? Math.min(160, Math.round(topNum)) : 0;
+    const standaloneFloor = document.documentElement.classList.contains('is-pwa-standalone') ? 12 : 0;
+    const parsedBottom = Number.isFinite(bottomNum) && bottomNum >= 0 ? Math.min(160, Math.round(bottomNum)) : 0;
+    const nextBottom = Math.max(standaloneFloor, parsedBottom);
+    if (nextTop === lastForwardedSafeTop && nextBottom === lastForwardedSafeBottom) return;
+    const edgeChanged = (nextTop > 0) !== (lastForwardedSafeTop > 0);
+    lastForwardedSafeTop = nextTop;
+    lastForwardedSafeBottom = nextBottom;
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--safe-top', `max(env(safe-area-inset-top, 0px), ${nextTop}px)`);
+    rootStyle.setProperty('--safe-bottom', `max(env(safe-area-inset-bottom, 0px), ${nextBottom}px)`);
+    document.documentElement.dataset.edgeTop = nextTop > 0 ? '1' : '0';
+    if (edgeChanged) syncGlassTint();
+    mapViewController?.refreshControls({ refitHome: false });
+  };
+  if (!hasQuickLookHost && (params.has('safeTop') || params.has('safeBottom'))) {
+    applyForwardedSafeArea(params.get('safeTop') || 0, params.get('safeBottom') || 0);
+  }
+  const unregisterParentSafeArea = !hasQuickLookHost
+    ? registerParentSafeAreaHandler((insets) => applyForwardedSafeArea(insets.top, insets.bottom))
+    : null;
+  if (!hasQuickLookHost) notifyParentRequestSafeArea();
   initTheme(params);
   initUnitSystem(params);
   applyPageLanguage();
@@ -2131,22 +2159,6 @@ async function main() {
     onKeyDown(event);
   });
   installTextInputReporting(textFieldOf);
-  let lastForwardedSafeTop = -1;
-  let lastForwardedSafeBottom = -1;
-  const unregisterParentSafeArea = !hasQuickLookHost
-    ? registerParentSafeAreaHandler((insets) => {
-      const rootStyle = document.documentElement.style;
-      const standaloneFloor = document.documentElement.classList.contains('is-pwa-standalone') ? 12 : 0;
-      const nextTop = insets.top;
-      const nextBottom = Math.max(standaloneFloor, insets.bottom);
-      if (nextTop === lastForwardedSafeTop && nextBottom === lastForwardedSafeBottom) return;
-      lastForwardedSafeTop = nextTop;
-      lastForwardedSafeBottom = nextBottom;
-      rootStyle.setProperty('--safe-top', `max(env(safe-area-inset-top, 0px), ${nextTop}px)`);
-      rootStyle.setProperty('--safe-bottom', `max(env(safe-area-inset-bottom, 0px), ${nextBottom}px)`);
-      mapViewController?.refreshControls({ refitHome: false });
-    })
-    : null;
   const unregisterParentBack = !hasQuickLookHost
     ? registerParentBackHandler(() => {
       const saveSheet = document.getElementById('mobile-save-sheet');

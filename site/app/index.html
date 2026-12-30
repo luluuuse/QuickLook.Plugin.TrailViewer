@@ -14,7 +14,7 @@
   <meta property="og:description" content="100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <meta property="og:url" content="https://wtod.tech/app/">
   <link rel="icon" href="../assets/trailviewer-icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="./manifest.json?v=6fca1f40">
+  <link rel="manifest" href="./manifest.json?v=8a11fb82">
   <link rel="apple-touch-icon" sizes="180x180" href="../assets/pwa/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1072,7 +1072,7 @@
 
       const BRIDGE_CHANNEL = 'trailviewer-bridge';
       const BRIDGE_VERSION = 1;
-      const VIEWER_VER = 'eb31937a';
+      const VIEWER_VER = '5e0fd51e';
       const ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
 
       const STRINGS = {
@@ -1423,6 +1423,7 @@
         iframe.setAttribute('allow', 'fullscreen; clipboard-write; geolocation');
         iframe.addEventListener('load', () => {
           forwardSafeAreaToFrame(iframe);
+          requestAnimationFrame(() => forwardSafeAreaToFrame(iframe));
         });
         iframe.src = src;
         workspace.appendChild(iframe);
@@ -1587,7 +1588,9 @@
         document.title = `${pendingPayload.fileName} — ${STRINGS[currentLang].brandName}`;
         const draftQuery = isDraftRestore ? '&draft=1' : '';
         const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
-        const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${draftQuery}${pwaQuery}&ver=${VIEWER_VER}&r=${reqCounter}`;
+        const insets = readSafeAreaInsets();
+        const safeQuery = `&safeTop=${insets.top}&safeBottom=${insets.bottom}`;
+        const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${draftQuery}${pwaQuery}${safeQuery}&ver=${VIEWER_VER}&r=${reqCounter}`;
         mountIframe(src);
       }
 
@@ -1606,7 +1609,9 @@
         pendingPayload = null;
         document.title = `${file} — ${STRINGS[currentLang].brandName}`;
         const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
-        const src = `../demo/viewer/index.html?src=../tracks/${encodeURIComponent(file)}&name=${encodeURIComponent(file)}&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${pwaQuery}&ver=${VIEWER_VER}`;
+        const insets = readSafeAreaInsets();
+        const safeQuery = `&safeTop=${insets.top}&safeBottom=${insets.bottom}`;
+        const src = `../demo/viewer/index.html?src=../tracks/${encodeURIComponent(file)}&name=${encodeURIComponent(file)}&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${pwaQuery}${safeQuery}&ver=${VIEWER_VER}`;
         mountIframe(src);
       }
 
@@ -1615,6 +1620,12 @@
         if (!activeFrame || event.source !== activeFrame.contentWindow) return;
         const data = event.data;
         if (!data || data.channel !== BRIDGE_CHANNEL || data.version !== BRIDGE_VERSION) return;
+
+        if (data.type === 'trailviewer:safe-area-request') {
+          forwardSafeAreaToFrame(activeFrame);
+          requestAnimationFrame(() => forwardSafeAreaToFrame(activeFrame));
+          return;
+        }
 
         if (data.type === 'trailviewer:ready' && pendingPayload) {
           forwardSafeAreaToFrame(activeFrame);

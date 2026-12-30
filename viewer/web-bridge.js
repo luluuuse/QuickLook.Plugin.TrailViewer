@@ -303,6 +303,29 @@ export function registerParentSafeAreaHandler(handler, win = window) {
 }
 
 /**
+ * Requests live safe-area inset measurements from the same-origin `/app/` top-level shell
+ * once the viewer's listener is active, preventing startup race conditions.
+ * @param {any} [win]
+ * @returns {boolean}
+ */
+export function notifyParentRequestSafeArea(win = window) {
+  const currentOrigin = String(win?.location?.origin || '');
+  const parentWindow = win?.parent || null;
+  if (!isAppShellFrame(win)) return false;
+  if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win) return false;
+  try {
+    parentWindow.postMessage({
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:safe-area-request',
+    }, currentOrigin);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Listens for mobile back-gesture requests from the same-origin parent shell (`/app/`),
  * letting the viewer close active overlays or show the dirty-editor exit guard before closing the workspace.
  * @param {() => boolean} handler Returns true if the back press was consumed inside the viewer.

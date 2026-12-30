@@ -88,9 +88,19 @@ function syncViewerColorScheme(theme, mapTone) {
     if (meta) meta.setAttribute('content', scheme);
   }
   if (typeof window !== 'undefined' && !window.chrome?.webview) {
-    const spec = theme === 'ios'
-      ? (isLight ? { dark: false, color: '#f5f7fa' } : { dark: true, color: '#10141c' })
-      : (SHELL_THEME_CHROME[theme] || SHELL_THEME_CHROME.classic);
+    const edgeTop = typeof document !== 'undefined' && document.documentElement?.dataset?.edgeTop === '1';
+    let spec;
+    if (edgeTop) {
+      // In transparent edge-to-edge mode the live map sits directly behind the status bar:
+      // match status-bar icon contrast to the basemap luminance (white icons on satellite, dark on topo/road).
+      spec = mapTone === 'light'
+        ? { dark: false, color: '#f7f5ef' }
+        : { dark: true, color: '#0f141c' };
+    } else if (theme === 'ios') {
+      spec = isLight ? { dark: false, color: '#f5f7fa' } : { dark: true, color: '#10141c' };
+    } else {
+      spec = SHELL_THEME_CHROME[theme] || SHELL_THEME_CHROME.classic;
+    }
     notifyParentThemeSync(spec);
   }
 }
