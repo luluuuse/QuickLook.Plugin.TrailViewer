@@ -1,5 +1,5 @@
 import { recordDiagnostic } from './diagnostics.js';
-import { isInAppBrowser } from './mobile-compat.js';
+import { isInAppBrowser, shareTrackFileForBrowser } from './mobile-compat.js';
 
 /** WebView2 message and clipboard bridge. Keeps host calls serialized and independent of viewer state. */
 export function createHostBridge() {
@@ -240,6 +240,23 @@ export function createHostBridge() {
   }
 
   /**
+   * Builds a Blob for a serialized track payload.
+   * @param {string} text
+   * @param {string} format
+   * @returns {Blob}
+   */
+  function buildTrackBlob(text, format) {
+    const mimeByFormat = {
+      gpx: 'application/gpx+xml;charset=utf-8',
+      kml: 'application/vnd.google-earth.kml+xml;charset=utf-8',
+      geojson: 'application/geo+json;charset=utf-8',
+      tcx: 'application/vnd.garmin.tcx+xml;charset=utf-8',
+      csv: 'text/csv;charset=utf-8',
+    };
+    return new Blob([text], { type: mimeByFormat[format] || 'application/octet-stream' });
+  }
+
+  /**
    * Triggers a standalone browser file download when no desktop host is attached.
    * @param {string} outName
    * @param {string} text
@@ -253,14 +270,7 @@ export function createHostBridge() {
       || typeof URL.createObjectURL !== 'function') {
       return false;
     }
-    const mimeByFormat = {
-      gpx: 'application/gpx+xml;charset=utf-8',
-      kml: 'application/vnd.google-earth.kml+xml;charset=utf-8',
-      geojson: 'application/geo+json;charset=utf-8',
-      tcx: 'application/vnd.garmin.tcx+xml;charset=utf-8',
-      csv: 'text/csv;charset=utf-8',
-    };
-    const blob = new Blob([text], { type: mimeByFormat[format] || 'application/octet-stream' });
+    const blob = buildTrackBlob(text, format);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -276,7 +286,7 @@ export function createHostBridge() {
 
   /**
    * Sends a serialized track payload in chunks to the host for saving.
-   * @param {{ id: string, fileName: string, xml?: string, content?: string, format?: string, overwrite?: boolean, packRemoteImages?: boolean, onProgress?: ((info: { completed: number, total: number, failed: number }) => void) | null }} opts
+   * @param {{ id: string, fileName: string, xml?: string, content?: string, format?: string, overwrite?: boolean, share?: boolean, packRemoteImages?: boolean, onProgress?: ((info: { completed: number, total: number, failed: number }) => void) | null }} opts
    */
   function saveTrackGpx({
     id,
@@ -285,12 +295,34 @@ export function createHostBridge() {
     content,
     format = 'gpx',
     overwrite = false,
+    share = false,
     packRemoteImages = false,
     onProgress = null,
   }) {
     const safeFormat = String(format || 'gpx').toLowerCase();
     const text = content ?? xml ?? '';
     if (!hasHost) {
+      if (share && typeof Blob !== 'undefined') {
+        const blob = buildTrackBlob(text, safeFormat);
+        return shareTrackFileForBrowser(blob, fileName || 'track.gpx', fileName || 'track.gpx').then((mode) => {
+          if (mode === 'shared') {
+            return { ok: true, cancelled: false, overwrote: false, path: fileName, detail: '' };
+          }
+          if (mode === 'cancelled') {
+            return { ok: false, cancelled: true, overwrote: false, path: '', detail: '' };
+          }
+          const downloaded = triggerBrowserDownload(fileName, text, safeFormat);
+          const res = {
+            ok: downloaded,
+            cancelled: false,
+            overwrote: false,
+            path: downloaded ? fileName : '',
+            detail: downloaded ? '' : 'download unavailable',
+          };
+          if (downloaded && isInAppBrowser()) res.inAppBrowserWarn = true;
+          return res;
+        });
+      }
       const downloaded = triggerBrowserDownload(fileName, text, safeFormat);
       const res = {
         ok: true,

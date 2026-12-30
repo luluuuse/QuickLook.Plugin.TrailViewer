@@ -94,7 +94,12 @@ import { estimateTimezoneHours } from './geo.js';
 import { coordinateTargets } from './coordinates.js';
 import { createHostBridge } from './host-bridge.js';
 import { createTestApi } from './test-api.js';
-import { getWebBridgeMode, notifyParentOpenLocalFiles, waitForWebBridgeTrack } from './web-bridge.js';
+import {
+  getWebBridgeMode,
+  notifyParentOpenLocalFiles,
+  registerParentBackHandler,
+  waitForWebBridgeTrack,
+} from './web-bridge.js';
 import { configureTrackFileInput, isMobilePlatform, partitionTrackFiles } from './mobile-compat.js';
 
 const L = window.L;
@@ -2103,6 +2108,46 @@ async function main() {
     onKeyDown(event);
   });
   installTextInputReporting(textFieldOf);
+  if (!hasQuickLookHost) {
+    registerParentBackHandler(() => {
+      const saveSheet = document.getElementById('mobile-save-sheet');
+      if (saveSheet) {
+        saveSheet.remove();
+        return true;
+      }
+      if (photoViewer.isOpen()) {
+        photoViewer.hide();
+        return true;
+      }
+      if (compareSession.isRecapStudioOpen()) {
+        compareSession.handleRecapEscape();
+        return true;
+      }
+      if (editorSession?.isActive()) {
+        editorSession.getShell()?.requestExit?.();
+        return true;
+      }
+      if (layerSwitch?.isOpen?.()) {
+        layerSwitch.close();
+        return true;
+      }
+      if (toolboxController?.isOpen?.()) {
+        toolboxController.close();
+        return true;
+      }
+      if (document.querySelector('.waypoint-overview:not([hidden])')) {
+        waypointController.closeOverview(false);
+        return true;
+      }
+      const infoNode = document.getElementById('info');
+      if (infoNode?.classList.contains('narrow-expanded')) {
+        infoNode.classList.remove('narrow-expanded');
+        infoNode.querySelector('.info-narrow-pill')?.setAttribute('aria-expanded', 'false');
+        return true;
+      }
+      return false;
+    });
+  }
   // A language switch repaints the page where it stands: same map, same view, same selection. Everything
   // that is generated from that state is rebuilt from the same values, so nothing has to be reparsed.
   onLangChange(() => {

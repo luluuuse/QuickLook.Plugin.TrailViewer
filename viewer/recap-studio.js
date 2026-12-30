@@ -23,7 +23,7 @@ import {
   syncCloudShardsForTracks,
 } from './recap-cloud.js';
 import { buildRecapCards, clearRecapRenderCaches, ensureHardestTrackDem, renderRecapCardCanvas } from './recap-render.js';
-import { exportImageForBrowser, isInAppBrowser } from './mobile-compat.js';
+import { exportImageForBrowser, isInAppBrowser, isMobilePlatform } from './mobile-compat.js';
 
 const RECAP_CSS_ID = 'recap-stylesheet';
 
@@ -846,8 +846,24 @@ export async function openRecapStudio({
   lbCanvas.height = 1920;
   lbViewport.append(lbCanvas);
 
-  const lbHint = createEl('div', 'recap-lb-hint', t('recap.zoomHint'));
+  const lbHint = createEl('div', 'recap-lb-hint', t(isMobilePlatform() ? 'recap.zoomHintTouch' : 'recap.zoomHint'));
   lightbox.append(lbToolbar, lbViewport, lbHint);
+
+  let lbSwipeStart = null;
+  lbViewport.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'touch') return;
+    lbSwipeStart = { x: event.clientX, y: event.clientY };
+  });
+  lbViewport.addEventListener('pointerup', (event) => {
+    if (!lbSwipeStart || event.pointerType !== 'touch') return;
+    const dx = event.clientX - lbSwipeStart.x;
+    const dy = event.clientY - lbSwipeStart.y;
+    lbSwipeStart = null;
+    if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0) lbNextBtn.click();
+      else lbPrevBtn.click();
+    }
+  });
 
   // Top-layer in-modal toast so feedback is NEVER hidden behind the backdrop or lightbox
   const recapToast = createEl('div', 'recap-toast');
@@ -2200,6 +2216,7 @@ export async function openRecapStudio({
     return exportImageForBrowser(blob, fileName, {
       title: fileName,
       saveHint: t('mobile.longPressSaveHint'),
+      fallbackHint: t('mobile.longPressFallbackHint'),
       closeLabel: t('mobile.closePreview'),
       allowShare,
     });

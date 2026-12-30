@@ -75,6 +75,7 @@ export default {
   'recap.zoomOpenTitle': '点击展开 1080×1920 原图高清放大预览',
   'recap.zoomFit': '适应',
   'recap.zoomHint': '滚轮缩放 · 左键拖拽平移 · 双击切换 1:1 原图 · ← → 切页 · 点击空白处或右上角关闭按钮退出',
+  'recap.zoomHintTouch': '左右滑动切页 · 双指或按钮缩放 · 点击右上角关闭退出',
   'recap.srcCustom': '自定义',
   'recap.srcOnline': '百科/OSM',
   'recap.srcPeak': '山峰库',

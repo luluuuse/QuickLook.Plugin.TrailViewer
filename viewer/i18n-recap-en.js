@@ -75,6 +75,7 @@ export default {
   'recap.zoomOpenTitle': 'Click to inspect full 1080×1920 resolution poster',
   'recap.zoomFit': 'Fit',
   'recap.zoomHint': 'Scroll to zoom · Drag to pan · Double-click for 1:1 · ← → switch · Click outside or close button to exit',
+  'recap.zoomHintTouch': 'Swipe left or right to switch · Zoom with buttons · Tap close to exit',
   'recap.srcCustom': 'Custom',
   'recap.srcOnline': 'Wiki / OSM',
   'recap.srcPeak': 'Peak DB',

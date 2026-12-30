@@ -97,6 +97,9 @@ export function createWaypointOverview({ el, onSelect, onLayoutChange, onOpen })
     if (!item) return;
     selectedIndex = item.index;
     setActiveRow(row);
+    if (document.body?.classList.contains('mobile-hud')) {
+      close({ restoreFocus: false });
+    }
     onSelect(item.navIndex);
   }
 

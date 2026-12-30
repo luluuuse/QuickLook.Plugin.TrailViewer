@@ -507,7 +507,9 @@ export function createToolboxMain({
       }
       compareButton.title = count > 1
         ? t('toolbox.compareActiveMulti', { count })
-        : (activeCompareName ? t('toolbox.compareActive', { name: activeCompareName }) : t('toolbox.compareHint'));
+        : (activeCompareName
+          ? t('toolbox.compareActive', { name: activeCompareName })
+          : t(window.chrome?.webview ? 'toolbox.compareHint' : 'mobile.compareHintWeb'));
       compareButton.setAttribute('aria-label', compareButton.title);
     }
     const available = weatherAvailable();
@@ -553,7 +555,9 @@ export function createToolboxMain({
       const activeCompareName = compareLabel?.() || '';
       compareButton.title = count > 1
         ? t('toolbox.compareActiveMulti', { count })
-        : (activeCompareName ? t('toolbox.compareActive', { name: activeCompareName }) : t('toolbox.compareHint'));
+        : (activeCompareName
+          ? t('toolbox.compareActive', { name: activeCompareName })
+          : t(window.chrome?.webview ? 'toolbox.compareHint' : 'mobile.compareHintWeb'));
       compareButton.setAttribute('aria-label', compareButton.title);
     }
     weatherButton.querySelector('.toolbox-weather-title-text').textContent = t('toolbox.weather');

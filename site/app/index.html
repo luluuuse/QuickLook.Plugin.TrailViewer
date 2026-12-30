@@ -389,12 +389,94 @@
       border: 0;
     }
 
+    /* Top-level long-press image save sheet (WeChat / QQ / iOS fallback) */
+    .shell-save-sheet {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
+      background: rgba(8, 10, 14, 0.86);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+    }
+    .shell-save-sheet-card {
+      display: flex;
+      flex-direction: column;
+      width: min(440px, 100%);
+      max-height: 100%;
+      overflow: hidden;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 20px 56px rgba(0, 0, 0, 0.45);
+    }
+    .shell-save-sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .shell-save-sheet-hint {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+    .shell-save-sheet-close {
+      flex: none;
+      padding: 5px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--ink);
+      font: inherit;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .shell-save-sheet-body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+      padding: 14px;
+      background-color: #20242c;
+      background-image:
+        linear-gradient(45deg, #2b303a 25%, transparent 25%),
+        linear-gradient(-45deg, #2b303a 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #2b303a 75%),
+        linear-gradient(-45deg, transparent 75%, #2b303a 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+    .shell-save-sheet-img {
+      display: block;
+      max-width: 100%;
+      max-height: calc(100dvh - 170px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      border-radius: 6px;
+      -webkit-touch-callout: default;
+      user-select: auto;
+    }
+    .shell-save-sheet-foot {
+      padding: 9px 12px;
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--muted);
+      text-align: center;
+    }
+
     @media (max-width: 560px) {
       .landing {
         padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(20px + env(safe-area-inset-bottom, 0px));
       }
       .dropzone { padding: 32px 20px 28px; }
       .brand-badge { display: none; }
+      .foot-note { font-size: 11.5px; opacity: 0.78; }
     }
   </style>
 </head>
@@ -491,7 +573,7 @@
 
       const BRIDGE_CHANNEL = 'trailviewer-bridge';
       const BRIDGE_VERSION = 1;
-      const VIEWER_VER = '1.76.0';
+      const VIEWER_VER = '260efd14';
       const ALLOWED_EXTS = new Set(['gpx', 'kml', 'kmz', 'fit', 'tcx', 'geojson']);
 
       const STRINGS = {
@@ -501,7 +583,9 @@
           workbenchBadge: '在线工作台',
           backHome: '← 官网',
           dropTitle: '拖入或选择本地轨迹文件',
+          dropTitleMobile: '选择本地轨迹文件',
           dropSub: '支持 3D 地形、ClimbPro 坡度分析、航点相册与无损编辑；一次拖入多条自动叠加对比。',
+          dropSubMobile: '支持 3D 地形、ClimbPro 坡度分析、航点相册与无损编辑；一次可选多条自动叠加对比。',
           pickBtn: '选择轨迹文件',
           privacyNote: '100% 浏览器本地解析 · 轨迹零上传',
           demoLabel: '没有现成文件？试看示例轨迹',
@@ -519,7 +603,9 @@
           workbenchBadge: 'Web App',
           backHome: '← Home',
           dropTitle: 'Drop or pick local trail files',
+          dropTitleMobile: 'Choose local trail files',
           dropSub: '3D terrain, ClimbPro climbs, waypoint photos & lossless editing. Drop multiple files to compare.',
+          dropSubMobile: '3D terrain, ClimbPro climbs, waypoint photos & lossless editing. Pick multiple files to compare.',
           pickBtn: 'Choose Trail Files',
           privacyNote: '100% local in your browser · Zero uploads',
           demoLabel: 'No file handy? Try a sample track',
@@ -579,7 +665,10 @@
         langToggle.textContent = currentLang === 'zh' ? 'EN' : '中';
         document.querySelectorAll('[data-i18n]').forEach((node) => {
           const key = node.getAttribute('data-i18n');
-          if (key && dict[key]) node.textContent = dict[key];
+          if (!key) return;
+          const mobileKey = isMobilePlatform() ? `${key}Mobile` : '';
+          if (mobileKey && dict[mobileKey]) node.textContent = dict[mobileKey];
+          else if (dict[key]) node.textContent = dict[key];
         });
       }
 
@@ -638,10 +727,119 @@
         return iframe;
       }
 
-      window.addEventListener('popstate', () => {
-        if (!workspace.hidden) {
-          closeWorkspace();
+      let pendingBackTimer = 0;
+      let pendingBackReqId = '';
+
+      function closeShellSaveSheet() {
+        const sheet = document.getElementById('shell-save-sheet');
+        if (!sheet) return false;
+        sheet.remove();
+        return true;
+      }
+
+      function openShellSaveSheet(payload) {
+        closeShellSaveSheet();
+        const backdrop = document.createElement('div');
+        backdrop.id = 'shell-save-sheet';
+        backdrop.className = 'shell-save-sheet';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+
+        const card = document.createElement('div');
+        card.className = 'shell-save-sheet-card';
+        const head = document.createElement('div');
+        head.className = 'shell-save-sheet-head';
+        const hint = document.createElement('span');
+        hint.className = 'shell-save-sheet-hint';
+        hint.textContent = String(payload.saveHint || '');
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'shell-save-sheet-close';
+        closeBtn.textContent = String(payload.closeLabel || '关闭');
+        closeBtn.addEventListener('click', closeShellSaveSheet);
+        head.append(hint, closeBtn);
+
+        const body = document.createElement('div');
+        body.className = 'shell-save-sheet-body';
+        const img = document.createElement('img');
+        img.className = 'shell-save-sheet-img';
+        img.src = String(payload.dataUrl || '');
+        img.alt = String(payload.fileName || 'overlay.png');
+        body.append(img);
+
+        card.append(head, body);
+        if (payload.fallbackHint) {
+          const foot = document.createElement('div');
+          foot.className = 'shell-save-sheet-foot';
+          foot.textContent = String(payload.fallbackHint);
+          card.append(foot);
         }
+        backdrop.append(card);
+        backdrop.addEventListener('click', (event) => {
+          if (event.target === backdrop) closeShellSaveSheet();
+        });
+        document.body.append(backdrop);
+      }
+
+      function openExternalFromShell(url, nativeUrls) {
+        const list = Array.isArray(nativeUrls) ? nativeUrls.filter(Boolean) : [];
+        if (list.length > 0 && !isInAppBrowser()) {
+          const primaryNative = String(list[0]);
+          if (/^intent:\/\//i.test(primaryNative)) {
+            window.location.href = primaryNative;
+            return;
+          }
+          let settled = false;
+          const onHide = () => {
+            if (document.visibilityState === 'hidden') {
+              settled = true;
+              cleanup();
+            }
+          };
+          const cleanup = () => {
+            document.removeEventListener('visibilitychange', onHide);
+            window.removeEventListener('pagehide', onHide);
+          };
+          document.addEventListener('visibilitychange', onHide);
+          window.addEventListener('pagehide', onHide);
+          setTimeout(() => {
+            cleanup();
+            if (!settled) window.open(url, '_blank', 'noopener,noreferrer');
+          }, 1200);
+          window.location.href = primaryNative;
+          return;
+        }
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+
+      window.addEventListener('popstate', () => {
+        if (workspace.hidden) return;
+        if (closeShellSaveSheet()) {
+          try { window.history.pushState({ tvAppView: 'workspace' }, ''); hasWorkspaceHistory = true; } catch (_) {}
+          return;
+        }
+        if (activeFrame && activeFrame.contentWindow) {
+          if (pendingBackTimer) clearTimeout(pendingBackTimer);
+          pendingBackReqId = `back-${Date.now()}`;
+          try {
+            activeFrame.contentWindow.postMessage({
+              channel: BRIDGE_CHANNEL,
+              version: BRIDGE_VERSION,
+              type: 'trailviewer:back-request',
+              requestId: pendingBackReqId,
+            }, window.location.origin);
+          } catch (_) {
+            closeWorkspace();
+            return;
+          }
+          pendingBackTimer = setTimeout(() => {
+            pendingBackTimer = 0;
+            pendingBackReqId = '';
+            closeWorkspace();
+          }, 220);
+          return;
+        }
+        closeWorkspace();
       });
 
       function openLocalItems(items) {
@@ -709,6 +907,30 @@
           return;
         }
 
+        if (data.type === 'trailviewer:open-image-sheet' && typeof data.dataUrl === 'string' && data.dataUrl.startsWith('data:image/')) {
+          openShellSaveSheet(data);
+          return;
+        }
+
+        if (data.type === 'trailviewer:open-external' && typeof data.url === 'string' && /^https?:\/\//i.test(data.url)) {
+          openExternalFromShell(data.url, data.nativeUrls);
+          return;
+        }
+
+        if (data.type === 'trailviewer:back-result' && data.requestId === pendingBackReqId) {
+          if (pendingBackTimer) {
+            clearTimeout(pendingBackTimer);
+            pendingBackTimer = 0;
+          }
+          pendingBackReqId = '';
+          if (data.handled) {
+            try { window.history.pushState({ tvAppView: 'workspace' }, ''); hasWorkspaceHistory = true; } catch (_) {}
+          } else {
+            closeWorkspace();
+          }
+          return;
+        }
+
         if (data.type === 'trailviewer:open-local' && Array.isArray(data.files) && data.files.length > 0) {
           const items = [];
           for (const item of data.files) {
@@ -772,7 +994,7 @@
       const prewarmViewer = () => {
         if (activeFrame) return;
         const base = new URL('../demo/viewer/', window.location.href);
-        fetch(new URL('index.html', base).href, { credentials: 'same-origin' })
+        fetch(new URL(`index.html?ver=${VIEWER_VER}`, base).href, { credentials: 'same-origin' })
           .then((res) => (res.ok ? res.text() : ''))
           .then((html) => {
             if (!html || activeFrame) return;

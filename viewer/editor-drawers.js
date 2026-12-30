@@ -4,7 +4,7 @@ import { iconElement } from './icons.js';
 import { hasTrackTimestamps } from './track-serializers.js';
 import { parseGpx } from './gpx.js';
 import { parseKml } from './kml.js';
-import { configureTrackFileInput, partitionTrackFiles } from './mobile-compat.js';
+import { configureTrackFileInput, isMobilePlatform, partitionTrackFiles } from './mobile-compat.js';
 import {
   addWaypoint,
   appendExternalTrack,
@@ -1108,12 +1108,13 @@ export function createEditorDrawers(ctx) {
       return card;
     };
 
+    const mobile = isMobilePlatform();
     // Card 1: Freehand draw
     const drawCard = buildModeCard({
       active: isDraw,
       icon: 'edit',
       title: t('editor.draw.tabDraw'),
-      desc: t('editor.draw.drawDesc'),
+      desc: t(mobile ? 'editor.draw.drawDescTouch' : 'editor.draw.drawDesc'),
       onSelect: () => activateSub('draw'),
     });
     if (isDraw) {
@@ -1147,7 +1148,7 @@ export function createEditorDrawers(ctx) {
       active: isVertex,
       icon: 'editor-vertex',
       title: t('editor.rail.vertex'),
-      desc: t('editor.draw.vertexDesc'),
+      desc: t(mobile ? 'editor.draw.vertexDescTouch' : 'editor.draw.vertexDesc'),
       onSelect: () => activateSub('vertex'),
     });
     if (isVertex) {
@@ -1173,9 +1174,35 @@ export function createEditorDrawers(ctx) {
       active: isBox,
       icon: 'editor-box-erase',
       title: t('editor.clean.boxMode'),
-      desc: t('editor.draw.boxDesc'),
+      desc: t(mobile ? 'editor.draw.boxDescTouch' : 'editor.draw.boxDesc'),
       onSelect: () => activateSub('box-erase'),
     });
+    if (isBox && mobile && typeof overlay.setBoxTouchPan === 'function') {
+      const boxPanOn = Boolean(overlay.isBoxTouchPan?.());
+      const boxToggle = el('div', 'editor-segmented-tabs is-two editor-touch-mode-toggle');
+      const eraseModeBtn = makeBtn(
+        `editor-segmented-tab${!boxPanOn ? ' is-active' : ''}`,
+        null,
+        t('editor.touch.boxToggleErase'),
+        () => {
+          overlay.setBoxTouchPan(false);
+          state.refreshModeHint?.();
+          renderDrawer();
+        },
+      );
+      const panModeBtn = makeBtn(
+        `editor-segmented-tab${boxPanOn ? ' is-active' : ''}`,
+        null,
+        t('editor.touch.boxTogglePan'),
+        () => {
+          overlay.setBoxTouchPan(true);
+          state.refreshModeHint?.();
+          renderDrawer();
+        },
+      );
+      boxToggle.append(eraseModeBtn, panModeBtn);
+      boxCard.append(boxToggle);
+    }
     boxCard.append(el('span', 'editor-card-sub', t('editor.draw.boxReady', { points: ptCount, waypoints: wptCount })));
 
     drawerBody.append(drawCard, vertexCard, boxCard);
@@ -1210,6 +1237,33 @@ export function createEditorDrawers(ctx) {
     tabs.append(listTabBtn, batchTabBtn);
     attachSegmentedIndicator(tabs, 'wpt-mode', batchOpen ? 1 : 0);
     drawerBody.append(tabs, el('div', 'editor-tab-divider'));
+
+    if (!batchOpen && isMobilePlatform() && typeof overlay.setWaypointOffTrack === 'function') {
+      const offTrack = Boolean(overlay.isWaypointOffTrack?.());
+      const snapRow = el('div', 'editor-segmented-tabs is-two editor-touch-mode-toggle');
+      const snapBtn = makeBtn(
+        `editor-segmented-tab${!offTrack ? ' is-active' : ''}`,
+        null,
+        t('editor.touch.wptSnap'),
+        () => {
+          overlay.setWaypointOffTrack(false);
+          state.refreshModeHint?.();
+          renderDrawer();
+        },
+      );
+      const freeBtn = makeBtn(
+        `editor-segmented-tab${offTrack ? ' is-active' : ''}`,
+        null,
+        t('editor.touch.wptFree'),
+        () => {
+          overlay.setWaypointOffTrack(true);
+          state.refreshModeHint?.();
+          renderDrawer();
+        },
+      );
+      snapRow.append(snapBtn, freeBtn);
+      drawerBody.append(snapRow);
+    }
 
     if (batchOpen) {
       const organizeBox = el('div', 'editor-stat-box');

@@ -276,7 +276,7 @@ export function createEditorSession(deps) {
             },
             isGpxSource: () => /\.gpx$/i.test((ctx.fileName || ctx.src || '').split(/[?#]/)[0]),
             supportsHostSave: hasQuickLookHost,
-            onSaveTrack: ({ id, fileName: outName, xml, content, format, overwrite, packRemoteImages, onProgress }) =>
+            onSaveTrack: ({ id, fileName: outName, xml, content, format, overwrite, share, packRemoteImages, onProgress }) =>
               hostBridge.saveTrackGpx({
                 id,
                 fileName: outName,
@@ -284,6 +284,7 @@ export function createEditorSession(deps) {
                 content: content ?? xml,
                 format,
                 overwrite,
+                share,
                 packRemoteImages,
                 onProgress,
               }),
@@ -301,11 +302,11 @@ export function createEditorSession(deps) {
                 photoViewer.show(urls, wpt?.name || t('label.photo'), wpt, index, { sourceEl });
               }
             },
-            onExit: ({ overwroteOriginal = false, committed = null } = {}) => {
+            onExit: ({ overwroteOriginal = false, savedInWeb = false, committed = null } = {}) => {
               notifyEmbedEditorState(false);
               setViewMode(exitEditor(getViewMode()));
               let routeUpdated = false;
-              if (overwroteOriginal && committed) {
+              if ((overwroteOriginal || savedInWeb) && committed) {
                 ctx.gpx = committed;
                 setCurrentEditedGpx(committed);
                 const nextModel = createRouteModel(committed);

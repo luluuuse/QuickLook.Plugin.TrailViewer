@@ -1,4 +1,5 @@
 import { iconElement } from './icons.js';
+import { isMobilePlatform } from './mobile-compat.js';
 
 /** Distance-measurement subview and its section summary. */
 export function createMeasureTool({ el, t, formatDistance, measurement, map, onBack, showToast }) {
@@ -52,6 +53,10 @@ export function createMeasureTool({ el, t, formatDistance, measurement, map, onB
   hint.hidden = true;
   hint.setAttribute('aria-live', 'polite');
   function renderHint() {
+    if (isMobilePlatform()) {
+      hint.textContent = t('mobile.measureHint');
+      return;
+    }
     const items = [
       [t('editor.keyHint.leftClick'), t('measure.hint.add'), false],
       [t('editor.keyHint.rightDrag'), t('editor.keyHint.pan'), true],
@@ -76,6 +81,11 @@ export function createMeasureTool({ el, t, formatDistance, measurement, map, onB
     const summary = measurement.summary();
     const active = measurement.active();
     hint.hidden = !active;
+    if (document.body?.classList.contains('mobile-hud')) {
+      document.body.classList.toggle('mobile-measuring', active && !view.hidden);
+    } else {
+      document.body?.classList.remove('mobile-measuring');
+    }
     total.textContent = formatDistance(summary.totalMeters);
     meta.textContent = t('measure.summary', {
       sections: summary.sectionCount,
@@ -105,7 +115,7 @@ export function createMeasureTool({ el, t, formatDistance, measurement, map, onB
         points: points.length,
       })));
     });
-    if (rows.length === 0) rows.push(el('li', 'toolbox-empty', t('measure.empty')));
+    if (rows.length === 0) rows.push(el('li', 'toolbox-empty', isMobilePlatform() ? t('mobile.measureEmpty') : t('measure.empty')));
     sectionList.append(...rows);
   }
 
@@ -133,7 +143,10 @@ export function createMeasureTool({ el, t, formatDistance, measurement, map, onB
     render,
     start,
     relabel,
-    destroy: () => hint.remove(),
+    destroy: () => {
+      document.body?.classList.remove('mobile-measuring');
+      hint.remove();
+    },
     stopButton: stop,
     focusFinish: () => finish.focus({ preventScroll: true }),
   };

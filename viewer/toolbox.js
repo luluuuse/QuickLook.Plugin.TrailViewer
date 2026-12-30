@@ -127,6 +127,7 @@ export function createToolbox({
   function showView(next) {
     if (next === 'coordinate' || next === 'measure') onExit3d?.();
     if (next !== 'coordinate') coordinates.stop();
+    if (next !== 'measure') document.body?.classList.remove('mobile-measuring');
     view = next;
     if (next === 'export' && exportSettingsContainer && !exportSettingsPanel) {
       exportSettingsPanel = mountExportView?.(exportSettingsContainer) || null;

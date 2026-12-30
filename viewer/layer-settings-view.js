@@ -1,6 +1,7 @@
 import { customEntryDisplayName } from './custom-layers.js';
 import { iconElement, iconMarkup, setIcon } from './icons.js';
 import { MAP_OVERLAYS, PROVIDER_NODES, SINGLE_NODE_SOURCES } from './layer-registry.js';
+import { isMobilePlatform } from './mobile-compat.js';
 
 const MULTI_NODE_PROVIDERS = [
   { key: 'road.osm', labelKey: 'layer.osm' },
@@ -207,7 +208,7 @@ export function createLayerSettingsView({
   const overlayOpacityToggle = el('button', 'layer-overlay-opacity-toggle');
   overlayOpacityToggle.type = 'button';
   overlayOpacityToggle.hidden = true;
-  overlayOpacityToggle.title = t('layer.overlayOpacityHint');
+  overlayOpacityToggle.title = isMobilePlatform() ? t('layer.overlayOpacity') : t('layer.overlayOpacityHint');
   overlayOpacityToggle.setAttribute('aria-label', t('layer.overlayOpacity'));
   overlayOpacityToggle.setAttribute('aria-expanded', 'false');
   const opacityIcon = iconElement('overlay-opacity', { size: 12, className: 'layer-overlay-icon' });

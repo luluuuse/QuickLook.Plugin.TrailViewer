@@ -159,6 +159,18 @@ export function createSummaryView({
       syncPill();
       onLayoutChange?.();
     });
+    if (!box.dataset.outsideCollapseBound) {
+      box.dataset.outsideCollapseBound = '1';
+      document.addEventListener('pointerdown', (event) => {
+        if (!document.body?.classList.contains('mobile-hud') || !box.classList.contains('narrow-expanded')) return;
+        const target = event.target;
+        if (target instanceof Node && box.contains(target)) return;
+        narrowExpanded = false;
+        box.classList.remove('narrow-expanded');
+        activeSyncPill?.();
+        onLayoutChange?.();
+      });
+    }
     box.append(pillButton);
 
     const displayTitle = resolveSummaryHeading(gpx.name, fileName);

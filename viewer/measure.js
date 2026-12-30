@@ -1,4 +1,5 @@
 import { distanceMeters } from './geo.js';
+import { isMobilePlatform } from './mobile-compat.js';
 import { createSnapIndicator } from './snap-indicator.js';
 import { createPointIndex } from './spatial.js';
 
@@ -357,12 +358,23 @@ export function createMeasurement({
   }
 
   let panState = null;
+  let touchTracker = null;
+  let activeTouchCount = 0;
+  let lastMapGestureEnd = 0;
 
   function onContainerClick(event) {
     if (!active || event.button !== 0) return;
     if (event.target instanceof Element
       && event.target.closest('.leaflet-control, .leaflet-control-container')) {
       return;
+    }
+    if (isMobilePlatform()) {
+      if (Date.now() - lastMapGestureEnd < 200) return;
+      if (touchTracker && (touchTracker.moved || touchTracker.multi)) {
+        touchTracker = null;
+        return;
+      }
+      touchTracker = null;
     }
     event.preventDefault();
     event.stopPropagation();
@@ -417,7 +429,17 @@ export function createMeasurement({
   const container = map.getContainer();
   container.addEventListener('click', onContainerClick, { capture: true, signal: domLifecycle.signal });
   container.addEventListener('pointerdown', (event) => {
-    if (!active || (event.button !== 2 && event.button !== 1)) return;
+    if (!active) return;
+    if (event.pointerType === 'touch') {
+      activeTouchCount += 1;
+      if (activeTouchCount > 1) {
+        touchTracker = { x: event.clientX, y: event.clientY, moved: true, multi: true };
+      } else {
+        touchTracker = { x: event.clientX, y: event.clientY, moved: false, multi: false };
+      }
+      return;
+    }
+    if (event.button !== 2 && event.button !== 1) return;
     if (event.target instanceof Element && event.target.closest('.leaflet-control, .leaflet-control-container')) {
       return;
     }
@@ -427,6 +449,11 @@ export function createMeasurement({
     container.style.cursor = 'grabbing';
   }, { signal: domLifecycle.signal });
   window.addEventListener('pointermove', (event) => {
+    if (active && event.pointerType === 'touch' && touchTracker && !touchTracker.moved) {
+      if (Math.hypot(event.clientX - touchTracker.x, event.clientY - touchTracker.y) > 8) {
+        touchTracker.moved = true;
+      }
+    }
     if (!panState) return;
     const dx = panState.x - event.clientX;
     const dy = panState.y - event.clientY;
@@ -439,8 +466,14 @@ export function createMeasurement({
       panState.frameId = requestAnimationFrame(flushPan);
     }
   }, { signal: domLifecycle.signal });
-  window.addEventListener('pointerup', clearPan, { signal: domLifecycle.signal });
-  window.addEventListener('pointercancel', clearPan, { signal: domLifecycle.signal });
+  const onPointerEnd = (event) => {
+    if (event.pointerType === 'touch') {
+      activeTouchCount = Math.max(0, activeTouchCount - 1);
+    }
+    clearPan();
+  };
+  window.addEventListener('pointerup', onPointerEnd, { signal: domLifecycle.signal });
+  window.addEventListener('pointercancel', onPointerEnd, { signal: domLifecycle.signal });
   window.addEventListener('blur', clearPan, { signal: domLifecycle.signal });
 
   let pendingHoverLatLng = null;
@@ -461,16 +494,18 @@ export function createMeasurement({
     });
   }
 
+  const onGestureEnd = () => { lastMapGestureEnd = Date.now(); };
   map.on('contextmenu', onContextMenu);
   map.on('mousemove', onMouseMove);
   map.on('mouseout', hideHover);
   map.on('movestart zoomstart', hideHover);
+  map.on('moveend zoomend', onGestureEnd);
 
   function start() {
     getTrackIndex();
     active = true;
     map.closePopup();
-    if (map.dragging) map.dragging.disable();
+    if (map.dragging && !isMobilePlatform()) map.dragging.disable();
     document.body.classList.add('measuring');
     notify();
   }

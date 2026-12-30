@@ -1,6 +1,7 @@
 import { createFocusTrap } from './focus.js';
 import { FEET_PER_METER, isImperial } from './format.js';
 import { iconElement, setIcon } from './icons.js';
+import { isMobilePlatform } from './mobile-compat.js';
 import { openExternal } from './weather.js';
 
 const ZOOM_LEVELS = [
@@ -45,6 +46,12 @@ export function createPhotoViewer({
   let panX = 0;
   let panY = 0;
   let drag = null;
+  const activeTouches = new Map();
+  let pinchState = null;
+  let swipeState = null;
+  let lastTap = { time: 0, x: 0, y: 0 };
+  let singleTapTimer = 0;
+  let suppressNextStageClick = false;
   let wheelDelta = 0;
   let wheelReset = 0;
   let layoutFrame = 0;
@@ -139,28 +146,195 @@ export function createPhotoViewer({
     img.fetchPriority = 'high';
     img.referrerPolicy = 'no-referrer';
     img.addEventListener('click', (event) => event.stopPropagation());
-    img.addEventListener('pointerdown', (event) => {
+    stage.addEventListener('pointerdown', (event) => {
+      if (event.target.closest?.('button')) return;
+      if (event.pointerType === 'touch') {
+        if (img.hidden) return;
+        activeTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        try { stage.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+        if (activeTouches.size === 2) {
+          swipeState = null;
+          drag = null;
+          const pts = Array.from(activeTouches.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+          pinchState = {
+            startDist: dist,
+            startScale: viewScale || baseScale || 1,
+            midX: (pts[0].x + pts[1].x) / 2,
+            midY: (pts[0].y + pts[1].y) / 2,
+            panX,
+            panY,
+          };
+          img.style.transition = '';
+          root.style.backgroundColor = '';
+          return;
+        }
+        if (activeTouches.size === 1) {
+          pinchState = null;
+          if (viewScale > baseScale + SCALE_EPSILON) {
+            drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, panX, panY, moved: false };
+            img.classList.add('dragging');
+          } else {
+            swipeState = {
+              pointerId: event.pointerId,
+              startX: event.clientX,
+              startY: event.clientY,
+              lastX: event.clientX,
+              lastY: event.clientY,
+              startTime: Date.now(),
+              axis: '',
+            };
+          }
+        }
+        return;
+      }
       if (event.button !== 0 || viewScale <= baseScale + SCALE_EPSILON) return;
-      drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, panX, panY };
+      if (event.target !== img) return;
+      drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, panX, panY, moved: false };
       img.setPointerCapture(event.pointerId);
       img.classList.add('dragging');
       event.preventDefault();
     });
-    img.addEventListener('pointermove', (event) => {
+    stage.addEventListener('pointermove', (event) => {
+      if (event.pointerType === 'touch' && activeTouches.has(event.pointerId)) {
+        activeTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (pinchState && activeTouches.size === 2 && baseScale > 0) {
+          const pts = Array.from(activeTouches.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+          const maxScale = Math.max(4, baseScale * 4);
+          const nextScale = Math.max(baseScale, Math.min(maxScale, pinchState.startScale * (dist / pinchState.startDist)));
+          const rect = stage.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const ratio = nextScale / pinchState.startScale;
+          viewScale = nextScale;
+          fitMode = nextScale <= baseScale + SCALE_EPSILON;
+          panX = pinchState.panX * ratio + (pinchState.midX - cx) * (1 - ratio) + (midX - pinchState.midX);
+          panY = pinchState.panY * ratio + (pinchState.midY - cy) * (1 - ratio) + (midY - pinchState.midY);
+          clampPan();
+          applyTransform();
+          paintZoom();
+          return;
+        }
+        if (swipeState && swipeState.pointerId === event.pointerId) {
+          const dx = event.clientX - swipeState.startX;
+          const dy = event.clientY - swipeState.startY;
+          swipeState.lastX = event.clientX;
+          swipeState.lastY = event.clientY;
+          if (!swipeState.axis && Math.hypot(dx, dy) > 10) {
+            swipeState.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : (dy > 0 ? 'y' : 'none');
+          }
+          if (swipeState.axis === 'x') {
+            img.style.transition = 'none';
+            img.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0)`;
+          } else if (swipeState.axis === 'y' && dy > 0) {
+            const fade = Math.max(0.18, 0.78 * (1 - Math.min(1, dy / 320)));
+            img.style.transition = 'none';
+            img.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
+            root.style.backgroundColor = `rgba(11, 11, 12, ${fade.toFixed(3)})`;
+          }
+          return;
+        }
+      }
       if (!drag || drag.pointerId !== event.pointerId) return;
-      panX = drag.panX + event.clientX - drag.x;
-      panY = drag.panY + event.clientY - drag.y;
+      const moveX = event.clientX - drag.x;
+      const moveY = event.clientY - drag.y;
+      if (Math.hypot(moveX, moveY) > 4) drag.moved = true;
+      panX = drag.panX + moveX;
+      panY = drag.panY + moveY;
       clampPan();
       applyTransform();
     });
-    for (const type of ['pointerup', 'pointercancel']) {
-      img.addEventListener(type, (event) => {
-        if (!drag || drag.pointerId !== event.pointerId) return;
-        drag = null;
-        img.classList.remove('dragging');
-        if (img.hasPointerCapture(event.pointerId)) img.releasePointerCapture(event.pointerId);
-      });
-    }
+    const finishPointer = (event, cancelled) => {
+      if (event.pointerType === 'touch') {
+        activeTouches.delete(event.pointerId);
+        if (stage.hasPointerCapture?.(event.pointerId)) {
+          try { stage.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+        }
+        if (pinchState && activeTouches.size < 2) {
+          pinchState = null;
+          suppressNextStageClick = true;
+          if (viewScale <= baseScale + SCALE_EPSILON) resetToFit();
+        }
+        if (swipeState && swipeState.pointerId === event.pointerId) {
+          const st = swipeState;
+          swipeState = null;
+          const dx = st.lastX - st.startX;
+          const dy = st.lastY - st.startY;
+          const elapsed = Math.max(1, Date.now() - st.startTime);
+          img.style.transition = '';
+          root.style.backgroundColor = '';
+          if (!cancelled && st.axis === 'x') {
+            suppressNextStageClick = true;
+            const velocity = Math.abs(dx) / elapsed;
+            if (Math.abs(dx) > 54 || (Math.abs(dx) > 24 && velocity > 0.35)) {
+              img.style.transform = '';
+              step(dx < 0 ? 1 : -1);
+            } else {
+              img.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
+              img.style.transform = '';
+              setTimeout(() => { if (img) img.style.transition = ''; }, 190);
+            }
+            return;
+          }
+          if (!cancelled && st.axis === 'y') {
+            suppressNextStageClick = true;
+            const velocity = dy / elapsed;
+            if (dy > 92 || (dy > 42 && velocity > 0.45)) {
+              img.style.transform = '';
+              hide();
+            } else {
+              img.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
+              img.style.transform = '';
+              setTimeout(() => { if (img) img.style.transition = ''; }, 190);
+            }
+            return;
+          }
+          if (!cancelled && !st.axis && Math.hypot(dx, dy) <= 10) {
+            suppressNextStageClick = true;
+            const now = Date.now();
+            const isDoubleTap = now - lastTap.time < 280 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 32;
+            if (isDoubleTap) {
+              clearTimeout(singleTapTimer);
+              lastTap = { time: 0, x: 0, y: 0 };
+              toggleDoubleTapZoom(event);
+            } else {
+              lastTap = { time: now, x: event.clientX, y: event.clientY };
+              clearTimeout(singleTapTimer);
+              singleTapTimer = setTimeout(() => {
+                if (root && !root.hidden) root.classList.toggle('is-hud-hidden');
+              }, 260);
+            }
+            return;
+          }
+        }
+      }
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const wasMoved = drag.moved;
+      drag = null;
+      img.classList.remove('dragging');
+      if (img.hasPointerCapture?.(event.pointerId)) img.releasePointerCapture(event.pointerId);
+      if (event.pointerType === 'touch' && !cancelled && !wasMoved) {
+        suppressNextStageClick = true;
+        const now = Date.now();
+        const isDoubleTap = now - lastTap.time < 280 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 32;
+        if (isDoubleTap) {
+          clearTimeout(singleTapTimer);
+          lastTap = { time: 0, x: 0, y: 0 };
+          toggleDoubleTapZoom(event);
+        } else {
+          lastTap = { time: now, x: event.clientX, y: event.clientY };
+          clearTimeout(singleTapTimer);
+          singleTapTimer = setTimeout(() => {
+            if (root && !root.hidden) root.classList.toggle('is-hud-hidden');
+          }, 260);
+        }
+      }
+    };
+    stage.addEventListener('pointerup', (event) => finishPointer(event, false));
+    stage.addEventListener('pointercancel', (event) => finishPointer(event, true));
     status = el('div', 'photo-status');
     status.hidden = true;
     stage.append(img, status);
@@ -196,7 +370,13 @@ export function createPhotoViewer({
       wheelDelta = 0;
       setZoom(step, event);
     }, { passive: false });
-    stage.addEventListener('click', () => hide());
+    stage.addEventListener('click', () => {
+      if (suppressNextStageClick) {
+        suppressNextStageClick = false;
+        return;
+      }
+      hide();
+    });
     strip = el('div', 'photo-strip');
     strip.hidden = true;
     strip.setAttribute('role', 'tablist');
@@ -224,11 +404,31 @@ export function createPhotoViewer({
     meta.textContent = bits.join(' \u00b7 ');
   }
 
+  function toggleDoubleTapZoom(originEvent) {
+    if (!baseScale || !img || img.hidden) return;
+    if (viewScale > baseScale + SCALE_EPSILON) {
+      resetToFit();
+      return;
+    }
+    const targetScale = Math.min(Math.max(4, baseScale * 4), Math.max(baseScale * 2.5, 1));
+    const rect = stage.getBoundingClientRect();
+    const dx = originEvent.clientX - (rect.left + rect.width / 2);
+    const dy = originEvent.clientY - (rect.top + rect.height / 2);
+    const ratio = targetScale / (viewScale || baseScale);
+    panX = panX * ratio + dx * (1 - ratio);
+    panY = panY * ratio + dy * (1 - ratio);
+    viewScale = targetScale;
+    fitMode = false;
+    clampPan();
+    applyTransform();
+    paintZoom();
+  }
+
   function paintZoom() {
     if (!viewScale) return;
     const percent = Math.round(viewScale * 100);
     zoomOutput.textContent = `${percent}%`;
-    const label = t('photo.zoom', { percent });
+    const label = isMobilePlatform() ? t('mobile.photoZoomTouch') : t('photo.zoom', { percent });
     zoomOutput.title = label;
     zoomOutput.setAttribute('aria-label', label);
   }
@@ -551,6 +751,7 @@ export function createPhotoViewer({
     shownPoint = point;
     index = startIndex > 0 && startIndex < urls.length ? startIndex : 0;
     if (opening) {
+      root.classList.remove('is-hud-hidden');
       sourceEl = options.sourceEl || null;
       pendingOpenFlip = Boolean(sourceEl) && !prefersReducedMotion();
       root.classList.toggle('is-opening-flip', pendingOpenFlip);

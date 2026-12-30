@@ -126,6 +126,16 @@
     border-color var(--motion-fast), width var(--motion-fast);
 }
 
+@media (pointer: coarse) {
+  .photo-nav {
+    width: 30px;
+    height: 44px;
+    top: calc(50% - 22px);
+    opacity: 0.82;
+    background: rgba(15, 18, 22, 0.62);
+  }
+}
+
 .photo-prev {
   left: 0;
   border-left: 0;
@@ -510,4 +520,114 @@
    doubles over its own thumbnail. */
 body.showing-photo .leaflet-popup {
   visibility: hidden;
+}
+
+/* Mobile immersive full-bleed photo lightbox (touch swipe, pinch zoom, tap-to-toggle chrome) */
+body.mobile-hud .photo-viewer {
+  background: rgba(6, 7, 10, 0.96);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.mobile-hud .photo-stage {
+  padding: 0;
+  touch-action: none;
+}
+
+body.mobile-hud .photo-image {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body.mobile-hud .photo-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(10px + var(--safe-top)) 12px 18px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.66) 0%, transparent 100%);
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+body.mobile-hud .photo-counter,
+body.mobile-hud .photo-close {
+  pointer-events: auto;
+}
+
+body.mobile-hud .photo-counter {
+  padding: 5px 11px;
+  font-size: 12.5px;
+  border-radius: var(--radius-pill);
+  background: rgba(18, 22, 28, 0.68);
+}
+
+body.mobile-hud .photo-close {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(18, 22, 28, 0.68);
+}
+
+body.mobile-hud .photo-zoom,
+body.mobile-hud .photo-arrow {
+  display: none !important;
+}
+
+body.mobile-hud .photo-titles {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  padding: 28px 16px calc(14px + var(--safe-bottom));
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.36) 65%, transparent 100%);
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+body.mobile-hud .photo-viewer:has(.photo-strip:not([hidden])) .photo-titles {
+  padding-bottom: calc(68px + var(--safe-bottom));
+}
+
+body.mobile-hud .photo-titles strong {
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+body.mobile-hud .photo-meta {
+  margin-top: 3px;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+body.mobile-hud .photo-strip {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  padding-bottom: calc(10px + var(--safe-bottom));
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.82), transparent);
+  transition: opacity 180ms ease;
+}
+
+body.mobile-hud .photo-viewer.is-hud-hidden .photo-bar,
+body.mobile-hud .photo-viewer.is-hud-hidden .photo-titles,
+body.mobile-hud .photo-viewer.is-hud-hidden .photo-strip {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .photo-stage {
+    touch-action: none;
+  }
 }

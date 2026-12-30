@@ -3046,16 +3046,33 @@ body.info-compact .info-intent-bar {
   align-items: center;
   justify-content: center;
   overflow: auto;
-  padding: 12px;
+  padding: 14px;
+  background-color: #20242c;
+  background-image:
+    linear-gradient(45deg, #2b303a 25%, transparent 25%),
+    linear-gradient(-45deg, #2b303a 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #2b303a 75%),
+    linear-gradient(-45deg, transparent 75%, #2b303a 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 
 .mobile-save-sheet-img {
   display: block;
   max-width: 100%;
-  max-height: calc(var(--vh-full) - 130px - var(--safe-top) - var(--safe-bottom));
+  max-height: calc(var(--vh-full) - 170px - var(--safe-top) - var(--safe-bottom));
   border-radius: var(--radius-sm);
   -webkit-touch-callout: default;
   user-select: auto;
+}
+
+.mobile-save-sheet-foot {
+  padding: 9px 12px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-align: center;
 }
 
 /* ==========================================================================
@@ -3112,8 +3129,9 @@ body.mobile-hud:not(.is-editing):has(#info.narrow-expanded) #map .toolbox-switch
   pointer-events: none;
 }
 
-/* Hide desktop-only keyboard shortcut badges on touch mobile HUD */
-body.mobile-hud .control-key {
+/* Hide desktop-only keyboard shortcut badges & host-only local tile cache on mobile web HUD */
+body.mobile-hud .layer-source-menu .control-key,
+body.mobile-hud .layer-cache-section {
   display: none !important;
 }
 

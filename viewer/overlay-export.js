@@ -3,7 +3,7 @@ import { clock, formatDistance, formatElevation, getTrackTimezoneHours, splitUni
 import { isChinese } from './i18n.js';
 import { readStored, writeStored } from './storage.js';
 import { openExternal } from './weather.js';
-import { exportImageForBrowser, isInAppBrowser } from './mobile-compat.js';
+import { canNativeShareFiles, exportImageForBrowser, isInAppBrowser, isMobilePlatform } from './mobile-compat.js';
 
 const SIZE_KEY = 'exportSize';
 const INK_KEY = 'exportInk';
@@ -256,12 +256,17 @@ export function createOverlayExport({
     return id;
   }
 
-  async function save() {
+  /** @param {{ preferShare?: 'auto' | 'share' | 'download' }} [opts] */
+  async function save({ preferShare = 'auto' } = {}) {
     if (exporting) return;
     exporting = true;
     try {
       const snapshot = { ...settings };
       const format = snapshot.format === 'svg' ? 'svg' : 'png';
+      if (!window.chrome?.webview && format === 'svg' && isInAppBrowser()) {
+        showToast(t('mobile.inAppSvgHint'), 5000);
+        return;
+      }
       let bytes;
       if (format === 'svg') {
         const svgText = await buildSvg(snapshot);
@@ -294,8 +299,10 @@ export function createOverlayExport({
         const mode = await exportImageForBrowser(blob, name, {
           title: name,
           saveHint: t('mobile.longPressSaveHint'),
+          fallbackHint: t('mobile.longPressFallbackHint'),
           closeLabel: t('mobile.closePreview'),
           allowShare: true,
+          preferShare,
         });
         if (mode === 'downloaded') showToast(t('export.done', { name }), 3500);
       } else {
@@ -335,6 +342,7 @@ export function createOverlayExport({
       const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'));
       if (!blob) throw new Error('the canvas produced no image');
       const bytes = new Uint8Array(await blob.arrayBuffer());
+      let clipboardCopied = Boolean(window.chrome?.webview);
       if (window.chrome?.webview) {
         const clipId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
         const ack = typeof waitOverlayClipboard === 'function'
@@ -345,12 +353,13 @@ export function createOverlayExport({
       } else if (navigator.clipboard?.write && typeof ClipboardItem === 'function') {
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          clipboardCopied = true;
         } catch {
-          // Best-effort clipboard write in standalone browser contexts.
+          clipboardCopied = false;
         }
       }
       openExternal(overlayComposerUrl(isChinese()));
-      showToast(t('export.composeToast'), 4000);
+      showToast(clipboardCopied ? t('export.composeToast') : t('mobile.composeFallbackToast'), 4500);
     } catch (error) {
       showToast(t('export.failed', { detail: error.message }), 4000);
     } finally {
@@ -369,6 +378,7 @@ export function createOverlayExport({
       format: FORMAT_KEY,
       side: SIDE_KEY,
     };
+    const showShareButton = !window.chrome?.webview && isMobilePlatform() && canNativeShareFiles('overlay.png', 'image/png');
     panel = createExportPanel({
       el,
       t,
@@ -381,7 +391,8 @@ export function createOverlayExport({
         onSettingsChange?.();
       },
       onPreview: (snapshot) => build({ ...snapshot, preview: true }),
-      onExport: () => void save(),
+      onExport: () => void save({ preferShare: 'auto' }),
+      onShare: showShareButton ? () => void save({ preferShare: 'share' }) : undefined,
       onCompose: () => void composeOnline(),
     });
     return panel;

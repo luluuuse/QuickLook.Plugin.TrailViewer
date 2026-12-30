@@ -2,10 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   configureTrackFileInput,
+  isAndroidPlatform,
   isInAppBrowser,
+  isIosPlatform,
   isMobilePlatform,
   partitionTrackFiles,
 } from '../../viewer/mobile-compat.js';
+import { amapMarkerUrl, googleMapsNativeUrls } from '../../viewer/toolbox-coordinates.js';
+import { peakfinderNativeUrl } from '../../viewer/weather.js';
 
 test('isMobilePlatform detects iOS, Android, HarmonyOS, and coarse pointers', () => {
   assert.equal(isMobilePlatform({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }, null), true);
@@ -97,4 +101,40 @@ test('partitionTrackFiles separates supported trail extensions from unsupported 
 
   const gpxKmlOnly = partitionTrackFiles(input, new Set(['gpx', 'kml']));
   assert.deepEqual(gpxKmlOnly.valid.map((f) => f.name), ['wugongshan.GPX']);
+});
+
+test('isAndroidPlatform and isIosPlatform distinguish mobile OS families', () => {
+  assert.equal(isAndroidPlatform({ userAgent: 'Mozilla/5.0 (Linux; Android 15; vivo X200)' }), true);
+  assert.equal(isAndroidPlatform({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }), false);
+  assert.equal(isIosPlatform({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }), true);
+  assert.equal(isIosPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 }), true);
+  assert.equal(isIosPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 }), false);
+});
+
+test('mobile external map & mountain links include native app deep links', () => {
+  const pt = { lat: 38.97034, lon: 113.553807, ele: 1869 };
+  const amap = amapMarkerUrl(pt, '起点');
+  assert.equal(amap.includes('callnative=1'), true);
+  assert.equal(amap.includes('coordinate=gaode'), true);
+
+  const pfNative = peakfinderNativeUrl(pt);
+  assert.equal(pfNative, 'peakfinder://?lat=38.9703&lng=113.5538&ele=1869');
+
+  const androidGoogle = googleMapsNativeUrls(pt, 'https://www.google.com/maps/search/?api=1&query=38.970340,113.553807', {
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9)',
+  });
+  assert.equal(androidGoogle.length, 1);
+  assert.equal(androidGoogle[0].startsWith('intent://maps.google.com/maps?q=38.970340,113.553807'), true);
+  assert.equal(androidGoogle[0].includes('S.browser_fallback_url='), true);
+
+  const iosGoogle = googleMapsNativeUrls(pt, 'https://www.google.com/maps/search/?api=1&query=38.970340,113.553807', {
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+  });
+  assert.equal(iosGoogle.length, 1);
+  assert.equal(iosGoogle[0].startsWith('comgooglemaps://?q=38.970340,113.553807'), true);
+
+  const desktopGoogle = googleMapsNativeUrls(pt, 'https://www.google.com/maps/search/?api=1&query=38.970340,113.553807', {
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+  });
+  assert.deepEqual(desktopGoogle, []);
 });

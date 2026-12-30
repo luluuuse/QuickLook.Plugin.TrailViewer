@@ -4,6 +4,7 @@ import { createEditorDrawers } from './editor-drawers.js';
 import { FEET_PER_METER, isImperial } from './format.js';
 import { findGarminWaypointWarnings } from './gpx-serializer.js';
 import { iconElement } from './icons.js';
+import { canNativeShareFiles, isMobilePlatform } from './mobile-compat.js';
 import { EXPORT_FORMATS, hasTrackTimestamps, serializeTrack } from './track-serializers.js';
 import {
   ACTIVITY_TYPE_PRESETS,
@@ -41,10 +42,10 @@ const RAIL_TOOLS = [
  *   getSourceFormat?: (() => string) | null,
  *   isGpxSource?: () => boolean,
  *   supportsHostSave?: boolean,
- *   onSaveTrack: (opts: { id: string, fileName: string, xml: string, content?: string, format?: string, overwrite: boolean, packRemoteImages?: boolean, onProgress?: (info: { completed: number, total: number, failed: number }) => void }) => Promise<any>,
+ *   onSaveTrack: (opts: { id: string, fileName: string, xml: string, content?: string, format?: string, overwrite: boolean, share?: boolean, packRemoteImages?: boolean, onProgress?: (info: { completed: number, total: number, failed: number }) => void }) => Promise<any>,
  *   onListSiblingTracks?: (() => Promise<Array<{ name: string, size: number }>>) | null,
  *   onImportExternalTrack?: ((opts: { mode?: string, name?: string }) => Promise<any>) | null,
- *   onExit: (info?: { overwroteOriginal?: boolean, committed?: any }) => void,
+ *   onExit: (info?: { overwroteOriginal?: boolean, savedInWeb?: boolean, committed?: any }) => void,
  *   onToggleLayers?: () => void,
  *   isLayersOpen?: () => boolean,
  *   onTogglePins?: () => void,
@@ -116,6 +117,7 @@ export function createEditorShell({
   let saveProgressFill = null;
   let exitBtn = null;
   let exitGuard = null;
+  let mobileSaveSheet = null;
   let rail = null;
   let dock = null;
   let rightControls = null;
@@ -156,6 +158,8 @@ export function createEditorShell({
   let packRemoteImages = false;
   let overwriteOriginal = false;
   let sessionOverwroteOriginal = false;
+  let sessionSavedInWeb = false;
+  let lastSavedWebTrack = null;
   let lastOverwrittenTrack = null;
   let isSaving = false;
   let saveSequence = 0;
@@ -221,6 +225,7 @@ export function createEditorShell({
   }
 
   function hideExitGuard() {
+    closeMobileSaveSheet();
     if (exitGuard) exitGuard.hidden = true;
   }
 
@@ -599,6 +604,36 @@ export function createEditorShell({
       document.documentElement.style.setProperty('--editor-hint-offset', '0px');
       return;
     }
+    if (isMobilePlatform()) {
+      if (document.body?.classList.contains('mobile-hud') && drawerOpen) {
+        modeHint.hidden = true;
+        document.documentElement.style.setProperty('--editor-hint-offset', '0px');
+        return;
+      }
+      let touchKey = '';
+      if (activeTool === 'draw' && (activeSubMode === 'draw' || activeSubMode === '')) {
+        touchKey = 'editor.touchHint.draw';
+      } else if (activeTool === 'draw' && activeSubMode === 'box-erase') {
+        touchKey = overlay.isBoxTouchPan?.() ? 'editor.touchHint.boxPan' : 'editor.touchHint.boxErase';
+      } else if (activeTool === 'draw' && activeSubMode === 'vertex') {
+        touchKey = 'editor.touchHint.vertex';
+      } else if (activeTool === 'crop' && activeSubMode === 'split') {
+        touchKey = 'editor.touchHint.split';
+      } else if (activeTool === 'topology' && activeSubMode === 'loop-start') {
+        touchKey = 'editor.touchHint.loopStart';
+      } else if (activeTool === 'waypoint') {
+        touchKey = overlay.isWaypointOffTrack?.() ? 'editor.touchHint.waypointFree' : 'editor.touchHint.waypointSnap';
+      }
+      if (!touchKey) {
+        modeHint.hidden = true;
+        document.documentElement.style.setProperty('--editor-hint-offset', '0px');
+        return;
+      }
+      modeHint.textContent = t(touchKey);
+      modeHint.hidden = false;
+      document.documentElement.style.setProperty('--editor-hint-offset', '36px');
+      return;
+    }
     /** @type {Array<[string, string, boolean?, boolean?]> | null} */
     let items = null;
     if (activeTool === 'draw' && (activeSubMode === 'draw' || activeSubMode === '')) {
@@ -711,6 +746,7 @@ export function createEditorShell({
     },
     state: {
       getSubMode: () => activeSubMode,
+      refreshModeHint: () => updateModeHint(),
       setSubMode: (mode) => {
         activeSubMode = mode;
         if (mode !== 'split' && mode !== 'crop') {
@@ -1056,21 +1092,113 @@ export function createEditorShell({
     }
   }
 
-  async function triggerSave() {
+  function closeMobileSaveSheet() {
+    if (mobileSaveSheet) {
+      mobileSaveSheet.remove();
+      mobileSaveSheet = null;
+    }
+  }
+
+  function defaultEditedBaseName(current) {
+    const rawName = (current?.name && String(current.name).trim()) || getTrackName() || 'track';
+    const cleaned = rawName
+      .replace(/\.[^.]+$/, '')
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'track';
+    return `${cleaned}-edited`;
+  }
+
+  function openMobileSaveSheet() {
+    const current = store.getCurrent();
+    if (!current) return;
+    closeMobileSaveSheet();
+    closeSavePopover();
+    closeMetaPopover();
+    closeHelpTooltip();
+
+    const backdrop = el('div', 'editor-mobile-save-backdrop');
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    const card = el('div', 'editor-mobile-save-card');
+
+    const head = el('div', 'editor-mobile-save-head');
+    head.append(el('strong', '', t('mobile.saveSheetTitle')));
+    const closeBtn = makeBtn('editor-btn', 'close', null, closeMobileSaveSheet);
+    closeBtn.setAttribute('aria-label', t('mobile.closePreview'));
+    head.append(closeBtn);
+
+    const nameRow = el('label', 'editor-mobile-save-field');
+    nameRow.append(el('span', '', t('mobile.saveFileName')));
+    const nameInput = el('input', 'editor-input');
+    nameInput.type = 'text';
+    nameInput.value = defaultEditedBaseName(current);
+    nameRow.append(nameInput);
+
+    const fmtRow = el('label', 'editor-mobile-save-field');
+    fmtRow.append(el('span', '', t('editor.save.format')));
+    const fmtSelect = el('select', 'editor-select');
+    const availableFormats = EXPORT_FORMATS.filter((item) => item.id !== 'kmz');
+    for (const item of availableFormats) {
+      const opt = el('option', '', item.label);
+      opt.value = item.id;
+      if (item.id === exportFormat) opt.selected = true;
+      fmtSelect.append(opt);
+    }
+    fmtSelect.addEventListener('change', () => {
+      exportFormat = fmtSelect.value || 'gpx';
+      syncSaveButtonLabel();
+    });
+    fmtRow.append(fmtSelect);
+
+    const actions = el('div', 'editor-mobile-save-actions');
+    const downloadBtn = makeBtn('editor-btn editor-btn-primary', 'editor-save', t('mobile.saveDownload'), async () => {
+      const customBaseName = nameInput.value.trim();
+      closeMobileSaveSheet();
+      await triggerSave({ customBaseName, share: false, skipMobileSheet: true });
+    });
+    actions.append(downloadBtn);
+
+    const canShare = canNativeShareFiles('track.gpx', 'application/octet-stream')
+      || canNativeShareFiles('track.xml', 'text/xml');
+    if (canShare) {
+      const shareBtn = makeBtn('editor-btn editor-btn-outline', null, t('mobile.saveShare'), async () => {
+        const customBaseName = nameInput.value.trim();
+        closeMobileSaveSheet();
+        await triggerSave({ customBaseName, share: true, skipMobileSheet: true });
+      });
+      actions.append(shareBtn);
+    }
+
+    const hint = el('p', 'editor-mobile-save-hint', t('mobile.savePathHint'));
+    card.append(head, nameRow, fmtRow, actions, hint);
+    backdrop.append(card);
+    backdrop.addEventListener('click', (event) => {
+      if (event.target === backdrop) closeMobileSaveSheet();
+    });
+    document.body.append(backdrop);
+    mobileSaveSheet = backdrop;
+  }
+
+  async function triggerSave({ customBaseName = '', share = false, skipMobileSheet = false } = {}) {
     if (isSaving) return false;
     const current = store.getCurrent();
     if (!current) return false;
+    if (!supportsHostSave && isMobilePlatform() && !skipMobileSheet) {
+      openMobileSaveSheet();
+      return false;
+    }
     const mySession = sessionId;
     isSaving = true;
     if (saveBtn) saveBtn.disabled = true;
     let lastProgress = { completed: 0, total: 0, failed: 0 };
     try {
-      const rawName = (current.name && String(current.name).trim()) || getTrackName() || 'track';
-      const baseName = rawName
+      const customClean = String(customBaseName || '')
         .replace(/\.[^.]+$/, '')
         .replace(/[\\/:*?"<>|]+/g, ' ')
         .replace(/\s+/g, ' ')
-        .trim() || 'track';
+        .trim();
+      const baseWithSuffix = customClean || defaultEditedBaseName(current);
       const srcFmt = resolveSourceFormat();
       const savingVersion = store.getVersion();
       for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -1090,7 +1218,7 @@ export function createEditorShell({
         const content = serializeTrack(current, fmt, { watchFriendly });
         saveSequence += 1;
         const id = `save-${saveSequence}`;
-        const fileName = `${baseName}-edited${fmtMeta.ext}`;
+        const fileName = `${baseWithSuffix}${fmtMeta.ext}`;
         const allowOverwrite = supportsHostSave
           && (srcFmt === 'gpx' || srcFmt === 'kml' || srcFmt === 'kmz')
           && fmt === srcFmt;
@@ -1102,6 +1230,7 @@ export function createEditorShell({
           content,
           format: fmt,
           overwrite: didOverwrite,
+          share,
           packRemoteImages: supportsHostSave && fmt === 'kmz' && packRemoteImages,
           onProgress: (info) => {
             if (mySession !== sessionId || !store.isActive()) return;
@@ -1123,6 +1252,10 @@ export function createEditorShell({
           if (overwroteOriginal) {
             sessionOverwroteOriginal = true;
             lastOverwrittenTrack = cloneParsedTrack(current);
+            store.markSaved(savingVersion);
+          } else if (!supportsHostSave) {
+            sessionSavedInWeb = true;
+            lastSavedWebTrack = cloneParsedTrack(current);
             store.markSaved(savingVersion);
           }
           updateTopbar();
@@ -1192,6 +1325,11 @@ export function createEditorShell({
       iconElement(toolMeta.icon, { size: 14 }),
       el('strong', 'editor-help-title', t(toolMeta.labelKey)),
     );
+    if (isMobilePlatform()) {
+      const tipClose = makeBtn('editor-btn editor-help-close', 'close', null, closeHelpTooltip);
+      tipClose.setAttribute('aria-label', t('mobile.closePreview'));
+      head.append(tipClose);
+    }
 
     const whenBlock = el('div', 'editor-help-block');
     whenBlock.append(
@@ -1199,10 +1337,12 @@ export function createEditorShell({
       el('p', 'editor-help-when', t(`editor.guide.${toolMeta.id}.when`)),
     );
 
+    const mobile = isMobilePlatform();
     const featBlock = el('div', 'editor-help-block');
     featBlock.append(el('div', 'editor-help-label', t('editor.help.features')));
     const list = el('ul', 'editor-help-list');
-    const rawItems = String(t(`editor.guide.${toolMeta.id}.items`) || '').split('\n').filter(Boolean);
+    const itemsKey = mobile && toolMeta.id === 'draw' ? 'editor.guide.draw.itemsTouch' : `editor.guide.${toolMeta.id}.items`;
+    const rawItems = String(t(itemsKey) || '').split('\n').filter(Boolean);
     for (const line of rawItems) {
       const sepIdx = line.indexOf('::');
       const li = el('li', 'editor-help-item');
@@ -1218,10 +1358,13 @@ export function createEditorShell({
     }
     featBlock.append(list);
 
+    const tipKey = mobile && (toolMeta.id === 'crop' || toolMeta.id === 'waypoint')
+      ? `editor.guide.${toolMeta.id}.tipTouch`
+      : `editor.guide.${toolMeta.id}.tip`;
     const tipBox = el('div', 'editor-help-tip');
     tipBox.append(
       el('span', 'editor-help-tip-tag', t('editor.help.tip')),
-      el('span', 'editor-help-tip-text', t(`editor.guide.${toolMeta.id}.tip`)),
+      el('span', 'editor-help-tip-text', t(tipKey)),
     );
 
     drawerTooltip.append(head, whenBlock, featBlock, tipBox);
@@ -1270,6 +1413,10 @@ export function createEditorShell({
 
   function requestExit() {
     if (!store.isActive() || isSaving) return;
+    if (mobileSaveSheet) {
+      closeMobileSaveSheet();
+      return;
+    }
     closeSavePopover();
     closeMetaPopover();
     closeHelpTooltip();
@@ -1393,19 +1540,24 @@ export function createEditorShell({
 
     exitGuard = el('div', 'editor-exit-guard');
     exitGuard.hidden = true;
-    exitGuard.append(el('span', '', t('editor.exitGuard')));
-    exitGuard.append(makeBtn('editor-btn editor-btn-danger', null, t('editor.discard'), () => {
+    exitGuard.setAttribute('role', 'dialog');
+    exitGuard.setAttribute('aria-modal', 'true');
+    const exitGuardTitle = el('span', 'editor-exit-guard-title', t('editor.exitGuard'));
+    const exitGuardSub = el('p', 'editor-exit-guard-sub', t('mobile.exitGuardSub'));
+    const exitGuardActions = el('div', 'editor-exit-guard-actions');
+    exitGuardActions.append(makeBtn('editor-btn editor-btn-danger', null, t('editor.discard'), () => {
       hideExitGuard();
       close();
     }));
-    exitGuard.append(makeBtn('editor-btn editor-btn-primary', null, t('editor.saveAndExit'), async () => {
-      const ok = await triggerSave();
+    exitGuardActions.append(makeBtn('editor-btn editor-btn-primary', null, t('editor.saveAndExit'), async () => {
+      const ok = await triggerSave({ skipMobileSheet: true });
       if (ok) {
         hideExitGuard();
         close();
       }
     }));
-    exitGuard.append(makeBtn('editor-btn', null, t('editor.keepEditing'), hideExitGuard));
+    exitGuardActions.append(makeBtn('editor-btn', null, t('editor.keepEditing'), hideExitGuard));
+    exitGuard.append(exitGuardTitle, exitGuardSub, exitGuardActions);
 
     rail = el('div', 'editor-rail');
     rail.id = 'editor-rail';
@@ -1610,8 +1762,10 @@ export function createEditorShell({
       }
     });
     if (exitGuard) {
-      const guardSpan = exitGuard.querySelector(':scope > span');
+      const guardSpan = exitGuard.querySelector('.editor-exit-guard-title');
       if (guardSpan) guardSpan.textContent = t('editor.exitGuard');
+      const guardSub = exitGuard.querySelector('.editor-exit-guard-sub');
+      if (guardSub) guardSub.textContent = t('mobile.exitGuardSub');
       const guardBtns = exitGuard.querySelectorAll('button');
       if (guardBtns[0]) setBtnLabel(guardBtns[0], t('editor.discard'));
       if (guardBtns[1]) setBtnLabel(guardBtns[1], t('editor.saveAndExit'));
@@ -1657,6 +1811,8 @@ export function createEditorShell({
     syncSaveButtonLabel();
     packRemoteImages = false;
     sessionOverwroteOriginal = false;
+    sessionSavedInWeb = false;
+    lastSavedWebTrack = null;
     lastOverwrittenTrack = null;
     excludedAnomalyKeys = new Set();
     excludedAnomalyTrackRef = store.getCurrent();
@@ -1778,12 +1934,15 @@ export function createEditorShell({
     }
     document.documentElement.style.setProperty('--editor-hint-offset', '0px');
     document.body.classList.remove('is-editing');
-    const committed = sessionOverwroteOriginal ? lastOverwrittenTrack : null;
+    const committed = sessionOverwroteOriginal
+      ? lastOverwrittenTrack
+      : (sessionSavedInWeb ? lastSavedWebTrack : null);
     lastOverwrittenTrack = null;
+    lastSavedWebTrack = null;
     drawers.cancelDemFill?.();
     overlay.unmount();
     store.exit();
-    onExit({ overwroteOriginal: sessionOverwroteOriginal, committed });
+    onExit({ overwroteOriginal: sessionOverwroteOriginal, savedInWeb: sessionSavedInWeb, committed });
     const target = returnFocusEl;
     returnFocusEl = null;
     requestAnimationFrame(() => {

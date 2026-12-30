@@ -2,6 +2,7 @@
 
 import { readStored, writeStored } from './storage.js';
 import { iconElement, setIcon } from './icons.js';
+import { isMobilePlatform } from './mobile-compat.js';
 import { loadCustomLayers } from './custom-layers.js';
 import { syncGlassTint } from './theme.js';
 import {
@@ -1129,9 +1130,11 @@ export function createCompassControl({ L, map, el, t, onReset }) {
     if (forceTitle || nextTitleKey !== lastTitleKey) {
       lastTitleKey = nextTitleKey;
       const dirName = t(`map3d.dir.${latest.dir}`);
-      const title = rotated
-        ? t('map3d.compassHeading', { dir: dirName, deg: latest.heading })
-        : t('map3d.compassNorth');
+      const title = isMobilePlatform()
+        ? t('mobile.map3dCompassTouch')
+        : (rotated
+          ? t('map3d.compassHeading', { dir: dirName, deg: latest.heading })
+          : t('map3d.compassNorth'));
       button.title = title;
       button.setAttribute('aria-label', title);
     }

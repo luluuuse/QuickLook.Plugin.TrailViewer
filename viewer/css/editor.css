@@ -553,6 +553,71 @@ body.is-editing #map.editor-cursor-grabbing {
   color: var(--text-bright);
 }
 
+.editor-exit-guard-title {
+  white-space: nowrap;
+}
+
+.editor-exit-guard-sub {
+  display: none;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.editor-exit-guard-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 560px) {
+  .editor-exit-guard {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: min(320px, calc(100vw - 32px));
+    padding: 18px 16px 14px;
+    background: var(--panel-solid);
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.36), 0 0 0 100vmax rgba(8, 10, 14, 0.45);
+    z-index: calc(var(--z-editor-topbar) + 60);
+  }
+
+  .editor-exit-guard-title {
+    font-size: 15px;
+    font-weight: 700;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .editor-exit-guard-sub {
+    display: block;
+    text-align: center;
+  }
+
+  .editor-exit-guard-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .editor-exit-guard-actions .editor-btn-primary {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 40px;
+    font-size: 13.5px;
+  }
+
+  .editor-exit-guard-actions .editor-btn {
+    min-height: 36px;
+    justify-content: center;
+  }
+}
+
 /* Zone 2: Safe-zone centered dock (clears topbar and bottom-left map scale bar) */
 .editor-dock {
   position: fixed;
@@ -2606,4 +2671,261 @@ body:not(.with-profile) .editor-mode-hint {
   .editor-drawer-tooltip {
     animation: none;
   }
+}
+
+/* Mobile Save Sheet (rename + format + direct download / native Share) */
+.editor-mobile-save-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-editor-topbar) + 70);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px 12px calc(14px + var(--safe-bottom));
+  background: rgba(8, 10, 14, 0.56);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.editor-mobile-save-card {
+  width: min(400px, 100%);
+  padding: 14px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--panel-radius);
+  background: var(--panel-solid);
+  color: var(--text);
+  box-shadow: var(--hud-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.editor-mobile-save-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--text-bright);
+}
+
+.editor-mobile-save-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.editor-mobile-save-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.editor-mobile-save-actions .editor-btn {
+  width: 100%;
+  min-height: 40px;
+  justify-content: center;
+  font-size: 13.5px;
+}
+
+.editor-mobile-save-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.editor-touch-mode-toggle {
+  margin-bottom: 6px;
+}
+
+.editor-help-close {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* ==========================================================================
+   Mobile Web Workbench Editor Layout (Option A):
+   Single-row full-width topbar + Bottom 6-tool bar + Adaptive bottom sheet
+   Active only on mobile touch narrow viewports outside QuickLook desktop host.
+   ========================================================================== */
+body.mobile-hud.is-editing #map .leaflet-control-zoom,
+body.mobile-hud.is-editing #map .web-local-open-control,
+body.mobile-hud.is-editing #map .locate-switch,
+body.mobile-hud.is-editing #map .compass-switch,
+body.mobile-hud.is-editing #map .leaflet-bottom,
+body.mobile-hud.is-editing .map-attrib-pill {
+  display: none !important;
+}
+
+body.mobile-hud.is-editing .editor-topbar {
+  top: calc(8px + var(--safe-top));
+  left: 10px;
+  right: 10px;
+  width: auto;
+  max-width: none;
+  transform: none;
+  height: 40px;
+  padding: 0 6px;
+  gap: 4px;
+  justify-content: space-between;
+  animation: none;
+}
+
+body.mobile-hud.is-editing .editor-topbar .editor-topbar-title {
+  display: inline-flex !important;
+  flex: none;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+  overflow: visible;
+}
+
+body.mobile-hud.is-editing .editor-topbar .editor-topbar-name,
+body.mobile-hud.is-editing .editor-topbar .editor-topbar-sep,
+body.mobile-hud.is-editing .editor-topbar .editor-btn-label {
+  display: none;
+}
+
+body.mobile-hud.is-editing .editor-diff-pill {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 11.5px;
+  padding: 3px 6px;
+}
+
+body.mobile-hud.is-editing .editor-topbar .editor-btn {
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  justify-content: center;
+}
+
+body.mobile-hud.is-editing .editor-topbar .editor-btn-primary {
+  min-width: 34px;
+  padding: 0 8px;
+}
+
+body.mobile-hud.is-editing .editor-topbar > button:nth-of-type(4) {
+  display: none;
+}
+
+body.mobile-hud.is-editing .editor-right-controls {
+  top: calc(54px + var(--safe-top));
+  right: 10px;
+  gap: 6px;
+}
+
+body.mobile-hud.is-editing .editor-right-controls .editor-right-btn {
+  width: 36px;
+  height: 36px;
+}
+
+body.mobile-hud.is-editing.with-profile #profile {
+  bottom: calc(60px + var(--safe-bottom));
+}
+
+body.mobile-hud.is-editing .editor-dock {
+  position: fixed;
+  inset: 0;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+  display: block;
+}
+
+body.mobile-hud.is-editing .editor-rail {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(8px + var(--safe-bottom));
+  z-index: calc(var(--z-editor-drawer) + 5);
+  width: auto;
+  height: 46px;
+  padding: 0 4px;
+  flex-direction: row;
+  justify-content: space-around;
+  align-items: center;
+  gap: 2px;
+  pointer-events: auto;
+  animation: none;
+}
+
+body.mobile-hud.is-editing .editor-rail-sep {
+  display: none;
+}
+
+body.mobile-hud.is-editing .editor-rail-btn {
+  width: 40px;
+  height: 38px;
+}
+
+body.mobile-hud.is-editing .editor-drawer {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--profile-height, 0px) + 66px + var(--safe-bottom));
+  z-index: var(--z-editor-drawer);
+  width: auto;
+  height: auto;
+  max-height: min(38dvh, 300px);
+  pointer-events: auto;
+  box-shadow: var(--hud-shadow-swiss-top);
+}
+
+body.mobile-hud.is-editing:not(.with-profile) .editor-drawer {
+  bottom: calc(62px + var(--safe-bottom));
+}
+
+body.mobile-hud.is-editing .editor-drawer-header {
+  padding: 8px 10px;
+}
+
+body.mobile-hud.is-editing .editor-drawer-body {
+  padding: 8px 10px 10px;
+  overscroll-behavior: contain;
+}
+
+body.mobile-hud.is-editing .editor-mode-hint {
+  bottom: calc(var(--profile-height, 0px) + 68px + var(--safe-bottom));
+  font-size: 11.5px;
+  padding: 5px 12px;
+}
+
+body.mobile-hud.is-editing:not(.with-profile) .editor-mode-hint {
+  bottom: calc(64px + var(--safe-bottom));
+}
+
+body.mobile-hud.is-editing .editor-crop-handle {
+  width: 36px;
+}
+
+body.mobile-hud.is-editing .editor-drawer-tooltip,
+body.mobile-hud.is-editing .editor-meta-popover,
+body.mobile-hud.is-editing .editor-save-popover {
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(330px, calc(100vw - 24px));
+  max-height: 70dvh;
+  overflow-y: auto;
+  z-index: calc(var(--z-editor-topbar) + 55);
+  background: var(--panel-solid);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.36), 0 0 0 100vmax rgba(8, 10, 14, 0.4);
 }

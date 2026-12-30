@@ -24,7 +24,7 @@ function buildOverlayImageIcon() {
 }
 
 export function createExportPanel({
-  el, t, node, settings, onChange, onExport, onCompose, onPreview, profileAvailable: initialProfileAvailable = true,
+  el, t, node, settings, onChange, onExport, onShare, onCompose, onPreview, profileAvailable: initialProfileAvailable = true,
 }) {
   let profileAvailable = Boolean(initialProfileAvailable);
   const pickers = [];
@@ -74,6 +74,9 @@ export function createExportPanel({
       spec.button.setAttribute('aria-label', spec.button.title);
     }
     go.textContent = formatGoLabel();
+    if (shareBtn) {
+      shareBtn.hidden = (settings.format || 'png') !== 'png';
+    }
   }
 
   const picker = (field, labelKey, values, { compact = false } = {}) => {
@@ -173,7 +176,20 @@ export function createExportPanel({
   const go = el('button', 'go', formatGoLabel());
   go.type = 'button';
   go.addEventListener('click', () => onExport());
-  primaryRow.append(formatPick, go);
+  /** @type {HTMLButtonElement | null} */
+  let shareBtn = null;
+  if (typeof onShare === 'function') {
+    const btn = /** @type {HTMLButtonElement} */ (el('button', 'share-btn', t('mobile.shareImage')));
+    btn.type = 'button';
+    btn.title = t('mobile.shareImageHint');
+    btn.setAttribute('aria-label', btn.title);
+    btn.hidden = (settings.format || 'png') !== 'png';
+    btn.addEventListener('click', () => onShare());
+    shareBtn = btn;
+    primaryRow.append(formatPick, go, btn);
+  } else {
+    primaryRow.append(formatPick, go);
+  }
 
   const compose = el('button', 'compose');
   compose.type = 'button';
@@ -228,6 +244,11 @@ export function createExportPanel({
     },
     relabel() {
       go.textContent = formatGoLabel();
+      if (shareBtn) {
+        shareBtn.textContent = t('mobile.shareImage');
+        shareBtn.title = t('mobile.shareImageHint');
+        shareBtn.setAttribute('aria-label', shareBtn.title);
+      }
       composeLabel.textContent = t('export.compose');
       compose.title = t('export.composeHint');
       compose.setAttribute('aria-label', compose.title);

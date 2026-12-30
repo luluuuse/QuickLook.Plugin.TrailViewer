@@ -2852,13 +2852,194 @@ body.mobile-hud:not(.is-editing) .toolbox-panel {
   z-index: calc(var(--z-toast) + 20);
 }
 
-/* Hide desktop-only updater, unavailable host attachment export, and keyboard shortcut help on mobile web */
+/* Hide desktop-only updater, unavailable host attachment export, Ctrl+V composer, and keyboard shortcut help on mobile web */
 body.mobile-hud .toolbox-help,
 body.mobile-hud .toolbox-version-btn,
-body.mobile-hud .toolbox-action[data-tool="attachments"]:disabled {
+body.mobile-hud .toolbox-action[data-tool="attachments"]:disabled,
+body.mobile-hud .toolbox-export-settings .compose {
   display: none !important;
+}
+
+.toolbox-export-settings .share-btn {
+  flex: none;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--control-radius);
+  background: var(--surface-control);
+  color: var(--text-bright);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toolbox-export-settings .share-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-muted);
+}
+
+.toolbox-export-settings .share-btn[hidden] {
+  display: none;
 }
 
 body.mobile-hud .toolbox-version-bar {
   justify-content: flex-start;
+}
+
+/* Mobile compact Coordinate Picker: slim top quick-targets bar + bottom result card (>=70% map open) */
+.toolbox-coordinate-sheet[hidden] {
+  display: none;
+}
+
+.toolbox-coordinate-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+body.mobile-hud .coordinate-focus-tag {
+  display: none !important;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-panel.is-picking {
+  top: var(--floating-panel-top);
+  left: 10px;
+  right: 10px;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 6px 8px;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-panel.is-picking .toolbox-header {
+  height: auto;
+  min-height: 0;
+  padding: 0 0 5px;
+  margin-bottom: 5px;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-panel.is-picking .toolbox-lang,
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-panel.is-picking .toolbox-cloud-share,
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-panel.is-picking .toolbox-header-sep,
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-panel.is-picking .toolbox-back,
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-panel.is-picking .toolbox-subtitle {
+  display: none !important;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-coordinate {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-coordinate-head {
+  position: absolute;
+  top: 5px;
+  right: 36px;
+  margin: 0;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-coordinate-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-coordinate-button {
+  flex-direction: row;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 5px;
+  font-size: 11.5px;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-coordinate-sheet.is-mobile-docked:not([hidden]) {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--profile-height, 0px) + 12px + var(--safe-bottom));
+  z-index: calc(var(--z-toast) + 25);
+  padding: 10px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--panel-radius);
+  background: var(--panel-solid);
+  box-shadow: var(--hud-shadow-swiss-top);
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-coordinate-sheet.is-mobile-docked .toolbox-coordinate-result {
+  padding: 6px 8px;
+  gap: 2px;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-coordinate-sheet.is-mobile-docked .toolbox-coordinate-result > span {
+  display: none;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .toolbox-coordinate-sheet.is-mobile-docked .toolbox-coordinate-actions {
+  margin-top: 0;
+}
+
+body.mobile-hud.mobile-coord-picking:not(.is-editing) .coordinate-pick-hint {
+  bottom: calc(var(--profile-height, 0px) + 14px + var(--safe-bottom));
+}
+
+/* Mobile compact Measure Tool: keep map open for tapping & panning */
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-panel {
+  top: var(--floating-panel-top);
+  left: 10px;
+  right: 10px;
+  width: auto;
+  max-height: none;
+  padding: 7px 9px;
+}
+
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-panel .toolbox-header,
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-measure .toolbox-back,
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-measure .toolbox-list-heading,
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-measure .toolbox-section-list,
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-measure [data-measure="center"] {
+  display: none !important;
+}
+
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-measure {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 6px;
+}
+
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-measure-kicker {
+  display: none;
+}
+
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-measure-total {
+  font-size: 18px;
+}
+
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-measure-meta {
+  justify-self: end;
+  font-size: 11.5px;
+}
+
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-measure-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+body.mobile-hud.mobile-measuring:not(.is-editing) .toolbox-measure-actions button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 4px;
+  justify-content: center;
+  font-size: 11px;
+}
+
+body.mobile-hud.mobile-measuring:not(.is-editing) .measure-pick-hint {
+  bottom: calc(var(--profile-height, 0px) + 14px + var(--safe-bottom));
 }

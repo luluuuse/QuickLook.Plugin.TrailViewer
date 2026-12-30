@@ -175,6 +175,21 @@ async function syncSiteDemo({
   viewerStats.assetHash = assetHash;
   viewerStats.stampedFiles = stampedFiles;
 
+  // Keep site shell VIEWER_VER aligned with the built viewer asset hash so dev->web deploys
+  // never serve stale cached iframe HTML on returning mobile browsers.
+  for (const relShell of ['site/app/index.html', 'site/app.js']) {
+    const shellPath = path.join(root, relShell);
+    if (!fs.existsSync(shellPath)) continue;
+    const before = fs.readFileSync(shellPath, 'utf8');
+    const after = before.replace(
+      /(const VIEWER_VER = ')([^']+)(';)/,
+      `$1${assetHash}$3`,
+    );
+    if (after !== before) {
+      fs.writeFileSync(shellPath, after, 'utf8');
+    }
+  }
+
   const tracks = syncTracks(workspaceRoot, demoTracksDir);
   return { viewer: viewerStats, tracks };
 }

@@ -2,6 +2,7 @@ import { FEET_PER_METER, isImperial } from './format.js';
 import { distanceMeters } from './geo.js';
 import { symbolMarkup } from './icons.js';
 import { SNAP_PIXELS, chooseSnap } from './measure.js';
+import { isMobilePlatform } from './mobile-compat.js';
 import { createSnapReticleMarker } from './snap-indicator.js';
 import { createPointIndex } from './spatial.js';
 import { sliceRouteByDistance } from './track-analysis.js';
@@ -320,6 +321,9 @@ export function createEditorOverlay({
   let pendingHoverLatLng = null;
   let activeTool = 'crop';
   let activeSubMode = 'crop';
+  let boxTouchPan = false;
+  let waypointOffTrack = false;
+  let lastTouchMoveEnd = 0;
   let cropRange = [0, 0];
   let selectedWptIndex = -1;
   let highlightedSegIndex = -1;
@@ -762,8 +766,16 @@ export function createEditorOverlay({
       ),
     );
     if (map.dragging) {
-      if (isBoxEraseMode() || isDrawMode()) map.dragging.disable();
-      else map.dragging.enable();
+      const mobile = isMobilePlatform();
+      if (isBoxEraseMode()) {
+        if (mobile && boxTouchPan) map.dragging.enable();
+        else map.dragging.disable();
+      } else if (isDrawMode()) {
+        if (mobile) map.dragging.enable();
+        else map.dragging.disable();
+      } else {
+        map.dragging.enable();
+      }
     }
   }
 
@@ -1421,7 +1433,7 @@ export function createEditorOverlay({
         const pos = marker.getLatLng();
         handleMoveVertex(info.flatSegIndex, info.ptIndex, pos.lat, pos.lng);
       });
-      marker.on('contextmenu', (event) => {
+      const openVertexMenu = (event) => {
         const info = markerMeta.get(marker);
         if (!info) return;
         L.DomEvent.stopPropagation(event);
@@ -1430,9 +1442,11 @@ export function createEditorOverlay({
           suppressNextContextMenu = false;
           return;
         }
+        const orig = event.originalEvent;
+        const touch = orig?.changedTouches?.[0] || orig?.touches?.[0] || orig;
         handleContextMenu({
-          clientX: event.originalEvent?.clientX ?? 200,
-          clientY: event.originalEvent?.clientY ?? 200,
+          clientX: touch?.clientX ?? 200,
+          clientY: touch?.clientY ?? 200,
           lat: info.pt.lat,
           lon: info.pt.lon,
           ele: info.pt.ele,
@@ -1440,6 +1454,11 @@ export function createEditorOverlay({
           waypointIndex: -1,
           vertexTarget: { flatSegIndex: info.flatSegIndex, ptIndex: info.ptIndex },
         });
+      };
+      marker.on('contextmenu', openVertexMenu);
+      marker.on('click', (event) => {
+        if (!isMobilePlatform()) return;
+        openVertexMenu(event);
       });
     } else {
       marker.setLatLng([lat, lon]);
@@ -1734,6 +1753,7 @@ export function createEditorOverlay({
     if (!group || !currentParsed) return;
     if (isDrawMode()) {
       if (event.originalEvent && event.originalEvent.button !== 0) return;
+      if (isMobilePlatform() && Date.now() - lastTouchMoveEnd < 180) return;
       const snapped = resolveDrawSnap(event.latlng);
       const pt = snapped
         ? {
@@ -1767,7 +1787,7 @@ export function createEditorOverlay({
       return;
     }
     if (activeTool === 'waypoint') {
-      const unsnap = Boolean(event.originalEvent?.altKey);
+      const unsnap = Boolean(event.originalEvent?.altKey) || (isMobilePlatform() && waypointOffTrack);
       const hit = unsnap ? null : nearestOnTrack(map, getScreenSegments(), event.latlng);
       if (hit && hit.distPx <= 18) {
         handlePickWaypointLocation({
@@ -1874,6 +1894,7 @@ export function createEditorOverlay({
         return;
       }
       if (!isBoxEraseMode()) return;
+      if (isMobilePlatform() && boxTouchPan) return;
       if (event.button !== 0 || panState) return;
       clearBox();
       const rect = container.getBoundingClientRect();
@@ -1946,8 +1967,14 @@ export function createEditorOverlay({
     map.on('mousemove', onMapMouseMove);
     map.on('click', onMapClick);
     map.on('contextmenu', onMapContextMenu);
-    map.on('zoomend', onViewportUpdated);
-    map.on('moveend', onViewportUpdated);
+    map.on('zoomend', () => {
+      lastTouchMoveEnd = Date.now();
+      onViewportUpdated();
+    });
+    map.on('moveend', () => {
+      lastTouchMoveEnd = Date.now();
+      onViewportUpdated();
+    });
 
     render();
   }
@@ -2179,6 +2206,19 @@ export function createEditorOverlay({
     },
     clearDrawDraft() {
       clearDrawDraft({ notify: true });
+    },
+    isBoxTouchPan() {
+      return boxTouchPan;
+    },
+    setBoxTouchPan(next) {
+      boxTouchPan = Boolean(next);
+      updateCursorClass();
+    },
+    isWaypointOffTrack() {
+      return waypointOffTrack;
+    },
+    setWaypointOffTrack(next) {
+      waypointOffTrack = Boolean(next);
     },
   };
 }

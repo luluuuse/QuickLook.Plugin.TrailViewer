@@ -115,6 +115,98 @@ export function notifyParentOpenLocalFiles(files, win = window) {
 }
 
 /**
+ * Delegates rendering a Data URI long-press image save sheet to the same-origin top-level shell
+ * (improves native long-press save/forward reliability inside Android WeChat XWeb).
+ * @param {{ dataUrl: string, fileName: string, saveHint: string, fallbackHint?: string, closeLabel: string }} payload
+ * @param {any} [win]
+ * @returns {boolean}
+ */
+export function notifyParentImageSheet(payload, win = window) {
+  const currentOrigin = String(win?.location?.origin || '');
+  const parentWindow = win?.parent || null;
+  if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win) return false;
+  if (!payload || !payload.dataUrl) return false;
+  try {
+    parentWindow.postMessage({
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:open-image-sheet',
+      ...payload,
+    }, currentOrigin);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Delegates opening an external URL or mobile native app deep link to the same-origin top-level shell
+ * so mobile browsers do not block custom schemes or intents initiated from inside an iframe.
+ * @param {{ url: string, nativeUrls?: string[] }} payload
+ * @param {any} [win]
+ * @returns {boolean}
+ */
+export function notifyParentOpenExternal(payload, win = window) {
+  const currentOrigin = String(win?.location?.origin || '');
+  const parentWindow = win?.parent || null;
+  if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win) return false;
+  if (!payload || !payload.url) return false;
+  try {
+    parentWindow.postMessage({
+      channel: BRIDGE_CHANNEL,
+      version: BRIDGE_VERSION,
+      type: 'trailviewer:open-external',
+      url: payload.url,
+      nativeUrls: Array.isArray(payload.nativeUrls) ? payload.nativeUrls : [],
+    }, currentOrigin);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Listens for mobile back-gesture requests from the same-origin parent shell (`/app/`),
+ * letting the viewer close active overlays or show the dirty-editor exit guard before closing the workspace.
+ * @param {() => boolean} handler Returns true if the back press was consumed inside the viewer.
+ * @param {any} [win]
+ * @returns {() => void}
+ */
+export function registerParentBackHandler(handler, win = window) {
+  const currentOrigin = String(win?.location?.origin || '');
+  const parentWindow = win?.parent || null;
+  if (!currentOrigin || currentOrigin === 'null' || !parentWindow || parentWindow === win || typeof handler !== 'function') {
+    return () => {};
+  }
+  /** @param {any} event */
+  const onMessage = (event) => {
+    if (event.origin !== currentOrigin || event.source !== parentWindow) return;
+    const data = event.data;
+    if (!data || data.channel !== BRIDGE_CHANNEL || data.version !== BRIDGE_VERSION) return;
+    if (data.type !== 'trailviewer:back-request') return;
+    let handled = false;
+    try {
+      handled = Boolean(handler());
+    } catch {
+      handled = false;
+    }
+    try {
+      parentWindow.postMessage({
+        channel: BRIDGE_CHANNEL,
+        version: BRIDGE_VERSION,
+        type: 'trailviewer:back-result',
+        requestId: data.requestId || '',
+        handled,
+      }, currentOrigin);
+    } catch {
+      // Ignore postMessage failures when parent is unavailable.
+    }
+  };
+  win.addEventListener('message', onMessage);
+  return () => win.removeEventListener('message', onMessage);
+}
+
+/**
  * Normalizes optional cloud-share metadata attached to a `trailviewer:load` bridge message.
  * Privacy rule: if either `cloudShare.isPrivate` or `source.isPrivate` is truthy, the track
  * is strictly marked private (`eligible: false`) regardless of any other flag.

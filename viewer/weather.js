@@ -9,6 +9,7 @@
 // - PeakFinder: 360° mountain horizon & sun/moon path (?lat=lat&lng=lon[&ele=m]).
 // - ShadeMap: global DEM terrain shadow & sunlight map (/@lat,lon,13z).
 
+import { isMobilePlatform, openExternalMobile } from './mobile-compat.js';
 import { readStored, writeStored } from './storage.js';
 
 const WINDY_BASE = 'https://www.windy.com/';
@@ -247,9 +248,36 @@ export function weatherUrl(target, provider = DEFAULT_WEATHER_PROVIDER, zoom) {
   return windyUrl(target, level);
 }
 
+/**
+ * Builds the PeakFinder native mobile app URL scheme (`peakfinder://?...`) from a target point or web URL.
+ * @param {{ lat: number, lon: number, ele?: number | null } | string | null | undefined} targetOrUrl
+ */
+export function peakfinderNativeUrl(targetOrUrl) {
+  if (!targetOrUrl) return null;
+  if (typeof targetOrUrl === 'string') {
+    return /^https:\/\/www\.peakfinder\.com\/\?/i.test(targetOrUrl)
+      ? targetOrUrl.replace(/^https:\/\/www\.peakfinder\.com\/\?/i, 'peakfinder://?')
+      : null;
+  }
+  const lat = Number(targetOrUrl.lat).toFixed(4);
+  const lon = Number(targetOrUrl.lon).toFixed(4);
+  const ele = Number(targetOrUrl.ele);
+  const eleQuery = Number.isFinite(ele) ? `&ele=${Math.round(ele)}` : '';
+  return `peakfinder://?lat=${lat}&lng=${lon}${eleQuery}`;
+}
+
 /** Opens a URL in the default browser. The host cancels in-page navigation and hands https links to the OS. */
-export function openExternal(url) {
+export function openExternal(url, options = {}) {
   if (!url) return false;
+  if (!window.chrome?.webview && isMobilePlatform()) {
+    let nativeUrls = Array.isArray(options?.nativeUrls) ? options.nativeUrls : [];
+    if (nativeUrls.length === 0) {
+      const pf = peakfinderNativeUrl(url);
+      if (pf) nativeUrls = [pf];
+    }
+    openExternalMobile(url, { nativeUrls });
+    return true;
+  }
   const link = document.createElement('a');
   link.href = url;
   link.target = '_blank';

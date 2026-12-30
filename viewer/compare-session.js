@@ -271,6 +271,11 @@ export function createCompareSession(deps) {
     banner.style.removeProperty('--compare-max-width');
     banner.style.removeProperty('--compare-stacked-top');
 
+    if (document.body?.classList.contains('mobile-hud')) {
+      banner.classList.add('is-stacked');
+      return;
+    }
+
     const fullWidth = banner.getBoundingClientRect().width;
     if (fullWidth <= gapWidth) {
       placeWithinRange(fullWidth, leftEdge, rightEdge);

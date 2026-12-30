@@ -2,6 +2,7 @@ import { formatCoord, formatElevation } from './format.js';
 import { wgs84ToGcj02 } from './geo.js';
 import { sampleElevationAt } from './dem-elevation.js';
 import { iconElement, weatherMarkElement } from './icons.js';
+import { isAndroidPlatform, isIosPlatform, isMobilePlatform } from './mobile-compat.js';
 import { createSnapIndicator, createSnapReticleMarker } from './snap-indicator.js';
 
 export const COORD_SYSTEMS = Object.freeze(['wgs84', 'gcj02']);
@@ -14,7 +15,7 @@ export function amapMarkerUrl(point, label = '') {
   const gcj = wgs84ToGcj02(point.lat, point.lon);
   const pos = `${gcj.lon.toFixed(6)},${gcj.lat.toFixed(6)}`;
   const name = label ? `&name=${encodeURIComponent(label)}` : '';
-  return `https://uri.amap.com/marker?position=${pos}${name}`;
+  return `https://uri.amap.com/marker?position=${pos}${name}&src=wtod.tech&coordinate=gaode&callnative=1`;
 }
 
 export function googleMapsUrl(point) {
@@ -23,13 +24,26 @@ export function googleMapsUrl(point) {
   return `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
 }
 
+export function googleMapsNativeUrls(point, webUrl = googleMapsUrl(point), nav = typeof navigator !== 'undefined' ? navigator : null) {
+  if (!point) return [];
+  const lat = Number(point.lat).toFixed(6);
+  const lon = Number(point.lon).toFixed(6);
+  if (isAndroidPlatform(nav)) {
+    return [`intent://maps.google.com/maps?q=${lat},${lon}#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=${encodeURIComponent(webUrl)};end`];
+  }
+  if (isIosPlatform(nav)) {
+    return [`comgooglemaps://?q=${lat},${lon}&center=${lat},${lon}&zoom=14`];
+  }
+  return [];
+}
+
 /** Coordinate subview: point targets, free-map picking, CRS toggle, map links, live DEM elevation and clipboard feedback. */
 export function createCoordinateTool({
   L, map, el, t, copyText, showToast, coordinatePoints, focusCoordinate, snapMarker,
   panel, onBack, weatherProvider = () => 'windy', onWeather, renderToolbox,
   coordSystem = () => 'wgs84',
   setCoordSystem = /** @type {(next: string) => void} */ (() => {}),
-  openExternal = (url) => window.open(url, '_blank', 'noopener'),
+  openExternal = /** @type {(url: string, options?: { nativeUrls?: string[] }) => any} */ ((url) => window.open(url, '_blank', 'noopener')),
   lookupElevation = sampleElevationAt,
 }) {
   const lifecycle = new AbortController();
@@ -51,6 +65,7 @@ export function createCoordinateTool({
   let copyTimer = 0;
   let moveFrame = 0;
   let demRequestId = 0;
+  let restoredProfileToggle = null;
 
   function activeCrs() {
     return normalizeCoordSystem(coordSystem());
@@ -174,17 +189,25 @@ export function createCoordinateTool({
   googleBtn.setAttribute('aria-label', googleBtn.title);
   googleBtn.addEventListener('click', () => {
     if (!copiedPoint) return;
-    openExternal(googleMapsUrl(copiedPoint));
+    const webUrl = googleMapsUrl(copiedPoint);
+    openExternal(webUrl, { nativeUrls: googleMapsNativeUrls(copiedPoint, webUrl) });
   }, { signal });
 
+  const sheet = el('div', 'toolbox-coordinate-sheet');
+  sheet.hidden = true;
   result.append(el('span', null, t('coordinates.result')), output, elevation);
   actionsRow.append(weather, amapBtn, googleBtn);
-  view.append(result, actionsRow);
+  sheet.append(result, actionsRow);
+  view.append(sheet);
 
   const hint = el('div', 'coordinate-pick-hint');
   hint.hidden = true;
   hint.setAttribute('aria-live', 'polite');
   function renderHint() {
+    if (isMobilePlatform()) {
+      hint.textContent = t('mobile.coordinatesHint');
+      return;
+    }
     const items = [
       [t('editor.keyHint.leftClick'), t('coordinates.hint.pick'), false],
       [t('editor.keyHint.leftDrag'), t('editor.keyHint.pan'), true],
@@ -224,11 +247,15 @@ export function createCoordinateTool({
   }
 
   function paint(target, coordinate, elevationTextValue) {
+    sheet.hidden = !coordinate;
     result.hidden = !coordinate;
     output.textContent = coordinate;
     elevation.textContent = elevationTextValue;
     weather.hidden = !coordinate;
     actionsRow.hidden = !coordinate;
+    if (isMobilePlatform() && active) {
+      hint.hidden = Boolean(coordinate);
+    }
     if (target) result.dataset.target = target;
   }
 
@@ -247,7 +274,19 @@ export function createCoordinateTool({
     hideSnap();
     clearTimeout(highlightTimer);
     panel()?.classList.remove('is-picking');
+    document.body?.classList.remove('mobile-coord-picking');
+    sheet.classList.remove('is-mobile-docked');
+    if (sheet.parentElement !== view) {
+      view.append(sheet);
+    }
     map.getContainer().classList.remove('is-coordinate-picking');
+    if (restoredProfileToggle) {
+      const btn = restoredProfileToggle;
+      restoredProfileToggle = null;
+      if (btn.isConnected && btn.getAttribute('aria-expanded') === 'false') {
+        btn.click();
+      }
+    }
     hint.hidden = true;
     if (highlight) map.removeLayer(highlight);
     highlight = null;
@@ -258,8 +297,18 @@ export function createCoordinateTool({
     active = true;
     map.closePopup();
     panel()?.classList.add('is-picking');
+    if (document.body?.classList.contains('mobile-hud')) {
+      document.body.classList.add('mobile-coord-picking');
+      sheet.classList.add('is-mobile-docked');
+      document.body.append(sheet);
+      const profileToggle = document.querySelector('#profile .toggle');
+      if (profileToggle instanceof HTMLButtonElement && profileToggle.getAttribute('aria-expanded') === 'true') {
+        restoredProfileToggle = profileToggle;
+        profileToggle.click();
+      }
+    }
     map.getContainer().classList.add('is-coordinate-picking');
-    hint.hidden = false;
+    hint.hidden = isMobilePlatform() && Boolean(copiedPoint);
     renderToolbox();
   }
 
@@ -473,6 +522,9 @@ export function createCoordinateTool({
     lifecycle.abort();
     demRequestId += 1;
     hideSnap();
+    document.body?.classList.remove('mobile-coord-picking');
+    sheet.remove();
+    restoredProfileToggle = null;
     map.off('mousemove', onMouseMove);
     map.off('mouseout', hideSnap);
     map.off('movestart zoomstart', hideSnap);

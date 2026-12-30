@@ -399,6 +399,81 @@ async function main() {
   check('mobile touch expanded summary hides flanking top-bar buttons',
     summaryExpandedCheck.openHidden && summaryExpandedCheck.toolsHidden,
     JSON.stringify(summaryExpandedCheck));
+  // Tap map outside summary to collapse it cleanly.
+  await touchPage.mouse.click(195, 420);
+  await waitForLayout(touchPage);
+
+  // Verify compact mobile coordinate picker (slim top bar + bottom result card + touch hint without <kbd>).
+  await touchPage.locator('.toolbox-switch > button').click();
+  await touchPage.waitForSelector('#toolbox-panel:not([hidden])', { timeout: 10000 });
+  await touchPage.locator('[data-tool="coordinates"]').click();
+  await touchPage.waitForSelector('.toolbox-coordinate:not([hidden])', { timeout: 10000 });
+  await waitForLayout(touchPage);
+  await touchPage.locator('[data-coordinate="start"]').click();
+  await waitForLayout(touchPage);
+  const coordCheck = await touchPage.evaluate(() => {
+    const panelRect = document.getElementById('toolbox-panel')?.getBoundingClientRect();
+    const sheetRect = document.querySelector('.toolbox-coordinate-sheet')?.getBoundingClientRect();
+    const hintKbdCount = document.querySelectorAll('.coordinate-pick-hint kbd').length;
+    const tagEl = document.querySelector('.coordinate-focus-tag');
+    const tagHidden = !tagEl || getComputedStyle(tagEl).display === 'none';
+    return {
+      pickingBody: document.body.classList.contains('mobile-coord-picking'),
+      topHeight: panelRect ? Math.round(panelRect.height) : 999,
+      sheetVisible: Boolean(sheetRect && sheetRect.height > 40 && sheetRect.top > 500),
+      hintKbdCount,
+      tagHidden,
+    };
+  });
+  check('mobile touch coordinate picker uses slim top bar + bottom result card without kbd/bubble clutter',
+    coordCheck.pickingBody && coordCheck.topHeight < 120 && coordCheck.sheetVisible
+      && coordCheck.hintKbdCount === 0 && coordCheck.tagHidden,
+    JSON.stringify(coordCheck));
+  await touchPage.locator('.toolbox-close').click();
+  await waitForLayout(touchPage);
+
+  // Verify mobile editor Option A layout: full-width topbar, bottom 6-tool rail, adaptive bottom sheet, no kbd hint.
+  await touchPage.locator('.toolbox-switch > button').click();
+  await touchPage.waitForSelector('#toolbox-panel:not([hidden])', { timeout: 10000 });
+  await touchPage.locator('[data-tool="edit"]').click();
+  await touchPage.waitForSelector('body.is-editing .editor-topbar', { timeout: 10000 });
+  await waitForLayout(touchPage);
+  const editorMobileCheck = await touchPage.evaluate(() => {
+    const top = document.querySelector('.editor-topbar')?.getBoundingClientRect();
+    const titleBtn = document.querySelector('.editor-topbar-title')?.getBoundingClientRect();
+    const diffPill = document.querySelector('.editor-diff-pill')?.getBoundingClientRect();
+    const rail = document.querySelector('.editor-rail')?.getBoundingClientRect();
+    const drawer = document.querySelector('.editor-drawer')?.getBoundingClientRect();
+    const hint = document.querySelector('.editor-mode-hint');
+    const zoomEl = document.querySelector('#map .leaflet-control-zoom');
+    return {
+      topLeft: top ? Math.round(top.left) : -1,
+      topRight: top ? Math.round(top.right) : -1,
+      titleNoOverlapDiff: Boolean(titleBtn && diffPill && titleBtn.width >= 24 && titleBtn.right <= diffPill.left + 1),
+      railHorizontalBottom: Boolean(rail && rail.width > 300 && rail.height <= 50 && rail.bottom >= 820),
+      drawerAdaptive: Boolean(drawer && drawer.height > 100 && drawer.height <= 310),
+      hintHiddenWhileDrawerOpen: !hint || hint.hidden,
+      zoomHidden: !zoomEl || getComputedStyle(zoomEl).display === 'none',
+    };
+  });
+  check('mobile touch editor uses Option A topbar, bottom rail, adaptive drawer, and no overlaps',
+    editorMobileCheck.topLeft === 10 && editorMobileCheck.topRight === 380
+      && editorMobileCheck.titleNoOverlapDiff && editorMobileCheck.railHorizontalBottom
+      && editorMobileCheck.drawerAdaptive && editorMobileCheck.hintHiddenWhileDrawerOpen
+      && editorMobileCheck.zoomHidden,
+    JSON.stringify(editorMobileCheck));
+
+  // Clicking Save on mobile web opens the rename/format/download mobile save sheet.
+  await touchPage.locator('.editor-topbar .editor-btn-primary').click();
+  await touchPage.waitForSelector('.editor-mobile-save-card', { timeout: 10000 });
+  const mobileSaveSheetOk = await touchPage.evaluate(() => {
+    const input = document.querySelector('.editor-mobile-save-card input[type="text"]');
+    const select = document.querySelector('.editor-mobile-save-card select');
+    return Boolean(input && input.value.includes('-edited') && select);
+  });
+  check('mobile touch editor save button opens rename + format save sheet', mobileSaveSheetOk);
+  await touchPage.locator('.editor-mobile-save-head .editor-btn').click();
+  await waitForLayout(touchPage);
   await touchCtx.close();
 
   if (shot) await page.screenshot({ path: shot });

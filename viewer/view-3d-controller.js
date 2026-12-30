@@ -1,3 +1,4 @@
+import { isMobilePlatform } from './mobile-compat.js';
 import {
   beginEnter3D,
   commitEnter3D,
@@ -470,6 +471,10 @@ export function create3DViewController(deps) {
       const activeHighlightSegments = getActiveHighlightSegments?.();
       if (activeHighlightSegments) controller.setHighlightRange?.(activeHighlightSegments);
       reveal3dFallbackTimer = setTimeout(reveal3D, 650);
+      if (isMobilePlatform() && typeof showToast === 'function' && !document.body.dataset.tv3dTouchHintShown) {
+        document.body.dataset.tv3dTouchHintShown = '1';
+        showToast(t('mobile.map3dTouchHint'), 3200);
+      }
     } catch (err) {
       pendingController?.destroy?.();
       pendingController = null;
