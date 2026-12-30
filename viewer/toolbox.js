@@ -1045,10 +1045,14 @@ export function createToolbox({
       bar.append(panel);
       L.DomEvent.disableClickPropagation(bar);
       L.DomEvent.disableScrollPropagation(bar);
-      map.on('click', closePanel);
+      map.on('click', onMapClickClose);
       return bar;
     },
   });
+  function onMapClickClose() {
+    if (panel?.closest?.('.mobile-shell-pane')) return;
+    closePanel();
+  }
   map.addControl(new Control());
 
   measurement.subscribe(render);
@@ -1098,7 +1102,7 @@ export function createToolbox({
       attachments.destroy();
       measureTool.destroy();
       updateTool.destroy();
-      map.off('click', closePanel);
+      map.off('click', onMapClickClose);
     },
     relabel() {
       const headingEl = document.getElementById('toolbox-heading');

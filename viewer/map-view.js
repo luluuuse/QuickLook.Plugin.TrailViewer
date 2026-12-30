@@ -520,6 +520,7 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
       tools: rectWithin(toolsNode, base),
       toolChildren,
       profile: rectWithin(document.getElementById('profile'), base),
+      mobileSheet: rectWithin(document.getElementById('mobile-shell-sheet'), base),
       exportPanel: rectWithin(document.getElementById('export'), base),
       toolbox: rectWithin(document.getElementById('toolbox-panel'), base),
       overview: rectWithin(document.querySelector('.waypoint-overview'), base),
@@ -751,29 +752,43 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
   function measureSafeRect(snapshot) {
     const width = snapshot.width;
     const height = snapshot.height;
+    const mobileShellActive = document.body.classList.contains('mobile-shell-active')
+      && !document.body.classList.contains('mobile-shell-suspended');
+    const mobileShellLandscape = mobileShellActive
+      && document.body.classList.contains('mobile-shell-landscape');
     const mobileHud = document.body.classList.contains('mobile-hud')
       && !document.body.classList.contains('is-editing');
     // Top-left floating panels (#info, #splits, zoom/locate) sit in the corner and should not
     // push the entire top safe boundary down across the full width of the map.
-    const topBoxes = mobileHud
-      ? [snapshot.info, snapshot.exportPanel, snapshot.toolbox].filter(Boolean)
-      : [
-        snapshot.tools,
-        snapshot.exportPanel,
-        snapshot.toolbox,
-        snapshot.editorTopbar,
-      ].filter(Boolean);
+    const topBoxes = mobileShellActive
+      ? []
+      : (mobileHud
+        ? [snapshot.info, snapshot.exportPanel, snapshot.toolbox].filter(Boolean)
+        : [
+          snapshot.tools,
+          snapshot.exportPanel,
+          snapshot.toolbox,
+          snapshot.editorTopbar,
+        ].filter(Boolean));
     let top = topBoxes.reduce((largest, rect) => Math.max(largest, rect.bottom), mobileHud ? 54 : 0);
 
-    const bottomBoxes = [
-      snapshot.profile,
-      snapshot.scale,
-      snapshot.attribution,
-    ].filter(Boolean);
+    const bottomBoxes = mobileShellActive
+      ? [
+        !mobileShellLandscape ? snapshot.mobileSheet : null,
+        snapshot.scale,
+      ].filter(Boolean)
+      : [
+        snapshot.profile,
+        snapshot.scale,
+        snapshot.attribution,
+      ].filter(Boolean);
     let bottom = bottomBoxes.reduce((smallest, rect) => Math.min(smallest, rect.top), height);
+    if (mobileShellActive && !mobileShellLandscape && snapshot.mobileSheet) {
+      bottom = Math.max(bottom, Math.round(height * 0.45));
+    }
     let right = mobileHud ? 52 : 0;
 
-    const overview = snapshot.overview;
+    const overview = mobileShellActive ? null : snapshot.overview;
     if (overview) {
       if (overview.left > width * 0.45 && overview.width <= 360) {
         right = Math.max(right, width - overview.left);
@@ -788,6 +803,9 @@ export function createMapView({ map, isChromeHidden, onControlsPlaced = null }) 
     const leftBoxes = [
       snapshot.editorRail,
       width >= 760 ? snapshot.editorDrawer : null,
+      mobileShellLandscape && !document.body.classList.contains('mobile-shell-land-collapsed')
+        ? snapshot.mobileSheet
+        : null,
     ].filter(Boolean);
     const left = Math.max(GAP, leftBoxes.reduce((largest, rect) => Math.max(largest, rect.right + GAP), GAP));
     const measured = safeMapRect(width, height, { left, top, right, bottom });

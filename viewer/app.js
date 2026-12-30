@@ -148,7 +148,7 @@ function syncMobileHudClass() {
   }
   if (landscape !== prevLandscape) {
     document.body.classList.toggle('mobile-landscape', landscape);
-    if (landscape && activeProfile && !activeProfile.isCollapsed?.()) {
+    if (landscape && activeProfile && !activeProfile.isCollapsed?.() && !document.body.classList.contains('mobile-shell-active')) {
       landscapeCollapsedProfile = true;
       activeProfile.setCollapsed?.(true, { instant: true });
     } else if (!landscape && landscapeCollapsedProfile && activeProfile?.isCollapsed?.()) {
@@ -1586,6 +1586,7 @@ async function main() {
     }).addTo(map);
     swissScaleRatio = attachSwissScaleRatio(map, scaleControl);
   }
+  let mobileShell = null;
   function applyUnitSystemChange() {
     syncPreferences();
     splitData = null;
@@ -1616,6 +1617,7 @@ async function main() {
     }
     overlayExport?.relabel();
     mobileGpsCtrl?.refreshUnits?.();
+    mobileShell?.refreshMetrics?.();
     compareSession.relabelSeasonalRecap();
     compareSession.refreshRecapStudio({ zh: isChinese() });
     editorSession?.getShell()?.refresh?.();
@@ -1746,6 +1748,35 @@ async function main() {
     },
     pruneLocalized,
   });
+  async function shareCurrentTrackFile() {
+    const outBase = String(liveState.fileName || fileName || 'track.gpx');
+    const ext = (outBase.match(/\.([a-z0-9]+)$/i)?.[1] || 'gpx').toLowerCase();
+    const mimeMap = {
+      gpx: 'application/gpx+xml',
+      kml: 'application/vnd.google-earth.kml+xml',
+      kmz: 'application/vnd.google-earth.kmz',
+      fit: 'application/octet-stream',
+      tcx: 'application/vnd.garmin.tcx+xml',
+      geojson: 'application/geo+json',
+    };
+    let blob;
+    let outName = outBase;
+    if (liveState.gpx && liveState.gpx !== gpx) {
+      const { serializeGpx } = await import('./gpx-serializer.js');
+      const xml = serializeGpx(liveState.gpx);
+      blob = new Blob([xml], { type: 'application/gpx+xml' });
+      outName = outBase.replace(/\.[^.]+$/, '') + '.gpx';
+    } else if (rawTrackBytes?.byteLength) {
+      blob = new Blob([new Uint8Array(rawTrackBytes)], { type: mimeMap[ext] || 'application/octet-stream' });
+    } else {
+      return;
+    }
+    const status = await shareTrackFileForBrowser(blob, outName, outName);
+    if (status === 'unsupported') {
+      triggerBlobDownload(blob, outName);
+      showToast(t('mobile.shareTrackFallback'), 3400);
+    }
+  }
   toolboxController = createToolbox({
     L,
     map,
@@ -1835,37 +1866,7 @@ async function main() {
     compareLabel: () => compareSession.getFirstTrackName(),
     onCompareTrack: () => { void pickComparisonTrack(); },
     shareTrackAvailable: () => !hasQuickLookHost && isMobilePlatform() && Boolean(rawTrackBytes?.byteLength),
-    onShareTrack: () => {
-      void (async () => {
-        const outBase = String(liveState.fileName || fileName || 'track.gpx');
-        const ext = (outBase.match(/\.([a-z0-9]+)$/i)?.[1] || 'gpx').toLowerCase();
-        const mimeMap = {
-          gpx: 'application/gpx+xml',
-          kml: 'application/vnd.google-earth.kml+xml',
-          kmz: 'application/vnd.google-earth.kmz',
-          fit: 'application/octet-stream',
-          tcx: 'application/vnd.garmin.tcx+xml',
-          geojson: 'application/geo+json',
-        };
-        let blob;
-        let outName = outBase;
-        if (liveState.gpx && liveState.gpx !== gpx) {
-          const { serializeGpx } = await import('./gpx-serializer.js');
-          const xml = serializeGpx(liveState.gpx);
-          blob = new Blob([xml], { type: 'application/gpx+xml' });
-          outName = outBase.replace(/\.[^.]+$/, '') + '.gpx';
-        } else if (rawTrackBytes?.byteLength) {
-          blob = new Blob([new Uint8Array(rawTrackBytes)], { type: mimeMap[ext] || 'application/octet-stream' });
-        } else {
-          return;
-        }
-        const status = await shareTrackFileForBrowser(blob, outName, outName);
-        if (status === 'unsupported') {
-          triggerBlobDownload(blob, outName);
-          showToast(t('mobile.shareTrackFallback'), 3400);
-        }
-      })();
-    },
+    onShareTrack: () => { void shareCurrentTrackFile(); },
     trackColorMode: () => trackColorControl?.activeMode?.() || 'single',
     trackColorModes: () => trackColorControl?.availableModes?.() || ['single'],
     onSetTrackColor: (mode) => { trackColorControl?.setMode?.(mode); },
@@ -1960,8 +1961,10 @@ async function main() {
     },
     onCustomError: () => showToast(t('layer.customError'), 5000),
     onOpen: () => {
-      toolboxController?.close();
-      waypointController.closeOverview(false);
+      if (!document.body.classList.contains('mobile-shell-active')) {
+        toolboxController?.close();
+        waypointController.closeOverview(false);
+      }
     },
     onCustomSave: persistCustomSources,
     customSources: initialCustomSources,
@@ -2272,6 +2275,9 @@ async function main() {
         layerSwitch.close();
         return true;
       }
+      if (mobileShell?.handleBack?.()) {
+        return true;
+      }
       if (toolboxController?.isOpen?.()) {
         toolboxController.close();
         return true;
@@ -2302,6 +2308,7 @@ async function main() {
     commandPalette?.relabel?.();
     locateCtrl.relabel();
     mobileGpsCtrl?.relabel();
+    mobileShell?.relabel?.();
     compassCtrl.relabel();
     map3dControl?.relabel();
     mapAttrib2D?.relabel();
@@ -2547,8 +2554,63 @@ async function main() {
   let resizeMotionTimer = 0;
   let lastViewportWidth = window.innerWidth;
   let lastViewportHeight = window.innerHeight;
+  let mobileShellPromise = null;
+  const ensureMobileShell = () => {
+    if (hasQuickLookHost) return Promise.resolve(null);
+    if (!document.body.classList.contains('mobile-hud')) {
+      mobileShell?.sync?.();
+      return Promise.resolve(mobileShell);
+    }
+    if (mobileShell) {
+      mobileShell.sync();
+      return Promise.resolve(mobileShell);
+    }
+    if (!mobileShellPromise) {
+      mobileShellPromise = Promise.all([
+        import('./mobile-shell.js'),
+        ensureStylesheet('css/mobile-shell.css'),
+      ]).then(([{ createMobileShell }]) => {
+        mobileShell = createMobileShell({
+          el,
+          t,
+          map,
+          getLiveState: () => liveState,
+          getActiveProfile: () => activeProfile,
+          getSplitController: () => splitController,
+          getWaypointController: () => waypointController,
+          getToolboxController: () => toolboxController,
+          getLayerSwitcher: () => layerSwitch,
+          onFitTrack: () => {
+            if (is3DActive(viewMode)) active3D()?.fitRoute?.();
+            else mapViewController?.fit?.();
+          },
+          canShareTrack: () => !hasQuickLookHost && isMobilePlatform(),
+          onShareTrack: () => { void shareCurrentTrackFile(); },
+          onLayoutChange: () => {
+            mapViewController?.refreshControls({ refitHome: false });
+          },
+        });
+        if (bounds?.isValid?.() && !is3DActive(viewMode)) {
+          requestAnimationFrame(() => mapViewController?.fit?.());
+        }
+        return mobileShell;
+      }).catch((err) => {
+        mobileShellPromise = null;
+        recordDiagnostic('runtime', 'mobile-shell-load-failed', {
+          message: err instanceof Error ? err.message : String(err ?? ''),
+        });
+        return null;
+      });
+    }
+    return mobileShellPromise;
+  };
+  if (!hasQuickLookHost && document.body.classList.contains('mobile-hud')) {
+    void ensureMobileShell();
+  }
+
   function onWindowResizeMotionGuard(event) {
     if (syncMobileHudClass()) {
+      void ensureMobileShell();
       mapViewController?.refreshControls({ refitHome: false });
       syncMobileProfileTriggers();
     }
@@ -2618,6 +2680,7 @@ async function main() {
     map3dControl?.destroy?.();
     compassCtrl.destroy();
     mobileGpsCtrl?.destroy();
+    mobileShell?.destroy?.();
     unregisterParentSafeArea?.();
     unregisterParentBack?.();
     mapAttrib2D?.destroy?.();

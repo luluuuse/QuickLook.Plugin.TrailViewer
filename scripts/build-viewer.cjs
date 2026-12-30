@@ -18,6 +18,7 @@ const LAZY_CSS = [
   'layer-settings.css',
   'photos.css',
   'command-palette.css',
+  'mobile-shell.css',
 ];
 
 const LEAFLET_FILES = [

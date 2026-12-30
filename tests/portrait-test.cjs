@@ -303,7 +303,7 @@ async function main() {
     await sitePage.close();
   }
 
-  // 7. Mobile touch Option A HUD (390x844 iPhone UA): single 40px top bar + right thumb rail (4) + bottom splits chip.
+  // 7. Isolated Mobile Shell (Option 2 — 390x844 iPhone UA): minimalist top capsule + 3 map buttons + draggable bottom sheet.
   const touchCtx = await browser.newContext({
     viewport: { width: 390, height: 844 },
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
@@ -314,116 +314,103 @@ async function main() {
   const touchPage = await touchCtx.newPage();
   touchPage.on('pageerror', (e) => pageErrors.push(e.message));
   await touchPage.goto(`${base}/viewer/index.html?src=${encodeURIComponent('../site/demo/tracks/wugongshan-d1.gpx')}&app=1&theme=swiss&lang=zh`);
-  await touchPage.waitForFunction(() => document.body.classList.contains('loaded'));
+  await touchPage.waitForFunction(() => document.body.classList.contains('loaded') && document.body.classList.contains('mobile-shell-active'));
   await waitForLayout(touchPage);
-  const touchM = await measure(touchPage);
-  const touchExtra = await touchPage.evaluate(() => {
+  const portraitShell = await touchPage.evaluate(() => {
     const rect = (sel) => {
       const node = document.querySelector(sel);
       if (!node) return null;
+      const cs = getComputedStyle(node);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || node.hidden) return null;
       const b = node.getBoundingClientRect();
+      if (b.width <= 0 || b.height <= 0) return null;
       return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) };
     };
     return {
-      mobileHud: document.body.classList.contains('mobile-hud'),
+      shellActive: document.body.classList.contains('mobile-shell-active'),
+      trackPill: rect('.mobile-shell-track-pill'),
       openBtn: rect('.web-local-open-control'),
-      locate: rect('.locate-switch:not(.web-local-open-control):not(.mobile-gps-switch)'),
+      hiddenZoom: !rect('.leaflet-control-zoom'),
+      hiddenPins: !rect('.pins-switch'),
+      hiddenOverviewBtn: !rect('.waypoint-overview-switch'),
+      hiddenLocateBtn: !rect('.locate-switch:not(.web-local-open-control):not(.mobile-gps-switch)'),
+      hiddenToolboxToggle: !rect('.toolbox-switch > button[data-toolbox="open"]'),
+      layers: rect('.layer-switch'),
+      map3d: rect('.map3d-switch'),
       gps: rect('.mobile-gps-switch'),
-      attrib: rect('.map-attrib-pill'),
-      scale: rect('.leaflet-control-scale-line'),
-      profileSplits: rect('.profile-mobile-splits'),
+      sheet: rect('#mobile-shell-sheet'),
+      fitQuick: rect('[data-mobile-action="fit"]'),
+      shareQuick: rect('[data-mobile-action="share"]'),
+      profileInsideSheet: Boolean(document.querySelector('#mobile-shell-sheet #profile')),
     };
   });
-  const tp = touchM.parts;
-  check('mobile touch 390x844 activates Option A mobile-hud with no overlaps',
-    touchExtra.mobileHud && clashes(tp).length === 0, clashes(tp).join(' ') || 'clean');
-  check('mobile touch hides zoom, seasonal recap, and top track-color clutter',
-    !tp.zoom && !tp.recap && !tp.trackColor && !tp.splits,
-    JSON.stringify({ zoom: tp.zoom, recap: tp.recap, trackColor: tp.trackColor, splits: tp.splits }));
-  check('mobile touch aligns single 40 px top bar (info left; overview, toolbox, open right)',
-    touchExtra.openBtn?.h === 40 && tp.info.b - tp.info.t === 40
-      && tp.overview.b - tp.overview.t === 40 && tp.tools.b - tp.tools.t === 40
-      && tp.info.l === 10 && tp.info.r < tp.overview.l && tp.overview.r < tp.tools.l
-      && tp.tools.r < touchExtra.openBtn.l && touchExtra.openBtn.r === 380
-      && touchExtra.openBtn.t === tp.info.t && tp.info.t === tp.overview.t && tp.overview.t === tp.tools.t,
-    JSON.stringify({ info: tp.info, overview: tp.overview, tools: tp.tools, openBtn: touchExtra.openBtn }));
-  check('mobile touch moves attribution above bottom-left scale and stacks 5 right rail buttons flush with profile',
-    touchExtra.attrib?.l === 10 && touchExtra.scale && touchExtra.attrib.b <= touchExtra.scale.t + 2
-      && tp.layers.r === 380 && tp.map3d.r === 380 && tp.pins.r === 380
-      && touchExtra.locate?.r === 380 && touchExtra.gps?.r === 380
-      && tp.layers.b < tp.map3d.t && tp.map3d.b < tp.pins.t && tp.pins.b < touchExtra.locate.t
-      && touchExtra.locate.b < touchExtra.gps.t && touchExtra.gps.b < tp.profile.t
-      && (tp.profile.t - touchExtra.gps.b) <= 22,
-    JSON.stringify({
-      attrib: touchExtra.attrib, scale: touchExtra.scale,
-      layers: tp.layers, map3d: tp.map3d, pins: tp.pins, locate: touchExtra.locate, gps: touchExtra.gps, profile: tp.profile,
-    }));
-  check('mobile touch integrates splits trigger inside bottom profile bar and opens splits sheet above profile',
-    Boolean(touchExtra.profileSplits && touchExtra.profileSplits.w > 0), JSON.stringify(touchExtra.profileSplits));
-  await touchPage.locator('.profile-mobile-splits').click();
-  await waitForLayout(touchPage);
-  const splitsExpanded = await touchPage.evaluate(() => {
-    const s = document.getElementById('splits')?.getBoundingClientRect();
-    const pr = document.getElementById('profile')?.getBoundingClientRect();
-    return s && pr ? { sBottom: Math.round(s.bottom), pTop: Math.round(pr.top), ok: s.bottom <= pr.top } : null;
-  });
-  check('mobile touch splits sheet expands cleanly above profile', Boolean(splitsExpanded?.ok), JSON.stringify(splitsExpanded));
-  await touchPage.locator('.profile-mobile-splits').click();
-  await waitForLayout(touchPage);
+  check('mobile touch 390x844 activates unified mobile shell with minimalist top bar and 3 floating right-edge map buttons',
+    portraitShell.shellActive
+      && Boolean(portraitShell.trackPill && portraitShell.openBtn)
+      && portraitShell.trackPill.r < portraitShell.openBtn.l
+      && portraitShell.hiddenZoom && portraitShell.hiddenPins && portraitShell.hiddenOverviewBtn
+      && portraitShell.hiddenLocateBtn && portraitShell.hiddenToolboxToggle
+      && Boolean(portraitShell.layers && portraitShell.map3d && portraitShell.gps && portraitShell.sheet)
+      && portraitShell.layers.b < portraitShell.map3d.t
+      && portraitShell.map3d.b < portraitShell.gps.t
+      && portraitShell.gps.b <= portraitShell.sheet.t
+      && Boolean(portraitShell.fitQuick && portraitShell.shareQuick && portraitShell.profileInsideSheet),
+    JSON.stringify(portraitShell));
 
-  // Verify toolbox is full-width, hides desktop-only update/help/disabled attachments, and fades scale, attribution & right rail.
-  await touchPage.locator('.toolbox-switch > button').click();
-  await touchPage.waitForSelector('#toolbox-panel:not([hidden])', { timeout: 10000 });
-  await touchPage.evaluate(() => Promise.all(
-    (document.getElementById('toolbox-panel')?.getAnimations() || []).map((a) => a.finished.catch(() => {})),
-  ));
+  // Verify unified 4-tab bar: Splits tab hosts #splits, Waypoints tab hosts pins switch + list, Tools tab hosts #toolbox-panel.
+  await touchPage.locator('[data-mobile-tab="splits"]').click();
   await waitForLayout(touchPage);
-  const mobileToolboxCheck = await touchPage.evaluate(() => {
-    const panel = document.getElementById('toolbox-panel')?.getBoundingClientRect();
-    const bottomOpacity = getComputedStyle(document.querySelector('#map .leaflet-bottom')).opacity;
-    const attribEl = document.querySelector('.map-attrib-pill');
-    const attribHidden = !attribEl || getComputedStyle(attribEl).opacity === '0';
-    const locateOpacity = getComputedStyle(document.querySelector('#map .locate-switch:not(.web-local-open-control)')).opacity;
+  const splitsHosted = await touchPage.evaluate(() => Boolean(document.querySelector('#mobile-shell-sheet #splits.expanded')));
+  check('mobile shell Splits tab hosts expanded per-km splits table inside unified sheet', splitsHosted);
+
+  await touchPage.locator('[data-mobile-tab="waypoints"]').click();
+  await waitForLayout(touchPage);
+  const wptTabCheck = await touchPage.evaluate(() => {
+    const sw = document.querySelector('[data-mobile-action="toggle-pins"]');
+    const list = document.querySelector('#mobile-shell-sheet .waypoint-overview:not([hidden])');
+    return { hasSwitch: Boolean(sw), initiallyOn: sw?.getAttribute('aria-checked') === 'true', hasList: Boolean(list) };
+  });
+  await touchPage.locator('[data-mobile-action="toggle-pins"]').click();
+  const wptAfterToggle = await touchPage.evaluate(() => document.querySelector('[data-mobile-action="toggle-pins"]')?.getAttribute('aria-checked'));
+  await touchPage.locator('[data-mobile-action="toggle-pins"]').click();
+  check('mobile shell Waypoints tab embeds map-pins toggle switch and waypoint list',
+    wptTabCheck.hasSwitch && wptTabCheck.initiallyOn && wptTabCheck.hasList && wptAfterToggle === 'false',
+    JSON.stringify({ ...wptTabCheck, afterToggle: wptAfterToggle }));
+
+  await touchPage.locator('[data-mobile-tab="tools"]').click();
+  await touchPage.waitForSelector('#mobile-shell-sheet #toolbox-panel:not([hidden])', { timeout: 10000 });
+  await waitForLayout(touchPage);
+  const toolsTabCheck = await touchPage.evaluate(() => {
+    const panel = document.querySelector('#mobile-shell-sheet #toolbox-panel');
     const updateHidden = getComputedStyle(document.querySelector('.toolbox-version-btn')).display === 'none';
     const helpHidden = getComputedStyle(document.querySelector('.toolbox-help')).display === 'none';
+    const shareBtn = document.querySelector('#toolbox-panel [data-tool="share-track"]');
     return {
-      left: panel ? Math.round(panel.left) : -1,
-      right: panel ? Math.round(panel.right) : -1,
-      bottomHidden: bottomOpacity === '0',
-      attribHidden,
-      railHidden: locateOpacity === '0',
+      hosted: Boolean(panel),
       updateHidden,
       helpHidden,
+      shareVisible: Boolean(shareBtn && !shareBtn.hidden),
     };
   });
-  check('mobile touch toolbox is full-width, hides desktop-only items, and suppresses scale/rail bleed',
-    mobileToolboxCheck.left === 10 && mobileToolboxCheck.right === 380
-      && mobileToolboxCheck.bottomHidden && mobileToolboxCheck.attribHidden && mobileToolboxCheck.railHidden
-      && mobileToolboxCheck.updateHidden && mobileToolboxCheck.helpHidden,
-    JSON.stringify(mobileToolboxCheck));
-  await touchPage.locator('.toolbox-close').click();
-  await waitForLayout(touchPage);
+  check('mobile shell Tools tab hosts toolbox inside unified sheet, hides desktop-only controls, and exposes Share Track',
+    toolsTabCheck.hosted && toolsTabCheck.updateHidden && toolsTabCheck.helpHidden && toolsTabCheck.shareVisible,
+    JSON.stringify(toolsTabCheck));
 
-  // Verify expanded summary card hides flanking top-bar buttons to prevent bleed-through.
-  await touchPage.locator('.info-narrow-pill').click();
+  // Verify top track pill toggles summary card popover and map tap closes it cleanly.
+  await touchPage.locator('.mobile-shell-track-pill').click();
   await waitForLayout(touchPage);
-  const summaryExpandedCheck = await touchPage.evaluate(() => ({
-    openHidden: getComputedStyle(document.querySelector('#map .web-local-open-control')).opacity === '0',
-    toolsHidden: getComputedStyle(document.querySelector('#map .toolbox-switch')).opacity === '0',
-  }));
-  check('mobile touch expanded summary hides flanking top-bar buttons',
-    summaryExpandedCheck.openHidden && summaryExpandedCheck.toolsHidden,
-    JSON.stringify(summaryExpandedCheck));
-  // Tap map outside summary to collapse it cleanly.
-  await touchPage.mouse.click(195, 420);
+  const summaryPopoverOpen = await touchPage.evaluate(() => Boolean(document.getElementById('info')?.classList.contains('narrow-expanded')));
+  await touchPage.mouse.click(195, 360);
   await waitForLayout(touchPage);
+  const summaryPopoverClosed = await touchPage.evaluate(() => !document.getElementById('info')?.classList.contains('narrow-expanded'));
+  check('mobile shell top track pill toggles summary popover cleanly', summaryPopoverOpen && summaryPopoverClosed);
 
-  // Verify compact mobile coordinate picker (slim top bar + bottom result card + touch hint without <kbd>).
-  await touchPage.locator('.toolbox-switch > button').click();
+  // Verify coordinate picker suspends mobile shell cleanly and restores it on exit.
+  await touchPage.locator('[data-mobile-tab="tools"]').click();
   await touchPage.waitForSelector('#toolbox-panel:not([hidden])', { timeout: 10000 });
   await touchPage.locator('[data-tool="coordinates"]').click();
   await touchPage.waitForSelector('.toolbox-coordinate:not([hidden])', { timeout: 10000 });
-  await touchPage.waitForFunction(() => document.getElementById('profile')?.classList.contains('collapsed'), { timeout: 3000 });
+  await touchPage.waitForFunction(() => document.body.classList.contains('mobile-shell-suspended'), { timeout: 3000 });
   await waitForLayout(touchPage);
   await touchPage.locator('[data-coordinate="start"]').click();
   await waitForLayout(touchPage);
@@ -433,27 +420,27 @@ async function main() {
     const hintKbdCount = document.querySelectorAll('.coordinate-pick-hint kbd').length;
     const tagEl = document.querySelector('.coordinate-focus-tag');
     const tagHidden = !tagEl || getComputedStyle(tagEl).display === 'none';
-    const profileCollapsed = Boolean(document.getElementById('profile')?.classList.contains('collapsed'));
     return {
       pickingBody: document.body.classList.contains('mobile-coord-picking'),
+      shellSuspended: document.body.classList.contains('mobile-shell-suspended'),
       topHeight: panelRect ? Math.round(panelRect.height) : 999,
       sheetVisible: Boolean(sheetRect && sheetRect.height > 40 && sheetRect.top > 500),
       hintKbdCount,
       tagHidden,
-      profileCollapsed,
     };
   });
-  check('mobile touch coordinate picker auto-collapses profile and uses slim top bar + bottom result card',
-    coordCheck.pickingBody && coordCheck.topHeight < 120 && coordCheck.sheetVisible
-      && coordCheck.hintKbdCount === 0 && coordCheck.tagHidden && coordCheck.profileCollapsed,
+  check('mobile touch coordinate picker suspends shell and uses slim top bar + bottom result card',
+    coordCheck.pickingBody && coordCheck.shellSuspended && coordCheck.topHeight < 120
+      && coordCheck.sheetVisible && coordCheck.hintKbdCount === 0 && coordCheck.tagHidden,
     JSON.stringify(coordCheck));
   await touchPage.locator('.toolbox-close').click();
   await waitForLayout(touchPage);
-  const profileRestored = await touchPage.evaluate(() => !document.getElementById('profile')?.classList.contains('collapsed'));
-  check('mobile touch coordinate picker restores elevation profile on exit', profileRestored);
+  const shellResumed = await touchPage.evaluate(() => !document.body.classList.contains('mobile-shell-suspended')
+    && Boolean(document.querySelector('#mobile-shell-sheet #profile')));
+  check('mobile touch coordinate picker restores unified mobile shell on exit', shellResumed);
 
-  // Verify mobile editor Option A layout: full-width topbar, bottom 6-tool rail, adaptive bottom sheet, no kbd hint.
-  await touchPage.locator('.toolbox-switch > button').click();
+  // Verify mobile editor suspends shell cleanly and runs full Option A editor layout.
+  await touchPage.locator('[data-mobile-tab="tools"]').click();
   await touchPage.waitForSelector('#toolbox-panel:not([hidden])', { timeout: 10000 });
   await touchPage.locator('[data-tool="edit"]').click();
   await touchPage.waitForSelector('body.is-editing .editor-topbar', { timeout: 10000 });
@@ -467,6 +454,7 @@ async function main() {
     const hint = document.querySelector('.editor-mode-hint');
     const zoomEl = document.querySelector('#map .leaflet-control-zoom');
     return {
+      shellSuspended: document.body.classList.contains('mobile-shell-suspended'),
       topLeft: top ? Math.round(top.left) : -1,
       topRight: top ? Math.round(top.right) : -1,
       titleNoOverlapDiff: Boolean(titleBtn && diffPill && titleBtn.width >= 24 && titleBtn.right <= diffPill.left + 1),
@@ -476,8 +464,8 @@ async function main() {
       zoomHidden: !zoomEl || getComputedStyle(zoomEl).display === 'none',
     };
   });
-  check('mobile touch editor uses Option A topbar, bottom rail, adaptive drawer, and no overlaps',
-    editorMobileCheck.topLeft === 10 && editorMobileCheck.topRight === 380
+  check('mobile touch editor suspends shell and uses Option A topbar, bottom rail, adaptive drawer, and no overlaps',
+    editorMobileCheck.shellSuspended && editorMobileCheck.topLeft === 10 && editorMobileCheck.topRight === 380
       && editorMobileCheck.titleNoOverlapDiff && editorMobileCheck.railHorizontalBottom
       && editorMobileCheck.drawerAdaptive && editorMobileCheck.hintHiddenWhileDrawerOpen
       && editorMobileCheck.zoomHidden,
@@ -554,7 +542,6 @@ async function main() {
     const hintBtn = document.querySelector('.editor-mode-hint.is-interactive .editor-mode-hint-btn');
     const touchAction = mapEl ? getComputedStyle(mapEl).touchAction : '';
     const hasActiveClass = Boolean(mapEl?.classList.contains('editor-box-erase-active'));
-    // Simulate single-finger touch drag on the map canvas
     mapEl.dispatchEvent(new PointerEvent('pointerdown', {
       bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch', button: 0, clientX: 120, clientY: 220,
     }));
@@ -580,8 +567,7 @@ async function main() {
       && boxEraseTouchCheck.boxDrawn,
     JSON.stringify(boxEraseTouchCheck));
 
-  // Verify landscape phone compact layout (844x390 touch) activates mobile-landscape, auto-collapses profile,
-  // exposes Share Track in mobile toolbox, and restores profile when rotating back to portrait.
+  // Verify landscape phone (844x390 touch) morphs unified shell into collapsible left side-drawer + 3 bottom-right map buttons.
   const landCtx = await browser.newContext({
     viewport: { width: 844, height: 390 },
     hasTouch: true,
@@ -591,7 +577,7 @@ async function main() {
   const landPage = await landCtx.newPage();
   landPage.on('pageerror', (err) => pageErrors.push(err.message));
   await landPage.goto(`${base}/viewer/index.html?src=${encodeURIComponent('../site/demo/tracks/wugongshan-d1.gpx')}&app=1&theme=swiss&lang=zh`);
-  await landPage.waitForFunction(() => document.body.classList.contains('loaded'));
+  await landPage.waitForFunction(() => document.body.classList.contains('loaded') && document.body.classList.contains('mobile-shell-active'));
   await waitForLayout(landPage);
   const landCheck = await landPage.evaluate(() => {
     const rect = (sel) => {
@@ -600,85 +586,35 @@ async function main() {
       const r = el.getBoundingClientRect();
       return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) };
     };
-    const info = rect('#info');
+    const sheet = rect('#mobile-shell-sheet');
+    const open = rect('.web-local-open-control');
     const layer = rect('.layer-switch');
     const map3d = rect('.map3d-switch');
-    const pins = rect('.pins-switch');
-    const overview = rect('.waypoint-overview-switch');
-    const toolbox = rect('.toolbox-switch');
-    const open = rect('.web-local-open-control');
-    const locate = rect('.locate-switch:not(.web-local-open-control):not(.mobile-gps-switch)');
     const gps = rect('.mobile-gps-switch');
-    const topRow = [info, layer, map3d, pins, overview, toolbox, open].filter(Boolean);
-    const sameTop = topRow.every((b) => Math.abs(b.t - topRow[0].t) <= 2);
-    const sorted = [...topRow].sort((a, b) => a.l - b.l);
-    let topOverlap = false;
-    for (let i = 1; i < sorted.length; i += 1) {
-      if (sorted[i - 1].r > sorted[i].l + 1) topOverlap = true;
-    }
-    const overviewSpanW = Math.round(document.querySelector('.waypoint-overview-switch button > span')?.getBoundingClientRect().width || 0);
-    const pinsSpanW = Math.round(document.querySelector('.pins-switch button > span:not(.dot)')?.getBoundingClientRect().width || 0);
     return {
-      hasMobileHud: document.body.classList.contains('mobile-hud'),
-      hasMobileLandscape: document.body.classList.contains('mobile-landscape'),
-      profileCollapsed: Boolean(document.querySelector('#profile.collapsed')),
-      infoWidth: info?.w || 0,
-      infoHeight: info?.h || 0,
-      sameTop,
-      topOverlap,
-      overviewSpanW,
-      pinsSpanW,
-      locateGpsSameRow: Boolean(locate && gps && Math.abs(locate.t - gps.t) <= 2 && locate.r <= gps.l + 1),
+      isLandscape: document.body.classList.contains('mobile-shell-landscape'),
+      drawerWidth: sheet?.w || 0,
+      drawerLeft: sheet?.l ?? -1,
+      openBottom: open?.b || 0,
+      layerTop: layer?.t || 0,
+      clearance: (layer?.t || 0) - (open?.b || 0),
+      rightStackOrder: Boolean(layer && map3d && gps && layer.b < map3d.t && map3d.b < gps.t),
+      profileVisibleInDrawer: Boolean(document.querySelector('#mobile-shell-sheet #profile:not(.collapsed)')),
     };
   });
-  check('landscape phone (844x390 touch) uses Option A horizontal top bar, pure icon buttons, compact #info, and side-by-side Fit+GPS',
-    landCheck.hasMobileHud
-      && landCheck.hasMobileLandscape
-      && landCheck.profileCollapsed
-      && landCheck.infoWidth <= 300
-      && landCheck.infoHeight <= 36
-      && landCheck.sameTop
-      && !landCheck.topOverlap
-      && landCheck.overviewSpanW <= 2
-      && landCheck.pinsSpanW <= 2
-      && landCheck.locateGpsSameRow,
+  check('landscape phone (844x390 touch) renders collapsible left drawer (<=330px) + unobstructed right map + 3 bottom-right buttons',
+    landCheck.isLandscape
+      && landCheck.drawerWidth >= 260 && landCheck.drawerWidth <= 330
+      && landCheck.drawerLeft <= 14
+      && landCheck.clearance >= 80
+      && landCheck.rightStackOrder
+      && landCheck.profileVisibleInDrawer,
     JSON.stringify(landCheck));
 
-  await landPage.locator('.toolbox-switch > button[data-toolbox="open"]').click();
-  await landPage.waitForSelector('#toolbox-panel:not([hidden])');
-  const landscapeToolbox = await landPage.evaluate(() => {
-    const panel = document.getElementById('toolbox-panel');
-    const r = panel?.getBoundingClientRect();
-    const shareBtn = document.querySelector('#toolbox-panel [data-tool="share-track"]');
-    return {
-      shareVisible: Boolean(shareBtn && !shareBtn.hidden),
-      width: Math.round(r?.width || 0),
-      left: Math.round(r?.left || 0),
-    };
-  });
-  check('landscape mobile toolbox is a right-side card (not full-width) and exposes Share Track',
-    landscapeToolbox.shareVisible && landscapeToolbox.width <= 370 && landscapeToolbox.left >= 400,
-    JSON.stringify(landscapeToolbox));
-  await landPage.locator('#toolbox-panel .toolbox-close').click();
-
-  // Expanding #profile in landscape keeps bottom-right Fit+GPS clear of top bar, and touch scrub auto-dismisses after release.
-  await landPage.locator('#profile .profile-collapse-toggle').click();
-  await landPage.waitForTimeout(240);
-  await waitForLayout(landPage);
-  const landExpanded = await landPage.evaluate(() => {
-    const topBarBottom = Math.round(document.querySelector('.web-local-open-control')?.getBoundingClientRect().bottom || 0);
-    const gpsTop = Math.round(document.querySelector('.mobile-gps-switch')?.getBoundingClientRect().top || 0);
-    const layerTop = Math.round(document.querySelector('.layer-switch')?.getBoundingClientRect().top || 0);
-    const profileH = Math.round(document.getElementById('profile')?.getBoundingClientRect().height || 0);
-    return { topBarBottom, gpsTop, layerTop, profileH, clearance: gpsTop - topBarBottom };
-  });
-  check('landscape expanded profile keeps Fit+GPS well below top bar with zero top overflow',
-    landExpanded.layerTop >= 4 && landExpanded.clearance >= 60 && landExpanded.profileH <= 122,
-    JSON.stringify(landExpanded));
-
+  // Verify touch profile single-finger scrub inside hosted profile auto-dismisses after release.
   const scrubAutoDismiss = await landPage.evaluate(async () => {
-    const svg = document.querySelector('#profile .chart svg');
-    const readout = document.querySelector('#profile .readout');
+    const svg = document.querySelector('#mobile-shell-sheet #profile .chart svg');
+    const readout = document.querySelector('#mobile-shell-sheet #profile .readout');
     if (!svg || !readout) return { ok: false };
     const r = svg.getBoundingClientRect();
     const startX = r.left + r.width * 0.25;
@@ -698,20 +634,32 @@ async function main() {
     scrubAutoDismiss.visibleDuringDrag && scrubAutoDismiss.visibleRightAfter && scrubAutoDismiss.hiddenAfterDelay,
     JSON.stringify(scrubAutoDismiss));
 
-  // Re-collapse before testing portrait rotation restore
-  await landPage.locator('#profile .profile-collapse-toggle').click();
-  await landPage.waitForTimeout(200);
+  // Verify collapsing & reopening the landscape left drawer.
+  await landPage.locator('[data-mobile-action="collapse-drawer"]').click();
   await waitForLayout(landPage);
+  const landCollapsed = await landPage.evaluate(() => ({
+    collapsedClass: document.body.classList.contains('mobile-shell-land-collapsed'),
+    reopenVisible: !document.querySelector('.mobile-shell-reopen-btn')?.hidden,
+  }));
+  await landPage.locator('.mobile-shell-reopen-btn').click();
+  await waitForLayout(landPage);
+  const landReopened = await landPage.evaluate(() => !document.body.classList.contains('mobile-shell-land-collapsed'));
+  check('landscape left side-drawer collapses to full map and reopens cleanly',
+    landCollapsed.collapsedClass && landCollapsed.reopenVisible && landReopened,
+    JSON.stringify({ ...landCollapsed, reopened: landReopened }));
 
-  // Rotate back to portrait (390x844) -> mobile-landscape clears and auto-collapsed profile restores.
+  // Rotate back to portrait (390x844) -> switches smoothly back to bottom sheet.
   await landPage.setViewportSize({ width: 390, height: 844 });
   await waitForLayout(landPage);
-  const rotatedBack = await landPage.evaluate(() => ({
-    hasMobileLandscape: document.body.classList.contains('mobile-landscape'),
-    profileCollapsed: Boolean(document.querySelector('#profile.collapsed')),
-  }));
-  check('rotating from landscape back to portrait restores auto-collapsed elevation profile',
-    !rotatedBack.hasMobileLandscape && !rotatedBack.profileCollapsed,
+  const rotatedBack = await landPage.evaluate(() => {
+    const sheet = document.getElementById('mobile-shell-sheet')?.getBoundingClientRect();
+    return {
+      isLandscape: document.body.classList.contains('mobile-shell-landscape'),
+      bottomSheetWidth: Math.round(sheet?.width || 0),
+    };
+  });
+  check('rotating from landscape back to portrait morphs side-drawer smoothly back into full-width bottom sheet',
+    !rotatedBack.isLandscape && rotatedBack.bottomSheetWidth >= 380,
     JSON.stringify(rotatedBack));
   await landCtx.close();
 
