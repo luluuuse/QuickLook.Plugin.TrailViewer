@@ -178,4 +178,28 @@ test('GPS heading smoothing wraps cleanly across North and route metrics compute
   assert.equal(offRoute.isOffRoute, true);
   assert.ok(offRoute.offRouteMeters > 150);
   assert.equal(offRoute.remainingMeters, 1000);
+
+  // Closed-loop trailhead guard: at start (before progressing away), a fix closer
+  // to the finish coordinate must not prematurely report "remaining ≈ 0".
+  const loopRoute = {
+    totalMeters: 4000,
+    tracks: [{
+      startMeters: 0,
+      cumulative: [0, 1000, 2000, 3000, 4000],
+      points: [
+        { lat: 30.0000, lon: 120.0000 },
+        { lat: 30.0090, lon: 120.0000 },
+        { lat: 30.0090, lon: 120.0100 },
+        { lat: 30.0000, lon: 120.0100 },
+        { lat: 30.0001, lon: 120.0001 },
+      ],
+    }],
+  };
+  const atLoopStart = computeGpsRouteMetrics(30.0001, 120.0001, loopRoute, { hasProgressed: false });
+  assert.ok(atLoopStart);
+  assert.ok(atLoopStart.remainingMeters > 3500, `Expected full loop remaining at start, got ${atLoopStart.remainingMeters}`);
+
+  const atLoopFinish = computeGpsRouteMetrics(30.0001, 120.0001, loopRoute, { hasProgressed: true });
+  assert.ok(atLoopFinish);
+  assert.ok(atLoopFinish.remainingMeters < 100, `Expected near-zero remaining at finish, got ${atLoopFinish.remainingMeters}`);
 });

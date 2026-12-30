@@ -832,6 +832,7 @@ export function createMobileShell({
     getSnap: () => snap,
     getTab: () => activeTab,
     isActive: () => active && !suspended,
+    syncPinsState: syncPinsIconBtn,
     handleBack() {
       if (!active || suspended) return false;
       const infoBox = document.getElementById('info');
@@ -840,6 +841,15 @@ export function createMobileShell({
         infoPill?.click();
         syncInfoPopoverState();
         return true;
+      }
+      if (activeTab === 'tools') {
+        const subBack = Array.from(document.querySelectorAll('#toolbox-panel .toolbox-back'))
+          .find((btn) => btn instanceof HTMLElement && btn.offsetParent !== null);
+        if (subBack instanceof HTMLElement) {
+          subBack.click();
+          requestAnimationFrame(() => syncPrefsBar());
+          return true;
+        }
       }
       if (!isLandscape() && snap === 'full') {
         snap = 'half';

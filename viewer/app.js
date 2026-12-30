@@ -120,6 +120,7 @@ const forceMobileHud = params.get('mobileHud') === '1';
 
 let landscapeCollapsedProfile = false;
 let activeProfile = null;
+let mobileShell = null;
 
 function computeMobileLandscapeActive() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
@@ -166,7 +167,7 @@ function syncMobileProfileTriggers() {
   if (typeof document === 'undefined') return;
   const labelRow = document.querySelector('#profile .label');
   if (!labelRow) return;
-  if (!document.body.classList.contains('mobile-hud')) {
+  if (!document.body.classList.contains('mobile-hud') || document.body.classList.contains('mobile-shell-active')) {
     labelRow.querySelector('.profile-mobile-splits')?.remove();
     labelRow.querySelector('.profile-mobile-tracks')?.remove();
     return;
@@ -767,6 +768,7 @@ const waypointController = createWaypointController({
     }
     editorSession?.getOverlay()?.setWaypointsVisible?.(visible);
     active3D()?.setWaypointsVisible?.(visible);
+    mobileShell?.syncPinsState?.();
   },
   onFocus: (stop, popup, opts) => {
     if (is3DActive(viewMode) && stop?.point) {
@@ -1068,7 +1070,10 @@ function ensureEditorSession() {
         setViewMode: (next) => { viewMode = next; },
         getMapInstance: () => mapInstance,
         getActiveProfile: () => activeProfile,
-        setActiveProfile: (next) => { activeProfile = next; },
+        setActiveProfile: (next) => {
+          activeProfile = next;
+          mobileShell?.sync?.();
+        },
         getActiveScrub: () => activeScrub,
         setActiveScrub: (next) => { activeScrub = next; },
         getActiveTrackLayer: () => activeTrackLayer,
@@ -1586,7 +1591,6 @@ async function main() {
     }).addTo(map);
     swissScaleRatio = attachSwissScaleRatio(map, scaleControl);
   }
-  let mobileShell = null;
   function applyUnitSystemChange() {
     syncPreferences();
     splitData = null;
@@ -1734,6 +1738,7 @@ async function main() {
       clearActiveHighlight();
       updatePhotoAttachments?.(viewGpx);
       syncHostTitleMeta(viewSummary, viewElevations);
+      mobileShell?.sync?.();
     },
     onTrackViewChanged: ({ bounds: nextBounds, fit }) => {
       if (compareSession.getCount() > 0) {

@@ -3,7 +3,7 @@
 // Offline App-Shell & Viewer Core Service Worker for https://wtod.tech/app/
 // SW_VERSION and PRECACHE lists are stamped automatically by scripts/sync-site-demo.cjs.
 
-const SW_VERSION = 'f1527751';
+const SW_VERSION = '57cc9869';
 const CACHE_PREFIX = 'trailviewer-app-';
 const CACHE_NAME = `${CACHE_PREFIX}${SW_VERSION}`;
 
@@ -90,7 +90,7 @@ const EXTRA_PRECACHE_URLS = [
   './demo/viewer/chunks/layer-custom-form-3U4UJO66.js',
   './demo/viewer/chunks/map-3d-FB6EATOT.js',
   './demo/viewer/chunks/measure-SWCFITHN.js',
-  './demo/viewer/chunks/mobile-shell-4JVVBRL3.js',
+  './demo/viewer/chunks/mobile-shell-RXAQK6BV.js',
   './demo/viewer/chunks/overlay-export-XTOQUUJU.js',
   './demo/viewer/chunks/palette-commands-7SJP7KGL.js',
   './demo/viewer/chunks/photo-viewer-HOPXJAQU.js',

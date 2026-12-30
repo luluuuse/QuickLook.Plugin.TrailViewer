@@ -1287,9 +1287,22 @@ export function createProfileChart({
     }
     populateDistanceTicks();
 
+    let mobileDetailMode = false;
+
+    function computeDetailWidth() {
+      const vpW = Math.max(260, scrollViewport.clientWidth || 320);
+      const densityW = Math.round((total / 1000) * 34);
+      return Math.max(Math.round(vpW * 1.75), Math.min(1800, densityW));
+    }
+
+    function detailTickTarget(canvasW) {
+      return Math.max(5, Math.min(14, Math.round(canvasW / 90)));
+    }
+
     function refreshUnits() {
       imperialNow = isImperial();
-      distTicks = niceDistanceTicks(total, imperialNow);
+      const targetTicks = mobileDetailMode ? detailTickTarget(computeDetailWidth()) : 3.5;
+      distTicks = niceDistanceTicks(total, imperialNow, targetTicks);
       eleTicks = niceElevationTicks(min, max, imperialNow);
       populateGridLines();
       populateElevationMidTicks();
@@ -1488,7 +1501,6 @@ export function createProfileChart({
     scrollCanvas.append(plot, distanceAxis);
     scrollViewport.append(scrollCanvas);
 
-    let mobileDetailMode = false;
     const zoomToggle = el('div', 'profile-zoom-toggle');
     zoomToggle.setAttribute('role', 'group');
     zoomToggle.hidden = total < 3500;
@@ -1512,11 +1524,9 @@ export function createProfileChart({
       zoomDetailBtn.classList.toggle('is-active', mobileDetailMode);
       zoomDetailBtn.setAttribute('aria-pressed', String(mobileDetailMode));
       if (mobileDetailMode) {
-        const vpW = Math.max(260, scrollViewport.clientWidth || 320);
-        const densityW = Math.round((total / 1000) * 34);
-        const optimalW = Math.max(Math.round(vpW * 1.75), Math.min(1800, densityW));
+        const optimalW = computeDetailWidth();
         scrollCanvas.style.width = `${optimalW}px`;
-        distTicks = niceDistanceTicks(total, isImperial(), Math.max(5, Math.min(14, Math.round(optimalW / 90))));
+        distTicks = niceDistanceTicks(total, isImperial(), detailTickTarget(optimalW));
       } else {
         scrollCanvas.style.width = '';
         scrollViewport.scrollLeft = 0;
@@ -1840,6 +1850,19 @@ export function createProfileChart({
 
     function fit() {
       if (!box.offsetParent) return;
+      if (mobileDetailMode) {
+        if (!box.classList.contains('mobile-shell-hosted')) {
+          applyMobileDetailScroll(false);
+          return;
+        }
+        const optimalW = computeDetailWidth();
+        const targetStr = `${optimalW}px`;
+        if (scrollCanvas.style.width !== targetStr) {
+          scrollCanvas.style.width = targetStr;
+          distTicks = niceDistanceTicks(total, isImperial(), detailTickTarget(optimalW));
+          populateDistanceTicks();
+        }
+      }
       const chartWidth = chart.getBoundingClientRect().width;
       if (chartWidth < 60) return;
       const ceiling = Math.max(MIN_PLOT, Math.min(MAX_PLOT, Math.round(innerHeight * 0.18)));

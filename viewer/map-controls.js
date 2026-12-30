@@ -1459,9 +1459,10 @@ export function smoothHeadingDeg(prev, next, alpha = 0.28) {
  * @param {number} lat
  * @param {number} lon
  * @param {{ tracks?: Array<{ points: Array<{ lat: number, lon: number }>, cumulative?: number[], startMeters?: number }>, totalMeters?: number } | null | undefined} routeModel
+ * @param {{ hasProgressed?: boolean }} [options]
  * @returns {{ offRouteMeters: number, alongMeters: number, remainingMeters: number, totalMeters: number, isOffRoute: boolean } | null}
  */
-export function computeGpsRouteMetrics(lat, lon, routeModel) {
+export function computeGpsRouteMetrics(lat, lon, routeModel, { hasProgressed = false } = {}) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || !routeModel || !Array.isArray(routeModel.tracks)) {
     return null;
   }
@@ -1516,15 +1517,30 @@ export function computeGpsRouteMetrics(lat, lon, routeModel) {
   const bestTrack = routeModel.tracks[bestTrackIdx];
   const startMeters = Number(bestTrack.startMeters) || 0;
   const cum = Array.isArray(bestTrack.cumulative) ? Number(bestTrack.cumulative[bestPtIdx]) || 0 : 0;
-  const alongMeters = Math.max(0, Math.min(totalMeters, startMeters + cum));
-  const remainingMeters = Math.max(0, totalMeters - alongMeters);
+  let alongMeters = Math.max(0, Math.min(totalMeters, startMeters + cum));
+  let remainingMeters = Math.max(0, totalMeters - alongMeters);
+  let offRouteMeters = bestDist;
+
+  // On closed-loop routes, a GPS fix right at the trailhead can drift slightly closer to the finish point
+  // than the start point; avoid prematurely reporting "near finish" before the hiker has actually left start.
+  if (!hasProgressed && totalMeters >= 300 && remainingMeters <= 45) {
+    const firstPt = routeModel.tracks.find((trk) => trk?.points?.length > 0)?.points?.[0];
+    if (firstPt) {
+      const distToStart = distanceMeters(pos, firstPt);
+      if (distToStart <= 45) {
+        alongMeters = 0;
+        remainingMeters = totalMeters;
+        offRouteMeters = distToStart;
+      }
+    }
+  }
 
   return {
-    offRouteMeters: bestDist,
+    offRouteMeters,
     alongMeters,
     remainingMeters,
     totalMeters,
-    isOffRoute: bestDist >= 50,
+    isOffRoute: offRouteMeters >= 50,
   };
 }
 
@@ -1558,6 +1574,7 @@ export function createMobileGpsControl({
   let mode = 'off';
   let watchId = null;
   let centeredOnce = false;
+  let hasLeftStart = false;
   let button = null;
   let group = null;
   let halo = null;
@@ -1613,10 +1630,13 @@ export function createMobileGpsControl({
       return;
     }
     const routeModel = getRouteModel?.();
-    const metrics = computeGpsRouteMetrics(lastCoords.lat, lastCoords.lon, routeModel);
+    const metrics = computeGpsRouteMetrics(lastCoords.lat, lastCoords.lon, routeModel, { hasProgressed: hasLeftStart });
     if (!metrics || !formatDistance) {
       hudPill.hidden = true;
       return;
+    }
+    if (!hasLeftStart && metrics.alongMeters >= 150 && metrics.remainingMeters >= 150) {
+      hasLeftStart = true;
     }
     hudPill.classList.toggle('is-off-route', metrics.isOffRoute);
     if (metrics.remainingMeters <= 35 && !metrics.isOffRoute) {
@@ -1764,6 +1784,7 @@ export function createMobileGpsControl({
     const wasActive = mode !== 'off';
     mode = 'off';
     centeredOnce = false;
+    hasLeftStart = false;
     lastCoords = null;
     map.off('dragstart', onMapDragStart);
     stopCompassListeners();
