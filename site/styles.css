@@ -264,13 +264,16 @@ html[lang="en"] .brand-en {
   position: absolute;
   left: 0;
   bottom: 11px;
+  width: 1px;
   height: 2px;
   border-radius: 999px;
   background: var(--ink);
   opacity: 0;
   pointer-events: none;
-  transform: translate3d(0, 0, 0);
-  transition: transform 300ms var(--ease-out), width 300ms var(--ease-out), opacity 180ms ease;
+  transform-origin: 0 50%;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) scaleX(0);
+  transition: transform 280ms var(--ease-out), opacity 180ms ease;
 }
 
 .nav-indicator.is-visible {
@@ -732,8 +735,10 @@ html[data-theme="dark"] .btn-primary:hover {
   background: var(--btn-bg);
   pointer-events: none;
   opacity: 0;
+  contain: layout style paint;
+  will-change: transform, width;
   transform: translate3d(0, 0, 0);
-  transition: transform 280ms var(--ease-out), width 280ms var(--ease-out), height 280ms var(--ease-out), opacity 140ms ease;
+  transition: transform 260ms var(--ease-out), width 260ms var(--ease-out), height 260ms var(--ease-out), opacity 140ms ease;
 }
 
 .stage-pills .seg-thumb {

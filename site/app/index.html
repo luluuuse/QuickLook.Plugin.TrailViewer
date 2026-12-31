@@ -14,7 +14,7 @@
   <meta property="og:description" content="100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <meta property="og:url" content="https://wtod.tech/app/">
   <link rel="icon" href="../assets/trailviewer-icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="./manifest.json?v=02ed1e4f">
+  <link rel="manifest" href="./manifest.json?v=b88af83a">
   <link rel="apple-touch-icon" sizes="180x180" href="../assets/pwa/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -446,6 +446,15 @@
     }
 
     .workspace[hidden] { display: none; }
+
+    .workspace.is-warm {
+      display: block !important;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      z-index: -1;
+      animation: none;
+    }
 
     .workspace iframe {
       display: block;
@@ -1417,12 +1426,14 @@
         activeFrame = null;
         pendingPayload = null;
         hasWorkspaceHistory = false;
+        workspace.classList.remove('is-warm');
         workspace.replaceChildren();
         workspace.hidden = true;
         landing.hidden = false;
         document.title = STRINGS[currentLang].pageTitle;
         syncLandingChrome();
         void refreshLocalPersistence();
+        scheduleWarmFrame();
       }
 
       function viewerThemeParam() {
@@ -1486,6 +1497,69 @@
       }
 
       let loaderDismissTimer = 0;
+      let warmFrame = null;
+      let warmFrameReady = false;
+      let warmFrameKey = '';
+      let warmTimer = 0;
+
+      function destroyWarmFrame() {
+        if (warmTimer) {
+          clearTimeout(warmTimer);
+          warmTimer = 0;
+        }
+        if (warmFrame) {
+          try { warmFrame.remove(); } catch (_) {}
+          warmFrame = null;
+        }
+        workspace.classList.remove('is-warm');
+        warmFrameReady = false;
+        warmFrameKey = '';
+      }
+
+      function currentWarmKey() {
+        return `${currentLang}|${viewerThemeParam()}|${isStandalonePwa() ? 1 : 0}|${isNativeAndroidApp() ? 1 : 0}`;
+      }
+
+      function buildLocalViewerUrl({ isDraftRestore = false, reqId = 0 } = {}) {
+        const draftQuery = isDraftRestore ? '&draft=1' : '';
+        const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
+        const nativeQuery = isNativeAndroidApp() ? '&native=1' : '';
+        const insets = readSafeAreaInsets();
+        const safeQuery = `&safeTop=${insets.top}&safeRight=${insets.right}&safeBottom=${insets.bottom}&safeLeft=${insets.left}`;
+        return `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${draftQuery}${pwaQuery}${nativeQuery}${safeQuery}&ver=${VIEWER_VER}&r=${reqId}`;
+      }
+
+      function createWarmFrame() {
+        if (activeFrame || warmFrame || !workspace.hidden) return;
+        workspace.replaceChildren();
+        workspace.classList.add('is-warm');
+        const iframe = document.createElement('iframe');
+        iframe.title = 'TrailViewer Warm Preload';
+        iframe.setAttribute('aria-hidden', 'true');
+        iframe.setAttribute('tabindex', '-1');
+        iframe.setAttribute('allow', 'fullscreen; clipboard-write; geolocation');
+        warmFrame = iframe;
+        warmFrameReady = false;
+        warmFrameKey = currentWarmKey();
+        iframe.src = buildLocalViewerUrl({ isDraftRestore: false, reqId: 0 });
+        workspace.appendChild(iframe);
+      }
+
+      function scheduleWarmFrame() {
+        if (activeFrame || warmFrame || !workspace.hidden) return;
+        if (warmTimer) clearTimeout(warmTimer);
+        const start = () => {
+          warmTimer = 0;
+          createWarmFrame();
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          warmTimer = setTimeout(() => {
+            window.requestIdleCallback(start, { timeout: 1200 });
+          }, 350);
+        } else {
+          warmTimer = setTimeout(start, 600);
+        }
+      }
 
       function dismissWorkspaceLoader() {
         if (loaderDismissTimer) {
@@ -1499,6 +1573,7 @@
       }
 
       function mountIframe(src) {
+        destroyWarmFrame();
         if (!hasWorkspaceHistory && workspace.hidden) {
           try {
             window.history.pushState({ tvAppView: 'workspace' }, '');
@@ -1714,12 +1789,56 @@
           }).then(() => refreshLocalPersistence());
         }
         document.title = `${pendingPayload.fileName} — ${STRINGS[currentLang].brandName}`;
-        const draftQuery = isDraftRestore ? '&draft=1' : '';
-        const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
-        const nativeQuery = isNativeAndroidApp() ? '&native=1' : '';
-        const insets = readSafeAreaInsets();
-        const safeQuery = `&safeTop=${insets.top}&safeRight=${insets.right}&safeBottom=${insets.bottom}&safeLeft=${insets.left}`;
-        const src = `../demo/viewer/index.html?mode=local&app=1&lang=${currentLang}&theme=${viewerThemeParam()}&suggestRegion=0${draftQuery}${pwaQuery}${nativeQuery}${safeQuery}&ver=${VIEWER_VER}&r=${reqCounter}`;
+        if (!isDraftRestore && warmFrame && warmFrameReady && warmFrameKey === currentWarmKey()) {
+          const reused = warmFrame;
+          warmFrame = null;
+          warmFrameReady = false;
+          warmFrameKey = '';
+          if (!hasWorkspaceHistory && workspace.hidden) {
+            try {
+              window.history.pushState({ tvAppView: 'workspace' }, '');
+              hasWorkspaceHistory = true;
+            } catch (_) {}
+          }
+          if (loaderDismissTimer) {
+            clearTimeout(loaderDismissTimer);
+            loaderDismissTimer = 0;
+          }
+          // Reveal in place without reparenting the iframe (reparenting would reload it)
+          const loader = document.createElement('div');
+          loader.className = 'workspace-loader';
+          loader.setAttribute('aria-hidden', 'true');
+          const spinner = document.createElement('span');
+          spinner.className = 'workspace-spinner';
+          loader.appendChild(spinner);
+          workspace.insertBefore(loader, reused);
+
+          reused.title = 'TrailViewer Workspace';
+          reused.removeAttribute('aria-hidden');
+          reused.removeAttribute('tabindex');
+          activeFrame = reused;
+          workspace.classList.remove('is-warm');
+          landing.hidden = true;
+          workspace.hidden = false;
+          loaderDismissTimer = setTimeout(dismissWorkspaceLoader, 1800);
+
+          forwardSafeAreaToFrame(reused);
+          requestAnimationFrame(() => forwardSafeAreaToFrame(reused));
+          const payload = pendingPayload;
+          reused.contentWindow?.postMessage({
+            channel: BRIDGE_CHANNEL,
+            version: BRIDGE_VERSION,
+            type: 'trailviewer:load',
+            requestId: payload.requestId,
+            fileName: payload.fileName,
+            format: payload.format,
+            bytes: payload.bytes,
+            extraFiles: payload.extraFiles,
+          }, window.location.origin);
+          return;
+        }
+        destroyWarmFrame();
+        const src = buildLocalViewerUrl({ isDraftRestore, reqId: reqCounter });
         mountIframe(src);
       }
 
@@ -1752,9 +1871,18 @@
 
       window.addEventListener('message', (event) => {
         if (event.origin !== window.location.origin) return;
-        if (!activeFrame || event.source !== activeFrame.contentWindow) return;
         const data = event.data;
         if (!data || data.channel !== BRIDGE_CHANNEL || data.version !== BRIDGE_VERSION) return;
+
+        if (warmFrame && event.source === warmFrame.contentWindow) {
+          if (data.type === 'trailviewer:ready') {
+            warmFrameReady = true;
+            forwardSafeAreaToFrame(warmFrame);
+          }
+          return;
+        }
+
+        if (!activeFrame || event.source !== activeFrame.contentWindow) return;
 
         if (data.type === 'trailviewer:ack' || data.type === 'trailviewer:error') {
           dismissWorkspaceLoader();
@@ -2092,6 +2220,7 @@
       syncOfflineChip();
       void refreshLocalPersistence();
       registerAppServiceWorker();
+      scheduleWarmFrame();
 
       // Quietly prewarm viewer core assets while user is choosing a file on the empty landing screen.
       const prewarmViewer = () => {

@@ -1388,8 +1388,7 @@
     const wasVisible = navIndicator.classList.contains('is-visible');
     const snap = Boolean(instant || !wasVisible || prefersReducedMotion());
     if (snap) navIndicator.classList.add('is-instant');
-    navIndicator.style.width = `${targetLink.offsetWidth}px`;
-    navIndicator.style.transform = `translate3d(${targetLink.offsetLeft}px, 0, 0)`;
+    navIndicator.style.transform = `translate3d(${targetLink.offsetLeft}px, 0, 0) scaleX(${targetLink.offsetWidth})`;
     if (snap) void navIndicator.offsetWidth;
     navIndicator.classList.add('is-visible');
     if (snap) {
