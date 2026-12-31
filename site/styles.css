@@ -2136,14 +2136,6 @@ html[data-theme="dark"] .cmd-bar.is-copied-flash {
   }
 }
 
-/* Defer off-screen section layout/paint work on initial load */
-.section--showcase,
-.section--features,
-.section--install {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 720px;
-}
-
 @media (max-width: 768px) {
   .site-header {
     -webkit-backdrop-filter: blur(10px) saturate(125%);
