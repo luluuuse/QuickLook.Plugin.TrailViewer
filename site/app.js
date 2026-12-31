@@ -931,18 +931,32 @@
       const revealImage = () => {
         if (seq !== sceneSwapSeq) return;
         window.clearTimeout(swapImgFallbackTimer);
-        window.requestAnimationFrame(() => {
+        const finishReveal = () => {
           if (seq !== sceneSwapSeq) return;
-          sceneFrame.classList.remove(inClass);
-        });
+          window.requestAnimationFrame(() => {
+            if (seq !== sceneSwapSeq) return;
+            sceneFrame.classList.remove(inClass);
+          });
+        };
+        if (typeof sceneImg.decode === 'function') {
+          sceneImg.decode().then(finishReveal, finishReveal);
+        } else {
+          finishReveal();
+        }
       };
+
+      // Quietly prefetch adjacent scene screenshots so next/prev switches stay instant
+      const nextScene = SCENES[(currentScene + 1) % SCENES.length];
+      const prevScene = SCENES[(currentScene - 1 + SCENES.length) % SCENES.length];
+      if (nextScene) prefetchImage(sceneMedia(nextScene).img);
+      if (prevScene) prefetchImage(sceneMedia(prevScene).img);
 
       swapRaf = window.requestAnimationFrame(() => {
         if (seq !== sceneSwapSeq) return;
         if (showcaseCopy) showcaseCopy.classList.remove(inClass);
         swapRaf = 0;
         if (sceneImg.complete && sceneImg.naturalWidth > 0) {
-          sceneFrame.classList.remove(inClass);
+          revealImage();
         }
       });
 

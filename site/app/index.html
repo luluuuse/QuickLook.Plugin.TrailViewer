@@ -14,7 +14,7 @@
   <meta property="og:description" content="100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <meta property="og:url" content="https://wtod.tech/app/">
   <link rel="icon" href="../assets/trailviewer-icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="./manifest.json?v=4bb3dca8">
+  <link rel="manifest" href="./manifest.json?v=02ed1e4f">
   <link rel="apple-touch-icon" sizes="180x180" href="../assets/pwa/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -437,6 +437,12 @@
       height: 100vh;
       height: 100dvh;
       background: var(--bg);
+      animation: workspaceFadeIn 160ms ease both;
+    }
+
+    @keyframes workspaceFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
 
     .workspace[hidden] { display: none; }
@@ -446,6 +452,49 @@
       width: 100%;
       height: 100%;
       border: 0;
+    }
+
+    .workspace-loader {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 13px;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 180ms ease;
+    }
+
+    .workspace-loader.is-done {
+      opacity: 0;
+    }
+
+    .workspace-spinner {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid var(--border-strong);
+      border-top-color: var(--accent);
+      animation: wsSpin 720ms linear infinite;
+    }
+
+    @keyframes wsSpin {
+      to { transform: rotate(360deg); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .workspace,
+      .workspace-loader,
+      .workspace-spinner {
+        animation: none !important;
+        transition: none !important;
+      }
     }
 
     /* Top-level long-press image save sheet (WeChat / QQ / iOS fallback) */
@@ -1436,6 +1485,19 @@
         } catch (_) {}
       }
 
+      let loaderDismissTimer = 0;
+
+      function dismissWorkspaceLoader() {
+        if (loaderDismissTimer) {
+          clearTimeout(loaderDismissTimer);
+          loaderDismissTimer = 0;
+        }
+        const loader = workspace.querySelector('.workspace-loader');
+        if (!loader || loader.classList.contains('is-done')) return;
+        loader.classList.add('is-done');
+        setTimeout(() => loader.remove(), 200);
+      }
+
       function mountIframe(src) {
         if (!hasWorkspaceHistory && workspace.hidden) {
           try {
@@ -1443,19 +1505,35 @@
             hasWorkspaceHistory = true;
           } catch (_) {}
         }
+        if (loaderDismissTimer) {
+          clearTimeout(loaderDismissTimer);
+          loaderDismissTimer = 0;
+        }
         workspace.replaceChildren();
+        const loader = document.createElement('div');
+        loader.className = 'workspace-loader';
+        loader.setAttribute('aria-hidden', 'true');
+        const spinner = document.createElement('span');
+        spinner.className = 'workspace-spinner';
+        loader.appendChild(spinner);
+        workspace.appendChild(loader);
+
         const iframe = document.createElement('iframe');
         iframe.title = 'TrailViewer Workspace';
         iframe.setAttribute('allow', 'fullscreen; clipboard-write; geolocation');
         iframe.addEventListener('load', () => {
           forwardSafeAreaToFrame(iframe);
           requestAnimationFrame(() => forwardSafeAreaToFrame(iframe));
+          if (!pendingPayload) {
+            requestAnimationFrame(dismissWorkspaceLoader);
+          }
         });
         iframe.src = src;
         workspace.appendChild(iframe);
         activeFrame = iframe;
         landing.hidden = true;
         workspace.hidden = false;
+        loaderDismissTimer = setTimeout(dismissWorkspaceLoader, 2400);
         return iframe;
       }
 
@@ -1677,6 +1755,11 @@
         if (!activeFrame || event.source !== activeFrame.contentWindow) return;
         const data = event.data;
         if (!data || data.channel !== BRIDGE_CHANNEL || data.version !== BRIDGE_VERSION) return;
+
+        if (data.type === 'trailviewer:ack' || data.type === 'trailviewer:error') {
+          dismissWorkspaceLoader();
+          return;
+        }
 
         if (data.type === 'trailviewer:safe-area-request') {
           forwardSafeAreaToFrame(activeFrame);
