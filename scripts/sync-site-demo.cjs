@@ -12,16 +12,16 @@ const WORKSPACE_ROOT = path.resolve(ROOT, '..');
 
 const DEMO_TRACKS = [
   {
-    dest: 'wugongshan-d1.gpx',
-    source: path.join('Trail', 'coros', '2026-06-10_武功山沈明线D1_24.08km-edited.gpx'),
+    dest: 'jiuhuashan-traverse.kml',
+    source: path.join('Trail', '示例', '九华山南北穿.kml'),
   },
   {
-    dest: 'wutai-loop.kml',
-    source: path.join('Trail', '环_五台山顺朝.kml'),
+    dest: 'wutai-traverse.kml',
+    source: path.join('Trail', '示例', '五台山.kml'),
   },
   {
-    dest: 'shuangfeng-loop.fit',
-    source: path.join('Trail', '竖环_心率_孝感双峰山.fit'),
+    dest: 'meili-kora.kml',
+    source: path.join('Trail', '示例', '梅里雪山.kml'),
   },
 ];
 
