@@ -634,6 +634,9 @@
     const toggled = stageOpen !== wasStageOpen;
     const justOpened = stageOpen && !wasStageOpen;
     wasStageOpen = stageOpen;
+    if (justOpened) {
+      try { window.umami?.track?.('open-webapp', { via: 'spacebar' }); } catch (_) {}
+    }
 
     spaceStage.dataset.open = String(stageOpen);
     spaceTrigger.setAttribute('aria-pressed', String(stageOpen));
@@ -1210,6 +1213,7 @@
       document.body.removeChild(ta);
     }
     copyBtn.textContent = STRINGS[currentLang].copiedBtn;
+    try { window.umami?.track?.('copy-install', { mode: activeInstallTab }); } catch (_) {}
     copyBtn.classList.remove('is-copied');
     void copyBtn.offsetWidth;
     copyBtn.classList.add('is-copied');

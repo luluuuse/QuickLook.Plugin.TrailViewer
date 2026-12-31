@@ -1586,7 +1586,22 @@
         closeWorkspace();
       });
 
-      function openLocalItems(items, { skipSaveRecent = false, isDraftRestore = false } = {}) {
+      function trackUmami(name, data) {
+        try {
+          if (window.umami && typeof window.umami.track === 'function') {
+            window.umami.track(name, data);
+          }
+        } catch (_) {}
+      }
+
+      window.setTimeout(() => {
+        const env = isNativeAndroidApp()
+          ? 'android-app'
+          : (isStandalonePwa() ? 'pwa' : (isInAppBrowser() ? 'inapp' : 'web'));
+        trackUmami('app-launch-env', { env });
+      }, 1200);
+
+      function openLocalItems(items, { skipSaveRecent = false, isDraftRestore = false, source = 'picker' } = {}) {
         const valid = items.filter((item) => item && item.bytes && item.bytes.byteLength > 0 && ALLOWED_EXTS.has(extOf(item.name)));
         if (valid.length === 0) {
           showLandingError(STRINGS[currentLang].unsupported);
@@ -1596,6 +1611,11 @@
         const primary = valid[0];
         const ext = extOf(primary.name);
         const format = ALLOWED_EXTS.has(ext) ? ext : 'gpx';
+        trackUmami('app-open-track', {
+          format,
+          source: isDraftRestore ? 'draft' : source,
+          count: valid.length > 1 ? 'multi' : 'single',
+        });
         reqCounter += 1;
         pendingPayload = {
           requestId: `local-${reqCounter}`,
@@ -1638,6 +1658,11 @@
       function openDemo(file) {
         errorBanner.hidden = true;
         pendingPayload = null;
+        trackUmami('app-open-track', {
+          format: extOf(file) || 'gpx',
+          source: 'sample',
+          count: 'single',
+        });
         document.title = `${file} — ${STRINGS[currentLang].brandName}`;
         const pwaQuery = isStandalonePwa() ? '&standalone=1' : '';
         const nativeQuery = isNativeAndroidApp() ? '&native=1' : '';
@@ -1709,7 +1734,7 @@
             if (!bytes || bytes.byteLength === 0) continue;
             items.push({ name: String(item.name || 'track.gpx'), bytes });
           }
-          if (items.length > 0) openLocalItems(items);
+          if (items.length > 0) openLocalItems(items, { source: 'viewer-reopen' });
           return;
         }
 
@@ -1740,10 +1765,13 @@
         if (data.type === 'trailviewer:native-file' && window.TrailNative && typeof data.base64 === 'string' && data.base64.length > 0) {
           const fname = String(data.fileName || 'track.gpx');
           const mime = String(data.mimeType || 'application/octet-stream');
+          const kind = mime.startsWith('image/') ? 'image' : 'track';
           if (data.action === 'share' && typeof window.TrailNative.shareFile === 'function') {
             window.TrailNative.shareFile(fname, mime, data.base64);
+            trackUmami('app-native-export', { action: 'share', kind });
           } else if (typeof window.TrailNative.saveFile === 'function') {
             window.TrailNative.saveFile(fname, mime, data.base64);
+            trackUmami('app-native-export', { action: 'save', kind });
           }
         }
       });
@@ -1765,7 +1793,7 @@
             if (bytes.byteLength > 0) items.push({ name: String(entry.name || 'track.gpx'), bytes });
           } catch (_) {}
         }
-        if (items.length > 0) openLocalItems(items);
+        if (items.length > 0) openLocalItems(items, { source: 'android-intent' });
       };
 
       window.__tvHandleNativeBack = () => {
@@ -1845,6 +1873,7 @@
             try {
               await promptEvent.prompt();
               const choice = await promptEvent.userChoice;
+              trackUmami('app-install-pwa', { outcome: choice?.outcome || 'unknown' });
               if (choice?.outcome === 'accepted') installBtn.hidden = true;
             } catch (_) {
               // Ignore prompt cancellation errors.
@@ -1853,6 +1882,7 @@
           }
           if (isIosSafari() && iosGuideModal) {
             iosGuideModal.hidden = false;
+            trackUmami('app-install-pwa', { outcome: 'ios-guide' });
           }
         });
       }
