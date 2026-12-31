@@ -91,7 +91,7 @@ async function main() {
   await page.locator('.toolbox-quick-grid').waitFor({ state: 'visible' });
   const menu = await page.evaluate(() => {
     const grid = document.querySelector('.toolbox-quick-grid');
-    const cards = [...grid.querySelectorAll('.toolbox-quick-action')].map((node) => {
+    const cards = [...grid.querySelectorAll('.toolbox-quick-action:not([hidden])')].map((node) => {
       const box = node.getBoundingClientRect();
       return { tool: node.dataset.tool, top: Math.round(box.top), left: box.left, right: box.right };
     });

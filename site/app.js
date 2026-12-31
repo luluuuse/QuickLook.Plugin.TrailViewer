@@ -5,7 +5,7 @@
     zh: {
       pageTitle: '一瞥山 · TrailViewer — 按一下空格，山野即现',
       brandName: '一瞥山',
-      navFormats: 'v1.76.0 · 6 种格式',
+      navFormats: 'v1.77.0 · 6 种格式',
       navScenes: '实景',
       navFormatsLink: '格式',
       navInstall: '安装',
@@ -106,7 +106,7 @@
     en: {
       pageTitle: 'TrailViewer — Press Space, See the Mountains',
       brandName: 'TrailViewer',
-      navFormats: 'v1.76.0 · 6 formats',
+      navFormats: 'v1.77.0 · 6 formats',
       navScenes: 'Showcase',
       navFormatsLink: 'Formats',
       navInstall: 'Install',
@@ -206,7 +206,7 @@
     },
   };
 
-  const VIEWER_VER = '41099f1e';
+  const VIEWER_VER = 'b0a59e7b';
 
   const DEMO_TRACKS = [
     {

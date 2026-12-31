@@ -236,8 +236,8 @@ async function main() {
   // 5. Mobile phone & embedded iframe with splits + waypoints + full toolbar: toolbar docks below the summary pill,
   //    while splits and zoom stack below the toolbar aligned to the same 10 px left margin.
   for (const [w, h, label, srcPath] of [
-    [360, 740, '360x740 mobile (splits + waypoints)', '../site/demo/tracks/wugongshan-d1.gpx'],
-    [328, 460, '328x460 embedded iframe (splits + waypoints)', '../site/demo/tracks/wugongshan-d1.gpx'],
+    [360, 740, '360x740 mobile (splits + waypoints)', '../site/demo/tracks/meili-kora.gpx'],
+    [328, 460, '328x460 embedded iframe (splits + waypoints)', '../site/demo/tracks/meili-kora.gpx'],
   ]) {
     const mobile = await browser.newPage({ viewport: { width: w, height: h }, locale: 'zh-CN' });
     await mobile.addInitScript(() => localStorage.setItem('trailviewer.infoDetails', 'full'));
@@ -313,7 +313,7 @@ async function main() {
   });
   const touchPage = await touchCtx.newPage();
   touchPage.on('pageerror', (e) => pageErrors.push(e.message));
-  await touchPage.goto(`${base}/viewer/index.html?src=${encodeURIComponent('../site/demo/tracks/wugongshan-d1.gpx')}&app=1&theme=swiss&lang=zh`);
+  await touchPage.goto(`${base}/viewer/index.html?src=${encodeURIComponent('../site/demo/tracks/meili-kora.gpx')}&app=1&theme=swiss&lang=zh`);
   await touchPage.waitForFunction(() => document.body.classList.contains('loaded') && document.body.classList.contains('mobile-shell-active'));
   await waitForLayout(touchPage);
   const portraitShell = await touchPage.evaluate(() => {
@@ -665,7 +665,7 @@ async function main() {
   });
   const landPage = await landCtx.newPage();
   landPage.on('pageerror', (err) => pageErrors.push(err.message));
-  await landPage.goto(`${base}/viewer/index.html?src=${encodeURIComponent('../site/demo/tracks/wugongshan-d1.gpx')}&app=1&theme=swiss&lang=zh`);
+  await landPage.goto(`${base}/viewer/index.html?src=${encodeURIComponent('../site/demo/tracks/meili-kora.gpx')}&app=1&theme=swiss&lang=zh`);
   await landPage.waitForFunction(() => document.body.classList.contains('loaded') && document.body.classList.contains('mobile-shell-active'));
   await waitForLayout(landPage);
   const landCheck = await landPage.evaluate(() => {

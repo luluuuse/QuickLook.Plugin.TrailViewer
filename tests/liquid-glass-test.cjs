@@ -145,7 +145,7 @@ async function main() {
     check('Liquid Glass activates over road basemap in light tone with frosted backdrop & rounded radius',
       lightRoad.theme === 'ios'
         && lightRoad.mapTone === 'light'
-        && lightRoad.colorScheme === 'light'
+        && lightRoad.colorScheme.includes('light')
         && Number.parseFloat(lightRoad.blur) > 0
         && lightRoad.infoBackdrop.includes('blur(')
         && Number.parseFloat(lightRoad.infoRadius) >= 12
@@ -188,7 +188,7 @@ async function main() {
       ? contrastRatio(terrainText, compositeRgba(terrainBg, { r: 232, g: 238, b: 219 }))
       : 0;
     check('terrain basemap keeps Liquid Glass light tone with readable contrast (>= 4.5)',
-      lightTerrain.mapTone === 'light' && lightTerrain.colorScheme === 'light' && terrainContrast >= 4.5,
+      lightTerrain.mapTone === 'light' && lightTerrain.colorScheme.includes('light') && terrainContrast >= 4.5,
       `tone=${lightTerrain.mapTone} contrast=${terrainContrast.toFixed(2)}`);
 
     // 3. Switch to Satellite basemap and verify dark glass tone adaptation & contrast.

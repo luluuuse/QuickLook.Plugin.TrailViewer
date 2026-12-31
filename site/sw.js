@@ -3,8 +3,8 @@
 // Offline App-Shell & Viewer Core Service Worker for https://wtod.tech/app/
 // SW_VERSION and PRECACHE lists are stamped automatically by scripts/sync-site-demo.cjs.
 
-const SW_VERSION = 'b88af83a';
-const ASSET_VERSION = '41099f1e';
+const SW_VERSION = '5e4c24c2';
+const ASSET_VERSION = 'b0a59e7b';
 const CACHE_PREFIX = 'trailviewer-app-';
 const CACHE_NAME = `${CACHE_PREFIX}${SW_VERSION}`;
 

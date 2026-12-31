@@ -11,6 +11,16 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+（暂无）
+
+### English
+
+(None yet)
+
+## 1.77.0 — 2026-12-31
+
+### 中文
+
 #### 新增
 
 - **在线网页工作台与离线安装（PWA）**：无需安装软件即可在浏览器本地打开 GPX / KML / KMZ / FIT / TCX / GeoJSON 轨迹（零上传），支持本地 KMZ 照片读取、最近打开记录、编辑草稿自动恢复，以及添加到桌面或手机主屏幕离线使用。

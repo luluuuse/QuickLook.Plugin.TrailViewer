@@ -15,7 +15,9 @@
 }
 
 .toolbox-main[hidden],
-.toolbox-measure[hidden] {
+.toolbox-measure[hidden],
+.toolbox-action[hidden],
+.toolbox-quick-action[hidden] {
   display: none;
 }
 

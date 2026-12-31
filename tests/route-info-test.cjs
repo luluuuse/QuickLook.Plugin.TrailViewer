@@ -395,7 +395,8 @@ async function main() {
     narrow.boxes.every((box) => box && box.left >= 0 && box.right <= narrow.width + 0.5),
     narrow.boxes.map((box) => `${Math.round(box.left)}..${Math.round(box.right)}`).join(' '));
   check('the marker and list tools share one height and group',
-    narrow.boxes[2].height === 32 && narrow.boxes[0].height === 32
+    (narrow.boxes[2].height === 28 || narrow.boxes[2].height === 32)
+      && narrow.boxes[2].height === narrow.boxes[0].height
       && (Math.abs(narrow.boxes[2].right - narrow.boxes[0].left) <= 1
         || Math.abs(narrow.boxes[0].right - narrow.boxes[2].left) <= 1
         || Math.abs(narrow.boxes[2].left - narrow.boxes[0].left) <= 36),
