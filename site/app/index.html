@@ -14,7 +14,7 @@
   <meta property="og:description" content="100% 浏览器本地解析 GPX、KML、KMZ、FIT、TCX 与 GeoJSON，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比，零上传。">
   <meta property="og:url" content="https://wtod.tech/app/">
   <link rel="icon" href="../assets/trailviewer-icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="./manifest.json?v=e7de3698">
+  <link rel="manifest" href="./manifest.json?v=4bb3dca8">
   <link rel="apple-touch-icon" sizes="180x180" href="../assets/pwa/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1015,17 +1015,17 @@
       <section class="demo-block" aria-label="Demo tracks">
         <p class="demo-label" data-i18n="demoLabel">没有现成文件？试看示例轨迹</p>
         <div class="demo-pills">
+          <button type="button" class="demo-pill" data-demo="meili-kora.gpx">
+            <span class="demo-ext">GPX</span>
+            <span data-i18n="demo0">梅里雪山</span>
+          </button>
           <button type="button" class="demo-pill" data-demo="jiuhuashan-traverse.kml">
             <span class="demo-ext">KML</span>
-            <span data-i18n="demo0">九华山南北穿</span>
+            <span data-i18n="demo1">九华山南北穿</span>
           </button>
-          <button type="button" class="demo-pill" data-demo="wutai-traverse.kml">
-            <span class="demo-ext">KML</span>
-            <span data-i18n="demo1">五台山</span>
-          </button>
-          <button type="button" class="demo-pill" data-demo="meili-kora.kml">
-            <span class="demo-ext">KML</span>
-            <span data-i18n="demo2">梅里雪山</span>
+          <button type="button" class="demo-pill" data-demo="shizikou-loop.fit">
+            <span class="demo-ext">FIT</span>
+            <span data-i18n="demo2">狮子口环线</span>
           </button>
         </div>
       </section>
@@ -1109,9 +1109,9 @@
           iosInstallStep1: '轻点 Safari 底部工具栏的「分享」图标（带向上箭头）。',
           iosInstallStep2: '向下滑找到「添加到主屏幕」，确认后即可全屏独立启动并离线打开本地轨迹。',
           demoLabel: '没有现成文件？试看示例轨迹',
-          demo0: '九华山南北穿',
-          demo1: '五台山',
-          demo2: '梅里雪山',
+          demo0: '梅里雪山',
+          demo1: '九华山南北穿',
+          demo2: '狮子口环线',
           desktopPrefix: '经常整理本地轨迹？',
           desktopLink: '下载 Windows 桌面插件（资源管理器按空格即看）↗',
           unsupported: '请选择 GPX、KML、KMZ、FIT、TCX 或 GeoJSON 轨迹文件。',
@@ -1144,9 +1144,9 @@
           iosInstallStep1: 'Tap the Share icon at the bottom of Safari.',
           iosInstallStep2: 'Scroll down and tap "Add to Home Screen" for full-screen standalone launch and offline local viewing.',
           demoLabel: 'No file handy? Try a sample track',
-          demo0: 'Jiuhuashan Traverse',
-          demo1: 'Mt. Wutai',
-          demo2: 'Meili Snow Mtn',
+          demo0: 'Meili Snow Mtn',
+          demo1: 'Jiuhuashan Traverse',
+          demo2: 'Shizikou Loop',
           desktopPrefix: 'Browse local tracks often?',
           desktopLink: 'Get the Windows QuickLook plugin (press Space in Explorer) ↗',
           unsupported: 'Please pick a GPX, KML, KMZ, FIT, TCX, or GeoJSON trail file.',

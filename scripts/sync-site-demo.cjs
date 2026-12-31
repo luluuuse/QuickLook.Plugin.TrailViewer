@@ -12,16 +12,16 @@ const WORKSPACE_ROOT = path.resolve(ROOT, '..');
 
 const DEMO_TRACKS = [
   {
+    dest: 'meili-kora.gpx',
+    source: path.join('Trail', '示例', '梅里雪山.gpx'),
+  },
+  {
     dest: 'jiuhuashan-traverse.kml',
     source: path.join('Trail', '示例', '九华山南北穿.kml'),
   },
   {
-    dest: 'wutai-traverse.kml',
-    source: path.join('Trail', '示例', '五台山.kml'),
-  },
-  {
-    dest: 'meili-kora.kml',
-    source: path.join('Trail', '示例', '梅里雪山.kml'),
+    dest: 'shizikou-loop.fit',
+    source: path.join('Trail', '示例', '2026-10-15_狮子口环线_16.38km.fit'),
   },
 ];
 
