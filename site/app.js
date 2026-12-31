@@ -80,7 +80,18 @@
       step3Title: '选中按 Space 安装',
       step3Desc: '选中安装包按空格并重启 QuickLook，之后选中任意轨迹按空格即看。',
       copyBtn: '复制命令',
+      copyPromptBtn: '复制提示词',
       copiedBtn: '已复制 ✓',
+      installTabAgent: 'AI Agent 自动装',
+      installTabWinget: '手动 winget',
+      installAgentHint: '发给 Claude Code、Cursor、Codex、Antigravity 等具备终端能力的 AI 助手，自动完成安装与校验：',
+      installAgentPrompt: [
+        '请帮我在当前 Windows 电脑上安装「一瞥山（QuickLook.Plugin.TrailViewer）」轨迹预览插件：',
+        '1. 检查是否已安装 QuickLook；若未安装，先征得我同意后运行 `winget install QL-Win.QuickLook` 安装。',
+        '2. 从 GitHub Releases（https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest）获取最新版本的 `.qlplugin` 安装包；若网络不可达，改用 GitCode 国内镜像（https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases）。',
+        '3. 核对官方发布的 SHA256 校验值无误后，用 QuickLook 打开 `.qlplugin` 完成安装（或按 QuickLook 插件目录规范解压安装）并重启 QuickLook。',
+        '4. 完成后告诉我已安装的版本号，并提醒我在资源管理器中选中任意 GPX/KML/FIT 文件按空格键预览。',
+      ].join('\n'),
       linkGhRelease: 'GitHub Releases ↗',
       linkGitcode: 'GitCode 国内镜像 ↗',
       linkUsage: '完整使用手册 ↗',
@@ -170,7 +181,18 @@
       step3Title: 'Press Space to Install',
       step3Desc: 'Select the package, press Space, restart QuickLook, then press Space on any trail file.',
       copyBtn: 'Copy',
+      copyPromptBtn: 'Copy Prompt',
       copiedBtn: 'Copied ✓',
+      installTabAgent: 'AI Agent Install',
+      installTabWinget: 'Manual winget',
+      installAgentHint: 'Paste into Claude Code, Cursor, Codex, Antigravity, or any terminal-capable AI assistant:',
+      installAgentPrompt: [
+        'Please install the TrailViewer (QuickLook.Plugin.TrailViewer) plugin on this Windows PC:',
+        '1. Check whether QuickLook is installed; if not, ask my confirmation before running `winget install QL-Win.QuickLook`.',
+        '2. Download the latest `.qlplugin` package from GitHub Releases (https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest).',
+        '3. Verify the official SHA256 checksum, install the `.qlplugin` via QuickLook (or extract to the QuickLook user plugin directory), and restart QuickLook.',
+        '4. Report the installed version and remind me to select any GPX/KML/FIT file in Explorer and press Space to preview.',
+      ].join('\n'),
       linkGhRelease: 'GitHub Releases ↗',
       linkGitcode: 'GitCode Mirror ↗',
       linkUsage: 'User Guide ↗',
@@ -1132,14 +1154,49 @@
     }
   });
 
-  // ---------- Copy Install Command ----------
+  // ---------- Install Mode Switcher & Copy ----------
   const cmdBar = document.getElementById('cmdBar');
   const copyBtn = document.getElementById('copyBtn');
   const installCmd = document.getElementById('installCmd');
+  const installAgentPrompt = document.getElementById('installAgentPrompt');
+  const installTabs = Array.from(document.querySelectorAll('[data-install-tab]'));
+  const installPanels = {
+    agent: document.getElementById('installPanelAgent'),
+    winget: document.getElementById('installPanelWinget'),
+  };
+  let activeInstallTab = 'agent';
   let copyTimer = null;
 
+  function getInstallCopyLabel(lang) {
+    const dict = STRINGS[lang] || STRINGS.zh;
+    return activeInstallTab === 'agent' ? dict.copyPromptBtn : dict.copyBtn;
+  }
+
+  function setInstallTab(mode) {
+    activeInstallTab = mode === 'winget' ? 'winget' : 'agent';
+    installTabs.forEach((btn) => {
+      const active = btn.dataset.installTab === activeInstallTab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    if (installPanels.agent) installPanels.agent.hidden = activeInstallTab !== 'agent';
+    if (installPanels.winget) installPanels.winget.hidden = activeInstallTab !== 'winget';
+    if (copyBtn) {
+      window.clearTimeout(copyTimer);
+      copyBtn.classList.remove('is-copied');
+      copyBtn.textContent = getInstallCopyLabel(currentLang);
+      if (cmdBar) cmdBar.classList.remove('is-copied-flash');
+    }
+  }
+
+  installTabs.forEach((btn) => {
+    btn.addEventListener('click', () => setInstallTab(btn.dataset.installTab));
+  });
+
   copyBtn.addEventListener('click', async () => {
-    const text = installCmd.textContent.trim();
+    const sourceEl = activeInstallTab === 'agent' ? installAgentPrompt : installCmd;
+    const text = sourceEl ? sourceEl.textContent.trim() : '';
+    if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
     } catch (_) {
@@ -1159,7 +1216,7 @@
     if (cmdBar) cmdBar.classList.add('is-copied-flash');
     window.clearTimeout(copyTimer);
     copyTimer = window.setTimeout(() => {
-      copyBtn.textContent = STRINGS[currentLang].copyBtn;
+      copyBtn.textContent = getInstallCopyLabel(currentLang);
       copyBtn.classList.remove('is-copied');
       if (cmdBar) cmdBar.classList.remove('is-copied-flash');
     }, 1800);
@@ -1516,8 +1573,10 @@
       if (dict[key] !== undefined) el.textContent = dict[key];
     });
 
-    if (copyBtn && copyBtn.classList.contains('is-copied')) {
-      copyBtn.textContent = dict.copiedBtn;
+    if (copyBtn) {
+      copyBtn.textContent = copyBtn.classList.contains('is-copied')
+        ? dict.copiedBtn
+        : getInstallCopyLabel(lang);
     }
 
     document.querySelectorAll('[data-i18n-html]').forEach((el) => {

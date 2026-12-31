@@ -30,12 +30,29 @@
 
 ## 快速开始
 
+### 手动安装
+
 1. 先安装宿主软件 **QuickLook**（如已安装可跳过）：可通过 [Microsoft Store](https://apps.microsoft.com/detail/9nv4bs3l1h4s)、[QuickLook GitHub Releases](https://github.com/QL-Win/QuickLook/releases) 下载安装，或在终端执行 `winget install QL-Win.QuickLook`。
 2. 从 [GitHub Releases](https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest) 或 [GitCode 国内镜像](https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases) 下载最新 `.qlplugin`（支持 Windows x64 / x86）。
 3. 选中 `.qlplugin` 安装包按 <kbd>Space</kbd>（或双击打开）完成安装，随后直接点击面板中的 **Restart now...** 重启 QuickLook。
 4. 在资源管理器中选中 `.gpx`、`.kml`、`.kmz`、`.fit`、`.tcx` 或 `.geojson` 文件，按 <kbd>Space</kbd> 即可预览。
 
-> **免安装在线体验**：无需安装软件，直接访问 [网页工作台](https://wtod.tech/app/) 即可在浏览器中拖放打开 6 种格式的本地轨迹（100% 浏览器本地解析、零轨迹上传，支持 3D 地形、ClimbPro 坡度、无损编辑与多轨迹对比）。
+### 用 AI Agent 一键安装
+
+如果你使用 Claude Code、Cursor、Codex、Antigravity 等具备终端能力的 AI 助手，直接复制下方提示词发给它即可自动完成安装与校验：
+
+```text
+请帮我在当前 Windows 电脑上安装「一瞥山（QuickLook.Plugin.TrailViewer）」轨迹预览插件：
+1. 检查是否已安装 QuickLook；若未安装，先征得我同意后运行 `winget install QL-Win.QuickLook` 安装。
+2. 从 GitHub Releases（https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest）获取最新版本的 `.qlplugin` 安装包；若网络不可达，改用 GitCode 国内镜像（https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases）。
+3. 核对官方发布的 SHA256 校验值无误后，用 QuickLook 打开 `.qlplugin` 完成安装（或按 QuickLook 插件目录规范解压安装）并重启 QuickLook。
+4. 完成后告诉我已安装的版本号，并提醒我在资源管理器中选中任意 GPX/KML/FIT 文件按空格键预览。
+```
+
+> **免安装在线体验与多端生态**：
+> - **网页工作台 & PWA**：直接访问 [wtod.tech/app/](https://wtod.tech/app/) 即可在桌面或手机浏览器本地打开 6 种格式轨迹（100% 本地解析、零上传，支持添加到主屏幕离线使用、3D 地形、ClimbPro 坡度、无损编辑与实时 GPS 定位）。
+> - **Android 客户端**：轻量级原生全面屏外壳（`trail-viewer-android`），支持微信/QQ/文件管理器直开轨迹与海报直存相册。
+> - **两步路浏览器拓展**：Chrome / Edge MV3 扩展（`trail-viewer-2bulu-ext`），在两步路详情页零额外请求一键替换地图或直接下载 GPX / KML / TCX / GeoJSON。
 
 ### 常用操作
 

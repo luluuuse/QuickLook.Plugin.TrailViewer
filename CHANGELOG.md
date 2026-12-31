@@ -11,17 +11,41 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 
 ### 中文
 
+#### 新增
+
+- **在线网页工作台与离线安装（PWA）**：无需安装软件即可在浏览器本地打开 GPX / KML / KMZ / FIT / TCX / GeoJSON 轨迹（零上传），支持本地 KMZ 照片读取、最近打开记录、编辑草稿自动恢复，以及添加到桌面或手机主屏幕离线使用。
+- **移动端独立界面与实时定位**：为手机端打造独立的竖屏底部抽屉与横屏侧边抽屉，支持实时 GPS 定位、跟随、指南针朝向、屏幕常亮、触控滑动查海拔剖面与一键分享轨迹，并兼容 Android 客户端全面屏、系统文件直开与相册/下载原生保存。
+- **3D 视图多种旋转手势**：除鼠标右键外，新增鼠标中键拖拽与 `Shift` + 左键拖拽旋转 3D 地形视角。
+- **浏览器扩展联动**：支持与两步路浏览器扩展一键打开、原地嵌入及同步路标互助开关，并自动跳过私密轨迹。
+
+#### 优化
+
+- **移动端编辑与交互体验**：优化手机端轨迹编辑器滚动、框选擦除手势防误触、航点列表与详情两级浏览及系统返回键逐层收起；全面屏下随底图和主题明暗自动同步状态栏对比度。
+
 #### 修复
 
 - **中国沿海离岛归属识别**：修复香港离岛（如桥咀洲、南丫岛、长洲等）及沿海热门海岛在年度回顾地图点亮与路标互助中被误判为海外的问题。
 - **核心路线名提取与指纹去重**：补充剥离「全程」及中文山名后的常见字母代号，并去除轨迹指纹脱敏裁剪后偶发的相邻重复点位。
+- **移动端与网页端边界问题**：修复横屏工具栏遮挡、切换公英制或旋屏后详情未刷新、环形路线起点定位偏移以及网页端导出未沿用编辑后文件名等问题。
 
 ### English
+
+#### Added
+
+- **Online Web App & Offline Install (PWA):** Open local GPX, KML, KMZ, FIT, TCX, and GeoJSON tracks directly in the browser without installing desktop software (100% local parsing), with browser KMZ photo support, recent track history, automatic editor draft recovery, and installable offline PWA support.
+- **Dedicated Mobile Shell & Live GPS:** Introduced a dedicated mobile layout with a portrait bottom sheet and landscape side drawer, adding live GPS location, follow mode, compass heading, wake lock, touch profile scrubbing, track sharing, and Android shell support for edge-to-edge display, native file opening, and direct gallery/download saves.
+- **Additional 3D Rotation Gestures:** Added middle-mouse drag and `Shift` + left-drag to rotate the 3D terrain view alongside right-drag.
+- **Browser Extension Bridge:** Added seamless track handoff, in-page embedding, and Trail Share opt-in sync with the 2bulu browser extension while automatically blocking private tracks.
+
+#### Changed
+
+- **Mobile Editing & Navigation Polish:** Improved mobile editor drawer scrolling, box-erase touch handling, two-level waypoint list/detail browsing, and step-by-step system back navigation; edge-to-edge status bars now adapt contrast automatically to the active basemap and theme.
 
 #### Fixed
 
 - **Chinese Coastal Island Recognition:** Fixed Hong Kong outer islands (such as Sharp Island, Lamma, and Cheung Chau) and other Chinese coastal islands being misclassified as international in Annual Recap maps and Trail Share.
 - **Core Route Name Cleanup & Fingerprint Deduplication:** Added stripping for trailing `全程` and common letter route codes after Chinese mountain names, and removed occasional consecutive duplicate coordinates after privacy trimming.
+- **Mobile & Web Edge Cases:** Fixed landscape HUD overlap, detail-panel refresh on unit switch or screen rotation, loop-start GPS anchoring, and edited filename preservation when downloading from the web app.
 
 ## 1.76.0 — 2026-12-29
 

@@ -30,12 +30,29 @@ Preview GPX, KML, KMZ, FIT, TCX and GeoJSON tracks directly in QuickLook on Wind
 
 ## Quick start
 
+### Manual installation
+
 1. Install **QuickLook** first (skip if already installed) via the [Microsoft Store](https://apps.microsoft.com/detail/9nv4bs3l1h4s), [QuickLook GitHub Releases](https://github.com/QL-Win/QuickLook/releases), or `winget install QL-Win.QuickLook`.
 2. Download the latest `.qlplugin` (Windows x64 / x86) from [GitHub Releases](https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest) or the [GitCode Mirror](https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases).
 3. Press <kbd>Space</kbd> on (or open) the `.qlplugin` package to install it, then click **Restart now...** in the panel to restart QuickLook.
 4. Select a `.gpx`, `.kml`, `.kmz`, `.fit`, `.tcx` or `.geojson` file in Explorer and press <kbd>Space</kbd>.
 
-> **Try online without installing:** Open the [Web App](https://wtod.tech/app/) to drop and inspect local tracks across all 6 formats directly in your browser (100% local parsing, zero track uploads, with 3D terrain, ClimbPro, lossless editing, and multi-track comparison).
+### Install with an AI Agent
+
+If you use Claude Code, Cursor, Codex, Antigravity, or another terminal-capable AI assistant, paste the prompt below to install and verify it automatically:
+
+```text
+Please install the TrailViewer (QuickLook.Plugin.TrailViewer) plugin on this Windows PC:
+1. Check whether QuickLook is installed; if not, ask my confirmation before running `winget install QL-Win.QuickLook`.
+2. Download the latest `.qlplugin` package from GitHub Releases (https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest).
+3. Verify the official SHA256 checksum, install the `.qlplugin` via QuickLook (or extract to the QuickLook user plugin directory), and restart QuickLook.
+4. Report the installed version and remind me to select any GPX/KML/FIT file in Explorer and press Space to preview.
+```
+
+> **Try online & companion apps:**
+> - **Web App & PWA:** Open [wtod.tech/app/](https://wtod.tech/app/) on desktop or mobile to inspect local tracks across all 6 formats (100% local parsing, zero uploads, installable offline PWA with 3D terrain, ClimbPro, lossless editing, and live GPS).
+> - **Android App:** Lightweight edge-to-edge native WebView shell (`trail-viewer-android`) supporting system file open/share and direct saves to Gallery / Downloads.
+> - **2bulu Browser Extension:** Chrome / Edge MV3 extension (`trail-viewer-2bulu-ext`) for zero-extra-request map replacement and GPX / KML / TCX / GeoJSON downloads on 2bulu pages.
 
 ### Common controls
 

@@ -370,9 +370,25 @@
           </div>
         </div>
 
-        <div class="cmd-bar" id="cmdBar" data-reveal style="--reveal-delay: 120ms">
-          <code id="installCmd">winget install QL-Win.QuickLook</code>
-          <button class="copy-btn" id="copyBtn" type="button" data-i18n="copyBtn">复制命令</button>
+        <div class="cmd-bar cmd-bar--tabs" id="cmdBar" data-reveal style="--reveal-delay: 120ms">
+          <div class="cmd-bar-head">
+            <div class="cmd-tabs" role="tablist" aria-label="安装方式切换">
+              <button class="cmd-tab is-active" id="installTabAgent" type="button" role="tab" aria-selected="true" aria-controls="installPanelAgent" data-install-tab="agent" data-i18n="installTabAgent">AI Agent 自动装</button>
+              <button class="cmd-tab" id="installTabWinget" type="button" role="tab" aria-selected="false" aria-controls="installPanelWinget" data-install-tab="winget" data-i18n="installTabWinget">手动 winget</button>
+            </div>
+            <button class="copy-btn" id="copyBtn" type="button" data-i18n="copyPromptBtn">复制提示词</button>
+          </div>
+          <div class="cmd-panel" id="installPanelAgent" role="tabpanel" aria-labelledby="installTabAgent">
+            <p class="cmd-hint" data-i18n="installAgentHint">发给 Claude Code、Cursor、Codex、Antigravity 等具备终端能力的 AI 助手，自动完成安装与校验：</p>
+            <pre class="cmd-prompt" id="installAgentPrompt" data-i18n="installAgentPrompt">请帮我在当前 Windows 电脑上安装「一瞥山（QuickLook.Plugin.TrailViewer）」轨迹预览插件：
+1. 检查是否已安装 QuickLook；若未安装，先征得我同意后运行 `winget install QL-Win.QuickLook` 安装。
+2. 从 GitHub Releases（https://github.com/luluuuse/QuickLook.Plugin.TrailViewer/releases/latest）获取最新版本的 `.qlplugin` 安装包；若网络不可达，改用 GitCode 国内镜像（https://gitcode.com/luluse/QuickLook.Plugin.TrailViewer/releases）。
+3. 核对官方发布的 SHA256 校验值无误后，用 QuickLook 打开 `.qlplugin` 完成安装（或按 QuickLook 插件目录规范解压安装）并重启 QuickLook。
+4. 完成后告诉我已安装的版本号，并提醒我在资源管理器中选中任意 GPX/KML/FIT 文件按空格键预览。</pre>
+          </div>
+          <div class="cmd-panel cmd-panel--winget" id="installPanelWinget" role="tabpanel" aria-labelledby="installTabWinget" hidden>
+            <code id="installCmd">winget install QL-Win.QuickLook</code>
+          </div>
         </div>
 
         <div class="install-links" data-reveal style="--reveal-delay: 180ms">

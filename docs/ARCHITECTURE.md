@@ -279,3 +279,14 @@ Leaflet Canvas 命中。拖动过程中按动画帧增量更新当前视口，�
 - 共享 WebView2 环境降低连续预览的冷启动成本，页面与文件映射仍按每个预览重新建立。
 - C# 或文档变化不会无意义地刷新前端缓存；前端内容变化会自动获得新缓存身份。
 - 偏好文件使用独立 schema 版本，避免被 WebView origin 生命周期绑定。
+
+## 网页工作台、PWA 与移动端外壳
+
+`viewer/` 核心引擎同时服务于桌面端 QuickLook 与线上官网/网页工作台（`site/app/`，由 `scripts/sync-site-demo.cjs` 构建同步至 `site/demo/viewer/` 并附加内容哈希查询串防缓存）。当运行在浏览器环境（`!hasQuickLookHost`）时：
+
+- **同源载荷直传与 PWA 离线缓存**：`site/app/index.html` 通过同源 iframe 以结构化克隆直传二进制轨迹字节，配合 Service Worker 缓存核心静态资源，支持离线安装、IndexedDB 最近本地轨迹记录与编辑器草稿自动恢复。
+- **桌面端能力优雅降级**：自动隐藏依赖 Windows 宿主的原位覆盖保存、本机磁盘瓦片缓存与桌面自动更新入口，导出统一走浏览器下载、Web Share API 或 Android 原生存储桥接。
+- **移动端独立外壳（Mobile Shell）**：窄屏触控设备启用隔离的竖屏底部抽屉与横屏侧边抽屉布局，集成实时 GPS 定位/跟随/指南针、屏幕常亮（Wake Lock）、触控剖面擦洗与系统返回键逐层关闭。
+- **外部宿主桥接**：
+  - **两步路浏览器扩展**：通过版本化 `postMessage` 桥接协议（`v1`）支持新标签全屏（`mode=ext`）与原地嵌入（`mode=embed`）。
+  - **Android 原生外壳（`trail-viewer-android`）**：通过 `window.TrailNative` 与全局钩子（`__tvSetNativeInsets` / `__tvOpenNativeFiles` / `__tvHandleNativeBack`）完成全面屏安全区首帧握手、状态栏明暗同步、系统文件直开与 MediaStore 保存/分享。
