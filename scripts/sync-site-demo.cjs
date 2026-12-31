@@ -175,12 +175,20 @@ async function syncSiteDemo({
   viewerStats.assetHash = assetHash;
   viewerStats.stampedFiles = stampedFiles;
 
-  // Compute a combined SW version hash from viewer assets + /app/ shell files so edits to
-  // site/app/index.html, local-store.js, or manifest.json always rotate the SW cache.
+  // Compute a combined SW version hash from viewer assets + /app/ shell + landing page files
+  // so edits to any site shell always rotate the SW cache cleanly.
   const swHash = crypto.createHash('sha256');
   swHash.update(assetHash);
   swHash.update('\0');
-  for (const relApp of ['site/app/index.html', 'site/app/local-store.js', 'site/app/manifest.json']) {
+  for (const relApp of [
+    'site/index.html',
+    'site/styles.css',
+    'site/app.js',
+    'site/topo-data.js',
+    'site/app/index.html',
+    'site/app/local-store.js',
+    'site/app/manifest.json',
+  ]) {
     const absApp = path.join(root, relApp);
     if (!fs.existsSync(absApp)) continue;
     const rawApp = fs.readFileSync(absApp, 'utf8')
@@ -226,6 +234,8 @@ async function syncSiteDemo({
     ]);
     const sortedRel = [...viewerStats.relFiles].sort();
     const coreUrls = [
+      './',
+      './index.html',
       './app/',
       './app/index.html',
       './app/local-store.js',
@@ -246,6 +256,7 @@ async function syncSiteDemo({
 
     const swBefore = fs.readFileSync(swPath, 'utf8');
     let swAfter = swBefore.replace(/(const SW_VERSION = ')([^']+)(';)/, `$1${swVersion}$3`);
+    swAfter = swAfter.replace(/(const ASSET_VERSION = ')([^']+)(';)/, `$1${assetHash}$3`);
     swAfter = swAfter.replace(/\/\* SW_PRECACHE_START \*\/[\s\S]*?\/\* SW_PRECACHE_END \*\//, precacheBlock);
     if (swAfter !== swBefore) {
       fs.writeFileSync(swPath, swAfter, 'utf8');

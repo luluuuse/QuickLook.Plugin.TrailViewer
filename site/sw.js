@@ -3,12 +3,15 @@
 // Offline App-Shell & Viewer Core Service Worker for https://wtod.tech/app/
 // SW_VERSION and PRECACHE lists are stamped automatically by scripts/sync-site-demo.cjs.
 
-const SW_VERSION = '57cc9869';
+const SW_VERSION = '06ad5199';
+const ASSET_VERSION = '41099f1e';
 const CACHE_PREFIX = 'trailviewer-app-';
 const CACHE_NAME = `${CACHE_PREFIX}${SW_VERSION}`;
 
 /* SW_PRECACHE_START */
 const CORE_PRECACHE_URLS = [
+  './',
+  './index.html',
   './app/',
   './app/index.html',
   './app/local-store.js',
@@ -125,6 +128,10 @@ const EXTRA_PRECACHE_URLS = [
 ];
 /* SW_PRECACHE_END */
 
+function isLandingHtmlPath(pathname) {
+  return pathname === '/' || pathname === '/index.html';
+}
+
 function isAppShellPath(pathname) {
   return pathname === '/app/' || pathname === '/app/index.html';
 }
@@ -136,15 +143,17 @@ function isNetworkFirstAsset(pathname) {
 function isCacheableAppAsset(pathname) {
   return pathname.startsWith('/app/')
     || pathname.startsWith('/demo/viewer/')
-    || pathname.startsWith('/assets/pwa/')
-    || pathname === '/assets/trailviewer-icon.svg';
+    || pathname.startsWith('/assets/')
+    || pathname === '/styles.css'
+    || pathname === '/app.js'
+    || pathname === '/topo-data.js';
 }
 
 function isDemoTrackPath(pathname) {
   return pathname.startsWith('/demo/tracks/');
 }
 
-async function precacheBatched(cache, urls, { strict = false, concurrency = 6 } = {}) {
+async function precacheBatched(cache, urls, { strict = false, concurrency = 4 } = {}) {
   const queue = urls.slice();
   const worker = async () => {
     while (queue.length > 0) {
@@ -170,8 +179,9 @@ async function precacheBatched(cache, urls, { strict = false, concurrency = 6 } 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await precacheBatched(cache, CORE_PRECACHE_URLS, { strict: true, concurrency: 6 });
-    await precacheBatched(cache, EXTRA_PRECACHE_URLS, { strict: false, concurrency: 8 });
+    // Keep install lightweight so first-time visitors on slow cross-border links are never starved.
+    // Heavy lazy chunks in EXTRA_PRECACHE_URLS are cached on demand when used.
+    await precacheBatched(cache, CORE_PRECACHE_URLS, { strict: true, concurrency: 4 });
     await self.skipWaiting();
   })());
 });
@@ -194,27 +204,34 @@ self.addEventListener('message', (event) => {
   }
 });
 
-async function networkFirstHtml(request) {
+async function staleWhileRevalidateHtml(request, cacheKeys) {
   const cache = await caches.open(CACHE_NAME);
-  try {
-    const networkPromise = fetch(request);
-    const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error('network-timeout')), 3500);
-    });
-    const res = await Promise.race([networkPromise, timeoutPromise]);
-    if (res && res.ok) {
-      cache.put(new Request('./app/'), res.clone()).catch(() => {});
-      cache.put(new Request('./app/index.html'), res.clone()).catch(() => {});
-      return res;
-    }
-  } catch {
-    // Fall through to cached offline shell.
+  let cached = null;
+  for (const key of cacheKeys) {
+    cached = await cache.match(key, { ignoreSearch: true });
+    if (cached) break;
   }
-  const cached = await cache.match('./app/index.html', { ignoreSearch: true })
-    || await cache.match('./app/', { ignoreSearch: true })
-    || await cache.match(request, { ignoreSearch: true });
-  if (cached) return cached;
-  return fetch(request);
+  if (!cached) {
+    cached = await cache.match(request, { ignoreSearch: true });
+  }
+
+  const refresh = fetch(request)
+    .then((res) => {
+      if (res && res.ok && res.type === 'basic') {
+        for (const key of cacheKeys) {
+          cache.put(new Request(key), res.clone()).catch(() => {});
+        }
+      }
+      return res;
+    })
+    .catch(() => null);
+
+  if (cached) {
+    return { response: cached, revalidate: refresh };
+  }
+  const fresh = await refresh;
+  if (fresh) return { response: fresh, revalidate: Promise.resolve() };
+  return { response: await fetch(request), revalidate: Promise.resolve() };
 }
 
 async function networkFirstAsset(request) {
@@ -222,7 +239,7 @@ async function networkFirstAsset(request) {
   try {
     const networkPromise = fetch(request);
     const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error('network-timeout')), 3500);
+      setTimeout(() => reject(new Error('network-timeout')), 2500);
     });
     const res = await Promise.race([networkPromise, timeoutPromise]);
     if (res && res.ok && res.type === 'basic') {
@@ -241,10 +258,15 @@ async function networkFirstAsset(request) {
 async function cacheFirstAsset(request) {
   const cache = await caches.open(CACHE_NAME);
   const url = new URL(request.url);
-  const versioned = url.searchParams.has('v') || url.searchParams.has('ver');
-  if (versioned) {
+  const vParam = url.searchParams.get('v') || url.searchParams.get('ver');
+  if (vParam) {
     const exact = await cache.match(request, { ignoreSearch: false });
     if (exact) return exact;
+    // Match precached bare asset directly when query version equals current SW/viewer build.
+    if (vParam === ASSET_VERSION || vParam === SW_VERSION) {
+      const precached = await cache.match(request, { ignoreSearch: true });
+      if (precached) return precached;
+    }
     try {
       const res = await fetch(request);
       if (res && res.ok && res.type === 'basic') {
@@ -279,7 +301,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never intercept cross-origin map tiles, weather APIs, or cloud services.
+  // Never intercept cross-origin map tiles, weather APIs, analytics, or cloud services.
   if (url.origin !== self.location.origin) return;
 
   if (url.pathname === '/app') {
@@ -287,8 +309,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (isLandingHtmlPath(url.pathname)) {
+    event.respondWith((async () => {
+      const { response, revalidate } = await staleWhileRevalidateHtml(request, ['./', './index.html']);
+      event.waitUntil(revalidate);
+      return response;
+    })());
+    return;
+  }
+
   if (isAppShellPath(url.pathname)) {
-    event.respondWith(networkFirstHtml(request));
+    event.respondWith((async () => {
+      const { response, revalidate } = await staleWhileRevalidateHtml(request, ['./app/', './app/index.html']);
+      event.waitUntil(revalidate);
+      return response;
+    })());
     return;
   }
 
