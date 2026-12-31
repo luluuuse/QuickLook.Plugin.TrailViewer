@@ -21,6 +21,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 #### 优化
 
 - **移动端编辑与交互体验**：优化手机端轨迹编辑器滚动、框选擦除手势防误触、航点列表与详情两级浏览及系统返回键逐层收起；全面屏下随底图和主题明暗自动同步状态栏对比度。
+- **官网与网页工作台加载提速**：官网与工作台升级为本地缓存秒开加后台静默刷新，新增工作台后台预热与加载过渡减少选轨等待，优化首页场景切图预载解码与移动端滑动流畅度；更新梅里雪山（GPX）、九华山南北穿（KML）与狮子口环线（FIT）三格式示例轨迹，并在官网与文档新增 AI Agent 提示词安装方式。
 
 #### 修复
 
@@ -40,6 +41,7 @@ Added / Changed / Deprecated / Removed / Fixed / Security 分类；没有内容�
 #### Changed
 
 - **Mobile Editing & Navigation Polish:** Improved mobile editor drawer scrolling, box-erase touch handling, two-level waypoint list/detail browsing, and step-by-step system back navigation; edge-to-edge status bars now adapt contrast automatically to the active basemap and theme.
+- **Faster Website & Web App Loading:** Upgraded both the landing page and web app to instant cache-first startup with background refresh, added warm viewer preloading and a smooth loading transition when opening local tracks, refined scene image decode prefetching and mobile scrolling smoothness, updated the three-format sample tracks (Meili GPX, Jiuhuashan KML, Shizikou FIT), and added AI Agent prompt installation to the website and READMEs.
 
 #### Fixed
 
